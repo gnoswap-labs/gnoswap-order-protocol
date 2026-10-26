@@ -1,0 +1,103 @@
+package limit
+
+import (
+	bptree "gno.land/p/nt/bptree/v0"
+)
+
+// These interfaces are the contract between the proxy realm
+// gno.land/r/gnoswap/order/limit and its implementations.
+// Keeping them in an immutable package lets every implementation version
+// compile against the same definitions.
+
+// ILimitOrder is the implementation interface behind the limit proxy.
+type ILimitOrder interface {
+	ILimitOrderManager
+	ILimitOrderExecutor
+	ILimitOrderAdmin
+	ILimitOrderGetter
+}
+
+// ILimitOrderManager covers owner-facing order operations.
+type ILimitOrderManager interface {
+	// CreateOrder escrows amountIn of tokenIn for a swap on poolPath,
+	// snapshotting the current execution fee and its recipient.
+	CreateOrder(
+		_ int,
+		rlm realm,
+		poolPath string,
+		tokenIn string,
+		tokenOut string,
+		amountIn int64,
+		minAmountOut int64,
+		slippageBps int64,
+		expiredAt int64,
+	) uint64
+
+	// CancelOrder refunds the remaining input to the owner. Owner only.
+	// Past the deadline it still refunds and marks the order EXPIRED.
+	CancelOrder(_ int, rlm realm, orderID uint64) (refundIn int64)
+}
+
+// ILimitOrderExecutor covers permissionless execution and cleanup.
+type ILimitOrderExecutor interface {
+	// ExecuteOrder fills amountIn of an order through its fixed pool and pays
+	// the owner and the snapshotted fee recipient. Anyone may call it.
+	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (actualInput int64, routerNetOutput int64)
+
+	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
+	// orders after startAfterOrderID in ID order and refunds expired ones.
+	// It returns the number expired and the last examined ID while more
+	// remain, or 0 when the scan is exhausted.
+	CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (expired int, nextCursor uint64)
+}
+
+// ILimitOrderAdmin covers admin/governance configuration.
+// Changes apply to new orders and later cleanups only.
+type ILimitOrderAdmin interface {
+	// SetExecutionFeeBps sets the execution fee snapshotted into new orders,
+	// in bps of gross output.
+	SetExecutionFeeBps(_ int, rlm realm, feeBps int64)
+	// SetOrderDeadlines sets the allowed order duration range, in seconds.
+	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
+	// SetMaxCleanupBatch caps the orders one CleanupExpiredOrders call examines.
+	SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64)
+}
+
+// ILimitOrderGetter covers read-only queries.
+// JSON getters are meant for off-chain executors and indexers.
+type ILimitOrderGetter interface {
+	GetOrderJSON(orderID uint64) string
+	GetConfigJSON() string
+	GetOrderIDs(startAfterID uint64, count int) string
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
+	GetExecutionQuote(orderID uint64, amountIn int64) string
+}
+
+// ILimitOrderStore is the persistent storage shared by all versions.
+// Typed accessors are fixed at deployment,
+// so later versions add state through the Extension accessors.
+type ILimitOrderStore interface {
+	HasOrders() bool
+	GetOrders() *bptree.BPTree
+	SetOrders(_ int, rlm realm, orders *bptree.BPTree) error
+
+	HasOrdersByOwner() bool
+	GetOrdersByOwner() *bptree.BPTree
+	SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptree.BPTree) error
+
+	HasNextOrderID() bool
+	GetNextOrderID() uint64
+	SetNextOrderID(_ int, rlm realm, id uint64) error
+
+	HasConfig() bool
+	GetConfig() *Config
+	SetConfig(_ int, rlm realm, config *Config) error
+
+	IsExecuting() bool
+	SetExecuting(_ int, rlm realm, executing bool) error
+
+	HasExtension(key string) bool
+	GetExtension(key string) (any, error)
+	SetExtension(_ int, rlm realm, key string, value any) error
+	DeleteExtension(_ int, rlm realm, key string) error
+}

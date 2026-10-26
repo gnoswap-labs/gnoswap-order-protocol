@@ -1,0 +1,72 @@
+package limit
+
+// CreateOrder escrows amountIn of tokenIn and records an order that sells it
+// for tokenOut on poolPath, and returns its ID.
+//
+// The caller must first approve Address() for amountIn.
+// The execution fee and its recipient in effect now are snapshotted
+// into the order (see GetConfigJSON).
+//
+// Parameters:
+//   - poolPath: the fixed pool every fill trades on; it must pair tokenIn and tokenOut.
+//   - minAmountOut: owner-net output for the full amountIn.
+//   - slippageBps: tolerance below minAmountOut (max 1000).
+//   - expiredAt: unix seconds, within the configured order deadlines.
+func CreateOrder(
+	cur realm,
+	poolPath string,
+	tokenIn string,
+	tokenOut string,
+	amountIn int64,
+	minAmountOut int64,
+	slippageBps int64,
+	expiredAt int64,
+) uint64 {
+	return getImplementation().CreateOrder(0, cur, poolPath, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
+}
+
+// CancelOrder refunds the remaining input and closes the order.
+// A past-expiry order is closed as expired and still refunds.
+// It returns the refunded input.
+//
+// Owner only.
+func CancelOrder(cur realm, orderID uint64) int64 {
+	return getImplementation().CancelOrder(0, cur, orderID)
+}
+
+// ExecuteOrder partially or fully fills an active order with exactly amountIn.
+// Anyone may call it; output is paid to the owner immediately,
+// net of the order's execution fee.
+// It returns the input consumed and the Router-net output.
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
+	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn)
+}
+
+// CleanupExpiredOrders expires active orders past their deadline
+// and refunds their remaining input to the owners.
+// Anyone may call it.
+//
+// One call examines at most min(maxOrders, maxCleanupBatch) orders after
+// startAfterOrderID, in ID order. It returns the number of orders expired and
+// the cursor for the next call; repeat until the cursor is 0.
+func CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
+	return getImplementation().CleanupExpiredOrders(0, cur, startAfterOrderID, maxOrders)
+}
+
+// SetExecutionFeeBps sets the execution fee snapshotted into new orders,
+// in bps of the gross output (max 50). Admin or governance only.
+func SetExecutionFeeBps(cur realm, feeBps int64) {
+	getImplementation().SetExecutionFeeBps(0, cur, feeBps)
+}
+
+// SetOrderDeadlines sets the allowed order duration range for new orders,
+// in seconds. Admin or governance only.
+func SetOrderDeadlines(cur realm, minDuration int64, maxDuration int64) {
+	getImplementation().SetOrderDeadlines(0, cur, minDuration, maxDuration)
+}
+
+// SetMaxCleanupBatch caps the orders one CleanupExpiredOrders call examines,
+// bounding its gas. Admin or governance only.
+func SetMaxCleanupBatch(cur realm, maxOrders int64) {
+	getImplementation().SetMaxCleanupBatch(0, cur, maxOrders)
+}

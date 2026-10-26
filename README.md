@@ -1,8 +1,8 @@
-# GnoSwap DCA Order
+# GnoSwap Order Protocol
 
-Dollar-cost averaging (DCA) orders for [GnoSwap](https://github.com/gnoswap-labs/gnoswap) on gno.land.
+Order contracts for [GnoSwap](https://github.com/gnoswap-labs/gnoswap) on gno.land, covering dollar-cost averaging (DCA) and limit orders.
 
-A user escrows `amountPerExecution * executionCount` of a token and the realm sells
+A DCA user escrows `amountPerExecution * executionCount` of a token and the realm sells
 `amountPerExecution` of it for another token through the GnoSwap router every
 `interval` seconds. The pool is not fixed by the order: each round trades on the
 pair's best pool at execution time.
@@ -12,12 +12,17 @@ the bought token accrues to the order and can be claimed at any time.
 
 ## Contents
 
+- [Limit orders](#limit-orders)
 - [Design](#design)
 - [Public API](#public-api)
 - [Project layout](#project-layout)
 - [Getting started](#getting-started)
 - [Testing](#testing)
 - [Deployment](#deployment)
+
+## Limit orders
+
+Limit orders escrow input for a specified pool and exchange ratio. Fills are partial or full, and `ExecuteOrder` is permissionless; the limit-order realm does not apply limit-specific keeper authorization or halt hooks. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
 
 ## Design
 
@@ -28,6 +33,9 @@ the bought token accrues to the order and can be claimed at any time.
 | Pure package   | `gno.land/p/gnoswap/order/dca/v0`      | Immutable domain types (`Order`, `Group`, `RoundMark`, `Config`), the proxy/implementation interfaces (`IDCAOrder`, `IDCAOrderStore`), and stateless helpers: round scheduling, Q128 accumulator math, fee math, B+tree key encodings. |
 | Proxy realm    | `gno.land/r/gnoswap/order/dca`         | Permanent entry point. Owns the KV store, escrowed funds, and the upgrade switch.                                                                                                                                                      |
 | Implementation | `gno.land/r/gnoswap/order/dca/impl/v0` | Business logic behind the proxy. Registers itself with the proxy at `init`.                                                                                                                                                            |
+| Pure package   | `gno.land/p/gnoswap/order/limit/v0` | Limit-order types, interfaces, key encoding, and widened arithmetic. |
+| Proxy realm    | `gno.land/r/gnoswap/order/limit` | Permanent limit-order entry point, custody, KV store, and upgrade switch. |
+| Implementation | `gno.land/r/gnoswap/order/limit/impl/v0` | Limit-order operations, validation, configuration, queries, and events. |
 | Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
 | Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
 | Order halt     | `gno.land/r/gnoswap/order/halt`        | Halt switches shared by every order realm: `execute` and `withdraw` per target (`dca`, `limit`, and targets added by admin or governance).                                                                                              |
@@ -481,15 +489,19 @@ compute claimable amounts without state queries.
 ├── contracts/
 │   ├── p/gnoswap/order/
 │   │   ├── dca/v0/                 # types, interfaces, pure helpers + unit tests
+│   │   ├── limit/v0/               # limit-order types, interfaces, pure helpers + unit tests
 │   │   └── access/manager/v0/      # role and permission model + unit tests
 │   └── r/gnoswap/order/
 │       ├── dca/                    # proxy realm + unit tests
 │       │   └── impl/v0/            # implementation + unit tests (mock store)
+│       ├── limit/                  # permanent limit-order proxy + unit tests
+│       │   └── impl/v0/            # implementation + unit tests
 │       ├── halt/                   # halt switches shared by order realms + unit tests
 │       └── keeper/                 # keeper roles shared by order realms + unit tests
 ├── tests/
 │   ├── scenario/dca/               # end-to-end filetests (*_filetest.gno)
-│   └── integration/testdata/       # txtar tests on an in-process gno.land node
+│   ├── scenario/limit/             # standalone limit-order filetests (limit_*_filetest.gno)
+│   └── integration/testdata/       # DCA and limit-order txtar lifecycle tests
 ├── .github/
 │   ├── workflows/ci.yml            # CI: tests on PRs and pushes, format check on main
 │   └── actions/toolchain/          # restores the cached toolchain, then init + setup
@@ -616,6 +628,7 @@ Every test target runs `make setup` first, so edits are picked up without extra 
 | `make update-scenario`                                                          | rewrite filetest golden output (review the diff)             |
 | `make test-integration`                                                         | all txtar tests                                              |
 | `make test-integration TEST=order_dca_lifecycle`                                | one txtar test                                               |
+| `make test-integration TEST=order_limit_lifecycle` | limit-order lifecycle on an in-process node |
 | `make list-integration`                                                         | txtar test names                                             |
 | `make test` / `make test-all`                                                   | unit + scenario / everything                                 |
 | `make lint`, `make fmt`, `make fmt-check`                                       | static checks and formatting                                 |
