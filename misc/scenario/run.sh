@@ -6,41 +6,47 @@
 #
 #   misc/scenario/run.sh [filter]   # filter: regex on the filetest file name
 #
+# Every module under tests/scenario/ is run; none is not an error.
 # Tests must be linked first (`make setup`). Environment overrides:
-#   GNO           gno binary            (<repo>/tmp/bin/gno)
-#   GNO_DIR       gno checkout          (<repo>/tmp/gno)
-#   SCENARIO_DIR  local filetest dir    (<repo>/tests/scenario/dca_order)
-#   GNO_FLAGS     extra `gno test` flags (e.g. "-v -print-events")
+#   GNO            gno binary             (<repo>/tmp/bin/gno)
+#   GNO_DIR        gno checkout           (<repo>/tmp/gno)
+#   SCENARIO_ROOT  scenario modules root  (<repo>/tests/scenario)
+#   GNO_FLAGS      extra `gno test` flags (e.g. "-v -print-events")
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GNO="${GNO:-$ROOT/tmp/bin/gno}"
 GNO_DIR="${GNO_DIR:-$ROOT/tmp/gno}"
-SCENARIO_DIR="${SCENARIO_DIR:-$ROOT/tests/scenario/dca_order}"
+SCENARIO_ROOT="${SCENARIO_ROOT:-$ROOT/tests/scenario}"
 GNO_FLAGS="${GNO_FLAGS:--v}"
 FILTER="${1:-}"
 
-module=$(sed -n 's/^module *= *"gno.land\/\(.*\)"/\1/p' "$SCENARIO_DIR/gnomod.toml")
-[[ -n "$module" ]] || { echo "error: no module in $SCENARIO_DIR/gnomod.toml" >&2; exit 1; }
-pkg_dir="./gno.land/$module"
-
 passed=0
 failed=()
-for file in "$SCENARIO_DIR"/*_filetest.gno; do
-  name="$(basename "$file")"
-  if [[ -n "$FILTER" ]] && ! [[ "$name" =~ $FILTER ]]; then
-    continue
-  fi
 
-  echo "━━━ $name"
-  # gno matches -run per path element, so pass the full "<pkg>/<file>" path.
-  # shellcheck disable=SC2086
-  if "$GNO" test -C "$GNO_DIR/examples" $GNO_FLAGS -run "^${pkg_dir}/${name}\$" "$pkg_dir"; then
-    passed=$((passed + 1))
-  else
-    failed+=("$name")
-  fi
-  echo
+shopt -s nullglob
+for modfile in "$SCENARIO_ROOT"/*/gnomod.toml; do
+  dir="$(dirname "$modfile")"
+  module=$(sed -n 's/^module *= *"gno.land\/\(.*\)"/\1/p' "$modfile")
+  [[ -n "$module" ]] || { echo "error: no module in $modfile" >&2; exit 1; }
+  pkg_dir="./gno.land/$module"
+
+  for file in "$dir"/*_filetest.gno; do
+    name="$(basename "$file")"
+    if [[ -n "$FILTER" ]] && ! [[ "$name" =~ $FILTER ]]; then
+      continue
+    fi
+
+    echo "━━━ $name"
+    # gno matches -run per path element, so pass the full "<pkg>/<file>" path.
+    # shellcheck disable=SC2086
+    if "$GNO" test -C "$GNO_DIR/examples" $GNO_FLAGS -run "^${pkg_dir}/${name}\$" "$pkg_dir"; then
+      passed=$((passed + 1))
+    else
+      failed+=("$name")
+    fi
+    echo
+  done
 done
 
 echo "scenario: ${passed} passed, ${#failed[@]} failed"

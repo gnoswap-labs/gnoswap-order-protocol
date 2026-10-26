@@ -1,0 +1,150 @@
+name: CI
+
+# Pull requests and pushes to branches other than main run every check.
+# Pushes to main (merges) only check formatting.
+on:
+  pull_request:
+  push:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Resolves the pinned gno and GnoSwap versions to commits and caches the
+  # checkouts and the gno CLI per commit pair, so later jobs and runs reuse them.
+  toolchain:
+    name: Toolchain
+    runs-on: ubuntu-latest
+    outputs:
+      gno-sha: ${{ steps.versions.outputs.gno-sha }}
+      gnoswap-sha: ${{ steps.versions.outputs.gnoswap-sha }}
+      cache-key: ${{ steps.versions.outputs.cache-key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve pinned versions to commits
+        id: versions
+        run: |
+          resolve() {
+            local repo="$1" ref="$2" sha
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "$ref"
+              return
+            fi
+            sha=$(git ls-remote "$repo" "refs/heads/$ref" "refs/tags/$ref" | head -1 | cut -f1)
+            if [[ -z "$sha" ]]; then
+              echo "cannot resolve $repo@$ref" >&2
+              exit 1
+            fi
+            echo "$sha"
+          }
+          gno_sha=$(resolve "$(make -s print-GNO_REPO)" "$(make -s print-GNO_VERSION)")
+          gnoswap_sha=$(resolve "$(make -s print-GNOSWAP_REPO)" "$(make -s print-GNOSWAP_VERSION)")
+          echo "gno: $gno_sha, gnoswap: $gnoswap_sha"
+          {
+            echo "gno-sha=$gno_sha"
+            echo "gnoswap-sha=$gnoswap_sha"
+            echo "cache-key=toolchain-${{ runner.os }}-$gno_sha-$gnoswap_sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore toolchain cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            tmp/gno
+            tmp/gnoswap
+            tmp/.bootstrap
+            tmp/bin
+          key: ${{ steps.versions.outputs.cache-key }}
+
+      - uses: actions/setup-go@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Bootstrap toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: >
+          make init
+          GNO_VERSION=${{ steps.versions.outputs.gno-sha }}
+          GNOSWAP_VERSION=${{ steps.versions.outputs.gnoswap-sha }}
+
+  fmt:
+    name: Format
+    needs: toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/toolchain
+        with:
+          cache-key: ${{ needs.toolchain.outputs.cache-key }}
+          gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
+          gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
+      - run: make fmt-check
+
+  unit:
+    name: Unit tests
+    needs: toolchain
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/toolchain
+        with:
+          cache-key: ${{ needs.toolchain.outputs.cache-key }}
+          gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
+          gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
+      - run: make test-unit
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: unit-logs
+          path: logs/
+          if-no-files-found: ignore
+
+  scenario:
+    name: Scenario tests
+    needs: toolchain
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/toolchain
+        with:
+          cache-key: ${{ needs.toolchain.outputs.cache-key }}
+          gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
+          gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
+      - run: make test-scenario
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: scenario-logs
+          path: logs/
+          if-no-files-found: ignore
+
+  integration:
+    name: Integration tests (txtar)
+    needs: toolchain
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/toolchain
+        with:
+          cache-key: ${{ needs.toolchain.outputs.cache-key }}
+          gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
+          gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
+          go-build-cache: "true"
+      - run: make test-integration
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: integration-logs
+          path: logs/
+          if-no-files-found: ignore

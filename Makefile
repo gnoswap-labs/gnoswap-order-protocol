@@ -16,11 +16,11 @@ export GNOROOT := $(GNO_DIR)
 
 EXAMPLES_DIR := $(GNO_DIR)/examples
 
-P_PKG        := gno.land/p/gnoswap/dca_order/v0
-R_PKG        := gno.land/r/gnoswap/dca_order
-R_IMPL_PKG   := gno.land/r/gnoswap/dca_order/impl/v0
-SCENARIO_PKG := gno.land/r/gnoswap/scenario/dca_order
-UNIT_PKGS    := $(P_PKG) $(R_PKG) $(R_IMPL_PKG)
+# Packages are discovered from gnomod.toml files, so targets work
+# whichever packages the branch contains (none included).
+UNIT_PKGS     := $(shell python3 misc/setup/setup.py --list-packages)
+SCENARIO_PKGS := $(shell python3 misc/setup/setup.py --list-packages --scenario)
+FMT_DIRS      := $(strip $(foreach d,contracts tests/scenario,$(if $(wildcard $(d)),./$(d)/...)))
 
 # Test logs are shown by default and saved to logs/ (see misc/logrun).
 #   VERBOSE=0  hide per-test lines and scenario println output
@@ -67,11 +67,15 @@ test: test-unit test-scenario ## Run unit and scenario tests
 
 .PHONY: test-unit
 test-unit: check-env setup ## Run unit tests of p/ and r/ packages (RUN=<regex>)
+ifeq ($(strip $(UNIT_PKGS)),)
+	@echo "no packages under contracts/"
+else
 	@$(LOGRUN) unit $(GNO_TEST) $(addprefix ./,$(UNIT_PKGS))
+endif
 
 .PHONY: test-pkg
 test-pkg: check-env setup ## Run tests of one package (PKG=gno.land/..., RUN=<regex>)
-	@test -n "$(PKG)" || { echo "usage: make test-pkg PKG=$(R_IMPL_PKG) [RUN=TestX]"; exit 1; }
+	@test -n "$(PKG)" || { echo "usage: make test-pkg PKG=gno.land/... [RUN=TestX]"; exit 1; }
 	@$(LOGRUN) pkg-$(subst /,_,$(PKG)) $(GNO_TEST) ./$(PKG)
 
 .PHONY: test-scenario
@@ -80,7 +84,7 @@ test-scenario: check-env setup ## Run scenario filetests one by one with their l
 
 .PHONY: update-scenario
 update-scenario: check-env setup ## Rewrite scenario filetest golden output (review the diff!)
-	@$(LOGRUN) update-scenario $(GNO_TEST) --update-golden-tests ./$(SCENARIO_PKG)
+	@$(foreach p,$(SCENARIO_PKGS),$(LOGRUN) update-scenario $(GNO_TEST) --update-golden-tests ./$(p) &&) true
 
 .PHONY: test-integration
 test-integration: check-env setup ## Run txtar integration tests with full node logs (TEST=<name> for one)
@@ -99,15 +103,15 @@ test-all: test test-integration ## Run unit, scenario, and integration tests
 # would drop GnoSwap imports it cannot find.
 .PHONY: fmt
 fmt: check-env ## Format .gno sources
-	@$(GNO) fmt -imports=false -w ./contracts/... ./tests/scenario/...
+	@$(if $(FMT_DIRS),$(GNO) fmt -imports=false -w $(FMT_DIRS),echo "no .gno sources")
 
 .PHONY: fmt-check
 fmt-check: check-env ## Fail if any .gno source is not formatted
-	@$(GNO) fmt -imports=false -diff ./contracts/... ./tests/scenario/...
+	@$(if $(FMT_DIRS),$(GNO) fmt -imports=false -diff $(FMT_DIRS),echo "no .gno sources")
 
 .PHONY: lint
 lint: check-env setup ## Lint local packages
-	@cd $(EXAMPLES_DIR) && $(GNO) lint $(addprefix ./,$(UNIT_PKGS))
+	@$(if $(strip $(UNIT_PKGS)),cd $(EXAMPLES_DIR) && $(GNO) lint $(addprefix ./,$(UNIT_PKGS)),echo "no packages under contracts/")
 
 ##@ Misc
 
@@ -118,6 +122,10 @@ clean: ## Remove tmp/ (pinned checkouts, gno CLI, IDE GNOROOT)
 .PHONY: clean-logs
 clean-logs: ## Remove saved test logs
 	@rm -rf $(LOG_DIR)
+
+# print-VAR prints a make variable, e.g. `make -s print-GNO_VERSION`.
+print-%:
+	@echo '$($*)'
 
 .PHONY: help
 help: ## Show this help
