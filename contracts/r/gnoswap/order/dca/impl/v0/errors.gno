@@ -26,6 +26,7 @@ const (
 	errClaimFirst         = "[GNOSWAP-ORDER-DCA-022] accrued output exceeds a single transfer; claim before cancelling"
 	errPriceDeviation     = "[GNOSWAP-ORDER-DCA-023] pool price deviates from its TWAP"
 	errOracleUnavailable  = "[GNOSWAP-ORDER-DCA-024] pool oracle history unavailable"
+	errNotKeeper          = "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
 	errNoEligiblePool     = "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 )
 

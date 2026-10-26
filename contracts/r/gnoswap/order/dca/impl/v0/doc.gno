@@ -16,6 +16,8 @@
 //     (e.g. a sandwich around the round) is not traded on
 //   - execution gap: a group's next round is at least minExecutionGapBps of
 //     its interval after the previous one, even after a late execution
+//   - keeper roles: gno.land/r/gnoswap/order/keeper can restrict rounds
+//     to accounts holding a keeper role
 //
 // Keepers earn the execution fee of each round, and the storage deposit of
 // the orders they finalize: finished orders are deleted, which refunds their
