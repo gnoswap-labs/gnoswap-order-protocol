@@ -55,6 +55,7 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/access/manager/v0
 loadpkg gno.land/r/gnoswap/order/keeper
 loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/halt
 loadpkg gno.land/r/gnoswap/order/dca
 loadpkg gno.land/r/gnoswap/order/dca/impl/v0
 
