@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
 
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/router"
 )
 
@@ -93,7 +94,22 @@ func (d *dcaOrderImpl) GetGroup(groupID string) (*pdca.Group, error) {
 		return nil, err
 	}
 
-	return group.Clone(), nil
+	return marshal(map[string]*json.Node{
+		"id":              json.StringNode("", group.ID()),
+		"tokenIn":         json.StringNode("", group.TokenIn()),
+		"tokenOut":        json.StringNode("", group.TokenOut()),
+		"interval":        intNode(group.Interval()),
+		"round":           uintNode(group.Round()),
+		"rate":            intNode(group.Rate()),
+		"accX128":         json.StringNode("", group.AccX128().ToString()),
+		"nextExecutionAt": intNode(group.NextExecutionAt()),
+		"lastExecutedAt":  intNode(group.LastExecutedAt()),
+		"lastPoolPath":    json.StringNode("", group.LastPoolPath()),
+		"activeOrders":    intNode(group.ActiveOrders()),
+		"totalAmountIn":   json.StringNode("", group.TotalAmountIn().ToString()),
+		"totalAmountOut":  json.StringNode("", group.TotalAmountOut().ToString()),
+		"executable":      json.BoolNode("", d.isExecutable(group, time.Now().Unix())),
+	})
 }
 
 // GetGroupIDs pages group IDs in key order.
@@ -125,8 +141,13 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 		return nil, makeErrorWithDetails(errInvalidCursor, cursor)
 	}
 
-	currentTimestamp := time.Now().Unix()
-	groupIDs := []string{}
+	// Rounds cannot run while execution or withdrawals are halted.
+	if d.executionHalted() {
+		return ""
+	}
+
+	now := time.Now().Unix()
+	entries := []string{}
 	d.store.GetScheduledGroups().Iterate(start, "", func(key string, value any) bool {
 		if key == start && start != "" {
 			return false
@@ -218,17 +239,15 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                    json.StringNode("", group.ID()),
-		"inputToken":                 json.StringNode("", group.InputToken()),
-		"outputToken":                json.StringNode("", group.OutputToken()),
-		"amountIn":                   intNode(amountIn),
-		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":               json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":          intNode(expectedAmountOut),
-		"executionFeeRate":           intNode(executionFeeRate),
-		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
-		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
-		"candidates":                 json.ArrayNode("", candidateNodes),
+		"groupId":           json.StringNode("", group.ID()),
+		"tokenIn":           json.StringNode("", group.TokenIn()),
+		"tokenOut":          json.StringNode("", group.TokenOut()),
+		"amountIn":          intNode(amountIn),
+		"executionFee":      intNode(executionFee),
+		"executable":        json.BoolNode("", d.isExecutable(group, time.Now().Unix())),
+		"selectedPool":      json.StringNode("", selectedPool),
+		"expectedAmountOut": intNode(expectedOut),
+		"candidates":        json.ArrayNode("", candidateNodes),
 	})
 }
 
@@ -244,11 +263,14 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 	return payoutAmount, err
 }
 
-// isGroupExecutable reports whether the schedule allows
-// the group's next round now.
-// Pools are not quoted here.
-func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
-	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp()
+// isExecutable reports whether the schedule and halts allow
+// the group's next round now. The price guard is not evaluated here.
+func (d *dcaOrderImpl) isExecutable(group *pdca.Group, now int64) bool {
+	return group.Rate() > 0 && now >= group.NextExecutionAt() && !d.executionHalted()
+}
+
+func (d *dcaOrderImpl) executionHalted() bool {
+	return halt.IsHalted(halt.TargetDCA, halt.OperationExecute) || halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw)
 }
 
 // deductRouterFee deducts the router fee, floor(amount * routerFeeRate / 10000),

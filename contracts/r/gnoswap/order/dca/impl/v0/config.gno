@@ -3,6 +3,10 @@ package impl
 import (
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
+
+	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 )
 
 // SetOrderLimits sets the minimum input per execution
@@ -113,8 +117,16 @@ func (d *dcaOrderImpl) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize 
 // SetSlotStep sets the spacing of the slot offsets new orders may use
 // at interval. Existing groups keep their slot.
 // Admin or governance only.
-func (d *dcaOrderImpl) SetSlotStep(_ int, rlm realm, interval int64, slotStep int64) {
-	prev := d.assertIsAdminCall(0, rlm)
+//
+// protocol_fee.AddToProtocolFee accepts only pool, position, router,
+// and staker callers, so fees are withdrawn here until this realm is allowed.
+func (d *dcaOrderImpl) WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64) {
+	access.AssertIsRlmCurrent(0, rlm)
+	common.AssertIsNotHandleNativeCoin()
+	assertIsNotHalted(halt.OperationWithdraw)
+	d.assertIsNotExecuting()
+	prev := rlm.Previous()
+	access.AssertIsAdminOrGovernance(prev.Address())
 
 	config := d.store.GetConfig()
 	assertIsAllowedInterval(config, interval)

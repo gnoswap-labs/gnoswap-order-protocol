@@ -12,6 +12,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/router"
 )
 
@@ -24,6 +25,9 @@ import (
 func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
+	// Owners cannot cancel while withdrawals are halted,
+	// so do not keep selling their escrow either.
+	assertIsNotHalted(halt.OperationExecute, halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
 	if amountOutMin < 0 || expectedAmountIn < 0 {

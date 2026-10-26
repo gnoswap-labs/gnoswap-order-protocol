@@ -6,6 +6,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
 )
 
@@ -27,6 +28,16 @@ func (d *dcaOrderImpl) assertIsAdminCall(_ int, rlm realm) realm {
 func (d *dcaOrderImpl) assertIsNotExecuting() {
 	if d.store.IsExecuting() {
 		panic(makeErrorWithDetails(errReentrant, "group execution in progress").Error())
+	}
+}
+
+// assertIsNotHalted rejects the call while any of operations is halted
+// for DCA orders in gno.land/r/gnoswap/order/halt.
+func assertIsNotHalted(operations ...string) {
+	for _, operation := range operations {
+		if halt.IsHalted(halt.TargetDCA, operation) {
+			panic(makeErrorWithDetails(errHalted, ufmt.Sprintf("operation(%s)", operation)).Error())
+		}
 	}
 }
 
