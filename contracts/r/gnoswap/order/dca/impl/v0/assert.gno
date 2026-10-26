@@ -6,6 +6,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/keeper"
 )
 
 // assertIsAdminCall runs the checks shared by admin entry points
@@ -29,7 +30,17 @@ func (d *dcaOrderImpl) assertIsNotExecuting() {
 	}
 }
 
-// assertIsValidPair checks that inputToken and outputToken differ
+// assertIsAuthorizedKeeper rejects callers that gno.land/r/gnoswap/order/keeper
+// does not allow to run rounds on target, the DCA proxy package path.
+// Rounds are public until admin or governance restricts ExecuteGroup
+// to a keeper role.
+func assertIsAuthorizedKeeper(target string, caller address) {
+	if !keeper.IsAuthorized(target, keeper.SelectorExecuteGroup, caller) {
+		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s)", caller.String())).Error())
+	}
+}
+
+// assertIsValidPair checks that tokenIn and tokenOut differ
 // and that at least one direct pool connects them.
 func assertIsValidPair(inputToken string, outputToken string) {
 	if inputToken == outputToken {
