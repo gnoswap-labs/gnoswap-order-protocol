@@ -1,0 +1,99 @@
+package dca
+
+import (
+	"testing"
+
+	u256 "gno.land/p/gnoswap/uint256/v1"
+	testutils "gno.land/p/nt/testutils/v0"
+	uassert "gno.land/p/nt/uassert/v0"
+)
+
+var testOwner = testutils.TestAddress("alice")
+
+// newTestOrder creates an order of 3 rounds of 100 that joins
+// a group at round 5 with accumulator 42.
+func newTestOrder() (*Group, *Order) {
+	group := newTestGroup()
+	group.SetRound(5)
+	group.SetAccX128(u256.NewUint(42))
+
+	return group, NewOrder(1, testOwner, group, 100, 3, 1_234, 10)
+}
+
+func TestNewOrder(t *testing.T) {
+	tests := []struct {
+		name     string
+		actual   func(o *Order) any
+		expected any
+	}{
+		{name: "id", actual: func(o *Order) any { return o.ID() }, expected: uint64(1)},
+		{name: "owner", actual: func(o *Order) any { return o.Owner().String() }, expected: testOwner.String()},
+		{name: "group id", actual: func(o *Order) any { return o.GroupID() }, expected: newTestGroup().ID()},
+		{name: "amount per execution", actual: func(o *Order) any { return o.AmountPerExecution() }, expected: int64(100)},
+		{name: "total executions", actual: func(o *Order) any { return o.TotalExecutions() }, expected: int64(3)},
+		{name: "joins at the current round", actual: func(o *Order) any { return o.StartRound() }, expected: uint64(5)},
+		{name: "ends after its rounds", actual: func(o *Order) any { return o.EndRound() }, expected: uint64(8)},
+		{name: "debt is the current accumulator", actual: func(o *Order) any { return o.AccDebtX128().ToString() }, expected: "42"},
+		{name: "nothing claimed", actual: func(o *Order) any { return o.ClaimedOut().ToString() }, expected: "0"},
+		{name: "nothing refunded", actual: func(o *Order) any { return o.RefundedIn() }, expected: int64(0)},
+		{name: "status", actual: func(o *Order) any { return o.Status().String() }, expected: "ACTIVE"},
+		{name: "active", actual: func(o *Order) any { return o.IsActive() }, expected: true},
+		{name: "created at", actual: func(o *Order) any { return o.CreatedAt() }, expected: int64(1_234)},
+		{name: "created at height", actual: func(o *Order) any { return o.CreatedAtHeight() }, expected: int64(10)},
+		{name: "not finalized", actual: func(o *Order) any { return o.FinalizedAt() }, expected: int64(0)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, order := newTestOrder()
+
+			uassert.Equal(t, tt.expected, tt.actual(order))
+		})
+	}
+}
+
+func TestOrderDebtIsSnapshot(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(g *Group, o *Order)
+	}{
+		{
+			name:   "group accumulator advances",
+			mutate: func(g *Group, _ *Order) { g.SetAccX128(u256.NewUint(100)) },
+		},
+		{
+			name: "returned debt is changed",
+			mutate: func(_ *Group, o *Order) {
+				debt := o.AccDebtX128()
+				debt.Add(debt, u256.One())
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group, order := newTestOrder()
+			tt.mutate(group, order)
+
+			uassert.Equal(t, "42", order.AccDebtX128().ToString())
+		})
+	}
+}
+
+func TestOrderStatusString(t *testing.T) {
+	tests := []struct {
+		name     string
+		status   OrderStatus
+		expected string
+	}{
+		{name: "active", status: OrderStatusActive, expected: "ACTIVE"},
+		{name: "completed", status: OrderStatusCompleted, expected: "COMPLETED"},
+		{name: "cancelled", status: OrderStatusCancelled, expected: "CANCELLED"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.status.String())
+		})
+	}
+}
