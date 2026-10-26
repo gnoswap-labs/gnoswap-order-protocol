@@ -1,0 +1,21 @@
+// Package keeper is the role-based access realm of the GnoSwap order realms.
+//
+// It owns a manager.State (gno.land/p/gnoswap/order/access/manager/v0).
+// Roles are granted to keeper accounts, and each order realm function
+// (target package path and selector) is assigned the role allowed to call
+// it, or PublicRole for anyone.
+//
+// Administration is not a manager role: every management call is checked
+// against the GnoSwap admin or governance (gno.land/r/gnoswap/access).
+// manager.AdminRole is never granted here.
+//
+// Roles registered at deployment:
+//   - DCAKeeperRole (1): DCA order keepers
+//   - LimitKeeperRole (2): limit order keepers
+//
+// Admin or governance adds custom roles with AddRole.
+//
+// Order realms check authorization with IsAuthorized(target, selector,
+// caller), passing their own package path, or with the non-crossing
+// AssertIsAuthorizedCaller(0, cur, selector), which derives the target from cur.
+package keeper
