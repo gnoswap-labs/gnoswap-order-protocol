@@ -1,0 +1,19 @@
+// Package dca is the GnoSwap DCA (dollar-cost averaging) order realm.
+//
+// Users escrow tokenIn and sell amountPerExecution of it for tokenOut every
+// interval, totalExecutions times. Orders of the same pair and interval form a
+// group that keepers execute in one router swap per round, on the pair's best
+// eligible pool. Output accrues to orders and is paid by Claim, or by keepers
+// through SettleGroup.
+//
+// This package is the permanent entry point. It owns the escrow address, the
+// KV store shared by every version, and the upgrade switch; the business
+// logic lives in a registered implementation (impl/v0).
+//
+// Files:
+//   - proxy.gno: state-changing entry points
+//   - getter.gno: read-only queries
+//   - store.gno: KV store and store keys
+//   - state.gno: realm state and the active implementation
+//   - upgrade.gno: implementation registration and upgrades
+package dca
