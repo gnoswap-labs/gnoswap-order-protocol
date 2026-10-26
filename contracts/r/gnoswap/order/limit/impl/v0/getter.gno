@@ -1,14 +1,12 @@
 package impl
 
 import (
-	"strconv"
 	"strings"
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
-	"gno.land/r/gnoswap/router"
 )
 
 func (l *limitOrderImpl) queryOrder(orderID uint64) *plimit.Order {
@@ -33,8 +31,7 @@ func (l *limitOrderImpl) GetOrderJSON(orderID uint64) string {
 	now := time.Now().Unix()
 	return marshal(map[string]*json.Node{
 		"id": uintNode(order.ID()), "owner": json.StringNode("", order.Owner().String()),
-		"poolPath": json.StringNode("", order.PoolPath()),
-		"tokenIn":  json.StringNode("", order.TokenIn()), "tokenOut": json.StringNode("", order.TokenOut()),
+		"tokenIn": json.StringNode("", order.TokenIn()), "tokenOut": json.StringNode("", order.TokenOut()),
 		"amountIn": intNode(order.AmountIn()), "minAmountOut": intNode(order.MinAmountOut()),
 		"slippageBps": intNode(order.SlippageBps()), "feeBps": intNode(order.FeeBps()),
 		"feeRecipient": json.StringNode("", order.FeeRecipient().String()),
@@ -103,8 +100,8 @@ func (l *limitOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, 
 	return strings.Join(ids, ",")
 }
 
-// GetExecutionQuote reports current fixed-route economic eligibility, not a
-// transaction guarantee. Execution revalidates state and actual balances.
+// GetExecutionQuote reports current direct-pool economic eligibility, not a
+// transaction guarantee. Execution reselects the pool and revalidates balances.
 func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) string {
 	order := l.queryOrder(orderID)
 	if order == nil {
@@ -113,13 +110,13 @@ func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) strin
 	if amountIn == 0 {
 		amountIn = order.RemainingInput()
 	}
-	output, fee, minimum, err := quoteOrder(order, amountIn, time.Now().Unix())
+	poolPath, output, fee, minimum, err := quoteOrder(order, amountIn, time.Now().Unix())
 	reason := ""
 	if err != nil {
 		reason = err.Error()
 	}
 	return marshal(map[string]*json.Node{
-		"orderId": uintNode(order.ID()), "poolPath": json.StringNode("", order.PoolPath()),
+		"orderId": uintNode(order.ID()), "poolPath": json.StringNode("", poolPath),
 		"amountIn": intNode(amountIn), "routerNetOutput": intNode(output),
 		"executionFee": intNode(fee), "userOutput": intNode(output - fee),
 		"minimumUserOutput": intNode(minimum), "executable": json.BoolNode("", err == nil),
@@ -127,39 +124,32 @@ func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) strin
 	})
 }
 
-func quoteOrder(order *plimit.Order, amountIn, now int64) (int64, int64, int64, error) {
+func quoteOrder(order *plimit.Order, amountIn, now int64) (string, int64, int64, int64, error) {
 	if err := validateExecution(order, amountIn, now); err != nil {
-		return 0, 0, 0, err
+		return "", 0, 0, 0, err
 	}
 	minimum, err := order.MinimumUserOutput(amountIn)
 	if err != nil {
-		return 0, 0, 0, err
+		return "", 0, 0, 0, err
 	}
-	inputString, outputString, err := router.DrySwapRoute(order.TokenIn(), order.TokenOut(), strconv.FormatInt(amountIn, 10), "EXACT_IN", buildOrderRoutePath(order), "100", "0")
+	selected, err := selectOrderPool(order, amountIn)
 	if err != nil {
-		return 0, 0, minimum, err
+		return "", 0, 0, minimum, err
 	}
-	input, err := parseRouterAmount(inputString)
-	if err != nil || input != amountIn {
-		return 0, 0, minimum, plimit.ErrInvalidFillAmount
+	output := selected.quoteOut
+	if output > plimit.MaxInt64-order.GrossOutput() {
+		return selected.poolPath, output, 0, minimum, plimit.ErrAmountOverflow
 	}
 	// DrySwapRoute already deducts the Router fee; never subtract it twice.
-	output, err := parseRouterAmount(outputString)
-	if err != nil {
-		return 0, 0, minimum, plimit.ErrInsufficientOutput
-	}
-	if output > plimit.MaxInt64-order.GrossOutput() {
-		return output, 0, minimum, plimit.ErrAmountOverflow
-	}
 	cumulativeFee, err := plimit.CumulativeExecutionFee(order.GrossOutput()+output, order.FeeBps())
 	if err != nil {
-		return output, 0, minimum, err
+		return selected.poolPath, output, 0, minimum, err
 	}
 	fee := cumulativeFee - order.ExecutionFee()
 	if output-fee < minimum {
-		return output, fee, minimum, plimit.ErrSlippageExceeded
+		return selected.poolPath, output, fee, minimum, plimit.ErrSlippageExceeded
 	}
-	return output, fee, minimum, nil
+	return selected.poolPath, output, fee, minimum, nil
 }
 
 func marshal(fields map[string]*json.Node) string {

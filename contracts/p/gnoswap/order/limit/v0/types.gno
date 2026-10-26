@@ -19,12 +19,11 @@ type ILimitOrder interface {
 
 // ILimitOrderManager covers owner-facing order operations.
 type ILimitOrderManager interface {
-	// CreateOrder escrows amountIn of tokenIn for a swap on poolPath,
+	// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
 	// snapshotting the current execution fee and its recipient.
 	CreateOrder(
 		_ int,
 		rlm realm,
-		poolPath string,
 		tokenIn string,
 		tokenOut string,
 		amountIn int64,
@@ -40,8 +39,8 @@ type ILimitOrderManager interface {
 
 // ILimitOrderExecutor covers permissionless execution and cleanup.
 type ILimitOrderExecutor interface {
-	// ExecuteOrder fills amountIn of an order through its fixed pool and pays
-	// the owner and the snapshotted fee recipient. Anyone may call it.
+	// ExecuteOrder fills amountIn of an order through its best executable
+	// direct pool at execution time and pays the owner and snapshotted fee recipient.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)

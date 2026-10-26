@@ -25,10 +25,9 @@ func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string {
 }
 
 // GetExecutionQuote returns, as JSON, how ExecuteOrder(orderID, amountIn)
-// would trade now: the fixed pool, the input, the Router-net output,
-// the order fee, the owner-net output, the owner minimum, and the reason
-// the fill is ineligible, if any. amountIn 0 quotes the remaining input.
-// It does not execute.
+// would trade now: the best executable direct pool, input, Router-net output,
+// order fee, owner-net output, owner minimum, and any ineligibility reason.
+// amountIn 0 quotes the remaining input. It does not execute.
 func GetExecutionQuote(orderID uint64, amountIn int64) string {
 	return getImplementation().GetExecutionQuote(orderID, amountIn)
 }

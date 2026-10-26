@@ -84,7 +84,7 @@ func TestUpgradeImplRejected(cur realm, t *testing.T) {
 // the tests never call it.
 type stubLimitOrder struct{}
 
-func (*stubLimitOrder) CreateOrder(_ int, rlm realm, poolPath, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) uint64 {
+func (*stubLimitOrder) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) uint64 {
 	return 0
 }
 

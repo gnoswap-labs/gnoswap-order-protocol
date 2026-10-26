@@ -55,7 +55,7 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	poolPath := pool.GetPoolPath(barPath, fooPath, fee500)
+	expectedQuotePoolPath := pool.GetPoolPath(barPath, fooPath, fee500)
 
 	// Admin policy changes affect new orders; each order retains its own fee.
 	testing.SetRealm(adminRealm)
@@ -71,11 +71,12 @@ func main(cur realm) {
 	devopsBarBefore := bar.BalanceOf(devopsAddr)
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	oldOrderID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 	eq(uint64(1), oldOrderID)
 	eq("30", field(lo.GetOrderJSON(oldOrderID), "feeBps"))
+	ok(!strings.Contains(lo.GetOrderJSON(oldOrderID), `"poolPath"`), "order JSON must not store a fixed pool")
 
 	testing.SetRealm(adminRealm)
 	lo.SetExecutionFeeBps(cross(cur), 10)
@@ -85,7 +86,7 @@ func main(cur realm) {
 	bobFooBefore := foo.BalanceOf(bobAddr)
 	bobBarBefore := bar.BalanceOf(bobAddr)
 	newOrderID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 	eq(uint64(2), newOrderID)
@@ -117,7 +118,7 @@ func main(cur realm) {
 	quoteOutput := parseInt(field(quote, "routerNetOutput"))
 	quoteFee := feeFor(quoteOutput, 30)
 	eq("1", field(quote, "orderId"))
-	eq(poolPath, field(quote, "poolPath"))
+	eq(expectedQuotePoolPath, field(quote, "poolPath"))
 	eq("1000", field(quote, "amountIn"))
 	eq(intToString(quoteFee), field(quote, "executionFee"))
 	eq(intToString(quoteOutput-quoteFee), field(quote, "userOutput"))

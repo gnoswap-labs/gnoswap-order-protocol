@@ -52,7 +52,6 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	poolPath := pool.GetPoolPath(barPath, fooPath, fee500)
 
 	testing.SetRealm(adminRealm)
 	lo.SetMaxCleanupBatch(cross(cur), 2)
@@ -68,20 +67,20 @@ func main(cur realm) {
 
 	// A live and a terminal record precede the expired records in ID order.
 	firstID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 	terminalID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 	firstExpiredAt := time.Now().Unix() + 600
 	partialID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		1000, 900, 0, firstExpiredAt,
 	)
 	lastExpiredID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		2000, 1800, 0, firstExpiredAt,
 	)
 	eq(uint64(1), firstID)

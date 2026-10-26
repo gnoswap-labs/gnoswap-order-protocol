@@ -30,7 +30,6 @@ func (s OrderStatus) String() string {
 type Order struct {
 	id       uint64
 	owner    address
-	poolPath string
 	tokenIn  string
 	tokenOut string
 
@@ -52,11 +51,10 @@ type Order struct {
 
 // NewOrder creates an active order. feeBps and feeRecipient are the
 // execution fee terms snapshotted for the order's lifetime.
-// Pool, token, and deadline policy are validated by the implementation.
+// Token and deadline policy are validated by the implementation.
 func NewOrder(
 	id uint64,
 	owner address,
-	poolPath string,
 	tokenIn string,
 	tokenOut string,
 	amountIn int64,
@@ -83,7 +81,6 @@ func NewOrder(
 	return &Order{
 		id:           id,
 		owner:        owner,
-		poolPath:     poolPath,
 		tokenIn:      tokenIn,
 		tokenOut:     tokenOut,
 		amountIn:     amountIn,
@@ -99,7 +96,6 @@ func NewOrder(
 
 func (o *Order) ID() uint64              { return o.id }
 func (o *Order) Owner() address          { return o.owner }
-func (o *Order) PoolPath() string        { return o.poolPath }
 func (o *Order) TokenIn() string         { return o.tokenIn }
 func (o *Order) TokenOut() string        { return o.tokenOut }
 func (o *Order) AmountIn() int64         { return o.amountIn }

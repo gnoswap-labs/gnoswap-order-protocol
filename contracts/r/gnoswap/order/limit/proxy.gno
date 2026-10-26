@@ -1,20 +1,20 @@
 package limit
 
-// CreateOrder escrows amountIn of tokenIn and records an order that sells it
-// for tokenOut on poolPath, and returns its ID.
+// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
+// and returns its ID. The best executable pool is selected at execution time.
 //
 // The caller must first approve Address() for amountIn.
 // The execution fee and its recipient in effect now are snapshotted
 // into the order (see GetConfigJSON).
 //
 // Parameters:
-//   - poolPath: the fixed pool every fill trades on; it must pair tokenIn and tokenOut.
+//   - tokenIn: registered input token.
+//   - tokenOut: distinct registered output token with an existing direct pool.
 //   - minAmountOut: owner-net output for the full amountIn.
 //   - slippageBps: tolerance below minAmountOut (max 1000).
 //   - expiredAt: unix seconds, within the configured order deadlines.
 func CreateOrder(
 	cur realm,
-	poolPath string,
 	tokenIn string,
 	tokenOut string,
 	amountIn int64,
@@ -22,7 +22,7 @@ func CreateOrder(
 	slippageBps int64,
 	expiredAt int64,
 ) uint64 {
-	return getImplementation().CreateOrder(0, cur, poolPath, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
+	return getImplementation().CreateOrder(0, cur, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
 }
 
 // CancelOrder refunds the remaining input and closes the order.

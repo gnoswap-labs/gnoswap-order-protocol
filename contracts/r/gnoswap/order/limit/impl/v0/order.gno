@@ -10,9 +10,9 @@ import (
 	lo "gno.land/r/gnoswap/order/limit"
 )
 
-func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, poolPath, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) uint64 {
+func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) uint64 {
 	prev := l.assertIsCall(0, rlm)
-	order, err := l.createOrder(0, rlm, prev.Address(), poolPath, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
+	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -20,9 +20,9 @@ func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, poolPath, tokenIn, tokenO
 	return order.ID()
 }
 
-func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, poolPath, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) (*plimit.Order, error) {
+func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) (*plimit.Order, error) {
 	now := time.Now().Unix()
-	if err := l.validateCreateOrder(poolPath, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt, now); err != nil {
+	if err := l.validateCreateOrder(tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt, now); err != nil {
 		return nil, err
 	}
 	orderID := l.store.GetNextOrderID()
@@ -30,7 +30,7 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, poolPath, 
 		return nil, plimit.ErrAmountOverflow
 	}
 	feeRecipient := access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	order, err := plimit.NewOrder(orderID, owner, poolPath, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, l.store.GetConfig().ExecutionFeeBps(), feeRecipient, now, expiredAt)
+	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, l.store.GetConfig().ExecutionFeeBps(), feeRecipient, now, expiredAt)
 	if err != nil {
 		return nil, err
 	}

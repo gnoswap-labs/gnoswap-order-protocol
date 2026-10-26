@@ -59,7 +59,6 @@ func main(cur realm) {
 	mustMint(inputLedger, aliceAddr, 30_000_000)
 	mustMint(outputLedger, aliceAddr, 30_000_000)
 
-	poolPath := pool.GetPoolPath(inputTokenKey, outputTokenKey, fee500)
 	timeout := time.Now().Unix() + 3600
 	orderExpiry := time.Now().Unix() + 86400
 
@@ -96,32 +95,32 @@ func main(cur realm) {
 	outputAllowanceBefore := outputToken.Allowance(aliceAddr, lo.Address())
 
 	assertInvalidRegistryOrderNoEffects(
-		0, cur, poolPath, "gno.land/r/demo/main", outputTokenKey,
+		0, cur, "gno.land/r/demo/main", outputTokenKey,
 		"[GNOSWAP-ORDER-LIMIT-002]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)
 	assertInvalidRegistryOrderNoEffects(
-		0, cur, poolPath, inputTokenKey, "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
+		0, cur, inputTokenKey, "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
 		"[GNOSWAP-ORDER-LIMIT-003]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)
 	assertInvalidRegistryOrderNoEffects(
-		0, cur, poolPath, "gno.land/r/demo/main.UNREGISTERED", outputTokenKey,
+		0, cur, "gno.land/r/demo/main.UNREGISTERED", outputTokenKey,
 		"[GNOSWAP-ORDER-LIMIT-002]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)
 	assertInvalidRegistryOrderNoEffects(
-		0, cur, poolPath, inputTokenKey, "gno.land/r/demo/main.UNREGISTERED",
+		0, cur, inputTokenKey, "gno.land/r/demo/main.UNREGISTERED",
 		"[GNOSWAP-ORDER-LIMIT-003]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)
 
 	forwardOrderID := lo.CreateOrder(
-		cross(cur), poolPath, inputTokenKey, outputTokenKey,
+		cross(cur), inputTokenKey, outputTokenKey,
 		1000, 900, 0, orderExpiry,
 	)
 	eq(uint64(1), forwardOrderID)
@@ -133,7 +132,6 @@ func main(cur realm) {
 	eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
 	eq(inputTokenKey, field(lo.GetOrderJSON(forwardOrderID), "tokenIn"))
 	eq(outputTokenKey, field(lo.GetOrderJSON(forwardOrderID), "tokenOut"))
-	eq(poolPath, field(lo.GetOrderJSON(forwardOrderID), "poolPath"))
 	eq("1", lo.GetOrderIDs(0, 10))
 
 	aliceOutputBeforeFill := outputToken.BalanceOf(aliceAddr)
@@ -178,7 +176,7 @@ func main(cur realm) {
 	inputEscrowBefore = inputToken.BalanceOf(lo.Address())
 	outputEscrowBefore = outputToken.BalanceOf(lo.Address())
 	reverseOrderID := lo.CreateOrder(
-		cross(cur), poolPath, outputTokenKey, inputTokenKey,
+		cross(cur), outputTokenKey, inputTokenKey,
 		1000, 900, 0, orderExpiry,
 	)
 	eq(uint64(2), reverseOrderID)
@@ -190,7 +188,6 @@ func main(cur realm) {
 	eq(int64(0), inputToken.Allowance(aliceAddr, lo.Address()))
 	eq(outputTokenKey, field(lo.GetOrderJSON(reverseOrderID), "tokenIn"))
 	eq(inputTokenKey, field(lo.GetOrderJSON(reverseOrderID), "tokenOut"))
-	eq(poolPath, field(lo.GetOrderJSON(reverseOrderID), "poolPath"))
 	eq("1,2", lo.GetOrderIDs(0, 10))
 
 	aliceInputBeforeReverseFill := inputToken.BalanceOf(aliceAddr)
@@ -240,7 +237,6 @@ func approveFactoryToken(cur realm, ledger *grc20.PrivateLedger, spender address
 func assertInvalidRegistryOrderNoEffects(
 	_ int,
 	rlm realm,
-	poolPath string,
 	inputTokenKey string,
 	outputTokenKey string,
 	code string,
@@ -256,7 +252,7 @@ func assertInvalidRegistryOrderNoEffects(
 	expiredAt int64,
 ) {
 	aborts(0, rlm, code, func() {
-		lo.CreateOrder(cross(rlm), poolPath, inputTokenKey, outputTokenKey, 1000, 900, 0, expiredAt)
+		lo.CreateOrder(cross(rlm), inputTokenKey, outputTokenKey, 1000, 900, 0, expiredAt)
 	})
 	eq(inputBalance, inputToken.BalanceOf(owner))
 	eq(outputBalance, outputToken.BalanceOf(owner))

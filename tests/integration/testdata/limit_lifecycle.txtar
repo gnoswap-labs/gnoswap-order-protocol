@@ -70,9 +70,12 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
 stdout 'feeBps\\":\\"50'
 
 # A permissionless execution uses typed int64 results and pays the owner now.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400)"
+stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
+stdout '"key":"poolPath","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\") >= 360"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
@@ -106,10 +109,16 @@ stdout '\("" string\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(0 int64\)'
 
-# Unlike filetest revive, a failed node transaction rolls back the swap,
-# allowances and escrow. Keep this assertion at the real transaction layer.
+# The best quote is below the order's owner-net minimum, so execution rejects
+# before Router. Verify the failed transaction preserves escrow/order state and
+# still allows the owner to refund it at the real transaction layer.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0)"
+stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
+stdout 'executable\\":false'
+stdout 'error\\":\\"\[GNOSWAP-ORDER-LIMIT-018\]'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-018'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
@@ -137,7 +146,6 @@ import (
 func main(cur realm) {
     lo.CreateOrder(
         cross(cur),
-        "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500",
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
         1000, 900, 0, time.Now().Unix()+3600,
     )
@@ -154,7 +162,6 @@ import (
 func main(cur realm) {
     lo.CreateOrder(
         cross(cur),
-        "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500",
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
         1000, 10000, 0, time.Now().Unix()+3600,
     )

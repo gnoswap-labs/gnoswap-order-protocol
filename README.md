@@ -22,7 +22,7 @@ the bought token accrues to the order and can be claimed at any time.
 
 ## Limit orders
 
-Limit orders escrow input for a specified pool and exchange ratio. Fills are partial or full, and `ExecuteOrder` is permissionless; the limit-order realm does not apply limit-specific keeper authorization or halt hooks. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
+Limit orders escrow input for a token pair and owner-net minimum. At quote time and for every partial or full fill, they choose the direct pool with the highest valid Router-net output across supported fee tiers (ties prefer the lower fee); selection is recomputed, with no TWAP or multi-hop routing. Creation only requires an existing direct pool, even when it has no executable liquidity. `ExecuteOrder` is permissionless and the limit-order realm does not apply limit-specific keeper authorization or halt hooks. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
 
 ## Design
 

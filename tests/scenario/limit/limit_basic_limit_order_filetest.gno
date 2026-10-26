@@ -62,9 +62,8 @@ func main(cur realm) {
 	devopsBarBefore := bar.BalanceOf(devopsAddr)
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	escrowBefore := foo.BalanceOf(lo.Address())
-	poolPath := pool.GetPoolPath(barPath, fooPath, fee500)
 	orderID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 
@@ -72,10 +71,12 @@ func main(cur realm) {
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
 	createdOrderJSON := lo.GetOrderJSON(orderID)
+	if strings.Contains(createdOrderJSON, `"poolPath"`) {
+		panic("order JSON must not include a fixed pool path")
+	}
 	eq("1000", field(createdOrderJSON, "amountIn"))
 	eq("900", field(createdOrderJSON, "minAmountOut"))
 	eq("0", field(createdOrderJSON, "slippageBps"))
-	eq(poolPath, field(createdOrderJSON, "poolPath"))
 	eq(fooPath, field(createdOrderJSON, "tokenIn"))
 	eq(barPath, field(createdOrderJSON, "tokenOut"))
 	eq("50", field(createdOrderJSON, "feeBps"))

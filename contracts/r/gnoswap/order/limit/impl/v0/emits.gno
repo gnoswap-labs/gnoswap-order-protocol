@@ -12,7 +12,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
 		"LimitOrderCreated",
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
 		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
-		"poolPath", order.PoolPath(), "tokenIn", order.TokenIn(), "tokenOut", order.TokenOut(),
+		"tokenIn", order.TokenIn(), "tokenOut", order.TokenOut(),
 		"amountIn", utils.FormatInt(order.AmountIn()), "minAmountOut", utils.FormatInt(order.MinAmountOut()),
 		"slippageBps", utils.FormatInt(order.SlippageBps()),
 		"createdAt", utils.FormatInt(order.CreatedAt()), "expiredAt", utils.FormatInt(order.ExpiredAt()),
@@ -20,11 +20,11 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
 	)
 }
 
-func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, amountIn, routerOutput, fee int64) {
+func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, poolPath string, amountIn, routerOutput, fee int64) {
 	chain.Emit(
 		"LimitOrderFilled",
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
-		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
+		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()), "poolPath", poolPath,
 		"tokenIn", order.TokenIn(), "tokenOut", order.TokenOut(),
 		"amountIn", utils.FormatInt(amountIn), "routerNetOutput", utils.FormatInt(routerOutput),
 		"userOutput", utils.FormatInt(routerOutput-fee), "executionFee", utils.FormatInt(fee),

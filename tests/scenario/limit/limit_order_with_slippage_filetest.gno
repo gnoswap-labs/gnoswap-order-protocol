@@ -57,7 +57,6 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	poolPath := pool.GetPoolPath(barPath, fooPath, fee500)
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -68,7 +67,7 @@ func main(cur realm) {
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	fooEscrowBefore := foo.BalanceOf(lo.Address())
 	slippageOrderID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		10000, 9500, 100, time.Now().Unix()+86400,
 	)
 	eq(uint64(1), slippageOrderID)
@@ -77,7 +76,6 @@ func main(cur realm) {
 	eq("10000", field(orderJSON, "amountIn"))
 	eq("9500", field(orderJSON, "minAmountOut"))
 	eq("100", field(orderJSON, "slippageBps"))
-	eq(poolPath, field(orderJSON, "poolPath"))
 	eq(fooPath, field(orderJSON, "tokenIn"))
 	eq(barPath, field(orderJSON, "tokenOut"))
 	eq("50", field(orderJSON, "feeBps"))
@@ -109,7 +107,7 @@ func main(cur realm) {
 	keeperFooBeforeReverse := foo.BalanceOf(keeperAddr)
 	barEscrowBeforeReverse := bar.BalanceOf(lo.Address())
 	reverseOrderID := lo.CreateOrder(
-		cross(cur), poolPath, barPath, fooPath,
+		cross(cur), barPath, fooPath,
 		1000, 900, 100, time.Now().Unix()+86400,
 	)
 	eq(uint64(2), reverseOrderID)
@@ -134,7 +132,7 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	fooBeforeExactOrder := foo.BalanceOf(aliceAddr)
 	exactOrderID := lo.CreateOrder(
-		cross(cur), poolPath, fooPath, barPath,
+		cross(cur), fooPath, barPath,
 		10000, 9500, 0, time.Now().Unix()+86400,
 	)
 	eq(uint64(3), exactOrderID)
@@ -159,10 +157,10 @@ func main(cur realm) {
 	ok(strings.Contains(quote, `"executable":false`), "moved market must make the exact-price order ineligible")
 	eq("9500", field(quote, "minimumUserOutput"))
 	eq("10000", field(lo.GetOrderJSON(exactOrderID), "remainingInput"))
-	// revive catches the abort but does not roll back VM storage. Transaction
-	// rollback of escrow and accounting is checked on a real node in lifecycle.txtar.
+	// revive catches the pre-Router minimum abort but does not roll back VM state;
+	// the node lifecycle checks transaction-layer escrow/order/refund rollback.
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ROUTER-001]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-018]", func() {
 		lo.ExecuteOrder(cross(cur), exactOrderID, 10000)
 	})
 }
