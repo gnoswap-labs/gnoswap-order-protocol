@@ -1,0 +1,15 @@
+// Package impl is the v0 implementation of the GnoSwap DCA order realm.
+// It registers itself with gno.land/r/gnoswap/order/dca at init.
+//
+// Files:
+//   - order.gno: CreateOrder, CancelOrder, Claim
+//   - execute.gno: ExecuteGroup and the router swap
+//   - pool_selection.gno: choosing the pool of a round
+//   - settlement.gno: SettleGroup
+//   - getter.gno: read-only queries
+//   - assert.gno, utils.gno: shared checks and helpers
+//
+// Keepers earn the storage deposit of the orders they finalize:
+// finished orders are deleted, which refunds their deposit
+// to the transaction signer.
+package impl

@@ -1,0 +1,64 @@
+package impl
+
+import (
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	ufmt "gno.land/p/nt/ufmt/v0"
+)
+
+// assertIsNotExecuting rejects re-entry from the swap
+// into any state-changing entry point.
+func (d *dcaOrderImpl) assertIsNotExecuting() {
+	if d.store.IsExecuting() {
+		panic(makeErrorWithDetails(errReentrant, "group execution in progress").Error())
+	}
+}
+
+// assertIsValidPair checks that tokenIn and tokenOut differ
+// and that at least one direct pool connects them.
+func assertIsValidPair(tokenIn string, tokenOut string) {
+	if tokenIn == tokenOut {
+		panic(makeErrorWithDetails(errInvalidToken, ufmt.Sprintf("tokenIn and tokenOut are both %s", tokenIn)).Error())
+	}
+
+	if len(candidatePools(tokenIn, tokenOut)) == 0 {
+		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no pool for %s -> %s", tokenIn, tokenOut)).Error())
+	}
+}
+
+// assertIsAllowedInterval checks that new orders may use interval.
+func assertIsAllowedInterval(config *pdca.Config, interval int64) {
+	if !config.IsAllowedInterval(interval) {
+		panic(makeErrorWithDetails(errInvalidInterval, ufmt.Sprintf("interval(%d)", interval)).Error())
+	}
+}
+
+// assertIsValidOrderSize checks the order against the configured limits.
+func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, totalExecutions int64) {
+	if amountPerExecution < config.MinAmountPerExecution() {
+		panic(makeErrorWithDetails(
+			errInvalidAmount,
+			ufmt.Sprintf("amountPerExecution(%d) must be >= %d", amountPerExecution, config.MinAmountPerExecution()),
+		).Error())
+	}
+
+	if totalExecutions <= 0 || totalExecutions > config.MaxTotalExecutions() {
+		panic(makeErrorWithDetails(
+			errInvalidExecutions,
+			ufmt.Sprintf("totalExecutions(%d) must be in [1, %d]", totalExecutions, config.MaxTotalExecutions()),
+		).Error())
+	}
+}
+
+// assertIsOrderOwner checks that caller owns the order.
+func assertIsOrderOwner(order *pdca.Order, caller address) {
+	if order.Owner() != caller {
+		panic(makeErrorWithDetails(errNotOrderOwner, ufmt.Sprintf("orderId(%d)", order.ID())).Error())
+	}
+}
+
+// assertIsActiveOrder checks that the order is still active.
+func assertIsActiveOrder(order *pdca.Order) {
+	if !order.IsActive() {
+		panic(makeErrorWithDetails(errOrderNotActive, ufmt.Sprintf("orderId(%d) status(%s)", order.ID(), order.Status())).Error())
+	}
+}
