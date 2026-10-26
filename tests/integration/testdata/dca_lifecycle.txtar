@@ -52,6 +52,8 @@ loadpkg gno.land/r/gnoswap/pool/v1
 loadpkg gno.land/r/gnoswap/position/v1
 loadpkg gno.land/r/gnoswap/router/v1
 
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
 loadpkg gno.land/p/gnoswap/order/dca/v0
 loadpkg gno.land/r/gnoswap/order/dca
 loadpkg gno.land/r/gnoswap/order/dca/impl/v0
@@ -120,10 +122,39 @@ stdout '"type":"DCAGroupExecuted"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(2000 int64\)'
 
-## A keeper claims the group's orders; output goes to the owner without Claim.
-## One log covers the order's three rounds, so nothing is released after round 1
-## (dca_claim_group_orders_refund.txtar checks the refund of released logs)
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+## The next round is not due before the interval passes
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-010'
+
+## Keeper roles: only the admin restricts rounds; then only DCA keepers run them
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func SetTargetFunctionRole -args "gno.land/r/gnoswap/order/dca" -args ExecuteGroup -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'unauthorized'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func SetTargetFunctionRole -args "gno.land/r/gnoswap/order/dca" -args ExecuteGroup -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"TargetFunctionRoleUpdated"'
+
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-DCA-025'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleGranted"'
+
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/keeper.HasRole(1, \"$user1_user_addr\")"
+stdout '\(true bool\)'
+
+## A DCA keeper passes the role check; the round itself is not due yet
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-DCA-010'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func RevokeRole -args 1 -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleRevoked"'
+
+## Rounds are public again
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func SetTargetFunctionRole -args "gno.land/r/gnoswap/order/dca" -args ExecuteGroup -args 18446744073709551615 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+## A keeper settles the group; output goes to the owner without Claim
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SettleGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1 int\)'
 stdout '\(0 uint64\)'
 stdout '"type":"DCAOrderClaimed"'
