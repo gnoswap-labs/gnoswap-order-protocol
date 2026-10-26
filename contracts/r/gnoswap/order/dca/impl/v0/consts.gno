@@ -7,9 +7,36 @@ import (
 const bptreeFanout = dca.DefaultBPTreeFanout
 
 const (
+	// maxCreationFeeBps caps the prepaid creation fee at 10%.
+	maxCreationFeeBps int64 = 1_000
+
+	// maxExecutionFeeBps caps the per-round executor fee at 0.5%.
+	maxExecutionFeeBps int64 = 50
+
+	// hardMaxTotalExecutions bounds the configurable rounds per order.
+	hardMaxTotalExecutions int64 = 1_000_000
+
+	// Execution guard bounds.
+	maxTwapWindow       int64 = 24 * 60 * 60
+	maxTickDeviationCap int64 = 887_272 // MAX_TICK
+
+	// Bounds of an allowed interval: one minute to one year.
+	minIntervalBound int64 = 60
+	maxIntervalBound int64 = 365 * 24 * 60 * 60
+
+	// hardMaxSettleBatch bounds the configurable SettleGroup batch.
+	hardMaxSettleBatch int64 = 500
+
+	defaultCreationFeeBps        int64 = 0
+	defaultExecutionFeeBps       int64 = 0
 	defaultMinAmountPerExecution int64 = 1
 	defaultMaxTotalExecutions    int64 = 10_000
-	defaultMaxSettleBatch        int64 = 50
+
+	// Starting values for the execution guards; tune per deployment.
+	defaultTwapWindow         int64 = 5 * 60
+	defaultMaxTickDeviation   int64 = 200 // about 2%
+	defaultMinExecutionGapBps int64 = 5_000
+	defaultMaxSettleBatch     int64 = 50
 )
 
 // Intervals new orders may use after deployment, in seconds.

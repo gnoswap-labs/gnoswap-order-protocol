@@ -1,7 +1,7 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - keeper settlement: SettleGroup pays owners without Claim,
-// in pages bounded by maxOrders. Orders added or cancelled
+// in pages bounded by maxOrders and maxSettleBatch. Orders added or cancelled
 // between pages are neither skipped nor paid twice, and finished orders leave
 // the settlement index.
 
@@ -40,6 +40,9 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
+
+	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
+	twapWarmupHeights int64 = 61
 )
 
 var (
@@ -113,7 +116,9 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	eq(int64(0), dca.Claim(cross(cur), id1))
 
-	println("[SCENARIO] 6. Finished orders are completed and leave the index")
+	println("[SCENARIO] 6. maxSettleBatch caps a page; finished orders are completed and leave the index")
+	testing.SetRealm(adminRealm)
+	dca.SetMaxSettleBatch(cross(cur), 2)
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
 	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
@@ -125,12 +130,12 @@ func main(cur realm) {
 	cursor = 0
 	pages := 0
 	for {
-		settled, cursor = settle(cur, cursor, 2)
+		settled, cursor = settle(cur, cursor, 100)
 		pages++
 		if cursor == 0 {
 			break
 		}
-		eq(2, settled)
+		eq(2, settled) // capped at maxSettleBatch, not 100
 	}
 	eq(3, pages)
 	assertBalances()
@@ -218,6 +223,11 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
+
+	// Grow the oracle buffer and let a full TWAP window pass,
+	// so the default price guard can evaluate rounds.
+	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
+	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:
@@ -226,7 +236,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating
 // [SCENARIO] 4. Dave joined after round 1, so the last page pays nothing
 // [SCENARIO] 5. Settled orders have nothing left to claim
-// [SCENARIO] 6. Finished orders are completed and leave the index
+// [SCENARIO] 6. maxSettleBatch caps a page; finished orders are completed and leave the index
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
 // [INFO] rounds out: 5687 6182 paid: 11864 left in escrow: 5
 // [SCENARIO] done

@@ -51,11 +51,16 @@ func GetExecutableGroups(cursor string, count int) string {
 }
 
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the selected pool, the expected output
+// now: its input, the executor's fee, the selected pool, the expected output
 // after the router fee, and every candidate pool's quote or ineligibility
 // reason. "" if the group does not exist.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 func GetExecutionQuote(groupID string) string {
 	return getImplementation().GetExecutionQuote(groupID)
+}
+
+// GetPendingFee returns the unwithdrawn creation fees of a token.
+func GetPendingFee(tokenPath string) int64 {
+	return getImplementation().GetPendingFee(tokenPath)
 }

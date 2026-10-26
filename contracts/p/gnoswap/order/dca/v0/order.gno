@@ -43,6 +43,7 @@ type Order struct {
 	accDebtX128 *u256.Uint // group accumulator at the last settlement
 	claimedOut  *u256.Uint // lifetime output paid; 256-bit so it never overflows
 	refundedIn  int64      // unsold input refunded on cancel
+	feePaid     int64      // prepaid creation fee, in the input token
 
 	status      OrderStatus
 	cancelRound uint64 // group round at cancellation, 0 unless cancelled
@@ -60,6 +61,7 @@ func NewOrder(
 	group *Group,
 	amountPerExecution int64,
 	totalExecutions int64,
+	feePaid int64,
 	createdAt int64,
 	createdAtHeight int64,
 ) *Order {
@@ -73,6 +75,7 @@ func NewOrder(
 		accDebtX128:        group.AccX128(), // already a copy
 		claimedOut:         u256.Zero(),
 		refundedIn:         0,
+		feePaid:            feePaid,
 		status:             OrderStatusActive,
 		createdAt:          createdAt,
 		createdAtH:         createdAtHeight,
@@ -90,6 +93,7 @@ func (o *Order) EndRound() uint64            { return o.endRound }
 func (o *Order) AccDebtX128() *u256.Uint     { return o.accDebtX128.Clone() }
 func (o *Order) ClaimedOut() *u256.Uint      { return o.claimedOut.Clone() }
 func (o *Order) RefundedIn() int64           { return o.refundedIn }
+func (o *Order) FeePaid() int64              { return o.feePaid }
 func (o *Order) Status() OrderStatus         { return o.status }
 func (o *Order) CreatedAt() int64            { return o.createdAt }
 func (o *Order) CreatedAtHeight() int64      { return o.createdAtH }

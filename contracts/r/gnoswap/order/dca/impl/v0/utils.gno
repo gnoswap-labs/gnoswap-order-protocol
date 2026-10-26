@@ -137,3 +137,12 @@ func (d *dcaOrderImpl) getOrderWithGroup(orderID uint64) (*pdca.Order, *pdca.Gro
 
 	return order, group, nil
 }
+
+func (d *dcaOrderImpl) pendingFee(tokenPath string) int64 {
+	value := d.store.GetPendingFees().Get(tokenPath)
+	if value == nil {
+		return 0
+	}
+
+	return value.(int64)
+}

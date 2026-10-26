@@ -28,6 +28,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "orders by group", has: func(s pdca.IDCAOrderStore) bool { return s.HasOrdersByGroup() }},
 		{name: "groups", has: func(s pdca.IDCAOrderStore) bool { return s.HasGroups() }},
 		{name: "scheduled groups", has: func(s pdca.IDCAOrderStore) bool { return s.HasScheduledGroups() }},
+		{name: "pending fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingFees() }},
 		{name: "next order id", has: func(s pdca.IDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s pdca.IDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "executing flag", has: func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() }},
@@ -78,6 +79,12 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasScheduledGroups() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetScheduledGroups() },
 		},
+		{
+			name: "pending fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingFees() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingFees() },
+		},
 	}
 
 	for _, tt := range tests {
@@ -107,7 +114,7 @@ func TestStoreValues(cur realm, t *testing.T) {
 		{
 			name: "config",
 			set: func(s pdca.IDCAOrderStore, rlm realm) error {
-				return s.SetConfig(0, rlm, pdca.NewConfig(2, 100, []int64{60}))
+				return s.SetConfig(0, rlm, pdca.NewConfig(0, 2, 100, []int64{60}))
 			},
 			actual:   func(s pdca.IDCAOrderStore) any { return s.GetConfig().MinAmountPerExecution() },
 			expected: int64(2),
@@ -185,7 +192,7 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 		{
 			name: "config",
 			set: func(s pdca.IDCAOrderStore, rlm realm) error {
-				return s.SetConfig(0, rlm, pdca.NewConfig(2, 100, []int64{60}))
+				return s.SetConfig(0, rlm, pdca.NewConfig(0, 2, 100, []int64{60}))
 			},
 			has: func(s pdca.IDCAOrderStore) bool { return s.HasConfig() },
 		},

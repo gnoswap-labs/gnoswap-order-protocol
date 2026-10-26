@@ -16,11 +16,16 @@ const (
 	errGroupNotFound      = "[GNOSWAP-ORDER-DCA-009] group not found"
 	errGroupNotExecutable = "[GNOSWAP-ORDER-DCA-010] group is not executable"
 	errSwapMismatch       = "[GNOSWAP-ORDER-DCA-011] swap result mismatch"
+	errInvalidConfig      = "[GNOSWAP-ORDER-DCA-012] invalid config"
+	errInvalidAddress     = "[GNOSWAP-ORDER-DCA-013] invalid address"
+	errInsufficientFee    = "[GNOSWAP-ORDER-DCA-014] insufficient pending fee"
 	errInvalidState       = "[GNOSWAP-ORDER-DCA-015] invalid accounting state"
 	errOverflow           = "[GNOSWAP-ORDER-DCA-016] overflow"
 	errReentrant          = "[GNOSWAP-ORDER-DCA-017] reentrant call during group execution"
 	errInvalidCursor      = "[GNOSWAP-ORDER-DCA-020] invalid cursor"
 	errClaimFirst         = "[GNOSWAP-ORDER-DCA-022] accrued output exceeds a single transfer; claim before cancelling"
+	errPriceDeviation     = "[GNOSWAP-ORDER-DCA-023] pool price deviates from its TWAP"
+	errOracleUnavailable  = "[GNOSWAP-ORDER-DCA-024] pool oracle history unavailable"
 	errNoEligiblePool     = "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 )
 

@@ -13,12 +13,14 @@ import (
 type IDCAOrder interface {
 	IDCAOrderManager
 	IDCAOrderExecutor
+	IDCAOrderAdmin
 	IDCAOrderGetter
 }
 
 // IDCAOrderManager covers owner-facing order operations.
 type IDCAOrderManager interface {
 	// CreateOrder escrows amountPerExecution*totalExecutions of tokenIn,
+	// plus the prepaid creation fee,
 	// and joins the (tokenIn, tokenOut, interval) group.
 	CreateOrder(
 		_ int,
@@ -41,7 +43,8 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry point.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote.
+	// on the eligible pool with the best quote,
+	// after paying the execution fee to the caller.
 	// amountOutMin (0 disables it) is the floor quoted for expectedAmountIn.
 	// If the group rate changed before execution,
 	// the floor is scaled to the actual input.
@@ -55,6 +58,32 @@ type IDCAOrderExecutor interface {
 	SettleGroup(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrders int) (settled int, nextCursor uint64)
 }
 
+// IDCAOrderAdmin covers admin/governance configuration.
+type IDCAOrderAdmin interface {
+	// SetCreationFeeBps sets the creation fee, in bps of an order's total input.
+	SetCreationFeeBps(_ int, rlm realm, feeBps int64)
+	// SetExecutionFeeBps sets the executor's fee, in bps of a round's input.
+	SetExecutionFeeBps(_ int, rlm realm, feeBps int64)
+	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
+	// orders may use; existing orders keep their interval.
+	AddAllowedInterval(_ int, rlm realm, interval int64)
+	RemoveAllowedInterval(_ int, rlm realm, interval int64)
+	// SetOrderLimits sets the minimum input per round and maximum rounds per order.
+	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxTotalExecutions int64)
+	// WithdrawFee transfers prepaid creation fees to recipient.
+	WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64)
+
+	// SetPriceGuard configures the TWAP price guard of ExecuteGroup.
+	// A twapWindow of 0 disables it.
+	SetPriceGuard(_ int, rlm realm, twapWindow int64, maxTickDeviation int64)
+	// SetExecutionGap sets the minimum gap between a group's rounds,
+	// in bps of its interval.
+	SetExecutionGap(_ int, rlm realm, minExecutionGapBps int64)
+
+	// SetMaxSettleBatch caps the orders one SettleGroup call examines.
+	SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
+}
+
 // IDCAOrderGetter covers read-only queries.
 // JSON getters are meant for off-chain keepers and indexers.
 type IDCAOrderGetter interface {
@@ -62,6 +91,7 @@ type IDCAOrderGetter interface {
 	GetGroupJSON(groupID string) string
 	GetConfigJSON() string
 	GetClaimable(orderID uint64) int64
+	GetPendingFee(tokenPath string) int64
 	GetGroupIDs(offset int, count int) string
 	GetExecutableGroups(cursor string, count int) string
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
@@ -88,6 +118,10 @@ type IDCAOrderStore interface {
 	HasScheduledGroups() bool
 	GetScheduledGroups() *bptree.BPTree
 	SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error
+
+	HasPendingFees() bool
+	GetPendingFees() *bptree.BPTree
+	SetPendingFees(_ int, rlm realm, fees *bptree.BPTree) error
 
 	HasNextOrderID() bool
 	GetNextOrderID() uint64

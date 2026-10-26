@@ -23,8 +23,13 @@ func (d *dcaOrderImpl) GetConfigJSON() string {
 	}
 
 	return marshal(map[string]*json.Node{
+		"creationFeeBps":        intNode(config.CreationFeeBps()),
+		"executionFeeBps":       intNode(config.ExecutionFeeBps()),
 		"minAmountPerExecution": intNode(config.MinAmountPerExecution()),
 		"maxTotalExecutions":    intNode(config.MaxTotalExecutions()),
+		"twapWindow":            intNode(config.TwapWindow()),
+		"maxTickDeviation":      intNode(config.MaxTickDeviation()),
+		"minExecutionGapBps":    intNode(config.MinExecutionGapBps()),
 		"maxSettleBatch":        intNode(config.MaxSettleBatch()),
 		"allowedIntervals":      json.ArrayNode("", intervals),
 	})
@@ -65,6 +70,7 @@ func (d *dcaOrderImpl) GetOrderJSON(orderID uint64) string {
 		"claimedOut":         json.StringNode("", order.ClaimedOut().ToString()),
 		"claimable":          json.StringNode("", claimable.ToString()),
 		"refundedIn":         intNode(order.RefundedIn()),
+		"feePaid":            intNode(order.FeePaid()),
 		"status":             json.StringNode("", order.Status().String()),
 		"createdAt":          intNode(order.CreatedAt()),
 		"createdAtHeight":    intNode(order.CreatedAtHeight()),
@@ -176,7 +182,7 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) string {
 // GetExecutableGroups lists due groups after the cursor entry.
 // The schedule index is ordered by next execution time,
 // so the scan stops at the first group that is not yet due.
-// Pools are not quoted; a listed round may still revert.
+// The price guard is not evaluated; a listed round may still revert.
 func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) string {
 	if count <= 0 {
 		return ""
@@ -208,7 +214,7 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) string {
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
-// Every pool is quoted here, even a single one,
+// Every eligible pool is quoted here, even a single one,
 // so the selection and output match ExecuteGroup in the same block.
 func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	group, err := d.getGroup(groupID)
@@ -216,14 +222,19 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		return ""
 	}
 
+	config := d.store.GetConfig()
 	amountIn := group.Rate()
+	executionFee, err := pdca.ExecutionFee(amountIn, config.ExecutionFeeBps())
+	if err != nil {
+		panic(err.Error())
+	}
 	selectedPool := ""
 	expectedOut := int64(0)
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
 		swapFee := router.GetSwapFee()
-		selected, candidates := selectPool(group.TokenIn(), group.TokenOut(), amountIn, true)
+		selected, candidates := selectPool(config, group.TokenIn(), group.TokenOut(), amountIn-executionFee, true)
 		if selected != nil {
 			selectedPool = selected.poolPath
 			expectedOut = afterRouterFee(selected.quoteOut, swapFee)
@@ -249,11 +260,17 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"tokenIn":           json.StringNode("", group.TokenIn()),
 		"tokenOut":          json.StringNode("", group.TokenOut()),
 		"amountIn":          intNode(amountIn),
+		"executionFee":      intNode(executionFee),
 		"executable":        json.BoolNode("", isExecutable(group, time.Now().Unix())),
 		"selectedPool":      json.StringNode("", selectedPool),
 		"expectedAmountOut": intNode(expectedOut),
 		"candidates":        json.ArrayNode("", candidateNodes),
 	})
+}
+
+// GetPendingFee returns the unwithdrawn creation fees of a token.
+func (d *dcaOrderImpl) GetPendingFee(tokenPath string) int64 {
+	return d.pendingFee(tokenPath)
 }
 
 // owedOutput returns all output an order has accrued and not been paid.
@@ -283,7 +300,7 @@ func claimable(order *pdca.Order, group *pdca.Group) (int64, error) {
 }
 
 // isExecutable reports whether the schedule allows
-// the group's next round now. Pools are not quoted here.
+// the group's next round now. The price guard is not evaluated here.
 func isExecutable(group *pdca.Group, now int64) bool {
 	return group.Rate() > 0 && now >= group.NextExecutionAt()
 }

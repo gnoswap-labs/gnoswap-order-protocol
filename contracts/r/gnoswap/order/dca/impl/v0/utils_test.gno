@@ -22,7 +22,7 @@ func newTestGroup() *pdca.Group {
 // newTestOrder adds an order and its end-round mark to group,
 // as CreateOrder does.
 func newTestOrder(group *pdca.Group, rate int64, totalExecutions int64) *pdca.Order {
-	order := pdca.NewOrder(1, testutils.TestAddress("alice"), group, rate, totalExecutions, 1_000, 1)
+	order := pdca.NewOrder(1, testutils.TestAddress("alice"), group, rate, totalExecutions, 0, 1_000, 1)
 
 	mark := group.GetOrCreateRoundMark(order.EndRound())
 	mark.SetEndingRate(mark.EndingRate() + rate)

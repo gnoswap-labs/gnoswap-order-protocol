@@ -6,10 +6,18 @@
 //   - execute.gno: ExecuteGroup and the router swap
 //   - pool_selection.gno: choosing the pool of a round
 //   - settlement.gno: SettleGroup
+//   - config.gno: admin configuration and fee withdrawal
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// Keepers earn the storage deposit of the orders they finalize:
-// finished orders are deleted, which refunds their deposit
-// to the transaction signer.
+// ExecuteGroup sells at a pool's spot price, so it is guarded:
+//   - price guard: a pool is eligible only while its spot tick is within
+//     maxTickDeviation of its TWAP, so a price moved inside the same block
+//     (e.g. a sandwich around the round) is not traded on
+//   - execution gap: a group's next round is at least minExecutionGapBps of
+//     its interval after the previous one, even after a late execution
+//
+// Keepers earn the execution fee of each round, and the storage deposit of
+// the orders they finalize: finished orders are deleted, which refunds their
+// deposit to the transaction signer.
 package impl

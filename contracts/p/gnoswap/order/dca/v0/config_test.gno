@@ -18,7 +18,7 @@ func testIntervals() []int64 {
 }
 
 func newTestConfig(intervals []int64) *Config {
-	return NewConfig(1, 10, intervals)
+	return NewConfig(0, 1, 10, intervals)
 }
 
 // assertIntervals checks the allowed intervals of config, in order.
@@ -56,6 +56,36 @@ func TestConfigSetters(t *testing.T) {
 			set:      func(c *Config) { c.SetMaxSettleBatch(30) },
 			get:      func(c *Config) int64 { return c.MaxSettleBatch() },
 			expected: 30,
+		},
+		{
+			name:     "creation fee bps",
+			set:      func(c *Config) { c.SetCreationFeeBps(30) },
+			get:      func(c *Config) int64 { return c.CreationFeeBps() },
+			expected: 30,
+		},
+		{
+			name:     "execution fee bps",
+			set:      func(c *Config) { c.SetExecutionFeeBps(10) },
+			get:      func(c *Config) int64 { return c.ExecutionFeeBps() },
+			expected: 10,
+		},
+		{
+			name:     "twap window",
+			set:      func(c *Config) { c.SetTwapWindow(600) },
+			get:      func(c *Config) int64 { return c.TwapWindow() },
+			expected: 600,
+		},
+		{
+			name:     "max tick deviation",
+			set:      func(c *Config) { c.SetMaxTickDeviation(100) },
+			get:      func(c *Config) int64 { return c.MaxTickDeviation() },
+			expected: 100,
+		},
+		{
+			name:     "min execution gap bps",
+			set:      func(c *Config) { c.SetMinExecutionGapBps(2_500) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapBps() },
+			expected: 2_500,
 		},
 	}
 
@@ -113,6 +143,86 @@ func TestConfigAllowedIntervalsAreCopied(t *testing.T) {
 			tt.mutate(input, config)
 
 			assertIntervals(t, testIntervals(), config)
+		})
+	}
+}
+
+func TestConfigAddAllowedInterval(t *testing.T) {
+	tests := []struct {
+		name          string
+		interval      int64
+		expectedError error
+		expected      []int64
+	}{
+		{
+			name:     "inserted in ascending order",
+			interval: 120,
+			expected: []int64{testMinute, 120, testHour, testDay, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:     "appended after the largest",
+			interval: 365 * testDay,
+			expected: append(testIntervals(), 365*testDay),
+		},
+		{
+			name:          "already allowed",
+			interval:      testHour,
+			expectedError: ErrIntervalExists,
+			expected:      testIntervals(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newTestConfig(testIntervals())
+
+			err := config.AddAllowedInterval(tt.interval)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				uassert.NoError(t, err)
+			}
+			assertIntervals(t, tt.expected, config)
+		})
+	}
+}
+
+func TestConfigRemoveAllowedInterval(t *testing.T) {
+	tests := []struct {
+		name          string
+		interval      int64
+		expectedError error
+		expected      []int64
+	}{
+		{
+			name:     "removes the first interval",
+			interval: testMinute,
+			expected: []int64{testHour, testDay, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:     "removes a middle interval",
+			interval: testDay,
+			expected: []int64{testMinute, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "not allowed",
+			interval:      120,
+			expectedError: ErrIntervalNotFound,
+			expected:      testIntervals(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newTestConfig(testIntervals())
+
+			err := config.RemoveAllowedInterval(tt.interval)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				uassert.NoError(t, err)
+			}
+			assertIntervals(t, tt.expected, config)
 		})
 	}
 }

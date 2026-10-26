@@ -39,6 +39,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
 		"totalExecutions", utils.FormatInt(order.TotalExecutions()),
 		"depositAmount", utils.FormatInt(depositAmount),
+		"feeAmount", utils.FormatInt(order.FeePaid()),
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
 		"accDebtX128", order.AccDebtX128().ToString(),
@@ -58,6 +59,7 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"tokenOut", group.TokenOut(),
 		"round", utils.FormatUint(group.Round()),
 		"amountIn", utils.FormatInt(result.amountIn),
+		"executionFee", utils.FormatInt(result.executionFee),
 		"amountOut", utils.FormatInt(result.amountOut),
 		"accX128", group.AccX128().ToString(),
 		"endedRate", utils.FormatInt(result.endedRate),
@@ -112,5 +114,38 @@ func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, g
 		"accDebtX128", order.AccDebtX128().ToString(),
 		"status", order.Status().String(),
 		"groupRate", utils.FormatInt(group.Rate()),
+	)
+}
+
+func emitConfigUpdated(prevAddr address, prevRealm string, key string, prevValue int64, newValue int64) {
+	chain.Emit(
+		"DCAConfigUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"key", key,
+		"prevValue", utils.FormatInt(prevValue),
+		"newValue", utils.FormatInt(newValue),
+	)
+}
+
+func emitFeeWithdrawn(prevAddr address, prevRealm string, tokenPath string, recipient address, amount int64, remaining int64) {
+	chain.Emit(
+		"DCAFeeWithdrawn",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"tokenPath", tokenPath,
+		"recipient", recipient.String(),
+		"amount", utils.FormatInt(amount),
+		"remaining", utils.FormatInt(remaining),
+	)
+}
+
+func emitAllowedIntervalUpdated(prevAddr address, prevRealm string, interval int64, allowed bool) {
+	chain.Emit(
+		"DCAAllowedIntervalUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"interval", utils.FormatInt(interval),
+		"allowed", utils.FormatBool(allowed),
 	)
 }

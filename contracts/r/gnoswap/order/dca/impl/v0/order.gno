@@ -13,7 +13,7 @@ import (
 	"gno.land/r/gnoswap/common"
 )
 
-// CreateOrder escrows the order input
+// CreateOrder escrows the order input and the prepaid creation fee,
 // and adds the order's per-round amount to its group.
 // The order takes part in the group's next totalExecutions rounds only.
 func (d *dcaOrderImpl) CreateOrder(
@@ -65,7 +65,12 @@ func (d *dcaOrderImpl) createOrder(
 	amountPerExecution int64,
 	totalExecutions int64,
 ) (*pdca.Order, *pdca.Group, bool, int64, error) {
-	depositAmount := gnsmath.SafeMulInt64(amountPerExecution, totalExecutions)
+	totalAmount := gnsmath.SafeMulInt64(amountPerExecution, totalExecutions)
+	feeAmount, err := pdca.CreationFee(totalAmount, d.store.GetConfig().CreationFeeBps())
+	if err != nil {
+		return nil, nil, false, 0, err
+	}
+	depositAmount := gnsmath.SafeAddInt64(totalAmount, feeAmount)
 
 	now := time.Now().Unix()
 	groups := d.store.GetGroups()
@@ -94,7 +99,7 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, err
 	}
 
-	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, totalExecutions, now, runtime.ChainHeight())
+	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, totalExecutions, feeAmount, now, runtime.ChainHeight())
 
 	mark := group.GetOrCreateRoundMark(order.EndRound())
 	mark.SetEndingRate(gnsmath.SafeAddInt64(mark.EndingRate(), amountPerExecution))
@@ -108,6 +113,10 @@ func (d *dcaOrderImpl) createOrder(
 	d.store.GetOrders().Set(pdca.OrderKey(orderID), order)
 	d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(owner, orderID), orderID)
 	d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(groupID, orderID), orderID)
+
+	if feeAmount > 0 {
+		d.store.GetPendingFees().Set(tokenIn, gnsmath.SafeAddInt64(d.pendingFee(tokenIn), feeAmount))
+	}
 
 	// Pull funds last; a failure reverts every write above.
 	common.SafeGRC20TransferFrom(0, rlm, tokenIn, owner, rlm.Address(), depositAmount)

@@ -15,6 +15,7 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		{name: "order", actual: func(d *dcaOrderImpl) any { return d.GetOrderJSON(1) }, expected: ""},
 		{name: "group", actual: func(d *dcaOrderImpl) any { return d.GetGroupJSON("missing") }, expected: ""},
 		{name: "claimable", actual: func(d *dcaOrderImpl) any { return d.GetClaimable(1) }, expected: int64(0)},
+		{name: "pending fee", actual: func(d *dcaOrderImpl) any { return d.GetPendingFee(testFooPath) }, expected: int64(0)},
 		{name: "group ids", actual: func(d *dcaOrderImpl) any { return d.GetGroupIDs(0, 10) }, expected: ""},
 		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { return d.GetGroupIDs(-1, 10) }, expected: ""},
 		{name: "executable groups", actual: func(d *dcaOrderImpl) any { return d.GetExecutableGroups("", 10) }, expected: ""},

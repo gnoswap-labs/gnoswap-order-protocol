@@ -38,7 +38,7 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 		panic(err.Error())
 	}
 
-	result, err := d.executeRound(0, rlm, group, expectedAmountIn, amountOutMin)
+	result, err := d.executeRound(0, rlm, prev.Address(), group, expectedAmountIn, amountOutMin)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -50,14 +50,15 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 
 // roundResult describes one executed round.
 type roundResult struct {
-	scheduledAt int64
-	amountIn    int64
-	amountOut   int64
-	endedRate   int64
+	scheduledAt  int64
+	amountIn     int64
+	executionFee int64
+	amountOut    int64
+	endedRate    int64
 }
 
 // executeRound runs the group's next round: it checks the schedule, picks
-// the pool, swaps, and credits the accumulator.
+// the pool, swaps, credits the accumulator, and pays the executor's fee.
 //
 // Checks-effects-interactions:
 // the round, schedule, and next rate are written before the router call,
@@ -66,10 +67,12 @@ type roundResult struct {
 func (d *dcaOrderImpl) executeRound(
 	_ int,
 	rlm realm,
+	executor address,
 	group *pdca.Group,
 	expectedAmountIn int64,
 	amountOutMin int64,
 ) (roundResult, error) {
+	config := d.store.GetConfig()
 	now := time.Now().Unix()
 
 	amountIn := group.Rate()
@@ -87,7 +90,15 @@ func (d *dcaOrderImpl) executeRound(
 		)
 	}
 
-	selected, err := selectRoundPool(group, amountIn)
+	// The executor's fee comes out of the round input;
+	// orders share the fee and the output in proportion to their input.
+	executionFee, err := pdca.ExecutionFee(amountIn, config.ExecutionFeeBps())
+	if err != nil {
+		return roundResult{}, err
+	}
+	swapIn := amountIn - executionFee
+
+	selected, err := selectRoundPool(config, group, swapIn)
 	if err != nil {
 		return roundResult{}, err
 	}
@@ -112,9 +123,14 @@ func (d *dcaOrderImpl) executeRound(
 		endedRate = mark.EndingRate()
 	}
 
-	// Move to the next slot without the ending rate.
+	// Move to the next slot without the ending rate,
+	// at least the execution gap after now.
 	// A group with no rate left drops out of the schedule index.
-	next := pdca.NextExecutionAfter(scheduledAt, now, group.Interval())
+	minGap, err := pdca.ExecutionGap(group.Interval(), config.MinExecutionGapBps())
+	if err != nil {
+		return roundResult{}, err
+	}
+	next := pdca.NextExecutionSlot(scheduledAt, now, group.Interval(), minGap)
 	if err := d.reschedule(group, gnsmath.SafeSubInt64(amountIn, endedRate), next); err != nil {
 		return roundResult{}, err
 	}
@@ -122,7 +138,7 @@ func (d *dcaOrderImpl) executeRound(
 	if err := d.store.SetExecuting(0, rlm, true); err != nil {
 		return roundResult{}, err
 	}
-	amountOut, err := swapExactIn(0, rlm, group, selected.fee, amountIn, amountOutMin, now)
+	amountOut, err := swapExactIn(0, rlm, group, selected.fee, swapIn, amountOutMin, now)
 	if err != nil {
 		return roundResult{}, err
 	}
@@ -148,11 +164,16 @@ func (d *dcaOrderImpl) executeRound(
 	group.SetTotalAmountIn(u256.Zero().Add(group.TotalAmountIn(), u256.NewUint(uint64(amountIn))))
 	group.SetTotalAmountOut(u256.Zero().Add(group.TotalAmountOut(), u256.NewUint(uint64(amountOut))))
 
+	if executionFee > 0 {
+		common.SafeGRC20Transfer(0, rlm, group.TokenIn(), executor, executionFee)
+	}
+
 	return roundResult{
-		scheduledAt: scheduledAt,
-		amountIn:    amountIn,
-		amountOut:   amountOut,
-		endedRate:   endedRate,
+		scheduledAt:  scheduledAt,
+		amountIn:     amountIn,
+		executionFee: executionFee,
+		amountOut:    amountOut,
+		endedRate:    endedRate,
 	}, nil
 }
 
