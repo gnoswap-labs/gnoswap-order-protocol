@@ -391,19 +391,22 @@ independent of GnoSwap's halt levels. Each target has an `execute` and a
   `GetTargets()` lists them.
 - `SetHalted(target, operation, halted)` (admin or governance) turns a switch
   on or off for one target, or for every target with `target` = `all`.
-- An operation is halted for DCA when the `dca` or the `all` switch is on.
+- An operation is halted for a realm when its own target or `all` is on.
 
-| Operation | Blocks in DCA |
-| --- | --- |
-| `execute` | `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `WithdrawCreationFee`, and also `CreateOrder` and `ExecuteGroup` |
+| Operation | Blocks in DCA | Blocks in limit |
+| --- | --- | --- |
+| `execute` | `ExecuteGroup` | `ExecuteOrder` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `WithdrawCreationFee`, and also `CreateOrder` and `ExecuteGroup` | `CreateOrder`, `ExecuteOrder`, `CancelOrder`, `CleanupExpiredOrders` |
 
-A `withdraw` halt also stops deposits and rounds, so no funds are escrowed or
-sold while owners cannot withdraw them. While rounds are halted,
-`GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
-`"executable":false`.
+A `withdraw` halt also stops deposits and fills, so no funds are escrowed or
+sold while owners cannot withdraw them. During an `execute` halt, deposits and
+refunds remain available. DCA's `GetExecutableGroups` lists nothing and
+`GetExecutionQuote` reports `"executable":false` when execution is halted;
+limit's `GetExecutionQuote` reports `executable: false` with the blocking halt
+reason. Reads, configuration, and implementation upgrades remain available.
 The switches are reported by `halt.IsHalted(target, operation)` and
-`halt.GetHaltedJSON(target)`; halted calls fail with `028`.
+`halt.GetHaltedJSON(target)`; halted calls fail with `GNOSWAP-ORDER-DCA-028`
+or `GNOSWAP-ORDER-LIMIT-028`.
 
 The order halt is separate from GnoSwap's protocol fee halt: while GnoSwap halts
 protocol fee collection, rounds still run and the protocol fee waits in

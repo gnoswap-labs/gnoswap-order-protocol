@@ -13,6 +13,8 @@ package limit
 //   - minAmountOut: owner-net output for the full amountIn.
 //   - slippageBps: tolerance below minAmountOut (max 1000).
 //   - expiredAt: unix seconds, within the configured order deadlines.
+//
+// Reverts while withdrawals are halted for limit orders.
 func CreateOrder(
 	cur realm,
 	tokenIn string,
@@ -29,7 +31,7 @@ func CreateOrder(
 // A past-expiry order is closed as expired and still refunds.
 // It returns the refunded input.
 //
-// Owner only.
+// Owner only. Reverts while withdrawals are halted for limit orders.
 func CancelOrder(cur realm, orderID uint64) int64 {
 	return getImplementation().CancelOrder(0, cur, orderID)
 }
@@ -38,6 +40,7 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // The immediate caller must be authorized by the shared keeper policy.
 // Output is paid to the owner immediately, net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
+// Reverts while execution or withdrawals are halted for limit orders.
 func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
 	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn)
 }
@@ -49,6 +52,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
 // One call examines at most min(maxOrders, maxCleanupBatch) orders after
 // startAfterOrderID, in ID order. It returns the number of orders expired and
 // the cursor for the next call; repeat until the cursor is 0.
+// Reverts while withdrawals are halted for limit orders.
 func CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
 	return getImplementation().CleanupExpiredOrders(0, cur, startAfterOrderID, maxOrders)
 }

@@ -7,6 +7,7 @@ import (
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/router"
 )
@@ -14,6 +15,7 @@ import (
 // ExecuteOrder returns input consumed and Router-net output before the order fee.
 func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
+	assertIsNotHalted(halt.OperationExecute, halt.OperationWithdraw)
 	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
 	order, err := l.getOrder(orderID)
 	if err != nil {

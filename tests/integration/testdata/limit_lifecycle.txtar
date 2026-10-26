@@ -25,6 +25,7 @@ loadpkg gno.land/r/gnoswap/rbac/v1
 loadpkg gno.land/r/gnoswap/common
 loadpkg gno.land/r/gnoswap/common/v1
 loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
 loadpkg gno.land/r/gnoswap/referral/v1
 loadpkg gno.land/r/gnoswap/gns
 loadpkg gno.land/r/gnoswap/gnft
@@ -90,6 +91,16 @@ stdout '\(1000 int64\)'
 # Once the realm holds the role, a non-keeper signer can call through it.
 # This proves authorization uses the immediate caller and the proxy target.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_relay.gno
+
+# An execute halt overrides an authorized consumer realm and marks quotes blocked.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args execute -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400)"
+stdout 'executable\\":false'
+stdout 'GNOSWAP-ORDER-LIMIT-028'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args execute -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
 gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
@@ -98,6 +109,25 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(600 int64\)'
+
+# A withdraw halt blocks all escrow movement without changing settled terms.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
+stdout 'filledInput\\":\\"400'
+stdout 'refundedInput\\":\\"0'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9000 int64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-017'

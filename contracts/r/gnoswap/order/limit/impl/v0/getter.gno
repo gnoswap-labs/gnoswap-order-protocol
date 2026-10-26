@@ -7,6 +7,7 @@ import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
+	"gno.land/r/gnoswap/order/halt"
 )
 
 func (l *limitOrderImpl) queryOrder(orderID uint64) *plimit.Order {
@@ -100,8 +101,8 @@ func (l *limitOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, 
 	return strings.Join(ids, ",")
 }
 
-// GetExecutionQuote reports current direct-pool economic eligibility, not a
-// transaction guarantee. Execution reselects the pool and revalidates balances.
+// GetExecutionQuote reports direct-pool economics and halt eligibility without
+// caller authorization. Execution reselects the pool and revalidates balances.
 func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) string {
 	order := l.queryOrder(orderID)
 	if order == nil {
@@ -125,6 +126,9 @@ func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) strin
 }
 
 func quoteOrder(order *plimit.Order, amountIn, now int64) (string, int64, int64, int64, error) {
+	if err := validateNotHalted(halt.OperationExecute, halt.OperationWithdraw); err != nil {
+		return "", 0, 0, 0, err
+	}
 	if err := validateExecution(order, amountIn, now); err != nil {
 		return "", 0, 0, 0, err
 	}

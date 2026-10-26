@@ -34,6 +34,19 @@ Authorization uses the immediate caller, not the transaction origin or implement
 
 Owner cancellation and public expiry cleanup do not require a keeper role. Quotes remain caller-agnostic: `executable` does not imply that the caller is authorized. Check `keeper.IsAuthorized` separately when preparing a fill transaction.
 
+## Halt policy
+
+`gno.land/r/gnoswap/order/halt` controls two independent operations for the `limit` target. A switch is effective when either `limit` or `all` is halted; DCA-specific switches do not affect limit orders.
+
+| Halted operation | Blocked entry points | Still available |
+| --- | --- | --- |
+| `execute` | `ExecuteOrder` | Creation, owner cancellation, public expiry cleanup, queries, administration |
+| `withdraw` | `CreateOrder`, `ExecuteOrder`, `CancelOrder`, `CleanupExpiredOrders` | Queries, configuration, implementation upgrades |
+
+A withdrawal halt also blocks deposits and sales: funds must not enter escrow or be sold while owners cannot recover them. Expired orders remain pending until refunds resume; lifting a halt does not itself send a refund. Reads do not change stored status. Administration remains subject to its normal authorization and reentry guards.
+
+Halted operations fail with `GNOSWAP-ORDER-LIMIT-028` and the blocking operation. `GetExecutionQuote` reports `executable: false` and the same reason while execution or withdrawals are halted. It does not check the querying caller's keeper role.
+
 ## Price and fees
 
 At quote time and before every fill, the order examines supported direct-pool fee tiers in ascending fee order. Candidates that fail dry-quote, cannot consume the full input, or return zero output are skipped. From the remaining candidates, it chooses the greatest Router-net output; ties prefer the lower fee. The quote and each fill repeat selection, so newly created pools and changed liquidity can affect an existing order. Limit orders do not use TWAP or multi-hop routing. The quote exposes the selected canonical `poolPath`; `LimitOrderFilled` records the route actually used.
@@ -99,7 +112,7 @@ func GetExecutionQuote(orderID uint64, amountIn int64) string
 - JSON numbers, including IDs and timestamps, are strings to preserve 64-bit precision in clients; boolean flags are JSON booleans.
 - ID getters return comma-separated IDs strictly greater than `startAfterID`, in numeric order, including terminal history. Start at 0, then pass the last returned ID. Nonpositive counts return `""`; counts above 100 are clamped.
 - Cleanup examines at most `min(maxOrders, maxCleanupBatch)` records, including terminal and unexpired orders. It returns a nonzero `nextCursor` while more records remain, and 0 when exhausted. Continue when the cursor is nonzero even if `expired` is zero.
-- `GetExecutionQuote` returns `""` for an unknown order. It reports the currently selected `poolPath` (empty if no candidate is usable), requested `amountIn`, `routerNetOutput`, incremental `executionFee`, `userOutput`, `minimumUserOutput`, `executable`, and `error`. It does not execute or reserve liquidity. `executable` is an economic assessment, not a transaction guarantee: execution rechecks state, balances, and downstream restrictions.
+- `GetExecutionQuote` returns `""` for an unknown order. It reports the currently selected `poolPath` (empty when no pool is selected), requested `amountIn`, `routerNetOutput`, incremental `executionFee`, `userOutput`, `minimumUserOutput`, `executable`, and `error`. It does not execute or reserve liquidity. `executable` considers economics and shared halt policy, but not keeper identity; it is not a transaction guarantee. Execution rechecks authorization, state, balances, and downstream restrictions.
 
 ### Events and errors
 
@@ -113,7 +126,7 @@ Limit-order errors use stable `[GNOSWAP-ORDER-LIMIT-NNN]` codes. Expected intern
 contracts/p/gnoswap/order/limit/v0/       # domain types, interfaces, helpers, unit tests
 contracts/r/gnoswap/order/limit/           # permanent proxy, store, upgrade guard, unit tests
 contracts/r/gnoswap/order/limit/impl/v0/   # implementation and unit tests
-tests/scenario/limit/                     # eight limit_*_filetest.gno scenarios
+tests/scenario/limit/                     # nine limit_*_filetest.gno scenarios
 tests/integration/testdata/limit_lifecycle.txtar
 ```
 
@@ -121,9 +134,9 @@ tests/integration/testdata/limit_lifecycle.txtar
 
 The pure-domain tests cover proportional rounding, cumulative fee boundaries, overflow, expiry, refund-once behavior, and numeric/owner key ordering. Proxy tests cover store write authorization, extension isolation, and upgrade guards.
 
-The eight filetests in `tests/scenario/limit/` cover lifecycle and balances, factory-token registry keys, fee snapshots and configuration authorization, same-version upgrades, bounded expiry cleanup, historical pagination, slippage in both directions, dynamic direct-pool selection including an empty candidate and a pool created between fills, and keeper grant/revoke, role remapping, target-closure boundaries, and intermediary-realm authorization. Assertions panic on failure.
+The nine filetests in `tests/scenario/limit/` cover lifecycle and balances, factory-token registry keys, fee snapshots and configuration authorization, same-version upgrades, bounded expiry cleanup, historical pagination, slippage in both directions, dynamic direct-pool selection including an empty candidate and a pool created between fills, keeper grant/revoke, role remapping, target closure, independent/global halt switches, refund resumption, and DCA/limit isolation. Assertions panic on failure.
 
-The node lifecycle fixture at `tests/integration/testdata/limit_lifecycle.txtar` submits real local transactions and checks the dynamic node ABI, typed results, selected quote/fill `poolPath`, partial-fill payout, owner-only cancellation and refunds, fee snapshots across configuration changes and upgrades, paged history, and rollback/refund after the quote rejects with `GNOSWAP-ORDER-LIMIT-016` before Router. A deployed consumer realm proves immediate-caller authorization in both directions: a keeper signer cannot bypass an unauthorized realm, and an authorized realm can fill for a non-keeper signer. Run it with:
+The node lifecycle fixture at `tests/integration/testdata/limit_lifecycle.txtar` submits real local transactions and checks the dynamic node ABI, typed results, selected quote/fill `poolPath`, partial-fill payout, owner-only cancellation and refunds, fee snapshots across configuration changes and upgrades, paged history, and rollback/refund after the quote rejects with `GNOSWAP-ORDER-LIMIT-016` before Router. A deployed consumer realm proves immediate-caller authorization in both directions: a keeper signer cannot bypass an unauthorized realm, and an authorized realm can fill for a non-keeper signer. Execute/withdraw halt transactions check quote eligibility, unchanged escrow/accounting on rejection, and resumed fills and refunds. Run it with:
 
 ```sh
 make test-integration TEST=order_limit_lifecycle
@@ -131,4 +144,4 @@ make test-integration TEST=order_limit_lifecycle
 
 ## Deployment
 
-No external-chain deployment workflow is included. With compatible GnoSwap dependencies and the shared keeper realm available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()` and `GetConfigJSON()`, registered tokens and pools, and the DevOps fee recipient before accepting deposits. Users must approve the proxy address, not an implementation address.
+No external-chain deployment workflow is included. With compatible GnoSwap dependencies and the shared keeper and halt realms available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()` and `GetConfigJSON()`, the effective `limit` halt switches, registered tokens and pools, and the DevOps fee recipient before accepting deposits. Users must approve the proxy address, not an implementation address.

@@ -7,11 +7,13 @@ import (
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
 )
 
 func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) uint64 {
 	prev := l.assertIsCall(0, rlm)
+	assertIsNotHalted(halt.OperationWithdraw)
 	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
 	if err != nil {
 		panic(realmError(err).Error())
@@ -49,6 +51,7 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 // CancelOrder returns the unsold input in the same transaction.
 func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 	prev := l.assertIsCall(0, rlm)
+	assertIsNotHalted(halt.OperationWithdraw)
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())
@@ -85,6 +88,7 @@ func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 // History is retained, so a cursor remains stable across fills and cancellations.
 func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
 	prev := l.assertIsCall(0, rlm)
+	assertIsNotHalted(halt.OperationWithdraw)
 	if maxOrders <= 0 {
 		return 0, 0
 	}
