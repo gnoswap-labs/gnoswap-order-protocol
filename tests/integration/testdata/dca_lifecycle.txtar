@@ -1,0 +1,151 @@
+# DCA order end-to-end lifecycle on an in-process gno.land node:
+# pool setup, order creation, execution quote, permissionless execution and claim,
+# keeper settlement, and owner-only cancel with refund.
+#
+# test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin and
+# the foo/bar token owner. user1 owns the DCA order; test1 also acts as keeper.
+#
+# Addresses used as approval spenders:
+#   pool      g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v
+#   order/dca g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3
+
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+
+adduser user1
+
+gnoland start
+
+## Fund user1 with gas
+gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+## The proxy serves the v1 implementation registered at genesis
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetImplementationPackagePath()"
+stdout '\("gno.land/r/gnoswap/order/dca/impl/v0" string\)'
+
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.Address()"
+stdout 'g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3'
+
+## Create the BAR/FOO 0.05% pool at tick 0 and add liquidity
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+## user1 receives FOO and approves the DCA escrow
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+
+## Create a 3-round order selling 1000 FOO per minute
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 uint64\)'
+stdout 'OK!'
+stdout '"type":"DCAGroupCreated"'
+stdout '"type":"DCAOrderCreated"'
+
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(3000 int64\)'
+
+## A new group is executable right away
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
+stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60'
+
+## Keepers read the pool the round would use and its expected output
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60\")"
+stdout 'selectedPool\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
+stdout 'amountIn\\":\\"1000'
+
+## Any keeper executes round 1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(1000 int64\)'
+stdout 'OK!'
+stdout '"type":"DCAGroupExecuted"'
+
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(2000 int64\)'
+
+## The next round is not due before the interval passes
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-010'
+
+## A keeper settles the group; output goes to the owner without Claim
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SettleGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(1 int\)'
+stdout '\(0 uint64\)'
+stdout '"type":"DCAOrderClaimed"'
+stdout '"type":"DCAGroupSettled"'
+
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
+stdout '\(99[0-9] int64\)'
+
+## Claim after settlement pays nothing
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(0 int64\)'
+
+## Only the owner may cancel
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-008'
+
+## Cancel refunds the two unsold rounds
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(2000 int64\)'
+stdout '"type":"DCAOrderCancelled"'
+stdout 'STORAGE DELTA:  -[0-9]+ bytes'
+
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9000 int64\)'
+
+## The cancelled order is deleted; its final state is in the DCAOrderCancelled event
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrderJSON(1)"
+stdout '\("" string\)'
+
+## The group has no rate left and drops out of the schedule
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
+stdout '\("" string\)'
