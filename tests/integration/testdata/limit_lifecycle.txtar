@@ -1,6 +1,6 @@
 # Public limit-order ABI, escrow settlement, fee snapshots and paged history
 # against an in-process gno.land node. test1 owns the tokens and LP; user1 owns
-# the orders. test1 also executes orders without a keeper service.
+# the orders and receives 3b ugnot for gas. Keeper access is granted explicitly below.
 
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -19,10 +19,12 @@ loadpkg gno.land/p/gnoswap/gnsmath/v1
 loadpkg gno.land/p/gnoswap/store/v1
 loadpkg gno.land/p/gnoswap/version_manager/v1
 loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
 loadpkg gno.land/r/gnoswap/access/v1
 loadpkg gno.land/r/gnoswap/rbac/v1
 loadpkg gno.land/r/gnoswap/common
 loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/order/keeper
 loadpkg gno.land/r/gnoswap/referral/v1
 loadpkg gno.land/r/gnoswap/gns
 loadpkg gno.land/r/gnoswap/gnft
@@ -39,11 +41,12 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_relay $WORK/relay
 
 adduser user1
 gnoland start
 
-gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
@@ -69,10 +72,25 @@ stdout '"type":"LimitOrderConfigUpdated"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
 stdout 'feeBps\\":\\"50'
 
-# A permissionless execution uses typed int64 results and pays the owner now.
+# The shared policy denies execution by default, including for the protocol admin.
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400)"
 stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-027'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# A keeper origin cannot bypass an unauthorized consumer realm.
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-027'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
+stdout 'filledInput\\":\\"0'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(1000 int64\)'
+
+# Once the realm holds the role, a non-keeper signer can call through it.
+# This proves authorization uses the immediate caller and the proxy target.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_relay.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"poolPath","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
@@ -165,4 +183,36 @@ func main(cur realm) {
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
         1000, 10000, 0, time.Now().Unix()+3600,
     )
+}
+
+-- relay/gnomod.toml --
+module = "gno.land/r/demo/limit_relay"
+gno = "0.9"
+
+-- relay/relay.gno --
+package limit_relay
+
+import (
+    "chain"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_relay")
+}
+
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
+    return lo.ExecuteOrder(cross(cur), orderID, amountIn)
+}
+
+-- grant_relay.gno --
+package main
+
+import (
+    relay "gno.land/r/demo/limit_relay"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, relay.Address())
 }

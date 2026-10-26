@@ -24,6 +24,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/pool"
 	"gno.land/r/gnoswap/position"
@@ -60,6 +61,7 @@ func main(cur realm) {
 	// An existing but empty pair pool is enough to create an order. The order
 	// is created before any candidate has executable liquidity.
 	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(
 		cross(cur), barPath, fooPath, fee10000,

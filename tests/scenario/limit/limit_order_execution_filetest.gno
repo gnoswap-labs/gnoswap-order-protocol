@@ -24,6 +24,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
@@ -59,6 +60,7 @@ func main(cur realm) {
 
 	// Admin policy changes affect new orders; each order retains its own fee.
 	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeBps(cross(cur), 30)
 	lo.SetOrderDeadlines(cross(cur), 600, 86400)
 	lo.SetMaxCleanupBatch(cross(cur), 7)

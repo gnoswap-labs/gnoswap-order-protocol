@@ -37,10 +37,11 @@ type ILimitOrderManager interface {
 	CancelOrder(_ int, rlm realm, orderID uint64) (refundIn int64)
 }
 
-// ILimitOrderExecutor covers permissionless execution and cleanup.
+// ILimitOrderExecutor covers keeper-authorized execution and public cleanup.
 type ILimitOrderExecutor interface {
 	// ExecuteOrder fills amountIn of an order through its best executable
 	// direct pool at execution time and pays the owner and snapshotted fee recipient.
+	// Shared keeper policy gates callers.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)

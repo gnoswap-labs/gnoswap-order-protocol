@@ -35,8 +35,8 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 }
 
 // ExecuteOrder partially or fully fills an active order with exactly amountIn.
-// Anyone may call it; output is paid to the owner immediately,
-// net of the order's execution fee.
+// The immediate caller must be authorized by the shared keeper policy.
+// Output is paid to the owner immediately, net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
 func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
 	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn)

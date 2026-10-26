@@ -23,6 +23,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
@@ -54,6 +55,8 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
+	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)

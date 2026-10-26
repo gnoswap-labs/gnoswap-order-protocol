@@ -16,10 +16,12 @@ const (
 	LimitKeeperLabel = "LIMIT_ORDER_KEEPER"
 )
 
-// DCA order realm target and selectors.
+// Order realm targets and execution selectors.
 const (
 	DCATarget                             = "gno.land/r/gnoswap/order/dca"
 	SelectorExecuteGroup manager.Selector = "ExecuteGroup"
+	LimitTarget                           = "gno.land/r/gnoswap/order/limit"
+	SelectorExecuteOrder manager.Selector = "ExecuteOrder"
 )
 
 // maxLabelLength bounds a role label.

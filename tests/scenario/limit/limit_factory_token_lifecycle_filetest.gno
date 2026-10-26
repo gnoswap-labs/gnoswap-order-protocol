@@ -25,6 +25,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
@@ -63,6 +64,7 @@ func main(cur realm) {
 	orderExpiry := time.Now().Unix() + 86400
 
 	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputTokenKey, outputTokenKey, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 

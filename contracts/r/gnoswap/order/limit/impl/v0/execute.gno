@@ -14,6 +14,7 @@ import (
 // ExecuteOrder returns input consumed and Router-net output before the order fee.
 func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
+	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())

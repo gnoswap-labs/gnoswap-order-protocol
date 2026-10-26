@@ -17,7 +17,7 @@ func init() {
 
 // resetState registers the deployment roles and wires the order realm
 // selectors. DCA rounds stay permissionless until admin or governance
-// assigns ExecuteGroup to DCAKeeperRole.
+// assigns ExecuteGroup to DCAKeeperRole. Limit fills require LimitKeeperRole.
 func resetState() {
 	accessState = manager.NewState()
 	roleLabels = make(map[manager.RoleId]string)
@@ -27,6 +27,8 @@ func resetState() {
 
 	accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, manager.PublicRole)
 	emitTargetFunctionRoleUpdated(DCATarget, SelectorExecuteGroup, manager.PublicRole)
+	accessState.SetTargetFunctionRole(LimitTarget, SelectorExecuteOrder, LimitKeeperRole)
+	emitTargetFunctionRoleUpdated(LimitTarget, SelectorExecuteOrder, LimitKeeperRole)
 }
 
 func registerRole(role manager.RoleId, label string) {

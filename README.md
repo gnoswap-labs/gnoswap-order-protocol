@@ -22,7 +22,7 @@ the bought token accrues to the order and can be claimed at any time.
 
 ## Limit orders
 
-Limit orders escrow input for a token pair and owner-net minimum. At quote time and for every partial or full fill, they choose the direct pool with the highest valid Router-net output across supported fee tiers (ties prefer the lower fee); selection is recomputed, with no TWAP or multi-hop routing. Creation only requires an existing direct pool, even when it has no executable liquidity. `ExecuteOrder` is permissionless and the limit-order realm does not apply limit-specific keeper authorization or halt hooks. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
+Limit orders escrow input for a token pair and owner-net minimum. At quote time and for each partial or full fill, they select the eligible direct pool with the greatest positive Router-net output for the full input, preferring the lower fee on ties; selection is recomputed without TWAP or multi-hop routing. Creation requires an existing direct pool but does not pin a `poolPath`, and order JSON stores no `poolPath`; quotes and fill events expose the selected path. The shared keeper policy restricts `ExecuteOrder` to `LIMIT_ORDER_KEEPER` by default, with no admin bypass. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
 
 ## Design
 
@@ -38,7 +38,7 @@ Limit orders escrow input for a token pair and owner-net minimum. At quote time 
 | Implementation | `gno.land/r/gnoswap/order/limit/impl/v0` | Limit-order operations, validation, configuration, queries, and events. |
 | Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
 | Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
-| Order halt     | `gno.land/r/gnoswap/order/halt`        | Halt switches shared by every order realm: `execute` and `withdraw` per target (`dca`, `limit`, and targets added by admin or governance).                                                                                              |
+| Order halt     | `gno.land/r/gnoswap/order/halt`        | Halt switches for integrated order targets; limit-order execution does not currently perform halt checks.                                                                                                                                  |
 
 The proxy follows the GnoSwap upgrade pattern:
 
@@ -369,6 +369,14 @@ keeper.GrantRole(1, <keeper address>)
 
 - The caller checked is the account calling `ExecuteGroup` (`MsgCall` signer).
   Unauthorized calls fail with `025`.
+- Limit's `ExecuteOrder` selector requires `LIMIT_ORDER_KEEPER` at deployment.
+  No members are granted automatically, including admin or governance. Grant
+  role 2 to execution callers, or configure a custom role or `PublicRole`.
+  Authorization checks the immediate caller against the permanent proxy target;
+  a privileged origin signer does not authorize an unprivileged intermediary
+  realm. Unauthorized fills fail with `GNOSWAP-ORDER-LIMIT-027`.
+  Closing the target overrides even `PublicRole`. Owner cancellation and public
+  expiry cleanup do not require a keeper role.
 - Getters: `IsAuthorized`, `HasRole`, `GetRoleMemberSince`, `GetRoleGrantDelay`,
   `GetRoleLabel`, `GetRolesJSON`, `GetTargetFunctionRole`, `IsTargetClosed`.
 
