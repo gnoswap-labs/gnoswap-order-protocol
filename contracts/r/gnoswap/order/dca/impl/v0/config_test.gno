@@ -10,6 +10,7 @@ import (
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
 )
 
@@ -482,6 +483,74 @@ func TestAssertIsAuthorizedKeeper(cur realm, t *testing.T) {
 			keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 			keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
 			keeper.SetTargetClosed(cross(cur), keeper.DCATarget, false)
+		})
+	}
+}
+
+func TestAssertIsNotHalted(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		target        string
+		halted        []string
+		operations    []string
+		expectedPanic string
+	}{
+		{name: "nothing halted", operations: []string{halt.OperationExecute, halt.OperationWithdraw}},
+		{
+			name:       "other operation halted",
+			target:     halt.TargetDCA,
+			halted:     []string{halt.OperationExecute},
+			operations: []string{halt.OperationWithdraw},
+		},
+		{
+			name:       "another target halted",
+			target:     halt.TargetLimit,
+			halted:     []string{halt.OperationExecute},
+			operations: []string{halt.OperationExecute},
+		},
+		{
+			name:          "checked operation halted for DCA",
+			target:        halt.TargetDCA,
+			halted:        []string{halt.OperationExecute},
+			operations:    []string{halt.OperationExecute},
+			expectedPanic: "operation(execute)",
+		},
+		{
+			name:          "checked operation halted for every target",
+			target:        halt.TargetAll,
+			halted:        []string{halt.OperationWithdraw},
+			operations:    []string{halt.OperationWithdraw},
+			expectedPanic: "operation(withdraw)",
+		},
+		{
+			name:          "any checked operation halted",
+			target:        halt.TargetDCA,
+			halted:        []string{halt.OperationWithdraw},
+			operations:    []string{halt.OperationExecute, halt.OperationWithdraw},
+			expectedPanic: "operation(withdraw)",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+			for _, operation := range tt.halted {
+				halt.SetHalted(cross(cur), tt.target, operation, true)
+			}
+
+			if tt.expectedPanic != "" {
+				uassert.PanicsContains(t, cur, tt.expectedPanic, func() {
+					assertIsNotHalted(tt.operations...)
+				})
+			} else {
+				uassert.NotPanics(t, cur, func() {
+					assertIsNotHalted(tt.operations...)
+				})
+			}
+
+			for _, operation := range tt.halted {
+				halt.SetHalted(cross(cur), tt.target, operation, false)
+			}
 		})
 	}
 }
