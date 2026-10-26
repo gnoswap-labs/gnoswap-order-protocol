@@ -39,6 +39,9 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
+
+	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
+	twapWarmupHeights int64 = 61
 )
 
 var t = &testing.T{}
@@ -299,17 +302,23 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
+
+	// Grow the oracle buffer and let a full TWAP window pass,
+	// so the default price guard can evaluate rounds.
+	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
+	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:
 // [SCENARIO] 1. Alice creates a 3-round DCA order selling 1000 FOO per minute
-// [SCENARIO] 2. Keeper executes round 1 at the group's first slot
+// [INFO] group: {"id":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","interval":"60","round":"0","rate":"1000","accX128":"0","nextExecutionAt":"1234568195","lastExecutedAt":"0","lastPoolPath":"","activeOrders":"1","totalAmountIn":"0","totalAmountOut":"0","executable":true}
+// [SCENARIO] 2. Keeper executes round 1 immediately (new group)
 // [SCENARIO] 3. Executing again before the interval reverts
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
 // [SCENARIO] 6. A group without active order amount cannot execute
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: 1 995 338921237453254709609521109002041138610
+// [INFO] order: {"id":"1","owner":"g1v9kxjcm9ta047h6lta047h6lta047h6lzd40gh","groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","interval":"60","amountPerExecution":"1000","totalExecutions":"3","executedRounds":"3","startRound":"0","endRound":"3","cancelRound":"0","accDebtX128":"339261519820175648072984483609472906821","claimedOut":"996","claimable":"1993","refundedIn":"0","feePaid":"0","status":"ACTIVE","createdAt":"1234568195","createdAtHeight":"184","finalizedAt":"0"}
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one
 // [SCENARIO] done

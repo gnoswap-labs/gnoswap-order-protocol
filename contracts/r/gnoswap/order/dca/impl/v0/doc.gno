@@ -7,12 +7,19 @@
 //   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
 //   - config.gno: SetSlotStep
 //   - pool_selection.gno: choosing the pool of a round
-//   - claim_group_orders.gno: ClaimGroupOrders
+//   - settlement.gno: SettleGroup
+//   - config.gno: admin configuration and fee withdrawal
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// Keepers earn storage deposits: each order stores one execution log per
-// three rounds at creation, paid by its owner. Claim and ClaimGroupOrders
-// release the order's logs whose rounds all executed and delete finished
-// orders, which refunds the freed deposit to the transaction signer.
+// ExecuteGroup sells at a pool's spot price, so it is guarded:
+//   - price guard: a pool is eligible only while its spot tick is within
+//     maxTickDeviation of its TWAP, so a price moved inside the same block
+//     (e.g. a sandwich around the round) is not traded on
+//   - execution gap: a group's next round is at least minExecutionGapBps of
+//     its interval after the previous one, even after a late execution
+//
+// Keepers earn the execution fee of each round, and the storage deposit of
+// the orders they finalize: finished orders are deleted, which refunds their
+// deposit to the transaction signer.
 package impl

@@ -77,6 +77,12 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 
+## The pool was just created, so it has no TWAP history yet, and the in-process
+## node cannot advance time by a full window. Disable the price guard here;
+## dca_execution_guard_filetest.gno covers it.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPriceGuard -args 0 -args 200 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
 ## Fund user1 for ten order transactions
 gnokey maketx send -send 9000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 1000000 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1

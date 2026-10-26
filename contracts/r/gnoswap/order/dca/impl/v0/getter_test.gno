@@ -19,16 +19,16 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		actual   func(d *dcaOrderImpl) any
 		expected any
 	}{
-		{name: "claimable amount", actual: func(d *dcaOrderImpl) any { return d.GetClaimableAmount(1) }, expected: int64(0)},
-		{name: "group ids", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(0, 10)) }, expected: 0},
-		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(-1, 10)) }, expected: 0},
-		{name: "executable groups", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 10); return len(values) }, expected: 0},
-		{name: "executable groups with zero count", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 0); return len(values) }, expected: 0},
-		{name: "order ids by owner", actual: func(d *dcaOrderImpl) any {
-			return len(d.GetOrderIDsByOwner(testMalloryAddr, 0, 10))
-		}, expected: 0},
-		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { return len(d.GetOrderIDsByGroup("missing", 0, 10)) }, expected: 0},
-		{name: "pending execution fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingExecutionFeeAmount(testBarPath) }, expected: int64(0)},
+		{name: "order", actual: func(d *dcaOrderImpl) any { return d.GetOrderJSON(1) }, expected: ""},
+		{name: "group", actual: func(d *dcaOrderImpl) any { return d.GetGroupJSON("missing") }, expected: ""},
+		{name: "claimable", actual: func(d *dcaOrderImpl) any { return d.GetClaimable(1) }, expected: int64(0)},
+		{name: "pending fee", actual: func(d *dcaOrderImpl) any { return d.GetPendingFee(testFooPath) }, expected: int64(0)},
+		{name: "group ids", actual: func(d *dcaOrderImpl) any { return d.GetGroupIDs(0, 10) }, expected: ""},
+		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { return d.GetGroupIDs(-1, 10) }, expected: ""},
+		{name: "executable groups", actual: func(d *dcaOrderImpl) any { return d.GetExecutableGroups("", 10) }, expected: ""},
+		{name: "executable groups with zero count", actual: func(d *dcaOrderImpl) any { return d.GetExecutableGroups("", 0) }, expected: ""},
+		{name: "order ids by owner", actual: func(d *dcaOrderImpl) any { return d.GetOrderIDsByOwner(testMalloryAddr, 0, 10) }, expected: ""},
+		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { return d.GetOrderIDsByGroup("missing", 0, 10) }, expected: ""},
 		{name: "execution quote", actual: func(d *dcaOrderImpl) any { return d.GetExecutionQuote("missing") }, expected: ""},
 	}
 

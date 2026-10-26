@@ -3,7 +3,7 @@
 //
 //   - types.gno: interfaces between the proxy and its implementations
 //   - order.gno, group.gno, config.gno: domain types stored by the realm
-//   - math.gno: scheduling, accumulator, execution fee, and payout math
+//   - math.gno: scheduling, accumulator, fee, and payout math
 //   - keys.gno: B+tree key encodings
 //
 // Nothing here holds state. Storage, authorization, and token transfers live

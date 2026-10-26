@@ -17,9 +17,23 @@ import (
 // with the storing realm's authority, so a caller holding the pointer
 // could mutate state through its setters.
 
-// GetConfig returns a copy of the configuration.
-func (d *dcaOrderImpl) GetConfig() *pdca.Config {
-	return d.store.GetConfig().Clone()
+	allowedIntervals := config.AllowedIntervals()
+	intervals := make([]*json.Node, 0, len(allowedIntervals))
+	for _, interval := range allowedIntervals {
+		intervals = append(intervals, intNode(interval))
+	}
+
+	return marshal(map[string]*json.Node{
+		"creationFeeBps":        intNode(config.CreationFeeBps()),
+		"executionFeeBps":       intNode(config.ExecutionFeeBps()),
+		"minAmountPerExecution": intNode(config.MinAmountPerExecution()),
+		"maxTotalExecutions":    intNode(config.MaxTotalExecutions()),
+		"twapWindow":            intNode(config.TwapWindow()),
+		"maxTickDeviation":      intNode(config.MaxTickDeviation()),
+		"minExecutionGapBps":    intNode(config.MinExecutionGapBps()),
+		"maxSettleBatch":        intNode(config.MaxSettleBatch()),
+		"allowedIntervals":      json.ArrayNode("", intervals),
+	})
 }
 
 // GetOrder returns a copy of an active order.
@@ -29,7 +43,39 @@ func (d *dcaOrderImpl) GetOrder(orderID uint64) (*pdca.Order, error) {
 		return nil, err
 	}
 
-	return order.Clone(), nil
+	group, err := d.getGroup(order.GroupID())
+	if err != nil {
+		panic(err.Error())
+	}
+
+	claimable, err := owedOutput(order, group)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return marshal(map[string]*json.Node{
+		"id":                 uintNode(order.ID()),
+		"owner":              json.StringNode("", order.Owner().String()),
+		"groupId":            json.StringNode("", order.GroupID()),
+		"tokenIn":            json.StringNode("", group.TokenIn()),
+		"tokenOut":           json.StringNode("", group.TokenOut()),
+		"interval":           intNode(group.Interval()),
+		"amountPerExecution": intNode(order.AmountPerExecution()),
+		"totalExecutions":    intNode(order.TotalExecutions()),
+		"executedRounds":     uintNode(executedRounds(order, group)),
+		"startRound":         uintNode(order.StartRound()),
+		"endRound":           uintNode(order.EndRound()),
+		"cancelRound":        uintNode(order.CancelRound()),
+		"accDebtX128":        json.StringNode("", order.AccDebtX128().ToString()),
+		"claimedOut":         json.StringNode("", order.ClaimedOut().ToString()),
+		"claimable":          json.StringNode("", claimable.ToString()),
+		"refundedIn":         intNode(order.RefundedIn()),
+		"feePaid":            intNode(order.FeePaid()),
+		"status":             json.StringNode("", order.Status().String()),
+		"createdAt":          intNode(order.CreatedAt()),
+		"createdAtHeight":    intNode(order.CreatedAtHeight()),
+		"finalizedAt":        intNode(order.FinalizedAt()),
+	})
 }
 
 // GetClaimableAmount returns what the next Claim of an active order pays.
@@ -114,8 +160,8 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
 // GetExecutableGroups lists copies of due groups after the cursor entry.
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
-// Pools are not quoted; a listed round may still revert.
-func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
+// The price guard is not evaluated; a listed round may still revert.
+func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) string {
 	if count <= 0 {
 		return []*pdca.Group{}, nil
 	}
@@ -172,7 +218,7 @@ func (d *dcaOrderImpl) GetPendingExecutionFeeAmount(tokenPath string) int64 {
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
-// Every pool is quoted here, even a single one,
+// Every eligible pool is quoted here, even a single one,
 // so the selection and output match ExecuteGroup in the same block.
 func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	group, err := d.getGroup(groupID)
@@ -180,25 +226,22 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		return ""
 	}
 
-	amountIn := group.OrderAmount()
-	executionFeeRate := d.store.GetConfig().ExecutionFeeRate()
-	selectedPoolPath := ""
-	expectedAmountOut := int64(0)
-	expectedExecutionFeeAmount := int64(0)
+	config := d.store.GetConfig()
+	amountIn := group.Rate()
+	executionFee, err := pdca.ExecutionFee(amountIn, config.ExecutionFeeBps())
+	if err != nil {
+		panic(err.Error())
+	}
+	selectedPool := ""
+	expectedOut := int64(0)
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
-		routerFeeRate := router.GetSwapFee()
-
-		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), amountIn, true)
-		if selectedPool != nil {
-			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
-			selectedPoolPath = selectedPool.poolPath
-
-			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
-			if err != nil {
-				panic(err.Error())
-			}
+		swapFee := router.GetSwapFee()
+		selected, candidates := selectPool(config, group.TokenIn(), group.TokenOut(), amountIn-executionFee, true)
+		if selected != nil {
+			selectedPool = selected.poolPath
+			expectedOut = afterRouterFee(selected.quoteOut, swapFee)
 		}
 
 		for _, candidate := range candidates {
@@ -217,23 +260,41 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                    json.StringNode("", group.ID()),
-		"inputToken":                 json.StringNode("", group.InputToken()),
-		"outputToken":                json.StringNode("", group.OutputToken()),
-		"amountIn":                   intNode(amountIn),
-		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":               json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":          intNode(expectedAmountOut),
-		"executionFeeRate":           intNode(executionFeeRate),
-		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
-		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
-		"candidates":                 json.ArrayNode("", candidateNodes),
+		"groupId":           json.StringNode("", group.ID()),
+		"tokenIn":           json.StringNode("", group.TokenIn()),
+		"tokenOut":          json.StringNode("", group.TokenOut()),
+		"amountIn":          intNode(amountIn),
+		"executionFee":      intNode(executionFee),
+		"executable":        json.BoolNode("", isExecutable(group, time.Now().Unix())),
+		"selectedPool":      json.StringNode("", selectedPool),
+		"expectedAmountOut": intNode(expectedOut),
+		"candidates":        json.ArrayNode("", candidateNodes),
 	})
 }
 
-// calculateClaimableAmount returns what the next Claim pays.
-func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {
-	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
+// GetPendingFee returns the unwithdrawn creation fees of a token.
+func (d *dcaOrderImpl) GetPendingFee(tokenPath string) int64 {
+	return d.pendingFee(tokenPath)
+}
+
+// owedOutput returns all output an order has accrued and not been paid.
+func owedOutput(order *pdca.Order, group *pdca.Group) (*u256.Uint, error) {
+	endAcc, _, err := settlementAcc(order, group)
+	if err != nil {
+		return nil, err
+	}
+
+	owed, err := pdca.OwedOutput(order.AmountPerExecution(), endAcc, order.AccDebtX128())
+	if err != nil {
+		return nil, makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	return owed, nil
+}
+
+// claimable returns what the next Claim pays, at most one int64 transfer.
+func claimable(order *pdca.Order, group *pdca.Group) (int64, error) {
+	endAcc, _, err := settlementAcc(order, group)
 	if err != nil {
 		return 0, err
 	}
@@ -243,10 +304,10 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 	return payoutAmount, err
 }
 
-// isGroupExecutable reports whether the schedule allows
-// the group's next round now. Pools are not quoted here.
-func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
-	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp()
+// isExecutable reports whether the schedule allows
+// the group's next round now. The price guard is not evaluated here.
+func isExecutable(group *pdca.Group, now int64) bool {
+	return group.Rate() > 0 && now >= group.NextExecutionAt()
 }
 
 // deductRouterFee deducts the router fee, floor(amount * routerFeeRate / 10000),

@@ -16,11 +16,13 @@ import (
 // A round trades on one direct pool of the pair, chosen at execution time:
 //
 //  1. candidates: existing pools of the pair, one per fee tier, by fee
-//  2. ranking: the pool whose DrySwap of the full round amount returns the
-//     most output, consuming all input; ties keep the lower fee
+//  2. eligibility: the pool's spot tick is within maxTickDeviation of its
+//     TWAP (skipped when the price guard is off)
+//  3. ranking: the eligible pool whose DrySwap of the full round amount
+//     returns the most output, consuming all input; ties keep the lower fee
 //
-// To save gas, a round quotes only when the pair has two or more pools.
-// A single pool is used directly; the router reverts the swap
+// To save gas, a round quotes only when two or more pools are eligible.
+// A single eligible pool is used directly; the router reverts the swap
 // if that pool cannot absorb the full input.
 
 // Sqrt price limits that never bind, as used by the router.
@@ -64,22 +66,31 @@ func getCandidatePools(inputToken string, outputToken string) []*poolCandidate {
 }
 
 // selectPool evaluates the pair's pools for a round of amountIn
-// and returns the chosen pool (nil if none can fill it) with all candidates.
-// quoteAll quotes every pool, even when the pair has only one.
-func selectPool(inputToken string, outputToken string, amountIn int64, quoteAll bool) (*poolCandidate, []*poolCandidate) {
-	candidates := getCandidatePools(inputToken, outputToken)
-	if len(candidates) == 0 {
+// and returns the chosen pool (nil if none is eligible) with all candidates.
+// quoteAll quotes every eligible pool, even when only one is eligible.
+func selectPool(config *pdca.Config, tokenIn string, tokenOut string, amountIn int64, quoteAll bool) (*poolCandidate, []*poolCandidate) {
+	candidates := candidatePools(tokenIn, tokenOut)
+
+	eligible := []*poolCandidate{}
+	for _, c := range candidates {
+		if err := checkPriceWithinTwap(config, c.poolPath); err != nil {
+			c.reason = err.Error()
+			continue
+		}
+		eligible = append(eligible, c)
+	}
+
+	if len(eligible) == 0 {
 		return nil, candidates
 	}
 
-	if len(candidates) == 1 && !quoteAll {
-		return candidates[0], candidates
+	if len(eligible) == 1 && !quoteAll {
+		return eligible[0], candidates
 	}
 
-	var bestCandidate *poolCandidate
-
-	for _, candidate := range candidates {
-		quotedAmountOut, err := quoteExactIn(inputToken, outputToken, candidate.fee, amountIn)
+	var best *poolCandidate
+	for _, c := range eligible {
+		out, err := quoteExactIn(tokenIn, tokenOut, c.fee, amountIn)
 		if err != nil {
 			candidate.ineligibleReason = err.Error()
 			continue
@@ -96,12 +107,12 @@ func selectPool(inputToken string, outputToken string, amountIn int64, quoteAll 
 	return bestCandidate, candidates
 }
 
-// selectRoundPool is selectPool for execution. When no pool can fill the
-// round, it returns an error listing each candidate's reason.
-func selectRoundPool(group *pdca.Group, amountIn int64) (*poolCandidate, error) {
-	selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), amountIn, false)
-	if selectedPool != nil {
-		return selectedPool, nil
+// selectRoundPool is selectPool for execution. When no pool is eligible,
+// it returns an error listing each candidate's reason.
+func selectRoundPool(config *pdca.Config, group *pdca.Group, amountIn int64) (*poolCandidate, error) {
+	selected, candidates := selectPool(config, group.TokenIn(), group.TokenOut(), amountIn, false)
+	if selected != nil {
+		return selected, nil
 	}
 
 	details := ufmt.Sprintf("groupId(%s)", group.ID())
@@ -110,6 +121,40 @@ func selectRoundPool(group *pdca.Group, amountIn int64) (*poolCandidate, error) 
 	}
 
 	return nil, makeErrorWithDetails(errNoEligiblePool, details)
+}
+
+// checkPriceWithinTwap returns an error when the pool's spot tick is more
+// than maxTickDeviation away from its TWAP tick.
+//
+// Oracle observations store the pre-swap tick at the block time,
+// so a price moved within the current block barely moves the TWAP,
+// while the spot tick shows the full move.
+// Missing oracle history is an error too (fail closed):
+// skipping the check there would reopen the manipulation it prevents.
+func checkPriceWithinTwap(config *pdca.Config, poolPath string) error {
+	window := config.TwapWindow()
+	if window == 0 {
+		return nil
+	}
+
+	twapTick, _, err := pool.OracleConsult(poolPath, uint32(window))
+	if err != nil {
+		return makeErrorWithDetails(errOracleUnavailable, ufmt.Sprintf("window(%d): %s", window, err.Error()))
+	}
+
+	spotTick, err := pool.GetSlot0Tick(poolPath)
+	if err != nil {
+		return makeErrorWithDetails(errInvalidPool, err.Error())
+	}
+
+	if deviation := pdca.TickDeviation(spotTick, twapTick); deviation > config.MaxTickDeviation() {
+		return makeErrorWithDetails(
+			errPriceDeviation,
+			ufmt.Sprintf("spot tick(%d) twap tick(%d) deviation(%d) > max(%d)", spotTick, twapTick, deviation, config.MaxTickDeviation()),
+		)
+	}
+
+	return nil
 }
 
 // quoteExactIn simulates selling amountIn on the pair's pool of fee tier fee

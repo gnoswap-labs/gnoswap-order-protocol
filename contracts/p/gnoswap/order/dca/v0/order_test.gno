@@ -18,17 +18,7 @@ func newTestOrder() (*Group, *Order) {
 	group.SetRound(5)
 	group.SetAccumulatedOutputPerAmountX128(u256.NewUint(42))
 
-	return group, mustNewOrder(1, group, 100, 3)
-}
-
-// mustNewOrder creates an order of testOwner, panicking on invalid input.
-func mustNewOrder(id uint64, group *Group, amountPerExecution int64, executionCount int64) *Order {
-	order, err := NewOrder(id, testOwner, group, amountPerExecution, executionCount, 1_234, 10)
-	if err != nil {
-		panic(err)
-	}
-
-	return order
+	return group, NewOrder(1, testOwner, group, 100, 3, 9, 1_234, 10)
 }
 
 func TestNewOrder(t *testing.T) {
@@ -44,10 +34,15 @@ func TestNewOrder(t *testing.T) {
 		{name: "execution count", actual: func(o *Order) any { return o.ExecutionCount() }, expected: int64(3)},
 		{name: "joins at the current round", actual: func(o *Order) any { return o.StartRound() }, expected: uint64(5)},
 		{name: "ends after its rounds", actual: func(o *Order) any { return o.EndRound() }, expected: uint64(8)},
-		{name: "debt is the current accumulator", actual: func(o *Order) any { return o.DebtX128().ToString() }, expected: "42"},
-		{name: "nothing claimed", actual: func(o *Order) any { return o.ClaimedAmount().ToString() }, expected: "0"},
-		{name: "created timestamp", actual: func(o *Order) any { return o.CreatedTimestamp() }, expected: int64(1_234)},
-		{name: "created height", actual: func(o *Order) any { return o.CreatedHeight() }, expected: int64(10)},
+		{name: "debt is the current accumulator", actual: func(o *Order) any { return o.AccDebtX128().ToString() }, expected: "42"},
+		{name: "nothing claimed", actual: func(o *Order) any { return o.ClaimedOut().ToString() }, expected: "0"},
+		{name: "nothing refunded", actual: func(o *Order) any { return o.RefundedIn() }, expected: int64(0)},
+		{name: "fee paid", actual: func(o *Order) any { return o.FeePaid() }, expected: int64(9)},
+		{name: "status", actual: func(o *Order) any { return o.Status().String() }, expected: "ACTIVE"},
+		{name: "active", actual: func(o *Order) any { return o.IsActive() }, expected: true},
+		{name: "created at", actual: func(o *Order) any { return o.CreatedAt() }, expected: int64(1_234)},
+		{name: "created at height", actual: func(o *Order) any { return o.CreatedAtHeight() }, expected: int64(10)},
+		{name: "not finalized", actual: func(o *Order) any { return o.FinalizedAt() }, expected: int64(0)},
 	}
 
 	for _, tt := range tests {

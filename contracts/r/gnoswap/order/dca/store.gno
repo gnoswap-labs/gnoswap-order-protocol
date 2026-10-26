@@ -25,27 +25,30 @@ func (s StoreKey) String() string {
 
 // Store layout. Tree keys are built by the pdca key helpers.
 //
-//	orders               OrderKey -> *Order
-//	ordersByOwner        OwnerOrderKey -> orderID
-//	groups               groupID -> *Group
-//	scheduledGroups      ScheduleKey -> groupID, groups with orderAmount > 0 only
-//	nextOrderID          uint64
-//	config               *Config
-//	executing            true while ExecuteGroup is inside its router swap
-//	ordersByGroup        GroupOrderKey -> orderID, active orders only
-//	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
-//	executionLogs        ExecutionLogKey -> *ExecutionLog, unreleased logs of active orders
+//	orders           OrderKey -> *Order
+//	ordersByOwner    OwnerOrderKey -> orderID
+//	groups           groupID -> *Group
+//	scheduledGroups  ScheduleKey -> groupID, groups with rate > 0 only
+//	nextOrderID      uint64
+//	config           *Config
+//	pendingFees      tokenPath -> unwithdrawn fee (int64)
+//	executing        true while ExecuteGroup is inside its router swap
+//	ordersByGroup    GroupOrderKey -> orderID, active orders only
 const (
-	StoreKeyOrders               StoreKey = "orders"
-	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
-	StoreKeyGroups               StoreKey = "groups"
-	StoreKeyScheduledGroups      StoreKey = "scheduledGroups"
-	StoreKeyNextOrderID          StoreKey = "nextOrderID"
-	StoreKeyConfig               StoreKey = "config"
-	StoreKeyExecuting            StoreKey = "executing"
-	StoreKeyOrdersByGroup        StoreKey = "ordersByGroup"
-	StoreKeyPendingExecutionFees StoreKey = "pendingExecutionFees"
-	StoreKeyExecutionLogs        StoreKey = "executionLogs"
+	StoreKeyOrders          StoreKey = "orders"
+	StoreKeyOrdersByOwner   StoreKey = "ordersByOwner"
+	StoreKeyGroups          StoreKey = "groups"
+	StoreKeyScheduledGroups StoreKey = "scheduledGroups"
+	StoreKeyNextOrderID     StoreKey = "nextOrderID"
+	StoreKeyConfig          StoreKey = "config"
+	StoreKeyPendingFees     StoreKey = "pendingFees"
+	StoreKeyExecuting       StoreKey = "executing"
+	StoreKeyOrdersByGroup   StoreKey = "ordersByGroup"
+
+	// extKeyPrefix namespaces state added by later implementations.
+	// The proxy cannot change after deployment,
+	// so new state goes through the Extension accessors.
+	extKeyPrefix = "ext:"
 )
 
 type dcaOrderStore struct {
@@ -128,6 +131,14 @@ func (s *dcaOrderStore) GetScheduledGroups() *bptree.BPTree {
 
 func (s *dcaOrderStore) SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyScheduledGroups, groups)
+}
+
+func (s *dcaOrderStore) HasPendingFees() bool { return s.kvStore.Has(StoreKeyPendingFees.String()) }
+
+func (s *dcaOrderStore) GetPendingFees() *bptree.BPTree { return s.getTree(StoreKeyPendingFees) }
+
+func (s *dcaOrderStore) SetPendingFees(_ int, rlm realm, fees *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyPendingFees, fees)
 }
 
 func (s *dcaOrderStore) HasNextOrderID() bool { return s.kvStore.Has(StoreKeyNextOrderID.String()) }

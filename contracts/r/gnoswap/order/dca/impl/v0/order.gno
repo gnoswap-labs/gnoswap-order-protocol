@@ -13,7 +13,7 @@ import (
 	"gno.land/r/gnoswap/common"
 )
 
-// CreateOrder escrows the order input
+// CreateOrder escrows the order input and the prepaid creation fee,
 // and adds the order's per-round amount to its group.
 // The group runs at the slotOffset of each interval, see pdca.Group.
 // The order takes part in the group's next executionCount rounds only;
@@ -72,7 +72,12 @@ func (d *dcaOrderImpl) createOrder(
 	amountPerExecution int64,
 	executionCount int64,
 ) (*pdca.Order, *pdca.Group, bool, int64, error) {
-	depositAmount := gnsmath.SafeMulInt64(amountPerExecution, executionCount)
+	totalAmount := gnsmath.SafeMulInt64(amountPerExecution, totalExecutions)
+	feeAmount, err := pdca.CreationFee(totalAmount, d.store.GetConfig().CreationFeeBps())
+	if err != nil {
+		return nil, nil, false, 0, err
+	}
+	depositAmount := gnsmath.SafeAddInt64(totalAmount, feeAmount)
 
 	currentTimestamp := time.Now().Unix()
 	groups := d.store.GetGroups()
@@ -108,10 +113,7 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, err
 	}
 
-	order, err := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, currentTimestamp, runtime.ChainHeight())
-	if err != nil {
-		return nil, nil, false, 0, makeErrorWithDetails(errInvalidExecutionCount, err.Error())
-	}
+	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, totalExecutions, feeAmount, now, runtime.ChainHeight())
 
 	// Store the order's execution logs now,
 	// so the owner pays their storage deposit up front.
@@ -131,6 +133,10 @@ func (d *dcaOrderImpl) createOrder(
 	d.store.GetOrders().Set(pdca.OrderKey(orderID), order)
 	d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(owner, orderID), orderID)
 	d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(groupID, orderID), orderID)
+
+	if feeAmount > 0 {
+		d.store.GetPendingFees().Set(tokenIn, gnsmath.SafeAddInt64(d.pendingFee(tokenIn), feeAmount))
+	}
 
 	// Pull funds last; a failure reverts every write above.
 	common.SafeGRC20TransferFrom(0, rlm, inputToken, owner, rlm.Address(), depositAmount)

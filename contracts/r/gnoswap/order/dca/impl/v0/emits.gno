@@ -42,6 +42,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
 		"executionCount", utils.FormatInt(order.ExecutionCount()),
 		"depositAmount", utils.FormatInt(depositAmount),
+		"feeAmount", utils.FormatInt(order.FeePaid()),
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
 		"debtX128", order.DebtX128().ToString(),
@@ -61,17 +62,15 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
 		"round", utils.FormatUint(group.Round()),
-		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
-		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
-		"executionFeeAmount", utils.FormatInt(result.executionFeeAmount),
-		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
-		"executionFeeRate", utils.FormatInt(result.executionFeeRate),
-		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
-		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
-		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
-		"scheduledTimestamp", utils.FormatInt(result.scheduledTimestamp),
-		"executionTimestamp", utils.FormatInt(result.executionTimestamp),
-		"nextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
+		"amountIn", utils.FormatInt(result.amountIn),
+		"executionFee", utils.FormatInt(result.executionFee),
+		"amountOut", utils.FormatInt(result.amountOut),
+		"accX128", group.AccX128().ToString(),
+		"endedRate", utils.FormatInt(result.endedRate),
+		"nextRate", utils.FormatInt(group.Rate()),
+		"scheduledAt", utils.FormatInt(result.scheduledAt),
+		"executedAt", utils.FormatInt(group.LastExecutedAt()),
+		"nextExecutionAt", utils.FormatInt(group.NextExecutionAt()),
 	)
 }
 
@@ -198,5 +197,38 @@ func emitExecutionLogsReleased(prevAddr address, prevRealm string, order *pdca.O
 		"round", utils.FormatUint(group.Round()),
 		"releasedExecutionLogCount", utils.FormatInt(releasedExecutionLogCount),
 		"remainingExecutionLogCount", utils.FormatInt(order.ExecutionLogCount()),
+	)
+}
+
+func emitConfigUpdated(prevAddr address, prevRealm string, key string, prevValue int64, newValue int64) {
+	chain.Emit(
+		"DCAConfigUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"key", key,
+		"prevValue", utils.FormatInt(prevValue),
+		"newValue", utils.FormatInt(newValue),
+	)
+}
+
+func emitFeeWithdrawn(prevAddr address, prevRealm string, tokenPath string, recipient address, amount int64, remaining int64) {
+	chain.Emit(
+		"DCAFeeWithdrawn",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"tokenPath", tokenPath,
+		"recipient", recipient.String(),
+		"amount", utils.FormatInt(amount),
+		"remaining", utils.FormatInt(remaining),
+	)
+}
+
+func emitAllowedIntervalUpdated(prevAddr address, prevRealm string, interval int64, allowed bool) {
+	chain.Emit(
+		"DCAAllowedIntervalUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"interval", utils.FormatInt(interval),
+		"allowed", utils.FormatBool(allowed),
 	)
 }

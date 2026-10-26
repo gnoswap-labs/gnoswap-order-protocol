@@ -1,38 +1,29 @@
 package dca
 
-// BasisPointDenominator is 100% in basis points, the denominator of every
-// rate in basis points.
-const BasisPointDenominator int64 = 10_000
-
-// MaxExecutionFeeRate is the largest execution fee rate, in basis points (10%),
-// the same bound as the router's swap fee.
-const MaxExecutionFeeRate int64 = 1_000
-
-// Config holds the DCA parameters.
+// Config holds governance-controlled DCA parameters.
 type Config struct {
-	minAmountPerExecution int64 // minimum input per execution
-	maxExecutionCount     int64 // maximum executions per order
+	creationFeeBps        int64 // prepaid at creation, bps of the total input
+	executionFeeBps       int64 // paid to the executor per round, bps of its input
+	minAmountPerExecution int64 // minimum input per round
+	maxTotalExecutions    int64 // maximum rounds per order
 
 	// allowedIntervals lists the intervals new orders may use, ascending.
+	// Removing one only blocks new orders; existing groups keep running.
 	allowedIntervals []int64
 
-	// slotSteps[i] is the spacing of the slot offsets
-	// allowed for allowedIntervals[i]; it divides the interval.
-	// A step equal to the interval allows offset 0 only.
-	slotSteps []int64
+	// Execution guards.
+	twapWindow         int64 // TWAP lookback in seconds; 0 disables the price guard
+	maxTickDeviation   int64 // allowed |spot tick - TWAP tick|
+	minExecutionGapBps int64 // min gap between a group's rounds, bps of interval
 
-	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
-
-	// executionFeeRate is the share of each execution's output,
-	// in basis points, sent to the protocol fee realm.
-	executionFeeRate int64
+	maxSettleBatch int64 // most orders one SettleGroup call examines
 }
 
 // NewConfig returns a config that allows allowedIntervals, which must be
 // ascending. The slice is copied.
-// Each interval starts with a single slot, offset 0; see SetSlotStep.
-func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
+func NewConfig(creationFeeBps, minAmountPerExecution, maxTotalExecutions int64, allowedIntervals []int64) *Config {
 	return &Config{
+		creationFeeBps:        creationFeeBps,
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
@@ -54,28 +45,29 @@ func (c *Config) Clone() *Config {
 	}
 }
 
+func (c *Config) CreationFeeBps() int64     { return c.creationFeeBps }
+func (c *Config) SetCreationFeeBps(v int64) { c.creationFeeBps = v }
+
 func (c *Config) MinAmountPerExecution() int64     { return c.minAmountPerExecution }
 func (c *Config) SetMinAmountPerExecution(v int64) { c.minAmountPerExecution = v }
 
 func (c *Config) MaxExecutionCount() int64     { return c.maxExecutionCount }
 func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
 
-func (c *Config) MaxClaimBatchSize() int64     { return c.maxClaimBatchSize }
-func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }
+func (c *Config) ExecutionFeeBps() int64     { return c.executionFeeBps }
+func (c *Config) SetExecutionFeeBps(v int64) { c.executionFeeBps = v }
 
-func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
+func (c *Config) TwapWindow() int64     { return c.twapWindow }
+func (c *Config) SetTwapWindow(v int64) { c.twapWindow = v }
 
-// SetExecutionFeeRate sets the execution fee rate in basis points.
-// It returns ErrInvalidInput outside [0, MaxExecutionFeeRate].
-func (c *Config) SetExecutionFeeRate(v int64) error {
-	if v < 0 || v > MaxExecutionFeeRate {
-		return ErrInvalidInput
-	}
+func (c *Config) MaxTickDeviation() int64     { return c.maxTickDeviation }
+func (c *Config) SetMaxTickDeviation(v int64) { c.maxTickDeviation = v }
 
-	c.executionFeeRate = v
+func (c *Config) MinExecutionGapBps() int64     { return c.minExecutionGapBps }
+func (c *Config) SetMinExecutionGapBps(v int64) { c.minExecutionGapBps = v }
 
-	return nil
-}
+func (c *Config) MaxSettleBatch() int64     { return c.maxSettleBatch }
+func (c *Config) SetMaxSettleBatch(v int64) { c.maxSettleBatch = v }
 
 // AllowedIntervals returns a copy of the allowed intervals, ascending.
 func (c *Config) AllowedIntervals() []int64 {
@@ -87,40 +79,39 @@ func (c *Config) IsAllowedInterval(interval int64) bool {
 	return c.intervalIndex(interval) >= 0
 }
 
-// SlotStep returns the spacing of the slot offsets allowed for interval,
-// or 0 if the interval is not allowed.
-func (c *Config) SlotStep(interval int64) int64 {
-	i := c.intervalIndex(interval)
-	if i < 0 {
-		return 0
+// AddAllowedInterval allows interval, keeping the list ascending.
+func (c *Config) AddAllowedInterval(interval int64) error {
+	if c.IsAllowedInterval(interval) {
+		return ErrIntervalExists
 	}
 
-	return c.slotSteps[i]
-}
-
-// SetSlotStep sets the spacing of the slot offsets allowed for interval.
-// It returns ErrInvalidInput if the interval is not allowed,
-// or if step is not a positive divisor of the interval.
-func (c *Config) SetSlotStep(interval int64, step int64) error {
-	i := c.intervalIndex(interval)
-	if i < 0 || step <= 0 || interval%step != 0 {
-		return ErrInvalidInput
+	i := 0
+	for i < len(c.allowedIntervals) && c.allowedIntervals[i] < interval {
+		i++
 	}
 
-	c.slotSteps[i] = step
+	next := make([]int64, 0, len(c.allowedIntervals)+1)
+	next = append(next, c.allowedIntervals[:i]...)
+	next = append(next, interval)
+	next = append(next, c.allowedIntervals[i:]...)
+	c.allowedIntervals = next
 
 	return nil
 }
 
-// IsAllowedSlot reports whether new orders may use slotOffset at interval:
-// a multiple of the interval's slot step in [0, interval).
-func (c *Config) IsAllowedSlot(interval int64, slotOffset int64) bool {
-	step := c.SlotStep(interval)
-	if step <= 0 {
-		return false
+// RemoveAllowedInterval disallows interval for new orders.
+func (c *Config) RemoveAllowedInterval(interval int64) error {
+	i := c.intervalIndex(interval)
+	if i < 0 {
+		return ErrIntervalNotFound
 	}
 
-	return slotOffset >= 0 && slotOffset < interval && slotOffset%step == 0
+	next := make([]int64, 0, len(c.allowedIntervals)-1)
+	next = append(next, c.allowedIntervals[:i]...)
+	next = append(next, c.allowedIntervals[i+1:]...)
+	c.allowedIntervals = next
+
+	return nil
 }
 
 func (c *Config) intervalIndex(interval int64) int {

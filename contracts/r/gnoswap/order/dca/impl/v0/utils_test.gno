@@ -22,11 +22,8 @@ func newTestGroup() *pdca.Group {
 
 // newTestOrder adds an order and its end-round mark to group,
 // as CreateOrder does.
-func newTestOrder(group *pdca.Group, amountPerExecution int64, executionCount int64) *pdca.Order {
-	order, err := pdca.NewOrder(1, testutils.TestAddress("alice"), group, amountPerExecution, executionCount, 1_000, 1)
-	if err != nil {
-		panic(err)
-	}
+func newTestOrder(group *pdca.Group, rate int64, totalExecutions int64) *pdca.Order {
+	order := pdca.NewOrder(1, testutils.TestAddress("alice"), group, rate, totalExecutions, 0, 1_000, 1)
 
 	roundMark := group.GetOrCreateRoundMark(order.EndRound())
 	roundMark.SetOrderAmount(roundMark.OrderAmount() + amountPerExecution)

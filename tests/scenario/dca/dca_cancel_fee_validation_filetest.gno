@@ -1,6 +1,7 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - cancellation refunds and input validation.
+// DCA order - cancellation refunds, prepaid creation fee, admin-only
+// configuration, and input validation.
 
 package main
 
@@ -35,10 +36,15 @@ import (
 	"gno.land/r/onbloc/foo"
 )
 
+const IntervalHourForTest int64 = 3600
+
 const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
+
+	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
+	twapWarmupHeights int64 = 61
 )
 
 var t = &testing.T{}
@@ -85,25 +91,47 @@ func main(cur realm) {
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
 	eq(0, len(dca.GetGroupIDs(0, 10)))
 
-	println("[SCENARIO] 2. Orders escrow exactly their input")
+	println("[SCENARIO] 2. Admin-only configuration")
+	aborts(cur, "unauthorized", func() { dca.SetCreationFeeBps(cross(cur), 50) })
+	aborts(cur, "unauthorized", func() { dca.SetOrderLimits(cross(cur), 1, 100) })
+	testing.SetRealm(adminRealm)
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetCreationFeeBps(cross(cur), 1001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
+	dca.SetCreationFeeBps(cross(cur), 50) // 0.5%
+	dca.SetOrderLimits(cross(cur), 100, 20)
+	println("[INFO] config:", dca.GetConfigJSON())
 
+	testing.SetRealm(aliceRealm)
+	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 99, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 21) })
+
+	println("[SCENARIO] 3b. The creation fee rounds up in favor of the protocol")
+	feeProbeBefore := foo.BalanceOf(aliceAddr)
+	probeID := dca.CreateOrder(cross(cur), fooPath, barPath, IntervalHourForTest, 199, 1) // 199 * 0.5% = 0.995 -> 1
+	eq(feeProbeBefore-199-1, foo.BalanceOf(aliceAddr))
+	eq(int64(1), dca.GetPendingFee(fooPath))
+	refundProbe, _ := dca.CancelOrder(cross(cur), probeID)
+	eq(int64(199), refundProbe)
+
+	println("[SCENARIO] 3. Creation fee is prepaid on top of the order input")
 	aliceBefore := foo.BalanceOf(aliceAddr)
-	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 5)
-
-	eq(aliceBefore-5000, foo.BalanceOf(aliceAddr))
+	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 5)
+	eq(aliceBefore-5000-25, foo.BalanceOf(aliceAddr))
+	eq(int64(1+25), dca.GetPendingFee(fooPath))
 
 	fund(cur, bobRealm, bobAddr, 1_000_000)
 	testing.SetRealm(bobRealm)
+	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 2000, 5)
+	eq(int64(1+25+50), dca.GetPendingFee(fooPath))
+	eq(int64(1+5000+25+10000+50), foo.BalanceOf(dca.Address()))
+	// The cancelled probe order (1) was deleted; the index lists active orders.
+	eq("2", dca.GetOrderIDsByOwner(aliceAddr, 0, 10))
+	eq("2", dca.GetOrderIDsByOwner(aliceAddr, 1, 1))
+	eq("", dca.GetOrderIDsByOwner(aliceAddr, 2, 10))
+	eq("3", dca.GetOrderIDsByOwner(bobAddr, 0, 10))
+	eq("2,3", dca.GetOrderIDsByGroup(groupID, 0, 10))
 
-	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 2000, 5)
-	eq(int64(5000+10000), foo.BalanceOf(dca.Address()))
-	eq("1", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
-	eq("", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 1, 10)))
-	eq("2", joinIDs(dca.GetOrderIDsByOwner(bobAddr, 0, 10)))
-	eq("1,2", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
-
-	println("[SCENARIO] 3. Two rounds execute, then Alice cancels")
-	skipToSlot(groupID)
+	println("[SCENARIO] 4. Two rounds execute, then Alice cancels")
 	testing.SetRealm(keeperRealm)
 	// A floor quoted for a different input reverts before any state change,
 	// so the keeper quotes the 3000 round again.
@@ -135,7 +163,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), aliceID) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.Claim(cross(cur), aliceID) })
 
-	println("[SCENARIO] 4. Bob's remaining rounds sell only his input")
+	println("[SCENARIO] 5. Bob's remaining rounds sell only his input")
 	testing.SetRealm(keeperRealm)
 
 	for i := 0; i < 3; i++ {
@@ -149,7 +177,7 @@ func main(cur realm) {
 
 	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
 
-	println("[SCENARIO] 5. Cancelling a fully executed order completes it with no refund")
+	println("[SCENARIO] 6. Cancelling a fully executed order completes it with no refund")
 	testing.SetRealm(bobRealm)
 
 	bobRefund, bobClaimed := dca.CancelOrder(cross(cur), bobID)
@@ -157,9 +185,21 @@ func main(cur realm) {
 	ok(bobClaimed > 0, "bob receives output")
 	ok(!orderExists(bobID), "completed orders are deleted")
 
-	// Escrow holds only output rounding dust.
-	eq(int64(0), foo.BalanceOf(dca.Address()))
+	// Escrow holds only prepaid fees plus output rounding dust.
+	eq(int64(76), foo.BalanceOf(dca.Address()))
 	ok(bar.BalanceOf(dca.Address()) <= 5, "only rounding dust remains")
+
+	println("[SCENARIO] 7. Fee withdrawal is admin-only and bounded")
+	testing.SetRealm(aliceRealm)
+	aborts(cur, "unauthorized", func() { dca.WithdrawFee(cross(cur), fooPath, aliceAddr, 10) })
+	testing.SetRealm(adminRealm)
+	aborts(cur, "[GNOSWAP-ORDER-DCA-014]", func() { dca.WithdrawFee(cross(cur), fooPath, adminAddr, 77) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-013]", func() { dca.WithdrawFee(cross(cur), fooPath, dca.Address(), 76) })
+	adminFooBefore := foo.BalanceOf(adminAddr)
+	dca.WithdrawFee(cross(cur), fooPath, adminAddr, 76)
+	eq(adminFooBefore+76, foo.BalanceOf(adminAddr))
+	eq(int64(0), dca.GetPendingFee(fooPath))
+	eq(int64(0), foo.BalanceOf(dca.Address()))
 
 	println("[SCENARIO] done")
 }
@@ -276,12 +316,21 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
+
+	// Grow the oracle buffer and let a full TWAP window pass,
+	// so the default price guard can evaluate rounds.
+	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
+	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:
 // [SCENARIO] 1. Input validation
-// [SCENARIO] 2. Orders escrow exactly their input
-// [SCENARIO] 3. Two rounds execute, then Alice cancels
-// [SCENARIO] 4. Bob's remaining rounds sell only his input
-// [SCENARIO] 5. Cancelling a fully executed order completes it with no refund
+// [SCENARIO] 2. Admin-only configuration
+// [INFO] config: {"creationFeeBps":"50","executionFeeBps":"0","minAmountPerExecution":"100","maxTotalExecutions":"20","twapWindow":"300","maxTickDeviation":"200","minExecutionGapBps":"5000","maxSettleBatch":"50","allowedIntervals":["60","3600","86400","604800","2592000"]}
+// [SCENARIO] 3b. The creation fee rounds up in favor of the protocol
+// [SCENARIO] 3. Creation fee is prepaid on top of the order input
+// [SCENARIO] 4. Two rounds execute, then Alice cancels
+// [SCENARIO] 5. Bob's remaining rounds sell only his input
+// [SCENARIO] 6. Cancelling a fully executed order completes it with no refund
+// [SCENARIO] 7. Fee withdrawal is admin-only and bounded
 // [SCENARIO] done

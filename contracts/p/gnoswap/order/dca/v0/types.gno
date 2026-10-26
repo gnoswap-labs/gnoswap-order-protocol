@@ -19,8 +19,9 @@ type IDCAOrder interface {
 
 // IDCAOrderManager covers owner-facing order operations.
 type IDCAOrderManager interface {
-	// CreateOrder escrows amountPerExecution*executionCount of inputToken,
-	// and joins the (inputToken, outputToken, interval, slotOffset) group.
+	// CreateOrder escrows amountPerExecution*totalExecutions of tokenIn,
+	// plus the prepaid creation fee,
+	// and joins the (tokenIn, tokenOut, interval) group.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -43,13 +44,12 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote, and deducts the execution fee
-	// from the output.
-	// amountOutMin (0 disables it) is the router output floor
-	// quoted for expectedAmountIn.
-	// If the group orderAmount differs from expectedAmountIn,
-	// the round reverts so the keeper can quote again.
-	// Passing 0 for both runs the round without a floor.
+	// on the eligible pool with the best quote,
+	// after paying the execution fee to the caller.
+	// amountOutMin (0 disables it) is the floor quoted for expectedAmountIn.
+	// If the group rate changed before execution,
+	// the floor is scaled to the actual input.
+	// With expectedAmountIn 0, amountOutMin applies unscaled.
 	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (executedAmountIn int64, executedAmountOut int64)
 
 	// ClaimGroupOrders pays accrued output to the owners of up to
@@ -70,19 +70,44 @@ type IDCAOrderAdmin interface {
 	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
 }
 
+// IDCAOrderAdmin covers admin/governance configuration.
+type IDCAOrderAdmin interface {
+	// SetCreationFeeBps sets the creation fee, in bps of an order's total input.
+	SetCreationFeeBps(_ int, rlm realm, feeBps int64)
+	// SetExecutionFeeBps sets the executor's fee, in bps of a round's input.
+	SetExecutionFeeBps(_ int, rlm realm, feeBps int64)
+	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
+	// orders may use; existing orders keep their interval.
+	AddAllowedInterval(_ int, rlm realm, interval int64)
+	RemoveAllowedInterval(_ int, rlm realm, interval int64)
+	// SetOrderLimits sets the minimum input per round and maximum rounds per order.
+	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxTotalExecutions int64)
+	// WithdrawFee transfers prepaid creation fees to recipient.
+	WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64)
+
+	// SetPriceGuard configures the TWAP price guard of ExecuteGroup.
+	// A twapWindow of 0 disables it.
+	SetPriceGuard(_ int, rlm realm, twapWindow int64, maxTickDeviation int64)
+	// SetExecutionGap sets the minimum gap between a group's rounds,
+	// in bps of its interval.
+	SetExecutionGap(_ int, rlm realm, minExecutionGapBps int64)
+
+	// SetMaxSettleBatch caps the orders one SettleGroup call examines.
+	SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
+}
+
 // IDCAOrderGetter covers read-only queries.
 // Returned orders, groups, and configs are copies of the stored state.
 type IDCAOrderGetter interface {
-	GetOrder(orderID uint64) (*Order, error)
-	GetGroup(groupID string) (*Group, error)
-	GetConfig() *Config
-	GetClaimableAmount(orderID uint64) int64
-	GetGroupIDs(offset int, count int) []string
-	GetExecutableGroups(cursor string, count int) ([]*Group, error)
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64
-	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
-	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
-	GetPendingExecutionFeeAmount(tokenPath string) int64
+	GetOrderJSON(orderID uint64) string
+	GetGroupJSON(groupID string) string
+	GetConfigJSON() string
+	GetClaimable(orderID uint64) int64
+	GetPendingFee(tokenPath string) int64
+	GetGroupIDs(offset int, count int) string
+	GetExecutableGroups(cursor string, count int) string
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) string
 	GetExecutionQuote(groupID string) string
 }
 
@@ -103,6 +128,10 @@ type IDCAOrderStore interface {
 	HasScheduledGroups() bool
 	GetScheduledGroups() *bptree.BPTree
 	SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error
+
+	HasPendingFees() bool
+	GetPendingFees() *bptree.BPTree
+	SetPendingFees(_ int, rlm realm, fees *bptree.BPTree) error
 
 	HasNextOrderID() bool
 	GetNextOrderID() uint64
