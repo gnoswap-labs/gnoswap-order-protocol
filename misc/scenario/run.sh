@@ -6,7 +6,7 @@
 #
 #   misc/scenario/run.sh [filter]   # filter: regex on the filetest file name
 #
-# Every module under tests/scenario/ is run; none is not an error.
+# Every module under tests/scenario/ (at any depth) is run; none is not an error.
 # Tests must be linked first (`make setup`). Environment overrides:
 #   GNO            gno binary             (<repo>/tmp/bin/gno)
 #   GNO_DIR        gno checkout           (<repo>/tmp/gno)
@@ -25,7 +25,16 @@ passed=0
 failed=()
 
 shopt -s nullglob
-for modfile in "$SCENARIO_ROOT"/*/gnomod.toml; do
+# Discover modules recursively, like setup.py's discover_modules(), so nested
+# modules (e.g. tests/scenario/<name>/v0) are run too.
+modfiles=()
+if [[ -d "$SCENARIO_ROOT" ]]; then
+  while IFS= read -r modfile; do
+    modfiles+=("$modfile")
+  done < <(find "$SCENARIO_ROOT" -name gnomod.toml -type f | LC_ALL=C sort)
+fi
+
+for modfile in ${modfiles[@]+"${modfiles[@]}"}; do
   dir="$(dirname "$modfile")"
   module=$(sed -n 's/^module *= *"gno.land\/\(.*\)"/\1/p' "$modfile")
   [[ -n "$module" ]] || { echo "error: no module in $modfile" >&2; exit 1; }
