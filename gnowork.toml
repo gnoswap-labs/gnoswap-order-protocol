@@ -1,0 +1,5 @@
+# Gno workspace root.
+#
+# Lets gnopls (IDE) discover the packages under contracts/ and tests/. tmp/
+# has its own gnowork.toml (written by misc/setup), so the toolchain checkouts
+# there are not scanned as part of this workspace.

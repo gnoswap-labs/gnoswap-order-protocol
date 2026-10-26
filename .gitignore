@@ -1,0 +1,38 @@
+# Local toolchain: gno / GnoSwap checkouts and built binaries (make init)
+/tmp/
+
+# Test logs (misc/logrun)
+/logs/
+*.log
+
+# Go / gno build and test artifacts
+*.test
+*.out
+coverage.*
+/bin/
+
+# Python (misc/setup)
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local gnokey / environment files; never commit keys or secrets
+.env
+.env.*
+*.key
+*.keyinfo
+/secrets/
+
+# Editors and IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude Code local state
+.claude/settings.local.json
