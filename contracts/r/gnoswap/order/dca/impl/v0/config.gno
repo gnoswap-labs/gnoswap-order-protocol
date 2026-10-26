@@ -7,6 +7,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 )
 
 // SetCreationFeeBps sets the creation fee, in bps of an order's total input.
@@ -188,6 +189,7 @@ func (d *dcaOrderImpl) SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
 func (d *dcaOrderImpl) WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
+	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 	prev := rlm.Previous()
 	access.AssertIsAdminOrGovernance(prev.Address())

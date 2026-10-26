@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
 
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/router"
 )
 
@@ -160,7 +161,7 @@ func (d *dcaOrderImpl) GetGroupJSON(groupID string) string {
 		"activeOrders":    intNode(group.ActiveOrders()),
 		"totalAmountIn":   json.StringNode("", group.TotalAmountIn().ToString()),
 		"totalAmountOut":  json.StringNode("", group.TotalAmountOut().ToString()),
-		"executable":      json.BoolNode("", isExecutable(group, time.Now().Unix())),
+		"executable":      json.BoolNode("", d.isExecutable(group, time.Now().Unix())),
 	})
 }
 
@@ -191,6 +192,11 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) string {
 	start, err := pdca.ParseScheduleCursor(cursor)
 	if err != nil {
 		panic(makeErrorWithDetails(errInvalidCursor, cursor).Error())
+	}
+
+	// Rounds cannot run while execution or withdrawals are halted.
+	if d.executionHalted() {
+		return ""
 	}
 
 	now := time.Now().Unix()
@@ -261,7 +267,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"tokenOut":          json.StringNode("", group.TokenOut()),
 		"amountIn":          intNode(amountIn),
 		"executionFee":      intNode(executionFee),
-		"executable":        json.BoolNode("", isExecutable(group, time.Now().Unix())),
+		"executable":        json.BoolNode("", d.isExecutable(group, time.Now().Unix())),
 		"selectedPool":      json.StringNode("", selectedPool),
 		"expectedAmountOut": intNode(expectedOut),
 		"candidates":        json.ArrayNode("", candidateNodes),
@@ -299,10 +305,14 @@ func claimable(order *pdca.Order, group *pdca.Group) (int64, error) {
 	return payout, err
 }
 
-// isExecutable reports whether the schedule allows
+// isExecutable reports whether the schedule and halts allow
 // the group's next round now. The price guard is not evaluated here.
-func isExecutable(group *pdca.Group, now int64) bool {
-	return group.Rate() > 0 && now >= group.NextExecutionAt()
+func (d *dcaOrderImpl) isExecutable(group *pdca.Group, now int64) bool {
+	return group.Rate() > 0 && now >= group.NextExecutionAt() && !d.executionHalted()
+}
+
+func (d *dcaOrderImpl) executionHalted() bool {
+	return halt.IsHalted(halt.TargetDCA, halt.OperationExecute) || halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw)
 }
 
 // afterRouterFee deducts the router fee, floor(amount * swapFee / 10000),

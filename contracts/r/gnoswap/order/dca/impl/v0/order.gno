@@ -11,6 +11,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 )
 
 // CreateOrder escrows the order input and the prepaid creation fee,
@@ -27,6 +28,8 @@ func (d *dcaOrderImpl) CreateOrder(
 ) uint64 {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
+	// Do not escrow funds that cannot be withdrawn.
+	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
 	prev := rlm.Previous()
@@ -131,6 +134,7 @@ func (d *dcaOrderImpl) createOrder(
 func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
+	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
 	prev := rlm.Previous()
@@ -223,6 +227,7 @@ func (d *dcaOrderImpl) cancelOrder(_ int, rlm realm, order *pdca.Order, group *p
 func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
+	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
 	prev := rlm.Previous()

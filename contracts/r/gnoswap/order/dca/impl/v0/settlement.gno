@@ -6,6 +6,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 )
 
 // SettleGroup pays accrued output to the owners of a group's active orders,
@@ -20,6 +21,7 @@ import (
 func (d *dcaOrderImpl) SettleGroup(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrders int) (int, uint64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
+	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
 	if maxOrders <= 0 {

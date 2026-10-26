@@ -28,6 +28,7 @@ const (
 	errOracleUnavailable  = "[GNOSWAP-ORDER-DCA-024] pool oracle history unavailable"
 	errNotKeeper          = "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
 	errNoEligiblePool     = "[GNOSWAP-ORDER-DCA-026] no eligible pool"
+	errHalted             = "[GNOSWAP-ORDER-DCA-027] operation halted"
 )
 
 func makeErrorWithDetails(message string, details string) error {
