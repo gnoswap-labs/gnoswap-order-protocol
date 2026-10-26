@@ -4,11 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	"gno.land/p/gnoswap/order/access/manager/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/order/keeper"
 )
 
 var (
@@ -434,6 +436,52 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 			uassert.PanicsContains(t, cur, errReentrant, func() {
 				tt.call(d, cur)
 			})
+		})
+	}
+}
+
+func TestAssertIsAuthorizedKeeper(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		restricted    bool // ExecuteGroup assigned to DCAKeeperRole
+		granted       bool // testKeeperAddr holds DCAKeeperRole
+		closed        bool // the DCA target is closed
+		expectedPanic bool
+	}{
+		{name: "public by default", expectedPanic: false},
+		{name: "restricted, keeper", restricted: true, granted: true, expectedPanic: false},
+		{name: "restricted, not a keeper", restricted: true, granted: false, expectedPanic: true},
+		{name: "closed target", closed: true, expectedPanic: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+			if tt.restricted {
+				keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
+			}
+			if tt.granted {
+				keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
+			}
+			if tt.closed {
+				keeper.SetTargetClosed(cross(cur), keeper.DCATarget, true)
+			}
+
+			if tt.expectedPanic {
+				uassert.PanicsContains(t, cur, errNotKeeper, func() {
+					assertIsAuthorizedKeeper(keeper.DCATarget, testKeeperAddr)
+				})
+			} else {
+				uassert.NotPanics(t, cur, func() {
+					assertIsAuthorizedKeeper(keeper.DCATarget, testKeeperAddr)
+				})
+			}
+
+			// Restore the deployment wiring for the next case.
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+			keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
+			keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
+			keeper.SetTargetClosed(cross(cur), keeper.DCATarget, false)
 		})
 	}
 }
