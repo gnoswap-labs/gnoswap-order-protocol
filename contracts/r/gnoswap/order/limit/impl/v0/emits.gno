@@ -16,7 +16,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
 		"amountIn", utils.FormatInt(order.AmountIn()), "minAmountOut", utils.FormatInt(order.MinAmountOut()),
 		"slippageBps", utils.FormatInt(order.SlippageBps()),
 		"createdAt", utils.FormatInt(order.CreatedAt()), "expiredAt", utils.FormatInt(order.ExpiredAt()),
-		"feeBps", utils.FormatInt(order.FeeBps()), "feeRecipient", order.FeeRecipient().String(),
+		"feeBps", utils.FormatInt(order.FeeBps()),
 	)
 }
 

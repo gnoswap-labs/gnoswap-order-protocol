@@ -4,8 +4,8 @@ package limit
 // and returns its ID. The best executable pool is selected at execution time.
 //
 // The caller must first approve Address() for amountIn.
-// The execution fee and its recipient in effect now are snapshotted
-// into the order (see GetConfigJSON).
+// The execution fee rate is snapshotted into the order; fee transfers use the
+// currently configured recipient (see GetConfigJSON).
 //
 // Parameters:
 //   - tokenIn: registered input token.
@@ -73,4 +73,11 @@ func SetOrderDeadlines(cur realm, minDuration int64, maxDuration int64) {
 // bounding its gas. Admin or governance only.
 func SetMaxCleanupBatch(cur realm, maxOrders int64) {
 	getImplementation().SetMaxCleanupBatch(0, cur, maxOrders)
+}
+
+// SetFeeRecipient changes the global recipient used for fee transfers
+// immediately.
+// Admin or governance only.
+func SetFeeRecipient(cur realm, recipient address) {
+	getImplementation().SetFeeRecipient(0, cur, recipient)
 }

@@ -45,6 +45,7 @@ loadpkg gno.land/r/gnoswap/order/limit/impl/v0
 loadpkg gno.land/r/demo/limit_relay $WORK/relay
 
 adduser user1
+adduser fee_recipient
 gnoland start
 
 gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
@@ -65,13 +66,20 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
 
-# Admin policy updates apply to future orders, not escrowed terms.
+# The fee rate stays snapshotted, but the global recipient applies to this order.
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderConfigUpdated"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
 stdout 'feeBps\\":\\"50'
+
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetFeeRecipient -args $fee_recipient_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'unauthorized'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetFeeRecipient -args $fee_recipient_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"key":"key","value":"feeRecipient"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfigJSON()"
+stdout 'feeRecipient\\":\\"'$fee_recipient_user_addr
 
 # The shared policy denies execution by default, including for the protocol admin.
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400)"
@@ -107,6 +115,8 @@ stdout '"type":"LimitOrderFilled"'
 stdout '"key":"poolPath","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\") >= 360"
 stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$fee_recipient_user_addr\")"
+stdout '\(1 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(600 int64\)'
 

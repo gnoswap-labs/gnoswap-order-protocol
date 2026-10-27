@@ -20,7 +20,13 @@ func newTree() *bptree.BPTree {
 }
 
 func newTestConfig() *plimit.Config {
-	return plimit.NewConfig(50, 300, 2592000, 100)
+	return plimit.NewConfig(
+		50,
+		300,
+		2592000,
+		100,
+		chain.PackageAddress("gno.land/r/gnoswap/order/limit_test_fee_recipient"),
+	)
 }
 
 func TestStoreRejectsNilValues(cur realm, t *testing.T) {

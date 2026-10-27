@@ -39,18 +39,20 @@ const (
 var t = &testing.T{}
 
 var (
-	adminAddr, _ = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm   = testing.NewUserRealm(adminAddr)
-	poolAddr, _  = access.GetAddress(prbac.ROLE_POOL.String())
-	aliceAddr    = testutils.TestAddress("alice")
-	aliceRealm   = testing.NewUserRealm(aliceAddr)
-	bobAddr      = testutils.TestAddress("bob")
-	bobRealm     = testing.NewUserRealm(bobAddr)
-	keeperAddr   = testutils.TestAddress("keeper")
-	keeperRealm  = testing.NewUserRealm(keeperAddr)
-	devopsAddr   = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	fooPath      = "gno.land/r/onbloc/foo.FOO"
-	barPath      = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _        = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm          = testing.NewUserRealm(adminAddr)
+	poolAddr, _         = access.GetAddress(prbac.ROLE_POOL.String())
+	aliceAddr           = testutils.TestAddress("alice")
+	aliceRealm          = testing.NewUserRealm(aliceAddr)
+	bobAddr             = testutils.TestAddress("bob")
+	bobRealm            = testing.NewUserRealm(bobAddr)
+	keeperAddr          = testutils.TestAddress("keeper")
+	keeperRealm         = testing.NewUserRealm(keeperAddr)
+	devopsAddr          = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
+	feeRecipientOneAddr = testutils.TestAddress("fee-recipient-one")
+	feeRecipientTwoAddr = testutils.TestAddress("fee-recipient-two")
+	fooPath             = "gno.land/r/onbloc/foo.FOO"
+	barPath             = "gno.land/r/onbloc/bar.BAR"
 )
 
 func main(cur realm) {
@@ -63,6 +65,8 @@ func main(cur realm) {
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	aliceBarBefore := bar.BalanceOf(aliceAddr)
 	devopsBarBefore := bar.BalanceOf(devopsAddr)
+	feeRecipientOneBarBefore := bar.BalanceOf(feeRecipientOneAddr)
+	feeRecipientTwoBarBefore := bar.BalanceOf(feeRecipientTwoAddr)
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	escrowBefore := foo.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(
@@ -83,48 +87,98 @@ func main(cur realm) {
 	eq(fooPath, field(createdOrderJSON, "tokenIn"))
 	eq(barPath, field(createdOrderJSON, "tokenOut"))
 	eq("50", field(createdOrderJSON, "feeBps"))
-	eq(devopsAddr.String(), field(createdOrderJSON, "feeRecipient"))
+	if strings.Contains(createdOrderJSON, `"feeRecipient"`) {
+		panic("order JSON must not snapshot the global fee recipient")
+	}
+	eq(devopsAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
 
 	testing.SetRealm(bobRealm)
+	aborts(cur, "", func() {
+		lo.SetFeeRecipient(cross(cur), feeRecipientOneAddr)
+	})
+	eq(devopsAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-017]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
 
+	testing.SetRealm(adminRealm)
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+		lo.SetFeeRecipient(cross(cur), address(""))
+	})
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+		lo.SetFeeRecipient(cross(cur), address("g1invalid"))
+	})
+	eq(devopsAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+	lo.SetFeeRecipient(cross(cur), feeRecipientOneAddr)
+	eq(feeRecipientOneAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+
 	testing.SetRealm(keeperRealm)
-	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), orderID, 400)
-	eq(int64(400), actualInput)
-	fee := feeFor(routerNetOutput, 50)
-	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore+fee, bar.BalanceOf(devopsAddr))
+	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400)
+	eq(int64(400), firstInput)
+	firstFee := feeFor(firstOutput, 50)
+	if firstFee <= 0 {
+		panic("first partial fill must produce a fee")
+	}
+	eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
+	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
+	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
+	eq(feeRecipientTwoBarBefore, bar.BalanceOf(feeRecipientTwoAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+600, foo.BalanceOf(lo.Address()))
 
+	testing.SetRealm(adminRealm)
+	lo.SetFeeRecipient(cross(cur), feeRecipientTwoAddr)
+	eq(feeRecipientTwoAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+	eq("50", field(lo.GetOrderJSON(orderID), "feeBps"))
+
+	testing.SetRealm(keeperRealm)
+	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 300)
+	eq(int64(300), secondInput)
+	totalOutput := firstOutput + secondOutput
+	totalFee := feeFor(totalOutput, 50)
+	secondFee := totalFee - firstFee
+	if secondFee <= 0 {
+		panic("second partial fill must produce a fee")
+	}
+	eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
+	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
+	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
+	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
+	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
+	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
+	eq(escrowBefore+300, foo.BalanceOf(lo.Address()))
+
 	testing.SetRealm(aliceRealm)
 	refundIn := lo.CancelOrder(cross(cur), orderID)
-	eq(int64(600), refundIn)
-	eq(aliceFooBefore-400, foo.BalanceOf(aliceAddr))
+	eq(int64(300), refundIn)
+	eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore, foo.BalanceOf(lo.Address()))
-	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore+fee, bar.BalanceOf(devopsAddr))
+	eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
+	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
+	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
+	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	orderJSON := lo.GetOrderJSON(orderID)
 	eq("CANCELLED", field(orderJSON, "status"))
-	eq("400", field(orderJSON, "filledInput"))
-	eq("600", field(orderJSON, "refundedInput"))
+	eq("700", field(orderJSON, "filledInput"))
+	eq("300", field(orderJSON, "refundedInput"))
 	eq("0", field(orderJSON, "remainingInput"))
-	eq(strconvFormatInt(routerNetOutput), field(orderJSON, "grossOutput"))
-	eq(strconvFormatInt(fee), field(orderJSON, "executionFee"))
+	eq(strconvFormatInt(totalOutput), field(orderJSON, "grossOutput"))
+	eq(strconvFormatInt(totalFee), field(orderJSON, "executionFee"))
 	eq("1", lo.GetOrderIDsByOwner(aliceAddr, 0, 10))
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-019]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
-	eq(aliceFooBefore-400, foo.BalanceOf(aliceAddr))
-	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore+fee, bar.BalanceOf(devopsAddr))
+	eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
+	eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
+	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
+	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
+	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
+	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 }
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {

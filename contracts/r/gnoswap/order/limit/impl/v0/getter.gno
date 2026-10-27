@@ -35,7 +35,6 @@ func (l *limitOrderImpl) GetOrderJSON(orderID uint64) string {
 		"tokenIn": json.StringNode("", order.TokenIn()), "tokenOut": json.StringNode("", order.TokenOut()),
 		"amountIn": intNode(order.AmountIn()), "minAmountOut": intNode(order.MinAmountOut()),
 		"slippageBps": intNode(order.SlippageBps()), "feeBps": intNode(order.FeeBps()),
-		"feeRecipient": json.StringNode("", order.FeeRecipient().String()),
 		"status":       json.StringNode("", order.Status().String()),
 		"createdAt":    intNode(order.CreatedAt()), "expiredAt": intNode(order.ExpiredAt()),
 		"filledInput": intNode(order.FilledInput()), "refundedInput": intNode(order.RefundedInput()),
@@ -50,6 +49,7 @@ func (l *limitOrderImpl) GetConfigJSON() string {
 	config := l.store.GetConfig()
 	return marshal(map[string]*json.Node{
 		"executionFeeBps":  intNode(config.ExecutionFeeBps()),
+		"feeRecipient":     json.StringNode("", config.FeeRecipient().String()),
 		"minOrderDuration": intNode(config.MinOrderDuration()),
 		"maxOrderDuration": intNode(config.MaxOrderDuration()),
 		"maxCleanupBatch":  intNode(config.MaxCleanupBatch()),

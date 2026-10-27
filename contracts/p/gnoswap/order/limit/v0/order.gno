@@ -22,7 +22,7 @@ func (s OrderStatus) String() string {
 	return string(s)
 }
 
-// Order keeps the original net exchange ratio and the execution fee terms
+// Order keeps the original net exchange ratio and execution fee rate
 // snapshotted at creation. grossOutput is already net of the Router fee.
 // Execution fees are paid at each fill, but rounded on cumulative gross output
 // so splitting cannot evade them. Every amount, including cumulative gross
@@ -37,7 +37,6 @@ type Order struct {
 	minAmountOut int64
 	slippageBps  int64
 	feeBps       int64
-	feeRecipient address
 
 	status    OrderStatus
 	createdAt int64
@@ -49,8 +48,7 @@ type Order struct {
 	executionFee  int64
 }
 
-// NewOrder creates an active order. feeBps and feeRecipient are the
-// execution fee terms snapshotted for the order's lifetime.
+// NewOrder creates an active order with feeBps snapshotted for its lifetime.
 // Token and deadline policy are validated by the implementation.
 func NewOrder(
 	id uint64,
@@ -61,7 +59,6 @@ func NewOrder(
 	minAmountOut int64,
 	slippageBps int64,
 	feeBps int64,
-	feeRecipient address,
 	createdAt int64,
 	expiredAt int64,
 ) (*Order, error) {
@@ -87,7 +84,6 @@ func NewOrder(
 		minAmountOut: minAmountOut,
 		slippageBps:  slippageBps,
 		feeBps:       feeBps,
-		feeRecipient: feeRecipient,
 		status:       OrderStatusActive,
 		createdAt:    createdAt,
 		expiredAt:    expiredAt,
@@ -102,7 +98,6 @@ func (o *Order) AmountIn() int64         { return o.amountIn }
 func (o *Order) MinAmountOut() int64     { return o.minAmountOut }
 func (o *Order) SlippageBps() int64      { return o.slippageBps }
 func (o *Order) FeeBps() int64           { return o.feeBps }
-func (o *Order) FeeRecipient() address   { return o.feeRecipient }
 func (o *Order) Status() OrderStatus     { return o.status }
 func (o *Order) CreatedAt() int64        { return o.createdAt }
 func (o *Order) ExpiredAt() int64        { return o.expiredAt }
