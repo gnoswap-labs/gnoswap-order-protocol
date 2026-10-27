@@ -96,10 +96,10 @@ func main(cur realm) {
 	// Invalid fills leave escrow and both orders unchanged.
 	testing.SetRealm(keeperRealm)
 	escrowBeforeInvalid := foo.BalanceOf(lo.Address())
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-016]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
 		lo.ExecuteOrder(cross(cur), oldOrderID, 0)
 	})
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-016]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
 		lo.ExecuteOrder(cross(cur), oldOrderID, 1001)
 	})
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
@@ -203,7 +203,7 @@ func main(cur realm) {
 	eq("1", lo.GetOrderIDsByOwner(aliceAddr, 0, 10))
 	eq("2", lo.GetOrderIDsByOwner(bobAddr, 0, 10))
 
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-013]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-011]", func() {
 		lo.ExecuteOrder(cross(cur), oldOrderID, 1)
 	})
 	eq(aliceBarBefore+oldGross-oldTotalFee, bar.BalanceOf(aliceAddr))

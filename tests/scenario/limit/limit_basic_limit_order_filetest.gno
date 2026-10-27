@@ -83,7 +83,7 @@ func main(cur realm) {
 	eq(devopsAddr.String(), field(createdOrderJSON, "feeRecipient"))
 
 	testing.SetRealm(bobRealm)
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-019]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-017]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
@@ -116,7 +116,7 @@ func main(cur realm) {
 	eq(strconvFormatInt(routerNetOutput), field(orderJSON, "grossOutput"))
 	eq(strconvFormatInt(fee), field(orderJSON, "executionFee"))
 	eq("1", lo.GetOrderIDsByOwner(aliceAddr, 0, 10))
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-019]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
 	eq(aliceFooBefore-400, foo.BalanceOf(aliceAddr))

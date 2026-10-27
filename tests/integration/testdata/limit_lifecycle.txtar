@@ -82,7 +82,7 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(600 int64\)'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-019'
+stderr 'GNOSWAP-ORDER-LIMIT-017'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(600 int64\)'
 stdout '"type":"LimitOrderCancelled"'
@@ -116,9 +116,9 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0)"
 stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
 stdout 'executable\\":false'
-stdout 'error\\":\\"\[GNOSWAP-ORDER-LIMIT-018\]'
+stdout 'error\\":\\"\[GNOSWAP-ORDER-LIMIT-016\]'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-018'
+stderr 'GNOSWAP-ORDER-LIMIT-016'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"

@@ -101,7 +101,7 @@ func main(cur realm) {
 	eq(escrowBefore+3600, foo.BalanceOf(lo.Address()))
 
 	testing.SkipHeights(121)
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
 		lo.ExecuteOrder(cross(cur), partialID, 100)
 	})
 

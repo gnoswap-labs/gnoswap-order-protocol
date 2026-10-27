@@ -160,7 +160,7 @@ func main(cur realm) {
 	// revive catches the pre-Router minimum abort but does not roll back VM state;
 	// the node lifecycle checks transaction-layer escrow/order/refund rollback.
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-018]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-LIMIT-016]", func() {
 		lo.ExecuteOrder(cross(cur), exactOrderID, 10000)
 	})
 }

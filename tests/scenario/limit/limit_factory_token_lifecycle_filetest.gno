@@ -96,25 +96,25 @@ func main(cur realm) {
 
 	assertInvalidRegistryOrderNoEffects(
 		0, cur, "gno.land/r/demo/main", outputTokenKey,
-		"[GNOSWAP-ORDER-LIMIT-002]", inputToken, outputToken, aliceAddr,
+		"[GNOSWAP-ORDER-LIMIT-001]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)
 	assertInvalidRegistryOrderNoEffects(
 		0, cur, inputTokenKey, "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
-		"[GNOSWAP-ORDER-LIMIT-003]", inputToken, outputToken, aliceAddr,
-		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
-		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
-	)
-	assertInvalidRegistryOrderNoEffects(
-		0, cur, "gno.land/r/demo/main.UNREGISTERED", outputTokenKey,
 		"[GNOSWAP-ORDER-LIMIT-002]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)
 	assertInvalidRegistryOrderNoEffects(
+		0, cur, "gno.land/r/demo/main.UNREGISTERED", outputTokenKey,
+		"[GNOSWAP-ORDER-LIMIT-001]", inputToken, outputToken, aliceAddr,
+		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
+		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
+	)
+	assertInvalidRegistryOrderNoEffects(
 		0, cur, inputTokenKey, "gno.land/r/demo/main.UNREGISTERED",
-		"[GNOSWAP-ORDER-LIMIT-003]", inputToken, outputToken, aliceAddr,
+		"[GNOSWAP-ORDER-LIMIT-002]", inputToken, outputToken, aliceAddr,
 		inputBalanceBefore, outputBalanceBefore, inputEscrowBefore, outputEscrowBefore,
 		inputAllowanceBefore, outputAllowanceBefore, orderExpiry,
 	)

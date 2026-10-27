@@ -86,7 +86,7 @@ func main(cur realm) {
 	emptyQuote := lo.GetExecutionQuote(orderID, 0)
 	eq(false, boolField(emptyQuote, "executable"))
 	eq("", field(emptyQuote, "poolPath"))
-	ok(strings.Contains(field(emptyQuote, "error"), "[GNOSWAP-ORDER-LIMIT-032]"),
+	ok(strings.Contains(field(emptyQuote, "error"), "[GNOSWAP-ORDER-LIMIT-024]"),
 		"an empty existing pool leaves the order unexecutable until liquidity appears")
 	eq("ACTIVE", field(lo.GetOrderJSON(orderID), "status"))
 	// Add a shallow fee-500 pool and a deep fee-3000 pool after order creation.
