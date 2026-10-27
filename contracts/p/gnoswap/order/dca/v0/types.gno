@@ -18,60 +18,59 @@ type IDCAOrder interface {
 
 // IDCAOrderManager covers owner-facing order operations.
 type IDCAOrderManager interface {
-	// CreateOrder escrows amountPerExecution*totalExecutions of tokenIn,
-	// and joins the (tokenIn, tokenOut, interval) group.
+	// CreateOrder escrows amountPerExecution*executionCount of inputToken,
+	// and joins the (inputToken, outputToken, interval) group.
 	CreateOrder(
 		_ int,
 		rlm realm,
-		tokenIn string,
-		tokenOut string,
+		inputToken string,
+		outputToken string,
 		interval int64,
 		amountPerExecution int64,
-		totalExecutions int64,
+		executionCount int64,
 	) uint64
 
 	// CancelOrder pays accrued output, refunds unsold input,
 	// and closes the order. Owner only.
-	CancelOrder(_ int, rlm realm, orderID uint64) (refundIn int64, claimedOut int64)
+	CancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
 
 	// Claim pays accrued output to the order owner. Anyone may call it.
-	Claim(_ int, rlm realm, orderID uint64) int64
+	Claim(_ int, rlm realm, orderID uint64) (claimedAmount int64)
 }
 
-// IDCAOrderExecutor covers the permissionless keeper entry point.
+// IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
 	// on the pool with the best quote.
-	// amountOutMin (0 disables it) is the floor quoted for expectedAmountIn.
-	// If the group rate changed before execution,
+	// amountOutMin (0 disables it) is the router output floor
+	// quoted for expectedAmountIn.
+	// If the group orderAmount changed before execution,
 	// the floor is scaled to the actual input.
 	// With expectedAmountIn 0, amountOutMin applies unscaled.
-	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (amountIn int64, amountOut int64)
+	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (executedAmountIn int64, executedAmountOut int64)
 
-	// SettleGroup pays accrued output to the owners of up to maxOrders orders
-	// of a group, after startAfterOrderID in ID order.
+	// ClaimGroupOrders pays accrued output to the owners of up to
+	// maxOrderCount orders of a group, after startAfterOrderID in ID order.
 	// It returns the number of orders paid or completed,
 	// and the cursor for the next call (0 when the group is done).
-	SettleGroup(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrders int) (settled int, nextCursor uint64)
+	ClaimGroupOrders(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (claimedOrderCount int, nextCursor uint64)
 }
 
 // IDCAOrderGetter covers read-only queries.
-// JSON getters are meant for off-chain keepers and indexers.
+// Returned orders, groups, and configs are copies of the stored state.
 type IDCAOrderGetter interface {
-	GetOrderJSON(orderID uint64) string
-	GetGroupJSON(groupID string) string
-	GetConfigJSON() string
-	GetClaimable(orderID uint64) int64
-	GetGroupIDs(offset int, count int) string
-	GetExecutableGroups(cursor string, count int) string
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
-	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) string
+	GetOrder(orderID uint64) (*Order, error)
+	GetGroup(groupID string) (*Group, error)
+	GetConfig() (*Config, error)
+	GetClaimableAmount(orderID uint64) int64
+	GetGroupIDs(offset int, count int) ([]string, error)
+	GetExecutableGroups(cursor string, count int) ([]*Group, error)
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
 	GetExecutionQuote(groupID string) string
 }
 
 // IDCAOrderStore is the persistent storage shared by all versions.
-// Typed accessors are fixed at deployment,
-// so later versions add state through the Extension accessors.
 type IDCAOrderStore interface {
 	HasOrders() bool
 	GetOrders() *bptree.BPTree
@@ -103,9 +102,4 @@ type IDCAOrderStore interface {
 	HasOrdersByGroup() bool
 	GetOrdersByGroup() *bptree.BPTree
 	SetOrdersByGroup(_ int, rlm realm, ordersByGroup *bptree.BPTree) error
-
-	HasExtension(key string) bool
-	GetExtension(key string) (any, error)
-	SetExtension(_ int, rlm realm, key string, value any) error
-	DeleteExtension(_ int, rlm realm, key string) error
 }

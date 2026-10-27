@@ -3,7 +3,7 @@
 //
 //   - types.gno: interfaces between the proxy and its implementations
 //   - order.gno, group.gno, config.gno: domain types stored by the realm
-//   - math.gno: scheduling, accumulator, and settlement math
+//   - math.gno: scheduling, accumulator, and payout math
 //   - keys.gno: B+tree key encodings
 //
 // Nothing here holds state. Storage, authorization, and token transfers live
@@ -14,7 +14,7 @@
 // per-round input and adds the output per unit of input, scaled by 2^128,
 // to the group accumulator. An order owns
 //
-//	amountPerExecution * (acc(endRound) - accDebtX128) / 2^128
+//	amountPerExecution * (acc(endRound) - debtX128) / 2^128
 //
-// of output, where accDebtX128 is the accumulator at its last settlement.
+// of output, where debtX128 is the accumulator at its last payout.
 package dca
