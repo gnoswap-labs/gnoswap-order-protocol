@@ -3,7 +3,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +40,7 @@ func main(cur realm) {
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	tokenIn := "gno.land/r/onbloc/foo.FOO"
 	tokenOut := "gno.land/r/onbloc/bar.BAR"
+	routePath := tokenIn + ":" + tokenOut + ":500"
 	const approve int64 = 9223372036854775806
 
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -58,12 +58,11 @@ func main(cur realm) {
 	outputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
 
-	// An execute halt stops fills and quotes, but not deposits or owner refunds.
+	// An execute halt stops fills, but not deposits or owner refunds.
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, true)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, halt.OperationExecute, func() { lo.ExecuteOrder(cross(cur), id, 100) })
-	quoteBlocked(id, halt.OperationExecute)
+	aborts(cur, halt.OperationExecute, func() { lo.ExecuteOrder(cross(cur), id, 100, routePath, "100") })
 	eq(int64(1000), foo.BalanceOf(lo.Address()))
 	eq(outputBefore, bar.BalanceOf(alice))
 	testing.SetRealm(testing.NewUserRealm(alice))
@@ -80,11 +79,10 @@ func main(cur realm) {
 	aborts(cur, halt.OperationWithdraw, func() { lo.CancelOrder(cross(cur), id) })
 	aborts(cur, halt.OperationWithdraw, func() { lo.CleanupExpiredOrders(cross(cur), 0, 10) })
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, halt.OperationWithdraw, func() { lo.ExecuteOrder(cross(cur), id, 400) })
-	quoteBlocked(id, halt.OperationWithdraw)
-	eq("1,2", lo.GetOrderIDs(0, 10))
-	eq("0", field(lo.GetOrderJSON(id), "filledInput"))
-	eq("0", field(lo.GetOrderJSON(id), "refundedInput"))
+	aborts(cur, halt.OperationWithdraw, func() { lo.ExecuteOrder(cross(cur), id, 400, routePath, "100") })
+	eq(2, lo.GetOrders().Size())
+	eq(int64(0), lo.GetOrder(id).FilledInput())
+	eq(int64(0), lo.GetOrder(id).RefundedInput())
 	eq(inputBefore-1000, foo.BalanceOf(alice))
 	eq(int64(1000), foo.BalanceOf(lo.Address()))
 	eq(outputBefore, bar.BalanceOf(alice))
@@ -93,13 +91,13 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	lo.SetExecutionFeeBps(cross(cur), 20)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
-	eq("20", field(lo.GetConfigJSON(), "executionFeeBps"))
+	eq(int64(20), lo.GetConfig().ExecutionFeeBps())
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	in, out := lo.ExecuteOrder(cross(cur), id, 400)
+	in, out := lo.ExecuteOrder(cross(cur), id, 400, routePath, "100")
 	eq(int64(400), in)
 	eq(outputBefore+out-out*50/10000, bar.BalanceOf(alice))
-	eq("400", field(lo.GetOrderJSON(id), "filledInput"))
+	eq(int64(400), lo.GetOrder(id).FilledInput())
 	testing.SetRealm(testing.NewUserRealm(alice))
 	eq(int64(600), lo.CancelOrder(cross(cur), id))
 	eq(inputBefore-400, foo.BalanceOf(alice))
@@ -112,8 +110,7 @@ func main(cur realm) {
 	refundableID := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 100, 90, 0, time.Now().Unix()+3600)
 	eq(int64(100), lo.CancelOrder(cross(cur), refundableID))
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, halt.OperationExecute, func() { lo.ExecuteOrder(cross(cur), expiringID, 100) })
-	quoteBlocked(expiringID, halt.OperationExecute)
+	aborts(cur, halt.OperationExecute, func() { lo.ExecuteOrder(cross(cur), expiringID, 100, routePath, "100") })
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationExecute, false)
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, true)
@@ -123,9 +120,8 @@ func main(cur realm) {
 	aborts(cur, halt.OperationWithdraw, func() { lo.CancelOrder(cross(cur), expiringID) })
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	aborts(cur, halt.OperationWithdraw, func() { lo.CleanupExpiredOrders(cross(cur), 0, 10) })
-	quoteBlocked(expiringID, halt.OperationWithdraw)
-	eq("ACTIVE", field(lo.GetOrderJSON(expiringID), "status"))
-	eq("0", field(lo.GetOrderJSON(expiringID), "refundedInput"))
+	eq("ACTIVE", lo.GetOrder(expiringID).Status().String())
+	eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
 	eq(inputBefore-1400, foo.BalanceOf(alice))
 	eq(int64(1000), foo.BalanceOf(lo.Address()))
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -134,7 +130,7 @@ func main(cur realm) {
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	eq(1, expired)
 	eq(uint64(0), cursor)
-	eq("EXPIRED", field(lo.GetOrderJSON(expiringID), "status"))
+	eq("EXPIRED", lo.GetOrder(expiringID).Status().String())
 	eq(inputBefore-400, foo.BalanceOf(alice))
 	eq(int64(0), foo.BalanceOf(lo.Address()))
 
@@ -146,34 +142,12 @@ func main(cur realm) {
 	id = lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
 	outputBefore = bar.BalanceOf(alice)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	in, out = lo.ExecuteOrder(cross(cur), id, 1000)
+	in, out = lo.ExecuteOrder(cross(cur), id, 1000, routePath, "100")
 	eq(int64(1000), in)
 	eq(outputBefore+out-out*20/10000, bar.BalanceOf(alice))
-	eq("EXECUTED", field(lo.GetOrderJSON(id), "status"))
+	eq("EXECUTED", lo.GetOrder(id).Status().String())
 	eq(inputBefore-1400, foo.BalanceOf(alice))
 	eq(int64(0), foo.BalanceOf(lo.Address()))
-}
-
-func quoteBlocked(id uint64, operation string) {
-	quote := lo.GetExecutionQuote(id, 100)
-	reason := field(quote, "error")
-	if !strings.Contains(quote, `"executable":false`) || !strings.Contains(reason, "[GNOSWAP-ORDER-LIMIT-027]") || !strings.Contains(reason, "operation("+operation+")") {
-		panic("halted quote must report its blocking operation: " + quote)
-	}
-}
-
-func field(text, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(text, marker)
-	if start < 0 {
-		panic("missing field " + key)
-	}
-	start += len(marker)
-	end := strings.Index(text[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key)
-	}
-	return text[start : start+end]
 }
 
 func eq(want, got any) {

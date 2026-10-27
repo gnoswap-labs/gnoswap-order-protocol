@@ -403,9 +403,8 @@ independent of GnoSwap's halt levels. Each target has an `execute` and a
 A `withdraw` halt also stops deposits and fills, so no funds are escrowed or
 sold while owners cannot withdraw them. During an `execute` halt, deposits and
 refunds remain available. DCA's `GetExecutableGroups` lists nothing and
-`GetExecutionQuote` reports `"executable":false` when execution is halted;
-limit's `GetExecutionQuote` reports `executable: false` with the blocking halt
-reason. Reads, configuration, and implementation upgrades remain available.
+`GetExecutionQuote` reports `"executable":false` when execution is halted.
+Reads, configuration, and implementation upgrades remain available.
 The switches are reported by `halt.IsHalted(target, operation)` and
 `halt.GetHaltedJSON(target)`; halted calls fail with `GNOSWAP-ORDER-DCA-028`
 or `GNOSWAP-ORDER-LIMIT-027`.
