@@ -10,7 +10,8 @@
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// Keepers earn the storage deposit of the orders they finalize:
-// finished orders are deleted, which refunds their deposit
-// to the transaction signer.
+// Keepers earn storage deposits: each order stores one execution log per
+// execution at creation, paid by its owner. Claim and ClaimGroupOrders
+// release the logs of executed rounds and delete finished orders,
+// which refunds the freed deposit to the transaction signer.
 package impl

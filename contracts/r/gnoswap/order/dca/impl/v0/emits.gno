@@ -43,6 +43,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
 		"debtX128", order.DebtX128().ToString(),
+		"groupExecutionLogCount", utils.FormatInt(group.ExecutionLogCount()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"groupNextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
@@ -78,6 +79,7 @@ func emitGroupOrdersClaimed(
 	groupID string,
 	examinedOrderCount int,
 	claimedOrderCount int,
+	releasedExecutionLogCount int64,
 	nextCursor uint64,
 ) {
 	chain.Emit(
@@ -87,6 +89,7 @@ func emitGroupOrdersClaimed(
 		"groupId", groupID,
 		"examinedOrderCount", utils.FormatInt(int64(examinedOrderCount)),
 		"claimedOrderCount", utils.FormatInt(int64(claimedOrderCount)),
+		"releasedExecutionLogCount", utils.FormatInt(releasedExecutionLogCount),
 		"nextCursor", utils.FormatUint(nextCursor),
 	)
 }
@@ -154,5 +157,17 @@ func emitProtocolFeeRateChanged(prevAddr address, prevRealm string, previousProt
 		"prevRealm", prevRealm,
 		"previousProtocolFeeRate", utils.FormatInt(previousProtocolFeeRate),
 		"protocolFeeRate", utils.FormatInt(protocolFeeRate),
+	)
+}
+
+func emitExecutionLogsReleased(prevAddr address, prevRealm string, group *pdca.Group, releasedExecutionLogCount int64) {
+	chain.Emit(
+		"DCAExecutionLogsReleased",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"groupId", group.ID(),
+		"round", utils.FormatUint(group.Round()),
+		"releasedExecutionLogCount", utils.FormatInt(releasedExecutionLogCount),
+		"remainingExecutionLogCount", utils.FormatInt(group.ExecutionLogCount()),
 	)
 }

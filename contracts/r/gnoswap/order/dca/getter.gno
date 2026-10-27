@@ -55,6 +55,13 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	return getImplementation().GetExecutableGroups(cursor, count)
 }
 
+// GetExecutionLogs returns copies of up to count of a group's unreleased
+// execution logs, oldest first: the swap result and protocol fee of each
+// executed round not yet released by a claim, then the rounds still to run.
+func GetExecutionLogs(groupID string, count int) ([]*pdca.ExecutionLog, error) {
+	return getImplementation().GetExecutionLogs(groupID, count)
+}
+
 // GetPendingProtocolFeeAmount returns the protocol fee of tokenPath held
 // by this realm because the protocol fee realm could not accept it yet.
 // It is forwarded by the next execution that collects the same token.

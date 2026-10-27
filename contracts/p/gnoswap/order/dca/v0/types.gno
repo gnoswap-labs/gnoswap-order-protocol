@@ -76,6 +76,7 @@ type IDCAOrderGetter interface {
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
+	GetExecutionLogs(groupID string, count int) ([]*ExecutionLog, error)
 	GetPendingProtocolFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }

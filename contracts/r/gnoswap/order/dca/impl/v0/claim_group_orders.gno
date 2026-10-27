@@ -12,8 +12,9 @@ import (
 // orders, like Claim, so owners receive output without claiming.
 // Anyone may call it; output always goes to the order owner.
 //
-// Finished orders are deleted, and the freed storage deposit is refunded
-// to the caller.
+// The call releases the group's executed logs at once and deletes finished
+// orders. The freed storage deposit is refunded to the caller,
+// a fixed reward per executed round.
 //
 // One call examines at most min(maxOrderCount, maxClaimBatchSize) orders
 // after startAfterOrderID, in ID order, so its gas stays bounded.
@@ -40,12 +41,15 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 		panic(err.Error())
 	}
 
+	result.releasedExecutionLogCount = releaseExecutionLogs(prev.Address(), prev.PkgPath(), group)
+
 	emitGroupOrdersClaimed(
 		prev.Address(),
 		prev.PkgPath(),
 		groupID,
 		result.examinedOrderCount,
 		result.claimedOrderCount,
+		result.releasedExecutionLogCount,
 		result.nextCursor,
 	)
 
@@ -54,9 +58,10 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 
 // groupOrdersClaimResult describes one page of claimGroupOrders.
 type groupOrdersClaimResult struct {
-	examinedOrderCount int
-	claimedOrderCount  int    // orders paid or completed
-	nextCursor         uint64 // last examined order ID, 0 when the group is done
+	examinedOrderCount        int
+	claimedOrderCount         int    // orders paid or completed
+	releasedExecutionLogCount int64  // group logs freed for the caller
+	nextCursor                uint64 // last examined order ID, 0 when the group is done
 }
 
 // claimGroupOrders claims one page of the group's orders.

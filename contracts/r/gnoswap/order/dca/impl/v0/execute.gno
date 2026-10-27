@@ -182,6 +182,16 @@ func (d *dcaOrderImpl) executeGroupRound(
 		roundMark.SnapshotAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
 	}
 
+	// Fill the log CreateOrder allocated for this round, in place.
+	group.RecordExecutionLog(round, pdca.ExecutionResult{
+		ExecutionTimestamp: currentTimestamp,
+		PoolFee:            selectedPool.fee,
+		ExecutedAmountIn:   orderAmount,
+		SwapAmountOut:      swapAmountOut,
+		ProtocolFeeAmount:  protocolFeeAmount,
+		ExecutedAmountOut:  executedAmountOut,
+	})
+
 	forwardedProtocolFeeAmount, pendingProtocolFeeAmount := d.collectProtocolFee(0, rlm, group.OutputToken(), protocolFeeAmount)
 
 	if err := d.store.SetExecuting(0, rlm, false); err != nil {
