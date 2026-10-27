@@ -5,7 +5,7 @@ Dollar-cost averaging (DCA) orders for [GnoSwap](https://github.com/gnoswap-labs
 A user escrows `amountPerExecution * executionCount` of a token and the realm sells
 `amountPerExecution` of it for another token through the GnoSwap router every
 `interval` seconds. The pool is not fixed by the order: each round trades on the
-pair's best eligible pool at execution time.
+pair's best pool at execution time.
 Rounds are executed by permissionless keepers, who earn an execution fee from each
 round's input; a protocol fee is deducted from each round's output, and the rest of
 the bought token accrues to the order and can be claimed at any time.
@@ -77,7 +77,7 @@ so finished orders are paid without per-round history.
    logs). A new or idle group can run immediately.
 2. **ExecuteGroup** – anyone may run a group once
    `nextExecutionTimestamp` has passed. The execution fee is paid to the caller
-   from the round input, the rest trades on the best eligible pool
+   from the round input, the rest trades on the best pool
    (see Pool selection), and the protocol fee is deducted from its output
    (see Fees). Late execution skips missed slots and keeps the cadence,
    and the next round waits at least the execution gap. The keeper can pass an
@@ -285,10 +285,7 @@ and is capped at 50 bps.
 Each round picks one direct pool of the pair at execution time:
 
 1. **Candidates**: the existing pools of the pair, one per fee tier, by fee.
-2. **Eligibility**: the pool's spot tick is within `maxTwapTickDeviation` of its
-   TWAP over `twapWindowSeconds` (the price guard below).
-   A pool without enough oracle history is ineligible.
-3. **Ranking**: the eligible pool whose `DrySwap` of the full round amount
+2. **Ranking**: the pool whose `DrySwap` of the full round amount
    returns the most output, consuming all input. Ties keep the lower fee tier.
 
 The quote ranks because it already reflects fee, depth, and the round's price
@@ -297,53 +294,40 @@ If no pool can fill the round, it reverts with `026` and each pool's reason.
 The pool used is recorded in the round's execution log (`PoolFee`) and in `DCAGroupExecuted`.
 
 Keepers call `GetExecutionQuote(groupID)`, which evaluates every candidate the
-same way, to get the selected pool and `expectedAmountOut` (after the router fee,
-before the protocol fee).
+same way, to get the selected pool and `expectedAmountOut` for `swapAmountIn`
+(the round input after the execution fee), after the router fee and before the
+protocol fee.
 Pass `amountIn` as `expectedAmountIn` and derive `amountOutMin` from
 `expectedAmountOut`.
 
-Gas: `ExecuteGroup` quotes only when two or more pools are eligible;
-a single eligible pool is used directly and the router reverts if it cannot
-absorb the full input. Measured on the txtar node (price guard off):
+Gas: `ExecuteGroup` quotes only when the pair has two or more pools;
+a single pool is used directly and the router reverts if it cannot
+absorb the full input. Measured on the txtar node:
 
 | Pools for the pair | `ExecuteGroup` gas |
 | --- | --- |
 | 1 (fixed pool, before this design) | 108.1M |
 | 1 | 109.5M (+1.3%, candidate discovery) |
-| 2 | 134.4M (+23%, one `DrySwap` per eligible pool) |
+| 2 | 134.4M (+23%, one `DrySwap` per pool) |
 
 Only direct pools are used; multi-hop routes are out of scope.
 A round trades on a single pool; it is not split across pools.
 
-### Execution guards
+### Execution gap
 
-`ExecuteGroup` sells at the pool's spot price, so it is guarded against
-price manipulation and a round running right after a late one.
-All guards are admin/governance-configurable.
+A group's next round is at least `minExecutionGapRate` (basis points of the
+interval, default `5000`, half an interval) after the previous one, keeping the
+slot cadence: a late round skips the slots that fall inside the gap, so it is not
+followed right away by the next one. Admin or governance sets it with
+`SetMinExecutionGapRate` (`0` keeps the plain cadence).
 
-| Guard | Rule | Default | Setter |
-| --- | --- | --- | --- |
-| TWAP price guard | A pool is eligible only if \|spot tick − TWAP tick\| ≤ `maxTwapTickDeviation`, TWAP over `twapWindowSeconds` | 300s, 200 ticks (≈2%) | `SetPriceGuard` (window 0 disables) |
-| Execution gap | A group's next round is at least `minExecutionGapRate` of its interval after the previous one, keeping the slot cadence | 5000 bps (half an interval) | `SetMinExecutionGapRate` |
+### No TWAP price guard
 
-How the price guard stops a sandwich:
-pool oracle observations record the pre-swap tick at the block time,
-so a price pushed within the current block barely moves the TWAP,
-while the spot tick shows the full move and the pool becomes ineligible.
-
-Operational notes:
-
-- **The price guard fails closed.**
-  A pool without oracle history covering `twapWindowSeconds` is ineligible (`024`);
-  if no pool of the pair is eligible, the round reverts.
-  Raise the observation buffer of the pools DCA should use
-  (`pool.IncreaseObservationCardinalityNext`, permissionless) so it holds
-  at least the observations written during one window.
-  A pool with cardinality 1 blocks rounds whenever it swapped within the window.
-- `GetExecutableGroups` does not evaluate the price guard;
-  keepers should simulate before broadcasting.
-- The defaults are starting values. Tune `twapWindowSeconds`, `maxTwapTickDeviation`,
-  and the pool cardinality to each pool's volatility and activity.
+Rounds are not gated by a TWAP price guard. The executed amount is enforced by
+the best-quote pool selection and the keeper's `amountOutMin`, scaled to the
+actual input; a TWAP guard would add an oracle dependency and fail-closed
+downtime when a pool's observation history is short, without improving the
+executed amount.
 
 ## Public API
 
@@ -362,7 +346,6 @@ All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
 | `AddAllowedInterval(interval)` / `RemoveAllowedInterval(interval)` | admin / governance | Manage the intervals new orders may use. |
 | `SetOrderLimits(minAmountPerExecution, maxExecutionCount)` | admin / governance | Order size limits. |
 | `WithdrawCreationFee(tokenPath, recipient, amount)` | admin / governance | Withdraw prepaid creation fees (not protocol fees). |
-| `SetPriceGuard(twapWindowSeconds, maxTwapTickDeviation)` | admin / governance | TWAP price guard; a window of 0 disables it. |
 | `SetMinExecutionGapRate(minExecutionGapRate)` | admin / governance | Minimum gap between a group's rounds, in bps of its interval (max 10000). |
 | `SetMaxClaimBatchSize(maxClaimBatchSize)` | admin / governance | Cap the orders one `ClaimGroupOrders` call examines (default 50, max 500). |
 | `UpgradeImpl(packagePath)` | admin / governance | Switch implementation version. |
@@ -383,8 +366,8 @@ Read-only getters return copies of stored state:
 last returned group.
 The settings are read from the `GetConfig()` copy: `CreationFeeRate()`,
 `ExecutionFeeRate()`, `ProtocolFeeRate()`, `MinAmountPerExecution()`,
-`MaxExecutionCount()`, `AllowedIntervals()`, `TwapWindowSeconds()`,
-`MaxTwapTickDeviation()`, `MinExecutionGapRate()`, and `MaxClaimBatchSize()`.
+`MaxExecutionCount()`, `AllowedIntervals()`, `MinExecutionGapRate()`, and
+`MaxClaimBatchSize()`.
 The admin entry points form `pdca.IDCAOrderAdmin`.
 
 Allowed intervals are admin-managed (`AddAllowedInterval`,
@@ -416,8 +399,7 @@ state so indexers can compute claimable amounts without state queries.
 | `017` / `021`           | re-entrant call / upgrade during execution                   |
 | `020`                   | invalid cursor                                               |
 | `022`                   | accrued output exceeds one transfer; claim before cancelling |
-| `023` / `024`           | spot price deviates from TWAP / oracle history unavailable   |
-| `026`                   | no eligible pool for the round                               |
+| `026`                   | no pool can fill the round                                   |
 | `027`                   | protocol fee rate outside [0, 10000]                         |
 
 </details>
@@ -641,12 +623,9 @@ the printed scenario.
 | `dca_allowed_interval_filetest.gno` | removing an interval blocks new orders but keeps existing ones running; added intervals open new groups |
 | `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, bulk execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
 | `dca_protocol_fee_filetest.gno` | `SetProtocolFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
-| `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution, manipulated pool skipped, no eligible pool reverts |
-| `dca_execution_guard_filetest.gno` | in-block sandwich blocked by the TWAP guard, fail-closed oracle, execution gap |
+| `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
+| `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
 | `dca_multi_user_filetest.gno`            | multiple orders sharing a group, pro-rata output     |
-
-Each scenario grows the pool's oracle buffer and advances a full TWAP window
-before trading, so the default price guard is active as it would be on-chain.
 
 ### Integration tests (txtar)
 
@@ -654,9 +633,6 @@ before trading, so the default price guard is active as it would be on-chain.
 GnoSwap stack and the DCA packages loaded at genesis, then drive it with real
 `gnokey` transactions. Files are linked into
 `tmp/gno/gno.land/pkg/integration/testdata` as `order_<name>.txtar`.
-
-The txtar node cannot advance time by a full TWAP window, so the txtar tests
-disable the price guard with `SetPriceGuard(0, 200)`.
 
 `dca_claim_group_orders_refund.txtar` checks the keeper incentive: claiming ten
 finished orders refunds more storage deposit than the keeper pays in fees.
@@ -680,7 +656,7 @@ Deploy in dependency order; the GnoSwap stack must already exist on the target c
 
 After deployment, confirm with
 `GetImplementationPackagePath()` → `gno.land/r/gnoswap/order/dca/impl/v0`, then
-optionally configure fees, order limits, allowed intervals, and execution guards
+optionally configure fees, order limits, allowed intervals, and the execution gap
 with the admin key. Defaults: creation, execution, and protocol fee 0 bps,
 minimum 1 unit per round, at most 10,000 rounds, the five default intervals,
 and at most 50 orders per `ClaimGroupOrders` page.
