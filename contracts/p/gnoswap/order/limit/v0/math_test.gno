@@ -1,6 +1,9 @@
 package limit
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCumulativeExecutionFeeRoundingAndBounds(t *testing.T) {
 	tests := []struct {
@@ -13,7 +16,7 @@ func TestCumulativeExecutionFeeRoundingAndBounds(t *testing.T) {
 		{name: "zero gross", grossOutput: 0, feeBps: 50, expected: 0},
 		{name: "rounds down", grossOutput: 199, feeBps: 50, expected: 0},
 		{name: "reaches one fee unit", grossOutput: 200, feeBps: 50, expected: 1},
-		{name: "maximum transfer amount", grossOutput: MaxInt64, feeBps: 50, expected: 46_116_860_184_273_879},
+		{name: "maximum transfer amount", grossOutput: math.MaxInt64, feeBps: 50, expected: 46_116_860_184_273_879},
 		{name: "negative gross", grossOutput: -1, feeBps: 50, expectedError: ErrInsufficientOutput},
 		{name: "negative fee", grossOutput: 1, feeBps: -1, expectedError: ErrInvalidFeeBps},
 		{name: "fee reaches denominator", grossOutput: 1, feeBps: BpsDenominator, expectedError: ErrInvalidFeeBps},
@@ -37,24 +40,24 @@ func TestCumulativeExecutionFeeRoundingAndBounds(t *testing.T) {
 }
 
 func TestMinimumOutputWidenedAtInt64Boundary(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", MaxInt64, MaxInt64, 0, 0, 100, 200)
+	order, err := NewOrder(1, address("g1owner"), "in", "out", math.MaxInt64, math.MaxInt64, 0, 0, 100, 200)
 	if err != nil {
 		t.Fatalf("NewOrder() error = %v", err)
 	}
 
-	minimum, err := order.MinimumUserOutput(MaxInt64)
+	minimum, err := order.MinimumUserOutput(math.MaxInt64)
 	if err != nil {
 		t.Fatalf("MinimumUserOutput() error = %v", err)
 	}
-	if minimum != MaxInt64 {
-		t.Fatalf("MinimumUserOutput(MaxInt64) = %d, want %d", minimum, MaxInt64)
+	if minimum != math.MaxInt64 {
+		t.Fatalf("MinimumUserOutput(MaxInt64) = %d, want %d", minimum, math.MaxInt64)
 	}
 
-	routerMinimum, err := order.GetMinimumOutput(MaxInt64)
+	routerMinimum, err := order.GetMinimumOutput(math.MaxInt64)
 	if err != nil {
 		t.Fatalf("GetMinimumOutput() error = %v", err)
 	}
-	if routerMinimum != MaxInt64 {
-		t.Fatalf("GetMinimumOutput(MaxInt64) = %d, want %d", routerMinimum, MaxInt64)
+	if routerMinimum != math.MaxInt64 {
+		t.Fatalf("GetMinimumOutput(MaxInt64) = %d, want %d", routerMinimum, math.MaxInt64)
 	}
 }

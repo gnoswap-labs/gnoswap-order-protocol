@@ -3,9 +3,6 @@ package limit
 // BpsDenominator is 100% in basis points.
 const BpsDenominator int64 = 10_000
 
-// MaxInt64 is the largest value representable by a signed 64-bit integer.
-const MaxInt64 int64 = 9223372036854775807
-
 // MaxSlippageBps is the largest slippage an order may allow (10%).
 const MaxSlippageBps int64 = 1_000
 

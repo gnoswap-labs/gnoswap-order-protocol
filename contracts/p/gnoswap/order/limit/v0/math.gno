@@ -1,12 +1,14 @@
 package limit
 
 import (
+	"math"
+
 	u256 "gno.land/p/gnoswap/uint256/v1"
 )
 
 // Read-only constants: never pass them to a mutating u256 method.
 var (
-	maxInt64U256 = u256.NewUint(uint64(MaxInt64))
+	maxInt64U256 = u256.NewUint(uint64(math.MaxInt64))
 )
 
 // Every product below has int64 or bps operands, so it fits in 140 bits and
