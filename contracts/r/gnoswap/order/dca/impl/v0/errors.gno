@@ -11,7 +11,6 @@ const (
 	errInvalidAmount           = "[GNOSWAP-ORDER-DCA-004] invalid amount"
 	errInvalidExecutionCount   = "[GNOSWAP-ORDER-DCA-005] invalid number of executions"
 	errOrderNotFound           = "[GNOSWAP-ORDER-DCA-006] order not found"
-	errOrderNotActive          = "[GNOSWAP-ORDER-DCA-007] order is not active"
 	errNotOrderOwner           = "[GNOSWAP-ORDER-DCA-008] caller is not the order owner"
 	errGroupNotFound           = "[GNOSWAP-ORDER-DCA-009] group not found"
 	errGroupNotExecutable      = "[GNOSWAP-ORDER-DCA-010] group is not executable"

@@ -94,9 +94,9 @@ func main(cur realm) {
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
 	eq(expected, out1)
-	group, err := dca.GetGroup(groupID)
-	ok(err == nil, "group must exist")
-	eq(deepPool, group.LastPoolPath())
+	logs, err := dca.GetExecutionLogs(groupID, 1)
+	ok(err == nil && len(logs) == 1, "round 1 log must exist")
+	eq(fee3000, logs[0].PoolFee())
 
 	println("[SCENARIO] 3. A manipulated pool is ineligible; the round falls back to the other pool")
 	testing.SkipHeights(minute / 5)
@@ -107,9 +107,9 @@ func main(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
-	group, err = dca.GetGroup(groupID)
-	ok(err == nil, "group must exist")
-	eq(shallowPool, group.LastPoolPath())
+	logs, err = dca.GetExecutionLogs(groupID, 2)
+	ok(err == nil && len(logs) == 2, "round 2 log must exist")
+	eq(fee500, logs[1].PoolFee())
 
 	println("[SCENARIO] 4. With every pool manipulated, the round reverts with each reason")
 	testing.SkipHeights(minute / 5)

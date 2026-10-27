@@ -150,7 +150,6 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 		panic(err.Error())
 	}
 	assertIsOrderOwner(order, caller)
-	assertIsActiveOrder(order)
 
 	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, order, group)
 	if err != nil {
@@ -159,9 +158,9 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 
 	if isCompleted {
 		// Every round already executed: a completion, not a cancellation.
-		emitOrderClaimed(caller, prev.PkgPath(), order, group, claimedAmount)
+		emitOrderClaimed(caller, prev.PkgPath(), order, group, claimedAmount, pdca.OrderStatusCompleted)
 	} else {
-		emitOrderCancelled(caller, prev.PkgPath(), order, group, claimedAmount)
+		emitOrderCancelled(caller, prev.PkgPath(), order, group, claimedAmount, refundedAmount)
 	}
 
 	releaseExecutionLogs(caller, prev.PkgPath(), group)
@@ -188,12 +187,9 @@ func (d *dcaOrderImpl) cancelOrder(_ int, rlm realm, order *pdca.Order, group *p
 	}
 
 	refundedAmount := int64(0)
-	status := pdca.OrderStatusCompleted
 	if !isLastRoundExecuted {
 		remainingRoundCount := order.EndRound() - group.Round()
 		refundedAmount = gnsmath.SafeMulInt64(order.AmountPerExecution(), int64(remainingRoundCount))
-		status = pdca.OrderStatusCancelled
-		order.SetCancelRound(group.Round())
 
 		groupOrderAmount := gnsmath.SafeSubInt64(group.OrderAmount(), order.AmountPerExecution())
 		if err := d.rescheduleGroup(group, groupOrderAmount, group.NextExecutionTimestamp()); err != nil {
@@ -209,9 +205,6 @@ func (d *dcaOrderImpl) cancelOrder(_ int, rlm realm, order *pdca.Order, group *p
 
 	order.SetDebtX128(endAccumulatedX128)
 	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
-	order.SetRefundedAmount(refundedAmount)
-	order.SetStatus(status)
-	order.SetFinalizedTimestamp(time.Now().Unix())
 
 	if err := d.finalizeOrder(order, group); err != nil {
 		return 0, 0, false, err
@@ -243,7 +236,6 @@ func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 	if err != nil {
 		panic(err.Error())
 	}
-	assertIsActiveOrder(order)
 
 	claimedAmount, _, err := d.claimOrder(0, rlm, prev.Address(), prev.PkgPath(), order, group)
 	if err != nil {
@@ -287,9 +279,9 @@ func (d *dcaOrderImpl) claimOrder(
 
 	// Output above one transfer is paid over several claims,
 	// so complete only when the last round ran and everything is paid.
+	status := pdca.OrderStatusActive
 	if isLastRoundExecuted && isFullyPaid {
-		order.SetStatus(pdca.OrderStatusCompleted)
-		order.SetFinalizedTimestamp(time.Now().Unix())
+		status = pdca.OrderStatusCompleted
 		if err := d.finalizeOrder(order, group); err != nil {
 			return 0, false, err
 		}
@@ -299,7 +291,7 @@ func (d *dcaOrderImpl) claimOrder(
 		common.SafeGRC20Transfer(0, rlm, group.OutputToken(), order.Owner(), claimedAmount)
 	}
 
-	emitOrderClaimed(prevAddr, prevRealm, order, group, claimedAmount)
+	emitOrderClaimed(prevAddr, prevRealm, order, group, claimedAmount, status)
 
 	return claimedAmount, true, nil
 }

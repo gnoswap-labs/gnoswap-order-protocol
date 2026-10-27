@@ -91,8 +91,10 @@ so finished orders are paid without per-round history.
 5. **ClaimGroupOrders** – keepers deliver output to owners without a `Claim`,
    in gas-bounded pages (see Keeper claims).
 
-A completed or cancelled order is deleted, refunding its remaining storage deposit
-to whoever finalized it (see Keeper incentives).
+A completed or cancelled order is deleted, refunding its storage deposit to whoever
+finalized it (see Keeper incentives). Stored orders are therefore always active and
+keep only their payout state (`debtX128`, `claimedAmount`) as mutable data; the
+final status, refund, and cancel round are reported in the order events.
 
 ### Error handling
 
@@ -289,11 +291,10 @@ Each round picks one direct pool of the pair at execution time:
 3. **Ranking**: the eligible pool whose `DrySwap` of the full round amount
    returns the most output, consuming all input. Ties keep the lower fee tier.
 
-The TWAP only filters; the quote ranks, because it already reflects fee,
-depth, and the round's price impact. Lowest fee or deepest liquidity alone
-can pick a worse execution.
-If no pool is eligible, the round reverts with `026` and each pool's reason.
-The pool used is recorded as the group's `lastPoolPath` and in `DCAGroupExecuted`.
+The quote ranks because it already reflects fee, depth, and the round's price
+impact. Lowest fee or deepest liquidity alone can pick a worse execution.
+If no pool can fill the round, it reverts with `026` and each pool's reason.
+The pool used is recorded in the round's execution log (`PoolFee`) and in `DCAGroupExecuted`.
 
 Keepers call `GetExecutionQuote(groupID)`, which evaluates every candidate the
 same way, to get the selected pool and `expectedAmountOut` (after the router fee,
@@ -407,7 +408,7 @@ state so indexers can compute claimable amounts without state queries.
 | `001` / `002`           | no pool connects the pair / inputToken equals outputToken    |
 | `003`                   | interval not allowed                                         |
 | `004` / `005`           | invalid amount / number of executions                        |
-| `006` / `007` / `008`   | order not found / not active / caller is not the owner       |
+| `006` / `008`           | order not found / caller is not the owner                    |
 | `009` / `010`           | group not found / group not executable yet                   |
 | `011`                   | swap result mismatch                                         |
 | `012` / `013` / `014`   | invalid config / address / insufficient pending creation fee |
