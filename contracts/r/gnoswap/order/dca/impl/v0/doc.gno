@@ -12,12 +12,10 @@
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// ExecuteGroup sells at a pool's spot price, so it is guarded:
-//   - price guard: a pool is eligible only while its spot tick is within
-//     maxTwapTickDeviation of its TWAP, so a price moved inside the same block
-//     (e.g. a sandwich around the execution) is not traded on
-//   - execution gap: a group's next execution is at least minExecutionGapRate
-//     of its interval after the previous one, even after a late execution
+// The executed amount is protected by the best-quote pool selection and the
+// keeper's amountOutMin, scaled to the actual input. The execution gap keeps
+// a group's next execution at least minExecutionGapRate of its interval after
+// the previous one, even after a late execution.
 //
 // Keepers earn the execution fee of each round, and the storage deposit of
 // the orders they finalize: finished orders are deleted, which refunds their

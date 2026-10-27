@@ -24,8 +24,6 @@ const (
 	errReentrant               = "[GNOSWAP-ORDER-DCA-017] reentrant call during group execution"
 	errInvalidCursor           = "[GNOSWAP-ORDER-DCA-020] invalid cursor"
 	errClaimFirst              = "[GNOSWAP-ORDER-DCA-022] accrued output exceeds a single transfer; claim before cancelling"
-	errPriceDeviation          = "[GNOSWAP-ORDER-DCA-023] pool price deviates from its TWAP"
-	errOracleUnavailable       = "[GNOSWAP-ORDER-DCA-024] pool oracle history unavailable"
 	errNoEligiblePool          = "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 	errInvalidProtocolFeeRate  = "[GNOSWAP-ORDER-DCA-027] invalid protocol fee rate"
 )

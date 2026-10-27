@@ -19,16 +19,14 @@ type Config struct {
 	// Removing one only blocks new orders; existing groups keep running.
 	allowedIntervals []int64
 
-	// Execution guards.
-	twapWindowSeconds    int64 // TWAP lookback in seconds; 0 disables the price guard
-	maxTwapTickDeviation int64 // allowed |spot tick - TWAP tick|
-	minExecutionGapRate  int64 // min gap between a group's executions, bps of interval
+	// Execution guard.
+	minExecutionGapRate int64 // min gap between a group's executions, bps of interval
 
 	maxSettleBatch int64 // most orders one SettleGroup call examines
 }
 
 // NewConfig returns a config that allows allowedIntervals, which must be
-// ascending. The slice is copied. Fees and execution guards start disabled.
+// ascending. The slice is copied. Fees and the execution gap start disabled.
 func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
 	return &Config{
 		creationFeeRate:       0,
@@ -36,8 +34,6 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
-		twapWindowSeconds:     0,
-		maxTwapTickDeviation:  0,
 		minExecutionGapRate:   0,
 		maxClaimBatchSize:     0,
 		executionFeeRate:      0,
@@ -52,8 +48,6 @@ func (c *Config) Clone() *Config {
 		minAmountPerExecution: c.minAmountPerExecution,
 		maxExecutionCount:     c.maxExecutionCount,
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
-		twapWindowSeconds:     c.twapWindowSeconds,
-		maxTwapTickDeviation:  c.maxTwapTickDeviation,
 		minExecutionGapRate:   c.minExecutionGapRate,
 		maxClaimBatchSize:     c.maxClaimBatchSize,
 		executionFeeRate:      c.executionFeeRate,
@@ -71,12 +65,6 @@ func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
 
 func (c *Config) ExecutionFeeRate() int64     { return c.executionFeeRate }
 func (c *Config) SetExecutionFeeRate(v int64) { c.executionFeeRate = v }
-
-func (c *Config) TwapWindowSeconds() int64     { return c.twapWindowSeconds }
-func (c *Config) SetTwapWindowSeconds(v int64) { c.twapWindowSeconds = v }
-
-func (c *Config) MaxTwapTickDeviation() int64     { return c.maxTwapTickDeviation }
-func (c *Config) SetMaxTwapTickDeviation(v int64) { c.maxTwapTickDeviation = v }
 
 func (c *Config) MinExecutionGapRate() int64     { return c.minExecutionGapRate }
 func (c *Config) SetMinExecutionGapRate(v int64) { c.minExecutionGapRate = v }

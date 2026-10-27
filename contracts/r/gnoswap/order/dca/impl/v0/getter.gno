@@ -160,8 +160,8 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
 // GetExecutableGroups lists copies of due groups after the cursor entry.
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
-// The price guard is not evaluated; a listed round may still revert.
-func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) string {
+// Pools are not quoted; a listed round may still revert.
+func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	if count <= 0 {
 		return []*pdca.Group{}, nil
 	}
@@ -224,7 +224,7 @@ func (d *dcaOrderImpl) GetPendingCreationFeeAmount(tokenPath string) int64 {
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
-// Every eligible pool is quoted here, even a single one,
+// Every pool is quoted here, even a single one,
 // so the selection and output match ExecuteGroup in the same block.
 func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	group, err := d.getGroup(groupID)
@@ -247,11 +247,16 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
-		swapFee := router.GetSwapFee()
-		selected, candidates := selectPool(config, group.TokenIn(), group.TokenOut(), amountIn-executionFee, true)
-		if selected != nil {
-			selectedPool = selected.poolPath
-			expectedOut = afterRouterFee(selected.quoteOut, swapFee)
+		routerFeeRate := router.GetSwapFee()
+		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), swapAmountIn, true)
+		if selectedPool != nil {
+			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
+			selectedPoolPath = selectedPool.poolPath
+
+			expectedProtocolFeeAmount, err = pdca.CalculateProtocolFeeAmount(expectedAmountOut, protocolFeeRate)
+			if err != nil {
+				panic(makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error()).Error())
+			}
 		}
 
 		for _, candidate := range candidates {
@@ -318,10 +323,11 @@ func claimable(order *pdca.Order, group *pdca.Group) (int64, error) {
 	return payoutAmount, err
 }
 
-// isExecutable reports whether the schedule allows
-// the group's next round now. The price guard is not evaluated here.
-func isExecutable(group *pdca.Group, now int64) bool {
-	return group.Rate() > 0 && now >= group.NextExecutionAt()
+// isGroupExecutable reports whether the schedule allows
+// the group's next round now.
+// Pools are not quoted here.
+func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
+	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp()
 }
 
 // deductRouterFee deducts the router fee, floor(amount * routerFeeRate / 10000),
