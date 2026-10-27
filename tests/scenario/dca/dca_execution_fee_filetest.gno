@@ -95,8 +95,8 @@ func main(cur realm) {
 	ok(strings.Contains(quote, ufmt.Sprintf(`"expectedAmountOut":"%d"`, out)), quote)
 
 	println("[SCENARIO] 5. Equal orders share the net output equally")
-	aliceOut := dca.GetClaimable(aliceID)
-	eq(aliceOut, dca.GetClaimable(bobID))
+	aliceOut := dca.GetClaimableAmount(aliceID)
+	eq(aliceOut, dca.GetClaimableAmount(bobID))
 	ok(aliceOut*2 <= out && out-aliceOut*2 <= 2, "orders share the output after the fee")
 	println("[INFO] round in:", in, "fee:", 60, "out:", out, "per order:", aliceOut)
 

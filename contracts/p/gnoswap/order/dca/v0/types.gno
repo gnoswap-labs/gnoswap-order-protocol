@@ -19,47 +19,51 @@ type IDCAOrder interface {
 
 // IDCAOrderManager covers owner-facing order operations.
 type IDCAOrderManager interface {
-	// CreateOrder escrows amountPerExecution*totalExecutions of tokenIn,
+	// CreateOrder escrows amountPerExecution*executionCount of inputToken,
 	// plus the prepaid creation fee,
-	// and joins the (tokenIn, tokenOut, interval) group.
+	// and joins the (inputToken, outputToken, interval) group.
 	CreateOrder(
 		_ int,
 		rlm realm,
-		tokenIn string,
-		tokenOut string,
+		inputToken string,
+		outputToken string,
 		interval int64,
 		amountPerExecution int64,
-		totalExecutions int64,
+		executionCount int64,
 	) uint64
 
 	// CancelOrder pays accrued output, refunds unsold input,
 	// and closes the order. Owner only.
-	CancelOrder(_ int, rlm realm, orderID uint64) (refundIn int64, claimedOut int64)
+	CancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
 
 	// Claim pays accrued output to the order owner. Anyone may call it.
-	Claim(_ int, rlm realm, orderID uint64) int64
+	Claim(_ int, rlm realm, orderID uint64) (claimedAmount int64)
 }
 
-// IDCAOrderExecutor covers the permissionless keeper entry point.
+// IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the eligible pool with the best quote,
-	// after paying the execution fee to the caller.
-	// amountOutMin (0 disables it) is the floor quoted for expectedAmountIn.
-	// If the group rate changed before execution,
+	// on the eligible pool with the best quote, after paying the execution
+	// fee to the caller, and deducts the protocol fee from the output.
+	// amountOutMin (0 disables it) is the router output floor
+	// quoted for expectedAmountIn.
+	// If the group orderAmount changed before execution,
 	// the floor is scaled to the actual input.
 	// With expectedAmountIn 0, amountOutMin applies unscaled.
-	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (amountIn int64, amountOut int64)
+	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (executedAmountIn int64, executedAmountOut int64)
 
-	// SettleGroup pays accrued output to the owners of up to maxOrders orders
-	// of a group, after startAfterOrderID in ID order.
+	// ClaimGroupOrders pays accrued output to the owners of up to
+	// maxOrderCount orders of a group, after startAfterOrderID in ID order.
 	// It returns the number of orders paid or completed,
 	// and the cursor for the next call (0 when the group is done).
-	SettleGroup(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrders int) (settled int, nextCursor uint64)
+	ClaimGroupOrders(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (claimedOrderCount int, nextCursor uint64)
 }
 
-// IDCAOrderAdmin covers admin/governance configuration.
+// IDCAOrderAdmin covers admin or governance operations.
 type IDCAOrderAdmin interface {
+	// SetProtocolFeeRate sets the share of each execution's output,
+	// in basis points, sent to the protocol fee realm.
+	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
 	// SetCreationFeeBps sets the creation fee, in bps of an order's total input.
 	SetCreationFeeBps(_ int, rlm realm, feeBps int64)
 	// SetExecutionFeeBps sets the executor's fee, in bps of a round's input.
@@ -69,7 +73,7 @@ type IDCAOrderAdmin interface {
 	AddAllowedInterval(_ int, rlm realm, interval int64)
 	RemoveAllowedInterval(_ int, rlm realm, interval int64)
 	// SetOrderLimits sets the minimum input per round and maximum rounds per order.
-	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxTotalExecutions int64)
+	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64)
 	// WithdrawFee transfers prepaid creation fees to recipient.
 	WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64)
 
@@ -80,28 +84,28 @@ type IDCAOrderAdmin interface {
 	// in bps of its interval.
 	SetExecutionGap(_ int, rlm realm, minExecutionGapBps int64)
 
-	// SetMaxSettleBatch caps the orders one SettleGroup call examines.
-	SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
+	// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
+	SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64)
 }
 
 // IDCAOrderGetter covers read-only queries.
-// JSON getters are meant for off-chain keepers and indexers.
+// Returned orders, groups, and configs are copies of the stored state.
 type IDCAOrderGetter interface {
-	GetOrderJSON(orderID uint64) string
-	GetGroupJSON(groupID string) string
-	GetConfigJSON() string
-	GetClaimable(orderID uint64) int64
+	GetOrder(orderID uint64) (*Order, error)
+	GetGroup(groupID string) (*Group, error)
+	GetConfig() (*Config, error)
+	GetClaimableAmount(orderID uint64) int64
+	GetGroupIDs(offset int, count int) ([]string, error)
+	GetExecutableGroups(cursor string, count int) ([]*Group, error)
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
+	GetExecutionLogs(groupID string, count int) ([]*ExecutionLog, error)
+	GetPendingProtocolFeeAmount(tokenPath string) int64
 	GetPendingFee(tokenPath string) int64
-	GetGroupIDs(offset int, count int) string
-	GetExecutableGroups(cursor string, count int) string
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
-	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) string
 	GetExecutionQuote(groupID string) string
 }
 
 // IDCAOrderStore is the persistent storage shared by all versions.
-// Typed accessors are fixed at deployment,
-// so later versions add state through the Extension accessors.
 type IDCAOrderStore interface {
 	HasOrders() bool
 	GetOrders() *bptree.BPTree
@@ -138,8 +142,7 @@ type IDCAOrderStore interface {
 	GetOrdersByGroup() *bptree.BPTree
 	SetOrdersByGroup(_ int, rlm realm, ordersByGroup *bptree.BPTree) error
 
-	HasExtension(key string) bool
-	GetExtension(key string) (any, error)
-	SetExtension(_ int, rlm realm, key string, value any) error
-	DeleteExtension(_ int, rlm realm, key string) error
+	HasPendingProtocolFees() bool
+	GetPendingProtocolFees() *bptree.BPTree
+	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
 }

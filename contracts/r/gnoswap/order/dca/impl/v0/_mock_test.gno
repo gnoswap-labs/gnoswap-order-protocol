@@ -20,11 +20,12 @@ type mockDCAOrderStore struct {
 	config          *pdca.Config
 	executing       bool
 	ordersByGroup   *bptree.BPTree
-	extensions      map[string]any
+
+	pendingProtocolFees *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
-	return &mockDCAOrderStore{extensions: map[string]any{}}
+	return &mockDCAOrderStore{}
 }
 
 func (s *mockDCAOrderStore) HasOrders() bool           { return s.orders != nil }
@@ -98,22 +99,13 @@ func (s *mockDCAOrderStore) SetOrdersByGroup(_ int, _ realm, v *bptree.BPTree) e
 	return nil
 }
 
-func (s *mockDCAOrderStore) HasExtension(key string) bool {
-	_, ok := s.extensions[key]
-	return ok
+func (s *mockDCAOrderStore) HasPendingProtocolFees() bool { return s.pendingProtocolFees != nil }
+func (s *mockDCAOrderStore) GetPendingProtocolFees() *bptree.BPTree {
+	return s.pendingProtocolFees
 }
 
-func (s *mockDCAOrderStore) GetExtension(key string) (any, error) {
-	return s.extensions[key], nil
-}
-
-func (s *mockDCAOrderStore) SetExtension(_ int, _ realm, key string, value any) error {
-	s.extensions[key] = value
-	return nil
-}
-
-func (s *mockDCAOrderStore) DeleteExtension(_ int, _ realm, key string) error {
-	delete(s.extensions, key)
+func (s *mockDCAOrderStore) SetPendingProtocolFees(_ int, _ realm, v *bptree.BPTree) error {
+	s.pendingProtocolFees = v
 	return nil
 }
 

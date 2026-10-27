@@ -1,29 +1,33 @@
 package dca
 
-// CreateOrder creates an order that sells amountPerExecution of tokenIn
-// for tokenOut every interval seconds, totalExecutions times,
+// CreateOrder creates an order that sells amountPerExecution of inputToken
+// for outputToken every interval seconds, executionCount times,
 // and returns its ID.
 //
 // The caller must first approve Address()
-// for amountPerExecution*totalExecutions plus the creation fee.
-// Fees are global and admin-set (see GetConfigJSON): the creation fee is
+// for amountPerExecution*executionCount plus the creation fee.
+// Fees are global and admin-set (see GetConfig): the creation fee is
 // prepaid here, and the execution fee in effect applies to every round.
-// Orders with the same tokenIn, tokenOut, and interval share one group
+// Orders with the same inputToken, outputToken, and interval share one group
 // and execute together. Each round trades on the pair's best eligible pool,
 // chosen at execution time (see GetExecutionQuote).
 //
+// The caller also pays the storage deposit of the execution logs of rounds
+// no order covered yet; it is refunded to whoever releases them after the
+// rounds execute (see ClaimGroupOrders).
+//
 // Parameters:
-//   - tokenIn, tokenOut: at least one direct pool must connect them.
-//   - interval: one of GetConfigJSON().allowedIntervals.
+//   - inputToken, outputToken: at least one direct pool must connect them.
+//   - interval: one of GetConfig().AllowedIntervals().
 func CreateOrder(
 	cur realm,
-	tokenIn string,
-	tokenOut string,
+	inputToken string,
+	outputToken string,
 	interval int64,
 	amountPerExecution int64,
-	totalExecutions int64,
+	executionCount int64,
 ) uint64 {
-	return getImplementation().CreateOrder(0, cur, tokenIn, tokenOut, interval, amountPerExecution, totalExecutions)
+	return getImplementation().CreateOrder(0, cur, inputToken, outputToken, interval, amountPerExecution, executionCount)
 }
 
 // CancelOrder pays accrued output, refunds unsold input, and closes the order.
@@ -38,20 +42,24 @@ func CancelOrder(cur realm, orderID uint64) (int64, int64) {
 // Claim pays accrued output to the order owner and returns the amount.
 // Anyone may call it, e.g. a keeper delivering output;
 // proceeds always go to the owner.
+// The group's executed logs are released,
+// and their storage deposit is refunded to the caller.
 func Claim(cur realm, orderID uint64) int64 {
 	return getImplementation().Claim(0, cur, orderID)
 }
 
 // ExecuteGroup runs the next round of a group once it is due.
 // Anyone may call it.
-// It returns the round input and the output received after the router fee.
-// The caller receives executionFeeBps of the round input, in tokenIn.
+// It returns the round input and the output credited to the orders,
+// after the router fee and the protocol fee.
+// The caller receives executionFeeBps of the round input, in inputToken.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
-//   - amountOutMin: minimum router output; 0 disables it.
-//   - expectedAmountIn: the group rate amountOutMin was quoted for.
-//     If the rate changed before execution,
+//   - amountOutMin: minimum router output, before the protocol fee;
+//     0 disables it.
+//   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
+//     If the orderAmount changed before execution,
 //     amountOutMin is scaled to keep the same minimum price.
 //     0 applies amountOutMin unscaled.
 //
@@ -63,18 +71,26 @@ func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMi
 	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin)
 }
 
-// SettleGroup pays accrued output to the owners of a group's active orders,
-// as Claim does, so owners receive output without claiming.
+// ClaimGroupOrders pays accrued output to the owners of a group's active
+// orders, as Claim does, so owners receive output without claiming.
 // Anyone may call it; output always goes to the order owner.
 //
-// One call examines at most min(maxOrders, maxSettleBatch) orders after
-// startAfterOrderID, in ID order. It returns the number of orders paid or
-// completed and the cursor for the next call; repeat until the cursor is 0.
+// One call examines at most min(maxOrderCount, maxClaimBatchSize) orders
+// after startAfterOrderID, in ID order. It returns the number of orders paid
+// or completed and the cursor for the next call; repeat until the cursor is 0.
 //
-// Finished orders are deleted, and the freed storage deposit is refunded
-// to the caller.
-func SettleGroup(cur realm, groupID string, startAfterOrderID uint64, maxOrders int) (int, uint64) {
-	return getImplementation().SettleGroup(0, cur, groupID, startAfterOrderID, maxOrders)
+// The group's executed logs are released and finished orders are deleted;
+// the freed storage deposit is refunded to the caller.
+func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64) {
+	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
+}
+
+// SetProtocolFeeRate sets the share of each execution's output,
+// in basis points (0 to 10000), sent to the protocol fee realm.
+//
+// Admin or governance only.
+func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {
+	getImplementation().SetProtocolFeeRate(0, cur, protocolFeeRate)
 }
 
 // SetCreationFeeBps sets the prepaid creation fee. Admin or governance only.
@@ -90,8 +106,8 @@ func SetExecutionFeeBps(cur realm, feeBps int64) {
 
 // SetOrderLimits sets the minimum input per round
 // and the maximum rounds per order. Admin or governance only.
-func SetOrderLimits(cur realm, minAmountPerExecution int64, maxTotalExecutions int64) {
-	getImplementation().SetOrderLimits(0, cur, minAmountPerExecution, maxTotalExecutions)
+func SetOrderLimits(cur realm, minAmountPerExecution int64, maxExecutionCount int64) {
+	getImplementation().SetOrderLimits(0, cur, minAmountPerExecution, maxExecutionCount)
 }
 
 // AddAllowedInterval allows new orders to use interval, in seconds
@@ -126,10 +142,10 @@ func SetExecutionGap(cur realm, minExecutionGapBps int64) {
 	getImplementation().SetExecutionGap(0, cur, minExecutionGapBps)
 }
 
-// SetMaxSettleBatch caps the orders one SettleGroup call examines,
+// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines,
 // bounding its gas. Admin or governance only.
-func SetMaxSettleBatch(cur realm, maxSettleBatch int64) {
-	getImplementation().SetMaxSettleBatch(0, cur, maxSettleBatch)
+func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
+	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
 // WithdrawFee withdraws prepaid creation fees. Admin or governance only.

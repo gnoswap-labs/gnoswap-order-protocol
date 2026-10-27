@@ -13,7 +13,7 @@ const (
 	testRole       RoleId   = 1
 	testOtherRole  RoleId   = 2
 	testSelector   Selector = "ExecuteGroup"
-	testOtherSel   Selector = "SettleGroup"
+	testOtherSel   Selector = "ClaimGroupOrders"
 	testGrantDelay uint32   = 3_600
 )
 

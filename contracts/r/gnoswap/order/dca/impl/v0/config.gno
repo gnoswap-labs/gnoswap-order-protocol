@@ -50,7 +50,7 @@ func (d *dcaOrderImpl) SetExecutionFeeBps(_ int, rlm realm, feeBps int64) {
 // SetOrderLimits sets the minimum input per round
 // and the maximum rounds per order.
 // Existing orders are unaffected. Admin or governance only.
-func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxTotalExecutions int64) {
+func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
 	d.assertIsNotExecuting()
@@ -61,21 +61,21 @@ func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution in
 		panic(makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("minAmountPerExecution(%d) must be positive", minAmountPerExecution)).Error())
 	}
 
-	if maxTotalExecutions <= 0 || maxTotalExecutions > hardMaxTotalExecutions {
+	if maxExecutionCount <= 0 || maxExecutionCount > hardMaxExecutionCount {
 		panic(makeErrorWithDetails(
 			errInvalidConfig,
-			ufmt.Sprintf("maxTotalExecutions(%d) must be in [1, %d]", maxTotalExecutions, hardMaxTotalExecutions),
+			ufmt.Sprintf("maxExecutionCount(%d) must be in [1, %d]", maxExecutionCount, hardMaxExecutionCount),
 		).Error())
 	}
 
 	config := d.store.GetConfig()
 	prevMin := config.MinAmountPerExecution()
-	prevMax := config.MaxTotalExecutions()
+	prevMax := config.MaxExecutionCount()
 	config.SetMinAmountPerExecution(minAmountPerExecution)
-	config.SetMaxTotalExecutions(maxTotalExecutions)
+	config.SetMaxExecutionCount(maxExecutionCount)
 
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minAmountPerExecution", prevMin, minAmountPerExecution)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxTotalExecutions", prevMax, maxTotalExecutions)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxExecutionCount", prevMax, maxExecutionCount)
 }
 
 // AddAllowedInterval allows new orders to use interval.
@@ -159,23 +159,23 @@ func (d *dcaOrderImpl) SetExecutionGap(_ int, rlm realm, minExecutionGapBps int6
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minExecutionGapBps", prevGap, minExecutionGapBps)
 }
 
-// SetMaxSettleBatch caps the orders one SettleGroup call examines.
+// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
 // Admin or governance only.
-func (d *dcaOrderImpl) SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64) {
+func (d *dcaOrderImpl) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if maxSettleBatch <= 0 || maxSettleBatch > hardMaxSettleBatch {
+	if maxClaimBatchSize <= 0 || maxClaimBatchSize > hardMaxClaimBatchSize {
 		panic(makeErrorWithDetails(
 			errInvalidConfig,
-			ufmt.Sprintf("maxSettleBatch(%d) must be in [1, %d]", maxSettleBatch, hardMaxSettleBatch),
+			ufmt.Sprintf("maxClaimBatchSize(%d) must be in [1, %d]", maxClaimBatchSize, hardMaxClaimBatchSize),
 		).Error())
 	}
 
 	config := d.store.GetConfig()
-	prevValue := config.MaxSettleBatch()
-	config.SetMaxSettleBatch(maxSettleBatch)
+	prevValue := config.MaxClaimBatchSize()
+	config.SetMaxClaimBatchSize(maxClaimBatchSize)
 
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxSettleBatch", prevValue, maxSettleBatch)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxClaimBatchSize", prevValue, maxClaimBatchSize)
 }
 
 // WithdrawFee transfers prepaid creation fees to recipient.

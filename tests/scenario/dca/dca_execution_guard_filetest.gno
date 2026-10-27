@@ -9,7 +9,6 @@ package main
 import (
 	"chain/runtime"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -117,7 +117,7 @@ func main(cur realm) {
 
 	// Without the gap the next slot would be t0+240, only 10s later.
 	// The default gap is 50% of the interval, so the round moves to t0+300.
-	ok(strings.Contains(dca.GetGroupJSON(groupID), ufmt.Sprintf(`"nextExecutionAt":"%d"`, t0+300)), dca.GetGroupJSON(groupID))
+	eq(t0+300, mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp())
 	testing.SkipHeights(2)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
@@ -125,8 +125,9 @@ func main(cur realm) {
 	testing.SkipHeights(12)
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
-	orderJSON := dca.GetOrderJSON(orderID)
-	ok(strings.Contains(orderJSON, `"executedRounds":"5"`), orderJSON)
+	// The order joined at round 0, so it has executed 5 of its 10 rounds.
+	eq(uint64(0), mustOrder(dca.GetOrder(orderID)).StartRound())
+	eq(uint64(5), mustGroup(dca.GetGroup(groupID)).Round())
 
 	println("[SCENARIO] done")
 }
@@ -176,6 +177,22 @@ func swap(cur realm, realmUser runtime.Realm, tokenIn string, tokenOut string, a
 
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
 // bare testing.T only records errors and would let the scenario pass.
+func mustGroup(group *pdca.Group, err error) *pdca.Group {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group
+}
+
+func mustOrder(order *pdca.Order, err error) *pdca.Order {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return order
+}
+
 func eq(want, got any) {
 	if want != got {
 		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))

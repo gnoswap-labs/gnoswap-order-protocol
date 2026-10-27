@@ -23,37 +23,43 @@ func registerDCAOrderImpl(cur realm) {
 
 func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	if !s.HasOrders() {
-		if err := s.SetOrders(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetOrders(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasOrdersByOwner() {
-		if err := s.SetOrdersByOwner(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetOrdersByOwner(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasGroups() {
-		if err := s.SetGroups(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetGroups(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasScheduledGroups() {
-		if err := s.SetScheduledGroups(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetScheduledGroups(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasPendingFees() {
-		if err := s.SetPendingFees(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetPendingFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasOrdersByGroup() {
-		if err := s.SetOrdersByGroup(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetOrdersByGroup(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
+			return err
+		}
+	}
+
+	if !s.HasPendingProtocolFees() {
+		if err := s.SetPendingProtocolFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
@@ -65,12 +71,16 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	}
 
 	if !s.HasConfig() {
-		config := pdca.NewConfig(defaultCreationFeeBps, defaultMinAmountPerExecution, defaultMaxTotalExecutions, defaultAllowedIntervals())
+		config := pdca.NewConfig(defaultCreationFeeBps, defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
 		config.SetExecutionFeeBps(defaultExecutionFeeBps)
 		config.SetTwapWindow(defaultTwapWindow)
 		config.SetMaxTickDeviation(defaultMaxTickDeviation)
 		config.SetMinExecutionGapBps(defaultMinExecutionGapBps)
-		config.SetMaxSettleBatch(defaultMaxSettleBatch)
+		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
+		if err := config.SetProtocolFeeRate(defaultProtocolFeeRate); err != nil {
+			return err
+		}
+
 		if err := s.SetConfig(0, rlm, config); err != nil {
 			return err
 		}

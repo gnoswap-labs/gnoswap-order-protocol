@@ -15,7 +15,7 @@ func newTestStore(cur realm) pdca.IDCAOrderStore {
 }
 
 func newTree() *bptree.BPTree {
-	return NewBPTreeN(DefaultBPTreeFanout)
+	return NewBPTreeN(16)
 }
 
 func TestStoreStartsEmpty(cur realm, t *testing.T) {
@@ -32,7 +32,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "next order id", has: func(s pdca.IDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s pdca.IDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "executing flag", has: func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() }},
-		{name: "extension", has: func(s pdca.IDCAOrderStore) bool { return s.HasExtension("anything") }},
+		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
 	}
 
 	for _, tt := range tests {
@@ -84,6 +84,12 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingFees(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingFees() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingFees() },
+		},
+		{
+			name: "pending protocol fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingProtocolFees() },
 		},
 	}
 
@@ -202,14 +208,9 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			has:  func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() },
 		},
 		{
-			name: "extension",
-			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExtension(0, rlm, "k", 1) },
-			has:  func(s pdca.IDCAOrderStore) bool { return s.HasExtension("k") },
-		},
-		{
-			name: "extension delete",
-			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.DeleteExtension(0, rlm, "k") },
-			has:  func(s pdca.IDCAOrderStore) bool { return s.HasExtension("k") },
+			name: "pending protocol fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
 		},
 	}
 
@@ -223,41 +224,14 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 	}
 }
 
-func TestStoreExtensions(cur realm, t *testing.T) {
-	tests := []struct {
-		name  string
-		key   string
-		value any
-	}{
-		{name: "string value", key: "feature", value: "enabled"},
-		{name: "int value", key: "version", value: 2},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			s := newTestStore(cur)
-
-			urequire.NoError(t, s.SetExtension(0, cur, tt.key, tt.value))
-			uassert.True(t, s.HasExtension(tt.key))
-
-			value, err := s.GetExtension(tt.key)
-			urequire.NoError(t, err)
-			uassert.Equal(t, tt.value, value)
-
-			urequire.NoError(t, s.DeleteExtension(0, cur, tt.key))
-			uassert.False(t, s.HasExtension(tt.key))
-		})
-	}
-}
-
 func TestImplementationNotInitialized(cur realm, t *testing.T) {
 	// Without a registered version the proxy refuses every call.
 	tests := []struct {
 		name string
 		call func()
 	}{
-		{name: "config getter", call: func() { GetConfigJSON() }},
-		{name: "order getter", call: func() { GetOrderJSON(1) }},
+		{name: "config getter", call: func() { GetConfig() }},
+		{name: "order getter", call: func() { GetOrder(1) }},
 		{name: "group ids getter", call: func() { GetGroupIDs(0, 10) }},
 		{name: "executable groups getter", call: func() { GetExecutableGroups("", 10) }},
 	}

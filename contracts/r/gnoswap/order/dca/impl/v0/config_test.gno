@@ -1,9 +1,9 @@
 package impl
 
 import (
-	"strings"
 	"testing"
 
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
@@ -42,8 +42,8 @@ func setExecutionGap(cur realm, d *dcaOrderImpl, gapBps int64) {
 	d.SetExecutionGap(0, cur, gapBps)
 }
 
-func setMaxSettleBatch(cur realm, d *dcaOrderImpl, maxSettleBatch int64) {
-	d.SetMaxSettleBatch(0, cur, maxSettleBatch)
+func setMaxClaimBatchSize(cur realm, d *dcaOrderImpl, maxClaimBatchSize int64) {
+	d.SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
 func addAllowedInterval(cur realm, d *dcaOrderImpl, interval int64) {
@@ -61,26 +61,48 @@ func withdrawFee(cur realm, d *dcaOrderImpl, tokenPath string, recipient address
 func TestDefaultConfig(cur realm, t *testing.T) {
 	tests := []struct {
 		name     string
-		expected string
+		actual   func(cur realm) any
+		expected any
 	}{
-		{name: "creation fee", expected: `"creationFeeBps":"0"`},
-		{name: "execution fee", expected: `"executionFeeBps":"0"`},
-		{name: "min amount per execution", expected: `"minAmountPerExecution":"1"`},
-		{name: "max total executions", expected: `"maxTotalExecutions":"10000"`},
-		{name: "twap window", expected: `"twapWindow":"300"`},
-		{name: "max tick deviation", expected: `"maxTickDeviation":"200"`},
-		{name: "min execution gap", expected: `"minExecutionGapBps":"5000"`},
-		{name: "max settle batch", expected: `"maxSettleBatch":"50"`},
-		{name: "allowed intervals", expected: `"allowedIntervals":["60","3600","86400","604800","2592000"]`},
+		{name: "min amount per execution", actual: func(cur realm) any { return getTestConfig(cur).MinAmountPerExecution() }, expected: int64(1)},
+		{name: "max execution count", actual: func(cur realm) any { return getTestConfig(cur).MaxExecutionCount() }, expected: int64(10_000)},
+		{name: "max claim batch size", actual: func(cur realm) any { return getTestConfig(cur).MaxClaimBatchSize() }, expected: int64(50)},
+		{name: "protocol fee rate", actual: func(cur realm) any { return getTestConfig(cur).ProtocolFeeRate() }, expected: defaultProtocolFeeRate},
+		{name: "allowed interval count", actual: func(cur realm) any { return len(getTestConfig(cur).AllowedIntervals()) }, expected: 5},
+		{name: "last allowed interval", actual: func(cur realm) any { return getTestConfig(cur).AllowedIntervals()[4] }, expected: intervalMonth},
+		{name: "creation fee", actual: func(cur realm) any { return getTestConfig(cur).CreationFeeBps() }, expected: int64(0)},
+		{name: "execution fee", actual: func(cur realm) any { return getTestConfig(cur).ExecutionFeeBps() }, expected: int64(0)},
+		{name: "twap window", actual: func(cur realm) any { return getTestConfig(cur).TwapWindow() }, expected: int64(300)},
+		{name: "max tick deviation", actual: func(cur realm) any { return getTestConfig(cur).MaxTickDeviation() }, expected: int64(200)},
+		{name: "min execution gap", actual: func(cur realm) any { return getTestConfig(cur).MinExecutionGapBps() }, expected: int64(5_000)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			config := newTestDCAOrder(cur).GetConfigJSON()
-
-			uassert.True(t, strings.Contains(config, tt.expected), config)
+			uassert.Equal(t, tt.expected, tt.actual(cur))
 		})
 	}
+}
+
+func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
+	d := newTestDCAOrder(cur)
+
+	config, err := d.GetConfig()
+	uassert.NoError(t, err)
+	config.SetMaxClaimBatchSize(1)
+	config.SetProtocolFeeRate(1)
+
+	uassert.Equal(t, defaultMaxClaimBatchSize, d.store.GetConfig().MaxClaimBatchSize())
+	uassert.Equal(t, defaultProtocolFeeRate, d.store.GetConfig().ProtocolFeeRate())
+}
+
+func getTestConfig(cur realm) *pdca.Config {
+	config, err := newTestDCAOrder(cur).GetConfig()
+	if err != nil {
+		panic(err)
+	}
+
+	return config
 }
 
 func TestSetCreationFeeBps(cur realm, t *testing.T) {
@@ -156,11 +178,11 @@ func TestSetOrderLimits(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "admin sets the limits", caller: testAdminAddr, minAmount: 10, maxExecutions: 100},
-		{name: "admin sets the hard max", caller: testAdminAddr, minAmount: 1, maxExecutions: hardMaxTotalExecutions},
+		{name: "admin sets the hard max", caller: testAdminAddr, minAmount: 1, maxExecutions: hardMaxExecutionCount},
 		{name: "non-admin", caller: testMalloryAddr, minAmount: 10, maxExecutions: 100, expectedError: "unauthorized"},
 		{name: "zero min amount", caller: testAdminAddr, minAmount: 0, maxExecutions: 100, expectedError: errInvalidConfig},
 		{name: "zero max executions", caller: testAdminAddr, minAmount: 1, maxExecutions: 0, expectedError: errInvalidConfig},
-		{name: "above the hard max", caller: testAdminAddr, minAmount: 1, maxExecutions: hardMaxTotalExecutions + 1, expectedError: errInvalidConfig},
+		{name: "above the hard max", caller: testAdminAddr, minAmount: 1, maxExecutions: hardMaxExecutionCount + 1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -177,7 +199,7 @@ func TestSetOrderLimits(cur realm, t *testing.T) {
 
 			setOrderLimits(cross(cur), d, tt.minAmount, tt.maxExecutions)
 			uassert.Equal(t, tt.minAmount, d.store.GetConfig().MinAmountPerExecution())
-			uassert.Equal(t, tt.maxExecutions, d.store.GetConfig().MaxTotalExecutions())
+			uassert.Equal(t, tt.maxExecutions, d.store.GetConfig().MaxExecutionCount())
 		})
 	}
 }
@@ -252,19 +274,19 @@ func TestSetExecutionGap(cur realm, t *testing.T) {
 	}
 }
 
-func TestSetMaxSettleBatch(cur realm, t *testing.T) {
+func TestSetMaxClaimBatchSize(cur realm, t *testing.T) {
 	tests := []struct {
-		name           string
-		caller         address
-		maxSettleBatch int64
-		expectedError  string
+		name              string
+		caller            address
+		maxClaimBatchSize int64
+		expectedError     string
 	}{
-		{name: "admin sets the batch", caller: testAdminAddr, maxSettleBatch: 10},
-		{name: "admin sets the hard max", caller: testAdminAddr, maxSettleBatch: hardMaxSettleBatch},
-		{name: "non-admin", caller: testMalloryAddr, maxSettleBatch: 10, expectedError: "unauthorized"},
-		{name: "zero", caller: testAdminAddr, maxSettleBatch: 0, expectedError: errInvalidConfig},
-		{name: "negative", caller: testAdminAddr, maxSettleBatch: -1, expectedError: errInvalidConfig},
-		{name: "above the hard max", caller: testAdminAddr, maxSettleBatch: hardMaxSettleBatch + 1, expectedError: errInvalidConfig},
+		{name: "admin sets the batch", caller: testAdminAddr, maxClaimBatchSize: 10},
+		{name: "admin sets the hard max", caller: testAdminAddr, maxClaimBatchSize: hardMaxClaimBatchSize},
+		{name: "non-admin", caller: testMalloryAddr, maxClaimBatchSize: 10, expectedError: "unauthorized"},
+		{name: "zero", caller: testAdminAddr, maxClaimBatchSize: 0, expectedError: errInvalidConfig},
+		{name: "negative", caller: testAdminAddr, maxClaimBatchSize: -1, expectedError: errInvalidConfig},
+		{name: "above the hard max", caller: testAdminAddr, maxClaimBatchSize: hardMaxClaimBatchSize + 1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -274,13 +296,13 @@ func TestSetMaxSettleBatch(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setMaxSettleBatch(cross(cur), d, tt.maxSettleBatch)
+					setMaxClaimBatchSize(cross(cur), d, tt.maxClaimBatchSize)
 				})
 				return
 			}
 
-			setMaxSettleBatch(cross(cur), d, tt.maxSettleBatch)
-			uassert.Equal(t, tt.maxSettleBatch, d.store.GetConfig().MaxSettleBatch())
+			setMaxClaimBatchSize(cross(cur), d, tt.maxClaimBatchSize)
+			uassert.Equal(t, tt.maxClaimBatchSize, d.store.GetConfig().MaxClaimBatchSize())
 		})
 	}
 }
@@ -290,20 +312,20 @@ func TestAddAllowedInterval(cur realm, t *testing.T) {
 		name          string
 		caller        address
 		interval      int64
-		expected      string
+		expected      []int64
 		expectedError string
 	}{
 		{
 			name:     "inserted in ascending order",
 			caller:   testAdminAddr,
 			interval: 120,
-			expected: `"allowedIntervals":["60","120","3600","86400","604800","2592000"]`,
+			expected: []int64{60, 120, 3600, 86400, 604800, 2592000},
 		},
 		{
 			name:     "max bound",
 			caller:   testAdminAddr,
 			interval: maxIntervalBound,
-			expected: `"allowedIntervals":["60","3600","86400","604800","2592000","31536000"]`,
+			expected: []int64{60, 3600, 86400, 604800, 2592000, 31536000},
 		},
 		{name: "non-admin", caller: testMalloryAddr, interval: 120, expectedError: "unauthorized"},
 		{name: "zero", caller: testAdminAddr, interval: 0, expectedError: errInvalidInterval},
@@ -326,7 +348,7 @@ func TestAddAllowedInterval(cur realm, t *testing.T) {
 
 			addAllowedInterval(cross(cur), d, tt.interval)
 			uassert.True(t, d.store.GetConfig().IsAllowedInterval(tt.interval))
-			uassert.True(t, strings.Contains(d.GetConfigJSON(), tt.expected), d.GetConfigJSON())
+			assertAllowedIntervals(t, tt.expected, d.store.GetConfig().AllowedIntervals())
 		})
 	}
 }
@@ -367,6 +389,15 @@ func TestRemoveAllowedInterval(cur realm, t *testing.T) {
 			uassert.False(t, config.IsAllowedInterval(tt.interval))
 			uassert.Equal(t, len(tt.remaining)-1, len(config.AllowedIntervals()))
 		})
+	}
+}
+
+func assertAllowedIntervals(t *testing.T, expected []int64, actual []int64) {
+	t.Helper()
+
+	uassert.Equal(t, len(expected), len(actual))
+	for i := range expected {
+		uassert.Equal(t, expected[i], actual[i])
 	}
 }
 
@@ -414,12 +445,13 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 		name string
 		call func(d *dcaOrderImpl, rlm realm)
 	}{
+		{name: "protocol fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) }},
 		{name: "creation fee", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeBps(0, rlm, 30) }},
 		{name: "execution fee", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeBps(0, rlm, 10) }},
 		{name: "order limits", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 10, 100) }},
 		{name: "price guard", call: func(d *dcaOrderImpl, rlm realm) { d.SetPriceGuard(0, rlm, 600, 100) }},
 		{name: "execution gap", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionGap(0, rlm, 2_500) }},
-		{name: "settle batch", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxSettleBatch(0, rlm, 10) }},
+		{name: "claim batch size", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, 10) }},
 		{name: "add interval", call: func(d *dcaOrderImpl, rlm realm) { d.AddAllowedInterval(0, rlm, 120) }},
 		{name: "remove interval", call: func(d *dcaOrderImpl, rlm realm) { d.RemoveAllowedInterval(0, rlm, 60) }},
 		{name: "withdraw fee", call: func(d *dcaOrderImpl, rlm realm) { d.WithdrawFee(0, rlm, testFooPath, testAdminAddr, 1) }},

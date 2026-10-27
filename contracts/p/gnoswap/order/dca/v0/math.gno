@@ -1,13 +1,15 @@
 package dca
 
 import (
+	"math"
+
 	u256 "gno.land/p/gnoswap/uint256/v1"
 )
 
 // Read-only constants: never pass them to a mutating u256 method.
 var (
 	q128         = u256.Zero().Lsh(u256.One(), 128)
-	maxInt64U256 = u256.NewUint(uint64(MaxInt64))
+	maxInt64U256 = u256.NewUintFromInt64(math.MaxInt64)
 )
 
 // Q128 returns a copy of 2^128, the accumulator scale.
@@ -15,18 +17,23 @@ func Q128() *u256.Uint {
 	return q128.Clone()
 }
 
-// NextExecutionAfter returns the first slot strictly after now.
-// Slots keep a fixed cadence from scheduledAt,
+// CalculateNextExecutionTimestamp returns the first slot strictly after
+// currentTimestamp.
+// Slots keep a fixed cadence from scheduledTimestamp,
 // so a late execution skips missed slots instead of running them back to back.
 // interval must be positive.
-func NextExecutionAfter(scheduledAt int64, now int64, interval int64) int64 {
-	if now < scheduledAt {
-		return scheduledAt + interval
+func CalculateNextExecutionTimestamp(scheduledTimestamp int64, currentTimestamp int64, interval int64) (int64, error) {
+	if interval <= 0 {
+		return 0, ErrInvalidInput
 	}
 
-	missed := (now - scheduledAt) / interval
+	if currentTimestamp < scheduledTimestamp {
+		return scheduledTimestamp + interval, nil
+	}
 
-	return scheduledAt + (missed+1)*interval
+	missedSlotCount := (currentTimestamp - scheduledTimestamp) / interval
+
+	return scheduledTimestamp + (missedSlotCount+1)*interval, nil
 }
 
 // ExecutionGap returns gapBps of interval in seconds, rounded up:
@@ -43,17 +50,17 @@ func ExecutionGap(interval int64, gapBps int64) (int64, error) {
 	))
 }
 
-// NextExecutionSlot returns the first slot after now
-// that is also at least minGap seconds after now.
-// Like NextExecutionAfter, it keeps the cadence anchored at scheduledAt,
-// skipping slots that fall inside the gap.
-func NextExecutionSlot(scheduledAt int64, now int64, interval int64, minGap int64) int64 {
-	after := now
+// NextExecutionSlot returns the first slot after currentTimestamp
+// that is also at least minGap seconds after currentTimestamp.
+// Like CalculateNextExecutionTimestamp, it keeps the cadence anchored at
+// scheduledTimestamp, skipping slots that fall inside the gap.
+func NextExecutionSlot(scheduledTimestamp int64, currentTimestamp int64, interval int64, minGap int64) (int64, error) {
+	after := currentTimestamp
 	if minGap > 1 {
-		after = now + minGap - 1
+		after = currentTimestamp + minGap - 1
 	}
 
-	return NextExecutionAfter(scheduledAt, after, interval)
+	return CalculateNextExecutionTimestamp(scheduledTimestamp, after, interval)
 }
 
 // TickDeviation returns |a - b|.
@@ -115,9 +122,29 @@ func ScaleAmountOutMin(amountOutMin int64, amountIn int64, expectedAmountIn int6
 	))
 }
 
-// AccumulatorDelta returns amountOut * 2^128 / amountIn, rounded down:
-// the output per unit of input of one round.
-func AccumulatorDelta(amountOut int64, amountIn int64) (*u256.Uint, error) {
+// CalculateProtocolFeeAmount returns amount * protocolFeeRate / 10000,
+// rounded down, so the fee never exceeds the configured share.
+// protocolFeeRate is in basis points, within [0, MaxProtocolFeeRate].
+func CalculateProtocolFeeAmount(amount int64, protocolFeeRate int64) (int64, error) {
+	if amount < 0 || protocolFeeRate < 0 || protocolFeeRate > MaxProtocolFeeRate {
+		return 0, ErrInvalidInput
+	}
+
+	if amount == 0 || protocolFeeRate == 0 {
+		return 0, nil
+	}
+
+	return toInt64(u256.MulDiv(
+		u256.NewUint(uint64(amount)),
+		u256.NewUint(uint64(protocolFeeRate)),
+		u256.NewUint(uint64(MaxProtocolFeeRate)),
+	))
+}
+
+// CalculateOutputPerAmountX128 returns amountOut * 2^128 / amountIn,
+// rounded down: the output per unit of input of one round,
+// added to the group accumulator.
+func CalculateOutputPerAmountX128(amountOut int64, amountIn int64) (*u256.Uint, error) {
 	if amountIn <= 0 || amountOut < 0 {
 		return nil, ErrInvalidInput
 	}
@@ -125,47 +152,55 @@ func AccumulatorDelta(amountOut int64, amountIn int64) (*u256.Uint, error) {
 	return u256.MulDiv(u256.NewUint(uint64(amountOut)), q128, u256.NewUint(uint64(amountIn))), nil
 }
 
-// OwedOutput returns rate * (endAccX128 - debtX128) / 2^128, rounded down:
-// the output accrued since the last settlement.
-func OwedOutput(rate int64, endAccX128 *u256.Uint, debtX128 *u256.Uint) (*u256.Uint, error) {
-	if endAccX128.Lt(debtX128) {
+// CalculateOwedAmount returns
+// amountPerExecution * (endAccumulatedX128 - debtX128) / 2^128, rounded down:
+// the output accrued since the last payout.
+func CalculateOwedAmount(amountPerExecution int64, endAccumulatedX128 *u256.Uint, debtX128 *u256.Uint) (*u256.Uint, error) {
+	if endAccumulatedX128.Lt(debtX128) {
 		return nil, ErrAccumulatorBackwards
 	}
 
-	delta := u256.Zero().Sub(endAccX128, debtX128)
-	if delta.IsZero() || rate <= 0 {
+	delta := u256.Zero().Sub(endAccumulatedX128, debtX128)
+	if delta.IsZero() || amountPerExecution <= 0 {
 		return u256.Zero(), nil
 	}
 
-	return u256.MulDiv(delta, u256.NewUint(uint64(rate)), q128), nil
+	return u256.MulDiv(delta, u256.NewUint(uint64(amountPerExecution)), q128), nil
 }
 
-// Settle returns the payout of one transfer (at most MaxInt64),
+// CalculatePayoutAndDebt returns the payout of one transfer (at most MaxInt64),
 // the debt to store after paying it,
-// and whether nothing remains owed up to endAccX128.
+// and whether nothing remains owed up to endAccumulatedX128.
 //
-// A larger balance is paid over several settlements.
-// The debt advances by ceil(payout * 2^128 / rate),
+// A larger balance is paid over several payouts.
+// The debt advances by ceil(payout * 2^128 / amountPerExecution),
 // so rounding never pays out more than accrued.
-func Settle(rate int64, endAccX128 *u256.Uint, debtX128 *u256.Uint) (int64, *u256.Uint, bool, error) {
-	owed, err := OwedOutput(rate, endAccX128, debtX128)
+func CalculatePayoutAndDebt(
+	amountPerExecution int64,
+	endAccumulatedX128 *u256.Uint,
+	debtX128 *u256.Uint,
+) (payoutAmount int64, newDebtX128 *u256.Uint, isFullyPaid bool, err error) {
+	owedAmount, err := CalculateOwedAmount(amountPerExecution, endAccumulatedX128, debtX128)
 	if err != nil {
 		return 0, nil, false, err
 	}
 
-	if owed.Lte(maxInt64U256) {
-		return int64(owed.Uint64()), endAccX128, true, nil
+	// Everything owed fits in one transfer:
+	// pay it all and move the debt to the end accumulator.
+	if owedAmount.Lte(maxInt64U256) {
+		return int64(owedAmount.Uint64()), endAccumulatedX128, true, nil
 	}
 
-	debtDelta := u256.MulDivRoundingUp(maxInt64U256, q128, u256.NewUint(uint64(rate)))
-	newDebt, overflow := u256.Zero().AddOverflow(debtX128, debtDelta)
-	// Clamp to endAcc: covers both a wrapped sum
-	// and a rounded-up delta that passes endAcc.
-	if overflow || newDebt.Gt(endAccX128) {
-		newDebt = endAccX128
+	debtDelta := u256.MulDivRoundingUp(maxInt64U256, q128, u256.NewUint(uint64(amountPerExecution)))
+	newDebtX128, overflow := u256.Zero().AddOverflow(debtX128, debtDelta)
+
+	// Clamp to the end accumulator: covers both a wrapped sum
+	// and a rounded-up delta that passes it.
+	if overflow || newDebtX128.Gt(endAccumulatedX128) {
+		newDebtX128 = endAccumulatedX128
 	}
 
-	return MaxInt64, newDebt, false, nil
+	return math.MaxInt64, newDebtX128, false, nil
 }
 
 // toInt64 converts a non-negative u256 to int64, or returns ErrOverflow.

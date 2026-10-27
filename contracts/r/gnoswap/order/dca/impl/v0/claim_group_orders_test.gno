@@ -28,33 +28,29 @@ func newIndexedDCAOrder(cur realm) *dcaOrderImpl {
 	return d
 }
 
-func TestGroupOrderIDs(cur realm, t *testing.T) {
+func TestGetGroupOrderIDs(cur realm, t *testing.T) {
 	tests := []struct {
-		name         string
-		startAfterID uint64
-		limit        int
-		expectedIDs  string
-		expectedMore bool
+		name            string
+		startAfterID    uint64
+		limit           int
+		expectedIDs     string
+		expectedHasMore bool
 	}{
-		{name: "first page", startAfterID: 0, limit: 2, expectedIDs: "1,2", expectedMore: true},
-		{name: "middle page", startAfterID: 2, limit: 2, expectedIDs: "3,5", expectedMore: true},
-		{name: "partial last page", startAfterID: 5, limit: 2, expectedIDs: "8", expectedMore: false},
-		{name: "exactly full last page", startAfterID: 3, limit: 2, expectedIDs: "5,8", expectedMore: false},
-		{name: "after the last order", startAfterID: 8, limit: 2, expectedIDs: "", expectedMore: false},
+		{name: "first page", startAfterID: 0, limit: 2, expectedIDs: "1,2", expectedHasMore: true},
+		{name: "middle page", startAfterID: 2, limit: 2, expectedIDs: "3,5", expectedHasMore: true},
+		{name: "partial last page", startAfterID: 5, limit: 2, expectedIDs: "8", expectedHasMore: false},
+		{name: "exactly full last page", startAfterID: 3, limit: 2, expectedIDs: "5,8", expectedHasMore: false},
+		{name: "after the last order", startAfterID: 8, limit: 2, expectedIDs: "", expectedHasMore: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newIndexedDCAOrder(cur)
 
-			ids, more := d.groupOrderIDs(testGroupID, tt.startAfterID, tt.limit)
+			orderIDs, hasMore := d.getGroupOrderIDs(testGroupID, tt.startAfterID, tt.limit)
 
-			formatted := make([]string, 0, len(ids))
-			for _, id := range ids {
-				formatted = append(formatted, utils.FormatUint(id))
-			}
-			uassert.Equal(t, tt.expectedIDs, strings.Join(formatted, ","))
-			uassert.Equal(t, tt.expectedMore, more)
+			uassert.Equal(t, tt.expectedIDs, formatOrderIDs(orderIDs))
+			uassert.Equal(t, tt.expectedHasMore, hasMore)
 		})
 	}
 }
@@ -78,7 +74,18 @@ func TestGetOrderIDsByGroup(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newIndexedDCAOrder(cur)
 
-			uassert.Equal(t, tt.expected, d.GetOrderIDsByGroup(tt.groupID, tt.startAfterID, tt.count))
+			orderIDs, err := d.GetOrderIDsByGroup(tt.groupID, tt.startAfterID, tt.count)
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, formatOrderIDs(orderIDs))
 		})
 	}
+}
+
+func formatOrderIDs(orderIDs []uint64) string {
+	formatted := make([]string, 0, len(orderIDs))
+	for _, orderID := range orderIDs {
+		formatted = append(formatted, utils.FormatUint(orderID))
+	}
+
+	return strings.Join(formatted, ",")
 }

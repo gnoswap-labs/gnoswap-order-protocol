@@ -7,10 +7,11 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
-// Events carry the accumulator state (accX128, round, rate),
+// Events carry the accumulator state
+// (accumulatedOutputPerAmountX128, round, orderAmount),
 // so indexers can compute claimable amounts without querying state:
 //
-//	amountPerExecution * (acc(min(round, endRound)) - accDebtX128) / 2^128
+//	amountPerExecution * (acc(min(round, endRound)) - debtX128) / 2^128
 
 func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 	chain.Emit(
@@ -18,10 +19,10 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
 		"groupId", group.ID(),
-		"tokenIn", group.TokenIn(),
-		"tokenOut", group.TokenOut(),
+		"inputToken", group.InputToken(),
+		"outputToken", group.OutputToken(),
 		"interval", utils.FormatInt(group.Interval()),
-		"nextExecutionAt", utils.FormatInt(group.NextExecutionAt()),
+		"nextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
 }
 
@@ -33,56 +34,70 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"orderId", utils.FormatUint(order.ID()),
 		"owner", order.Owner().String(),
 		"groupId", order.GroupID(),
-		"tokenIn", group.TokenIn(),
-		"tokenOut", group.TokenOut(),
+		"inputToken", group.InputToken(),
+		"outputToken", group.OutputToken(),
 		"interval", utils.FormatInt(group.Interval()),
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
-		"totalExecutions", utils.FormatInt(order.TotalExecutions()),
+		"executionCount", utils.FormatInt(order.ExecutionCount()),
 		"depositAmount", utils.FormatInt(depositAmount),
 		"feeAmount", utils.FormatInt(order.FeePaid()),
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
-		"accDebtX128", order.AccDebtX128().ToString(),
-		"groupRate", utils.FormatInt(group.Rate()),
-		"groupNextExecutionAt", utils.FormatInt(group.NextExecutionAt()),
+		"debtX128", order.DebtX128().ToString(),
+		"groupExecutionLogCount", utils.FormatInt(group.ExecutionLogCount()),
+		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
+		"groupNextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
 }
 
-func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, result roundResult) {
+func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, result groupRoundResult) {
 	chain.Emit(
 		"DCAGroupExecuted",
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
 		"groupId", group.ID(),
 		"poolPath", group.LastPoolPath(),
-		"tokenIn", group.TokenIn(),
-		"tokenOut", group.TokenOut(),
+		"inputToken", group.InputToken(),
+		"outputToken", group.OutputToken(),
 		"round", utils.FormatUint(group.Round()),
-		"amountIn", utils.FormatInt(result.amountIn),
+		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
 		"executionFee", utils.FormatInt(result.executionFee),
-		"amountOut", utils.FormatInt(result.amountOut),
-		"accX128", group.AccX128().ToString(),
-		"endedRate", utils.FormatInt(result.endedRate),
-		"nextRate", utils.FormatInt(group.Rate()),
-		"scheduledAt", utils.FormatInt(result.scheduledAt),
-		"executedAt", utils.FormatInt(group.LastExecutedAt()),
-		"nextExecutionAt", utils.FormatInt(group.NextExecutionAt()),
+		"swapAmountIn", utils.FormatInt(result.swapAmountIn),
+		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
+		"protocolFeeAmount", utils.FormatInt(result.protocolFeeAmount),
+		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
+		"protocolFeeRate", utils.FormatInt(result.protocolFeeRate),
+		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
+		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
+		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
+		"scheduledTimestamp", utils.FormatInt(result.scheduledTimestamp),
+		"executionTimestamp", utils.FormatInt(group.LastExecutionTimestamp()),
+		"nextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
 }
 
-func emitGroupSettled(prevAddr address, prevRealm string, groupID string, examined int, settled int, nextCursor uint64) {
+func emitGroupOrdersClaimed(
+	prevAddr address,
+	prevRealm string,
+	groupID string,
+	examinedOrderCount int,
+	claimedOrderCount int,
+	releasedExecutionLogCount int64,
+	nextCursor uint64,
+) {
 	chain.Emit(
-		"DCAGroupSettled",
+		"DCAGroupOrdersClaimed",
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
 		"groupId", groupID,
-		"examined", utils.FormatInt(int64(examined)),
-		"settled", utils.FormatInt(int64(settled)),
+		"examinedOrderCount", utils.FormatInt(int64(examinedOrderCount)),
+		"claimedOrderCount", utils.FormatInt(int64(claimedOrderCount)),
+		"releasedExecutionLogCount", utils.FormatInt(releasedExecutionLogCount),
 		"nextCursor", utils.FormatUint(nextCursor),
 	)
 }
 
-func emitOrderClaimed(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, amount int64) {
+func emitOrderClaimed(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, claimedAmount int64) {
 	chain.Emit(
 		"DCAOrderClaimed",
 		"prevAddr", prevAddr.String(),
@@ -90,15 +105,15 @@ func emitOrderClaimed(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"orderId", utils.FormatUint(order.ID()),
 		"owner", order.Owner().String(),
 		"groupId", order.GroupID(),
-		"tokenOut", group.TokenOut(),
-		"amount", utils.FormatInt(amount),
-		"claimedOut", order.ClaimedOut().ToString(),
-		"accDebtX128", order.AccDebtX128().ToString(),
+		"outputToken", group.OutputToken(),
+		"claimedAmount", utils.FormatInt(claimedAmount),
+		"totalClaimedAmount", order.ClaimedAmount().ToString(),
+		"debtX128", order.DebtX128().ToString(),
 		"status", order.Status().String(),
 	)
 }
 
-func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, claimed int64) {
+func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, claimedAmount int64) {
 	chain.Emit(
 		"DCAOrderCancelled",
 		"prevAddr", prevAddr.String(),
@@ -106,14 +121,57 @@ func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, g
 		"orderId", utils.FormatUint(order.ID()),
 		"owner", order.Owner().String(),
 		"groupId", order.GroupID(),
-		"tokenIn", group.TokenIn(),
-		"tokenOut", group.TokenOut(),
-		"refundIn", utils.FormatInt(order.RefundedIn()),
-		"claimedAmount", utils.FormatInt(claimed),
-		"claimedOut", order.ClaimedOut().ToString(),
-		"accDebtX128", order.AccDebtX128().ToString(),
+		"inputToken", group.InputToken(),
+		"outputToken", group.OutputToken(),
+		"refundedAmount", utils.FormatInt(order.RefundedAmount()),
+		"claimedAmount", utils.FormatInt(claimedAmount),
+		"totalClaimedAmount", order.ClaimedAmount().ToString(),
+		"debtX128", order.DebtX128().ToString(),
 		"status", order.Status().String(),
-		"groupRate", utils.FormatInt(group.Rate()),
+		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
+	)
+}
+
+func emitProtocolFeeCollected(
+	prevAddr address,
+	prevRealm string,
+	group *pdca.Group,
+	protocolFeeAmount int64,
+	forwardedAmount int64,
+	pendingAmount int64,
+) {
+	chain.Emit(
+		"DCAProtocolFeeCollected",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"groupId", group.ID(),
+		"tokenPath", group.OutputToken(),
+		"round", utils.FormatUint(group.Round()),
+		"protocolFeeAmount", utils.FormatInt(protocolFeeAmount),
+		"forwardedAmount", utils.FormatInt(forwardedAmount),
+		"pendingAmount", utils.FormatInt(pendingAmount),
+	)
+}
+
+func emitProtocolFeeRateChanged(prevAddr address, prevRealm string, previousProtocolFeeRate int64, protocolFeeRate int64) {
+	chain.Emit(
+		"DCAProtocolFeeRateChanged",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"previousProtocolFeeRate", utils.FormatInt(previousProtocolFeeRate),
+		"protocolFeeRate", utils.FormatInt(protocolFeeRate),
+	)
+}
+
+func emitExecutionLogsReleased(prevAddr address, prevRealm string, group *pdca.Group, releasedExecutionLogCount int64) {
+	chain.Emit(
+		"DCAExecutionLogsReleased",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"groupId", group.ID(),
+		"round", utils.FormatUint(group.Round()),
+		"releasedExecutionLogCount", utils.FormatInt(releasedExecutionLogCount),
+		"remainingExecutionLogCount", utils.FormatInt(group.ExecutionLogCount()),
 	)
 }
 

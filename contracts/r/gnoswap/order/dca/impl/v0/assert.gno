@@ -29,15 +29,15 @@ func (d *dcaOrderImpl) assertIsNotExecuting() {
 	}
 }
 
-// assertIsValidPair checks that tokenIn and tokenOut differ
+// assertIsValidPair checks that inputToken and outputToken differ
 // and that at least one direct pool connects them.
-func assertIsValidPair(tokenIn string, tokenOut string) {
-	if tokenIn == tokenOut {
-		panic(makeErrorWithDetails(errInvalidToken, ufmt.Sprintf("tokenIn and tokenOut are both %s", tokenIn)).Error())
+func assertIsValidPair(inputToken string, outputToken string) {
+	if inputToken == outputToken {
+		panic(makeErrorWithDetails(errInvalidToken, ufmt.Sprintf("inputToken and outputToken are both %s", inputToken)).Error())
 	}
 
-	if len(candidatePools(tokenIn, tokenOut)) == 0 {
-		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no pool for %s -> %s", tokenIn, tokenOut)).Error())
+	if len(getCandidatePools(inputToken, outputToken)) == 0 {
+		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no pool for %s -> %s", inputToken, outputToken)).Error())
 	}
 }
 
@@ -49,7 +49,7 @@ func assertIsAllowedInterval(config *pdca.Config, interval int64) {
 }
 
 // assertIsValidOrderSize checks the order against the configured limits.
-func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, totalExecutions int64) {
+func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, executionCount int64) {
 	if amountPerExecution < config.MinAmountPerExecution() {
 		panic(makeErrorWithDetails(
 			errInvalidAmount,
@@ -57,10 +57,10 @@ func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, total
 		).Error())
 	}
 
-	if totalExecutions <= 0 || totalExecutions > config.MaxTotalExecutions() {
+	if executionCount <= 0 || executionCount > config.MaxExecutionCount() {
 		panic(makeErrorWithDetails(
-			errInvalidExecutions,
-			ufmt.Sprintf("totalExecutions(%d) must be in [1, %d]", totalExecutions, config.MaxTotalExecutions()),
+			errInvalidExecutionCount,
+			ufmt.Sprintf("executionCount(%d) must be in [1, %d]", executionCount, config.MaxExecutionCount()),
 		).Error())
 	}
 }
@@ -76,5 +76,15 @@ func assertIsOrderOwner(order *pdca.Order, caller address) {
 func assertIsActiveOrder(order *pdca.Order) {
 	if !order.IsActive() {
 		panic(makeErrorWithDetails(errOrderNotActive, ufmt.Sprintf("orderId(%d) status(%s)", order.ID(), order.Status())).Error())
+	}
+}
+
+// assertIsValidProtocolFeeRate checks that the rate is within [0, 10000] basis points.
+func assertIsValidProtocolFeeRate(protocolFeeRate int64) {
+	if protocolFeeRate < 0 || protocolFeeRate > pdca.MaxProtocolFeeRate {
+		panic(makeErrorWithDetails(
+			errInvalidProtocolFeeRate,
+			ufmt.Sprintf("protocolFeeRate(%d) must be in [0, %d]", protocolFeeRate, pdca.MaxProtocolFeeRate),
+		).Error())
 	}
 }
