@@ -14,7 +14,7 @@ func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string,
 	prev := l.assertIsCall(0, rlm)
 	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
 	if err != nil {
-		panic(err.Error())
+		panic(realmError(err).Error())
 	}
 	emitOrderCreated(prev.Address(), prev.PkgPath(), order)
 	return order.ID()
@@ -60,10 +60,10 @@ func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 	case plimit.OrderStatusCancelled:
 		panic(makeErrorWithDetails(errAlreadyCancelled, "remaining input was refunded").Error())
 	case plimit.OrderStatusExpired:
-		panic(plimit.ErrOrderExpired.Error())
+		panic(makeErrorWithDetails(errOrderExpired, "order was already refunded after expiry").Error())
 	case plimit.OrderStatusActive:
 	default:
-		panic(plimit.ErrOrderNotActive.Error())
+		panic(makeErrorWithDetails(errOrderNotActive, "cannot cancel an inactive order").Error())
 	}
 
 	l.lock(0, rlm)

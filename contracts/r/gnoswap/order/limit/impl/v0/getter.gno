@@ -113,7 +113,7 @@ func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) strin
 	poolPath, output, fee, minimum, err := quoteOrder(order, amountIn, time.Now().Unix())
 	reason := ""
 	if err != nil {
-		reason = err.Error()
+		reason = realmError(err).Error()
 	}
 	return marshal(map[string]*json.Node{
 		"orderId": uintNode(order.ID()), "poolPath": json.StringNode("", poolPath),

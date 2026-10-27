@@ -20,7 +20,7 @@ func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn
 	}
 	actualInput, routerOutput, fee, poolPath, err := l.executeOrder(0, rlm, order, amountIn)
 	if err != nil {
-		panic(err.Error())
+		panic(realmError(err).Error())
 	}
 	emitOrderFilled(prev.Address(), prev.PkgPath(), order, poolPath, actualInput, routerOutput, fee)
 	if order.Status() == plimit.OrderStatusExecuted {
