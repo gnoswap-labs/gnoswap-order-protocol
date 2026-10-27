@@ -374,7 +374,7 @@ keeper.GrantRole(1, <keeper address>)
   role 2 to execution callers, or configure a custom role or `PublicRole`.
   Authorization checks the immediate caller against the permanent proxy target;
   a privileged origin signer does not authorize an unprivileged intermediary
-  realm. Unauthorized fills fail with `GNOSWAP-ORDER-LIMIT-027`.
+  realm. Unauthorized fills fail with `GNOSWAP-ORDER-LIMIT-026`.
   Closing the target overrides even `PublicRole`. Owner cancellation and public
   expiry cleanup do not require a keeper role.
 - Getters: `IsAuthorized`, `HasRole`, `GetRoleMemberSince`, `GetRoleGrantDelay`,

@@ -144,7 +144,7 @@ func eq(want, got any) {
 }
 
 func aborts(cur realm, fn func()) {
-	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-027]", fn) {
+	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-026]", fn) {
 		panic("expected unauthorized keeper rejection")
 	}
 }

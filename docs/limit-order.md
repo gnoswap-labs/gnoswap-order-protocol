@@ -30,7 +30,7 @@ Tokens must be distinct, registered GRC20 keys, such as `gno.land/r/onbloc/foo.F
 
 `gno.land/r/gnoswap/order/keeper` maps the permanent limit proxy target and `ExecuteOrder` selector to `LIMIT_ORDER_KEEPER` (role 2) by default. No accounts receive that role automatically; admin and governance have no implicit execution bypass. Admin or governance must grant it to execution callers before fills can run.
 
-Authorization uses the immediate caller, not the transaction origin or implementation package path. A consumer realm must itself hold the configured role, even when its caller is a keeper. The administrator may select a custom role or `PublicRole`; a closed target denies execution regardless of role. Unauthorized fills fail with `GNOSWAP-ORDER-LIMIT-027`.
+Authorization uses the immediate caller, not the transaction origin or implementation package path. A consumer realm must itself hold the configured role, even when its caller is a keeper. The administrator may select a custom role or `PublicRole`; a closed target denies execution regardless of role. Unauthorized fills fail with `GNOSWAP-ORDER-LIMIT-026`.
 
 Owner cancellation and public expiry cleanup do not require a keeper role. Quotes remain caller-agnostic: `executable` does not imply that the caller is authorized. Check `keeper.IsAuthorized` separately when preparing a fill transaction.
 

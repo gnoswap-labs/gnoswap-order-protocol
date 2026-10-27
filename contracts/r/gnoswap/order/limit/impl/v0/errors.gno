@@ -30,7 +30,7 @@ const (
 	errInvalidState        = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
 	errInvalidFeeBps       = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee bps"
 	errNoExecutablePool    = "[GNOSWAP-ORDER-LIMIT-024] no executable direct pool"
-	errNotKeeper           = "[GNOSWAP-ORDER-LIMIT-027] caller is not an authorized keeper"
+	errNotKeeper           = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
 )
 
 func makeErrorWithDetails(message string, details string) error {
