@@ -27,13 +27,15 @@ func (s StoreKey) String() string {
 //
 //	orders         OrderKey -> *Order, terminal orders retained
 //	ordersByOwner  OwnerOrderKey -> orderID
+//	pendingProtocolFees  tokenPath -> int64, held until ProtocolFee accepts them
 //	nextOrderID    uint64
 //	config         *Config
 const (
-	StoreKeyOrders        StoreKey = "orders"
-	StoreKeyOrdersByOwner StoreKey = "ordersByOwner"
-	StoreKeyNextOrderID   StoreKey = "nextOrderID"
-	StoreKeyConfig        StoreKey = "config"
+	StoreKeyOrders              StoreKey = "orders"
+	StoreKeyOrdersByOwner       StoreKey = "ordersByOwner"
+	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
+	StoreKeyNextOrderID         StoreKey = "nextOrderID"
+	StoreKeyConfig              StoreKey = "config"
 
 	// extKeyPrefix namespaces state added by later implementations.
 	// The proxy cannot change after deployment,
@@ -103,6 +105,18 @@ func (s *limitOrderStore) GetOrdersByOwner() *bptree.BPTree {
 
 func (s *limitOrderStore) SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyOrdersByOwner, ordersByOwner)
+}
+
+func (s *limitOrderStore) HasPendingProtocolFees() bool {
+	return s.kvStore.Has(StoreKeyPendingProtocolFees.String())
+}
+
+func (s *limitOrderStore) GetPendingProtocolFees() *bptree.BPTree {
+	return s.getTree(StoreKeyPendingProtocolFees)
+}
+
+func (s *limitOrderStore) SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyPendingProtocolFees, pendingProtocolFees)
 }
 
 func (s *limitOrderStore) HasNextOrderID() bool {
