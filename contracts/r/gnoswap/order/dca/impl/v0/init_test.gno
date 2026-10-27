@@ -17,9 +17,10 @@ func TestInitStoreDataCreatesState(cur realm, t *testing.T) {
 		{name: "orders by group", has: func(s *mockDCAOrderStore) bool { return s.HasOrdersByGroup() }},
 		{name: "groups", has: func(s *mockDCAOrderStore) bool { return s.HasGroups() }},
 		{name: "scheduled groups", has: func(s *mockDCAOrderStore) bool { return s.HasScheduledGroups() }},
-		{name: "pending fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingFees() }},
+		{name: "pending creation fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingCreationFees() }},
 		{name: "next order id", has: func(s *mockDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s *mockDCAOrderStore) bool { return s.HasConfig() }},
+		{name: "pending protocol fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
 	}
 
 	for _, tt := range tests {

@@ -7,9 +7,9 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
-// MakeGroupID builds the group key "tokenIn:tokenOut:interval".
-func MakeGroupID(tokenIn string, tokenOut string, interval int64) string {
-	return tokenIn + ":" + tokenOut + ":" + utils.FormatInt(interval)
+// MakeGroupID builds the group key "inputToken:outputToken:interval".
+func MakeGroupID(inputToken string, outputToken string, interval int64) string {
+	return inputToken + ":" + outputToken + ":" + utils.FormatInt(interval)
 }
 
 // OrderKey encodes an order ID so B+tree order matches numeric order.
@@ -49,22 +49,23 @@ func PrefixEnd(prefix string) string {
 	return prefix + "\xff\xff\xff\xff\xff\xff\xff\xff\xff"
 }
 
-// ScheduleKey orders groups by next execution time, then group ID.
-func ScheduleKey(nextExecutionAt int64, groupID string) string {
-	return utils.EncodeUint64(uint64(nextExecutionAt)) + groupID
+// ScheduleKey orders groups by next execution timestamp, then group ID.
+func ScheduleKey(nextExecutionTimestamp int64, groupID string) string {
+	return utils.EncodeUint64(uint64(nextExecutionTimestamp)) + groupID
 }
 
-// ScheduleKeyTime extracts the next execution time from a ScheduleKey.
-func ScheduleKeyTime(key string) int64 {
+// ScheduleKeyTimestamp extracts the next execution timestamp from a ScheduleKey.
+func ScheduleKeyTimestamp(key string) int64 {
 	return int64(utils.DecodeUint64(key[:8]))
 }
 
-// FormatScheduleCursor renders a schedule entry as "<nextExecutionAt>|<groupID>".
-func FormatScheduleCursor(nextExecutionAt int64, groupID string) string {
-	return utils.FormatInt(nextExecutionAt) + "|" + groupID
+// FormatScheduleCursor renders a schedule entry as
+// "<nextExecutionTimestamp>|<groupID>".
+func FormatScheduleCursor(nextExecutionTimestamp int64, groupID string) string {
+	return utils.FormatInt(nextExecutionTimestamp) + "|" + groupID
 }
 
-// ParseScheduleCursor converts a "<nextExecutionAt>|<groupID>" cursor
+// ParseScheduleCursor converts a "<nextExecutionTimestamp>|<groupID>" cursor
 // back to its ScheduleKey.
 // An empty cursor yields an empty key, i.e. the start of the index.
 // A malformed cursor returns ErrInvalidCursor.
@@ -78,10 +79,10 @@ func ParseScheduleCursor(cursor string) (string, error) {
 		return "", ErrInvalidCursor
 	}
 
-	next, err := strconv.ParseInt(cursor[:sep], 10, 64)
-	if err != nil || next < 0 {
+	nextExecutionTimestamp, err := strconv.ParseInt(cursor[:sep], 10, 64)
+	if err != nil || nextExecutionTimestamp < 0 {
 		return "", ErrInvalidCursor
 	}
 
-	return ScheduleKey(next, cursor[sep+1:]), nil
+	return ScheduleKey(nextExecutionTimestamp, cursor[sep+1:]), nil
 }

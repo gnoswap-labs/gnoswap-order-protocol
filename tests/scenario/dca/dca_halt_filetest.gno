@@ -16,6 +16,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -81,8 +82,8 @@ func main(cur realm) {
 	testing.SkipHeights(minute / 5)
 
 	// Halted groups are not listed, so keepers do not send doomed rounds.
-	eq("", dca.GetExecutableGroups("", 10))
-	ok(strings.Contains(dca.GetGroupJSON(groupID), `"executable":false`), "halted group not executable")
+	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "halted group not executable")
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "operation halted", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 
@@ -116,9 +117,9 @@ func main(cur realm) {
 	aborts(cur, "operation(withdraw)", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 2) })
 	aborts(cur, "operation(withdraw)", func() { dca.CancelOrder(cross(cur), safeID) })
 	aborts(cur, "operation(withdraw)", func() { dca.Claim(cross(cur), safeID) })
-	aborts(cur, "operation(withdraw)", func() { dca.SettleGroup(cross(cur), groupID, 0, 10) })
+	aborts(cur, "operation(withdraw)", func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
 	// Owners cannot cancel now, so their escrow is not sold either.
-	eq("", dca.GetExecutableGroups("", 10))
+	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "operation(withdraw)", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 
@@ -168,15 +169,15 @@ func aborts(cur realm, substr string, fn func()) {
 	}
 }
 
-// dueIDs strips the "<nextExecutionAt>|" prefix from GetExecutableGroups entries.
-func dueIDs(entries string) string {
-	if entries == "" {
-		return ""
+// dueIDs joins the IDs of the groups returned by GetExecutableGroups.
+func dueIDs(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
 	}
 
 	ids := []string{}
-	for _, entry := range strings.Split(entries, ",") {
-		ids = append(ids, entry[strings.Index(entry, "|")+1:])
+	for _, group := range groups {
+		ids = append(ids, group.ID())
 	}
 
 	return strings.Join(ids, ",")

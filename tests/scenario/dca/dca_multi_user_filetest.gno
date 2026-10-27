@@ -17,6 +17,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 
@@ -89,12 +90,15 @@ func main(cur realm) {
 	carolID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 500, 4)
 
 	// Joiners must not share round-1 output.
-	eq(int64(0), dca.GetClaimable(bobID))
-	eq(int64(0), dca.GetClaimable(carolID))
-	// Claiming nothing is a no-op (no state change, no event).
-	bobJSON := dca.GetOrderJSON(bobID)
+	eq(int64(0), dca.GetClaimableAmount(bobID))
+	eq(int64(0), dca.GetClaimableAmount(carolID))
+	// Claiming nothing pays nothing and leaves the order unchanged;
+	// it only releases the group's executed log of round 1.
+	eq(5, len(executionLogs(groupID)))
+	bobDebt := mustOrder(dca.GetOrder(bobID)).DebtX128().ToString()
 	eq(int64(0), dca.Claim(cross(cur), bobID))
-	eq(bobJSON, dca.GetOrderJSON(bobID))
+	eq(bobDebt, mustOrder(dca.GetOrder(bobID)).DebtX128().ToString())
+	eq(4, len(executionLogs(groupID)))
 
 	println("[SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3")
 	testing.SetRealm(keeperRealm)
@@ -122,9 +126,9 @@ func main(cur realm) {
 	expectAlice := owed(1000, acc3, u256.Zero())
 	expectBob := owed(3000, acc3, acc1)
 	expectCarol := owed(500, acc5, acc1)
-	eq(expectAlice, dca.GetClaimable(aliceID))
-	eq(expectBob, dca.GetClaimable(bobID))
-	eq(expectCarol, dca.GetClaimable(carolID))
+	eq(expectAlice, dca.GetClaimableAmount(aliceID))
+	eq(expectBob, dca.GetClaimableAmount(bobID))
+	eq(expectCarol, dca.GetClaimableAmount(carolID))
 
 	eq(expectAlice, dca.Claim(cross(cur), aliceID))
 	eq(expectBob, dca.Claim(cross(cur), bobID))
@@ -149,16 +153,17 @@ func main(cur realm) {
 	hourID := fooPath + ":" + barPath + ":3600"
 	dayID := fooPath + ":" + barPath + ":86400"
 	eq(hourID+","+dayID, dueIDs(dca.GetExecutableGroups("", 10)))
-	first := dca.GetExecutableGroups("", 1)
-	eq(hourID, dueIDs(first))
-	second := dca.GetExecutableGroups(first, 1)
-	eq(dayID, dueIDs(second))
-	eq("", dca.GetExecutableGroups(second, 1))
+	first := nextCursor(dca.GetExecutableGroups("", 1))
+	eq(hourID, first[strings.Index(first, "|")+1:])
+	second := nextCursor(dca.GetExecutableGroups(first, 1))
+	eq(dayID, second[strings.Index(second, "|")+1:])
+	eq("", dueIDs(dca.GetExecutableGroups(second, 1)))
 	// A group executed between pages does not shift the cursor.
 	testing.SetRealm(keeperRealm)
 	dca.ExecuteGroup(cross(cur), hourID, 0, 0)
 	eq(dayID, dueIDs(dca.GetExecutableGroups(first, 10)))
-	aborts(cur, "[GNOSWAP-ORDER-DCA-020]", func() { dca.GetExecutableGroups("garbage", 1) })
+	_, err := dca.GetExecutableGroups("garbage", 1)
+	ok(err != nil && strings.Contains(err.Error(), "[GNOSWAP-ORDER-DCA-020]"), "garbage cursor must fail")
 	dca.ExecuteGroup(cross(cur), dayID, 0, 0)
 
 	println("[SCENARIO] 7. Idle group restarts immediately for a new order")
@@ -213,18 +218,74 @@ func aborts(cur realm, substr string, fn func()) {
 	}
 }
 
-// dueIDs strips the "<nextExecutionAt>|" prefix from GetExecutableGroups entries.
-func dueIDs(entries string) string {
-	if entries == "" {
-		return ""
+// dueIDs joins the IDs of the groups returned by GetExecutableGroups.
+func dueIDs(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
 	}
 
 	ids := []string{}
-	for _, entry := range strings.Split(entries, ",") {
-		ids = append(ids, entry[strings.Index(entry, "|")+1:])
+	for _, group := range groups {
+		ids = append(ids, group.ID())
 	}
 
 	return strings.Join(ids, ",")
+}
+
+// joinIDs joins the order IDs returned by an order ID getter.
+func joinIDs(orderIDs []uint64, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	ids := []string{}
+	for _, orderID := range orderIDs {
+		ids = append(ids, ufmt.Sprintf("%d", orderID))
+	}
+
+	return strings.Join(ids, ",")
+}
+
+func mustGroup(group *pdca.Group, err error) *pdca.Group {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group
+}
+
+func mustOrder(order *pdca.Order, err error) *pdca.Order {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return order
+}
+
+// orderExists reports whether an order is still stored.
+func orderExists(orderID uint64) bool {
+	_, err := dca.GetOrder(orderID)
+	return err == nil
+}
+
+// nextCursor returns the schedule cursor of the last group of a page.
+func nextCursor(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	last := groups[len(groups)-1]
+	return pdca.FormatScheduleCursor(last.NextExecutionTimestamp(), last.ID())
+}
+
+// executionLogs returns a group's unreleased execution logs.
+func executionLogs(groupID string) []*pdca.ExecutionLog {
+	logs, err := dca.GetExecutionLogs(groupID, 100)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return logs
 }
 
 func setupPoolAndLiquidity(cur realm) {

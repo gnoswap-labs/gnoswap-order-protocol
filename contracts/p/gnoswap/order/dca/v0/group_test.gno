@@ -23,18 +23,16 @@ func TestNewGroup(t *testing.T) {
 		expected any
 	}{
 		{name: "id", actual: func(g *Group) any { return g.ID() }, expected: testFooPath + ":" + testBarPath + ":60"},
-		{name: "token in", actual: func(g *Group) any { return g.TokenIn() }, expected: testFooPath},
-		{name: "token out", actual: func(g *Group) any { return g.TokenOut() }, expected: testBarPath},
+		{name: "input token", actual: func(g *Group) any { return g.InputToken() }, expected: testFooPath},
+		{name: "output token", actual: func(g *Group) any { return g.OutputToken() }, expected: testBarPath},
 		{name: "interval", actual: func(g *Group) any { return g.Interval() }, expected: testMinute},
 		{name: "round", actual: func(g *Group) any { return g.Round() }, expected: uint64(0)},
-		{name: "rate", actual: func(g *Group) any { return g.Rate() }, expected: int64(0)},
-		{name: "next execution at", actual: func(g *Group) any { return g.NextExecutionAt() }, expected: int64(1_000)},
-		{name: "last executed at", actual: func(g *Group) any { return g.LastExecutedAt() }, expected: int64(0)},
+		{name: "order amount", actual: func(g *Group) any { return g.OrderAmount() }, expected: int64(0)},
+		{name: "next execution timestamp", actual: func(g *Group) any { return g.NextExecutionTimestamp() }, expected: int64(1_000)},
+		{name: "last execution timestamp", actual: func(g *Group) any { return g.LastExecutionTimestamp() }, expected: int64(0)},
 		{name: "last pool path", actual: func(g *Group) any { return g.LastPoolPath() }, expected: ""},
-		{name: "active orders", actual: func(g *Group) any { return g.ActiveOrders() }, expected: int64(0)},
-		{name: "accumulator", actual: func(g *Group) any { return g.AccX128().ToString() }, expected: "0"},
-		{name: "total amount in", actual: func(g *Group) any { return g.TotalAmountIn().ToString() }, expected: "0"},
-		{name: "total amount out", actual: func(g *Group) any { return g.TotalAmountOut().ToString() }, expected: "0"},
+		{name: "active order count", actual: func(g *Group) any { return g.ActiveOrderCount() }, expected: int64(0)},
+		{name: "accumulator", actual: func(g *Group) any { return g.AccumulatedOutputPerAmountX128().ToString() }, expected: "0"},
 		{name: "round marks", actual: func(g *Group) any { return g.RoundMarkCount() }, expected: 0},
 	}
 
@@ -53,18 +51,8 @@ func TestGroupGettersReturnCopies(t *testing.T) {
 	}{
 		{
 			name: "accumulator",
-			set:  func(g *Group, v *u256.Uint) { g.SetAccX128(v) },
-			get:  func(g *Group) *u256.Uint { return g.AccX128() },
-		},
-		{
-			name: "total amount in",
-			set:  func(g *Group, v *u256.Uint) { g.SetTotalAmountIn(v) },
-			get:  func(g *Group) *u256.Uint { return g.TotalAmountIn() },
-		},
-		{
-			name: "total amount out",
-			set:  func(g *Group, v *u256.Uint) { g.SetTotalAmountOut(v) },
-			get:  func(g *Group) *u256.Uint { return g.TotalAmountOut() },
+			set:  func(g *Group, v *u256.Uint) { g.SetAccumulatedOutputPerAmountX128(v) },
+			get:  func(g *Group) *u256.Uint { return g.AccumulatedOutputPerAmountX128() },
 		},
 	}
 
@@ -83,14 +71,14 @@ func TestGroupGettersReturnCopies(t *testing.T) {
 
 func TestRoundMark(t *testing.T) {
 	tests := []struct {
-		name               string
-		setup              func(g *Group)
-		expectedExists     bool
-		expectedCount      int
-		expectedEndingRate int64
-		expectedRefCount   int64
-		expectedExecuted   bool
-		expectedAccX128    string
+		name                string
+		setup               func(g *Group)
+		expectedExists      bool
+		expectedCount       int
+		expectedOrderAmount int64
+		expectedOrderCount  int64
+		expectedExecuted    bool
+		expectedAccumulated string
 	}{
 		{
 			name:           "missing mark",
@@ -102,36 +90,36 @@ func TestRoundMark(t *testing.T) {
 			name: "created mark",
 			setup: func(g *Group) {
 				mark := g.GetOrCreateRoundMark(3)
-				mark.SetEndingRate(100)
-				mark.SetRefCount(1)
+				mark.SetOrderAmount(100)
+				mark.SetOrderCount(1)
 			},
-			expectedExists:     true,
-			expectedCount:      1,
-			expectedEndingRate: 100,
-			expectedRefCount:   1,
+			expectedExists:      true,
+			expectedCount:       1,
+			expectedOrderAmount: 100,
+			expectedOrderCount:  1,
 		},
 		{
 			name: "existing mark is reused",
 			setup: func(g *Group) {
-				g.GetOrCreateRoundMark(3).SetEndingRate(100)
-				g.GetOrCreateRoundMark(3).SetRefCount(2)
+				g.GetOrCreateRoundMark(3).SetOrderAmount(100)
+				g.GetOrCreateRoundMark(3).SetOrderCount(2)
 			},
-			expectedExists:     true,
-			expectedCount:      1,
-			expectedEndingRate: 100,
-			expectedRefCount:   2,
+			expectedExists:      true,
+			expectedCount:       1,
+			expectedOrderAmount: 100,
+			expectedOrderCount:  2,
 		},
 		{
 			name: "snapshot is copied",
 			setup: func(g *Group) {
 				snapshot := u256.NewUint(55)
-				g.GetOrCreateRoundMark(3).SnapshotAccX128(snapshot)
+				g.GetOrCreateRoundMark(3).SnapshotAccumulatedOutputPerAmountX128(snapshot)
 				snapshot.Add(snapshot, u256.One())
 			},
-			expectedExists:   true,
-			expectedCount:    1,
-			expectedExecuted: true,
-			expectedAccX128:  "55",
+			expectedExists:      true,
+			expectedCount:       1,
+			expectedExecuted:    true,
+			expectedAccumulated: "55",
 		},
 		{
 			name: "removed mark",
@@ -156,14 +144,50 @@ func TestRoundMark(t *testing.T) {
 				return
 			}
 
-			uassert.Equal(t, tt.expectedEndingRate, mark.EndingRate())
-			uassert.Equal(t, tt.expectedRefCount, mark.RefCount())
-			uassert.Equal(t, tt.expectedExecuted, mark.IsExecuted())
-			if tt.expectedExecuted {
-				uassert.Equal(t, tt.expectedAccX128, mark.AccX128().ToString())
-			} else {
-				uassert.True(t, mark.AccX128() == nil)
+			expectedAccumulated := tt.expectedAccumulated
+			if expectedAccumulated == "" {
+				expectedAccumulated = "0"
 			}
+
+			uassert.Equal(t, tt.expectedOrderAmount, mark.OrderAmount())
+			uassert.Equal(t, tt.expectedOrderCount, mark.OrderCount())
+			uassert.Equal(t, tt.expectedExecuted, mark.IsExecuted())
+			uassert.Equal(t, expectedAccumulated, mark.AccumulatedOutputPerAmountX128().ToString())
+		})
+	}
+}
+
+func TestGroupClone(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(clone *Group)
+	}{
+		{name: "scalar fields", mutate: func(clone *Group) { clone.SetRound(9); clone.SetOrderAmount(9) }},
+		{name: "accumulator", mutate: func(clone *Group) { clone.SetAccumulatedOutputPerAmountX128(u256.NewUint(9)) }},
+		{name: "round mark", mutate: func(clone *Group) { clone.GetRoundMark(3).SetOrderAmount(9) }},
+		{name: "round mark set", mutate: func(clone *Group) { clone.GetOrCreateRoundMark(4) }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group := newTestGroup()
+			group.SetRound(2)
+			group.SetOrderAmount(100)
+			group.SetAccumulatedOutputPerAmountX128(u256.NewUint(7))
+			group.GetOrCreateRoundMark(3).SetOrderAmount(100)
+
+			clone := group.Clone()
+			uassert.Equal(t, group.ID(), clone.ID())
+			uassert.Equal(t, uint64(2), clone.Round())
+			uassert.Equal(t, int64(100), clone.GetRoundMark(3).OrderAmount())
+
+			tt.mutate(clone)
+
+			uassert.Equal(t, uint64(2), group.Round())
+			uassert.Equal(t, int64(100), group.OrderAmount())
+			uassert.Equal(t, "7", group.AccumulatedOutputPerAmountX128().ToString())
+			uassert.Equal(t, int64(100), group.GetRoundMark(3).OrderAmount())
+			uassert.Equal(t, 1, group.RoundMarkCount())
 		})
 	}
 }

@@ -6,71 +6,52 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 )
 
-// settle wraps pdca.Settle, reporting a backwards accumulator
-// as invalid state.
-func settle(rate int64, endAccX128 *u256.Uint, debtX128 *u256.Uint) (int64, *u256.Uint, bool, error) {
-	payout, newDebt, fullySettled, err := pdca.Settle(rate, endAccX128, debtX128)
+// calculatePayoutAndDebt wraps pdca.CalculatePayoutAndDebt,
+// reporting a backwards accumulator as invalid state.
+func calculatePayoutAndDebt(amountPerExecution int64, endAccumulatedX128 *u256.Uint, debtX128 *u256.Uint) (int64, *u256.Uint, bool, error) {
+	payoutAmount, newDebtX128, isFullyPaid, err := pdca.CalculatePayoutAndDebt(amountPerExecution, endAccumulatedX128, debtX128)
 	if err != nil {
 		return 0, nil, false, makeErrorWithDetails(errInvalidState, err.Error())
 	}
 
-	return payout, newDebt, fullySettled, nil
+	return payoutAmount, newDebtX128, isFullyPaid, nil
 }
 
-// settlementAcc returns the accumulator an order settles against,
-// and whether all of its rounds have executed.
-func settlementAcc(order *pdca.Order, group *pdca.Group) (*u256.Uint, bool, error) {
+// getOrderEndAccumulatedOutputPerAmountX128 returns the accumulator an order
+// is paid against, and whether all of its rounds have executed.
+func getOrderEndAccumulatedOutputPerAmountX128(order *pdca.Order, group *pdca.Group) (*u256.Uint, bool, error) {
 	if group.Round() < order.EndRound() {
-		return group.AccX128(), false, nil
+		return group.AccumulatedOutputPerAmountX128(), false, nil
 	}
 
-	mark := group.GetRoundMark(order.EndRound())
-	if mark == nil || !mark.IsExecuted() {
+	roundMark := group.GetRoundMark(order.EndRound())
+	if roundMark == nil || !roundMark.IsExecuted() {
 		return nil, false, makeErrorWithDetails(errInvalidState, ufmt.Sprintf("missing snapshot for round %d", order.EndRound()))
 	}
 
-	return mark.AccX128(), true, nil
-}
-
-// executedRounds returns how many rounds the order took part in.
-// A cancelled order stops counting at its cancellation round.
-func executedRounds(order *pdca.Order, group *pdca.Group) uint64 {
-	round := group.Round()
-	if order.Status() == pdca.OrderStatusCancelled && order.CancelRound() < round {
-		round = order.CancelRound()
-	}
-
-	if round > order.EndRound() {
-		round = order.EndRound()
-	}
-
-	if round < order.StartRound() {
-		return 0
-	}
-
-	return round - order.StartRound()
+	return roundMark.AccumulatedOutputPerAmountX128(), true, nil
 }
 
 // releaseRoundMark drops one order reference from its end-round mark,
 // removing the mark once no order references it.
 func releaseRoundMark(group *pdca.Group, round uint64) error {
-	mark := group.GetRoundMark(round)
-	if mark == nil {
+	roundMark := group.GetRoundMark(round)
+	if roundMark == nil {
 		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("missing mark for round %d", round))
 	}
 
-	refCount := mark.RefCount() - 1
-	if refCount < 0 {
-		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("negative refCount for round %d", round))
+	orderCount := roundMark.OrderCount() - 1
+	if orderCount < 0 {
+		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("negative order count for round %d", round))
 	}
 
-	if refCount > 0 {
-		mark.SetRefCount(refCount)
+	if orderCount > 0 {
+		roundMark.SetOrderCount(orderCount)
 		return nil
 	}
 
-	if !mark.IsExecuted() && mark.EndingRate() != 0 {
-		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("unexecuted mark %d still has ending rate", round))
+	if !roundMark.IsExecuted() && roundMark.OrderAmount() != 0 {
+		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("unexecuted mark %d still has order amount", round))
 	}
 
 	group.RemoveRoundMark(round)
@@ -78,28 +59,28 @@ func releaseRoundMark(group *pdca.Group, round uint64) error {
 	return nil
 }
 
-func scheduleKey(group *pdca.Group) string {
-	return pdca.ScheduleKey(group.NextExecutionAt(), group.ID())
+func getScheduleKey(group *pdca.Group) string {
+	return pdca.ScheduleKey(group.NextExecutionTimestamp(), group.ID())
 }
 
-// reschedule sets a group's rate and next execution time,
+// rescheduleGroup sets a group's order amount and next execution timestamp,
 // keeping the schedule index in sync.
-// Only groups with a positive rate are indexed.
-func (d *dcaOrderImpl) reschedule(group *pdca.Group, rate int64, next int64) error {
-	if rate < 0 {
-		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("negative rate for group %s", group.ID()))
+// Only groups with a positive order amount are indexed.
+func (d *dcaOrderImpl) rescheduleGroup(group *pdca.Group, orderAmount int64, nextExecutionTimestamp int64) error {
+	if orderAmount < 0 {
+		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("negative order amount for group %s", group.ID()))
 	}
 
-	schedule := d.store.GetScheduledGroups()
-	if group.Rate() > 0 {
-		schedule.Remove(scheduleKey(group))
+	scheduledGroups := d.store.GetScheduledGroups()
+	if group.OrderAmount() > 0 {
+		scheduledGroups.Remove(getScheduleKey(group))
 	}
 
-	group.SetRate(rate)
-	group.SetNextExecutionAt(next)
+	group.SetOrderAmount(orderAmount)
+	group.SetNextExecutionTimestamp(nextExecutionTimestamp)
 
-	if rate > 0 {
-		schedule.Set(scheduleKey(group), group.ID())
+	if orderAmount > 0 {
+		scheduledGroups.Set(getScheduleKey(group), group.ID())
 	}
 
 	return nil
@@ -136,13 +117,4 @@ func (d *dcaOrderImpl) getOrderWithGroup(orderID uint64) (*pdca.Order, *pdca.Gro
 	}
 
 	return order, group, nil
-}
-
-func (d *dcaOrderImpl) pendingFee(tokenPath string) int64 {
-	value := d.store.GetPendingFees().Get(tokenPath)
-	if value == nil {
-		return 0
-	}
-
-	return value.(int64)
 }

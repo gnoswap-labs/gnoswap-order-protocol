@@ -18,7 +18,7 @@ func testIntervals() []int64 {
 }
 
 func newTestConfig(intervals []int64) *Config {
-	return NewConfig(0, 1, 10, intervals)
+	return NewConfig(1, 10, intervals)
 }
 
 // assertIntervals checks the allowed intervals of config, in order.
@@ -46,45 +46,45 @@ func TestConfigSetters(t *testing.T) {
 			expected: 5,
 		},
 		{
-			name:     "max total executions",
-			set:      func(c *Config) { c.SetMaxTotalExecutions(20) },
-			get:      func(c *Config) int64 { return c.MaxTotalExecutions() },
+			name:     "max execution count",
+			set:      func(c *Config) { c.SetMaxExecutionCount(20) },
+			get:      func(c *Config) int64 { return c.MaxExecutionCount() },
 			expected: 20,
 		},
 		{
-			name:     "max settle batch",
-			set:      func(c *Config) { c.SetMaxSettleBatch(30) },
-			get:      func(c *Config) int64 { return c.MaxSettleBatch() },
+			name:     "max claim batch size",
+			set:      func(c *Config) { c.SetMaxClaimBatchSize(30) },
+			get:      func(c *Config) int64 { return c.MaxClaimBatchSize() },
 			expected: 30,
 		},
 		{
-			name:     "creation fee bps",
-			set:      func(c *Config) { c.SetCreationFeeBps(30) },
-			get:      func(c *Config) int64 { return c.CreationFeeBps() },
+			name:     "creation fee rate",
+			set:      func(c *Config) { c.SetCreationFeeRate(30) },
+			get:      func(c *Config) int64 { return c.CreationFeeRate() },
 			expected: 30,
 		},
 		{
-			name:     "execution fee bps",
-			set:      func(c *Config) { c.SetExecutionFeeBps(10) },
-			get:      func(c *Config) int64 { return c.ExecutionFeeBps() },
+			name:     "execution fee rate",
+			set:      func(c *Config) { c.SetExecutionFeeRate(10) },
+			get:      func(c *Config) int64 { return c.ExecutionFeeRate() },
 			expected: 10,
 		},
 		{
-			name:     "twap window",
-			set:      func(c *Config) { c.SetTwapWindow(600) },
-			get:      func(c *Config) int64 { return c.TwapWindow() },
+			name:     "twap window seconds",
+			set:      func(c *Config) { c.SetTwapWindowSeconds(600) },
+			get:      func(c *Config) int64 { return c.TwapWindowSeconds() },
 			expected: 600,
 		},
 		{
-			name:     "max tick deviation",
-			set:      func(c *Config) { c.SetMaxTickDeviation(100) },
-			get:      func(c *Config) int64 { return c.MaxTickDeviation() },
+			name:     "max twap tick deviation",
+			set:      func(c *Config) { c.SetMaxTwapTickDeviation(100) },
+			get:      func(c *Config) int64 { return c.MaxTwapTickDeviation() },
 			expected: 100,
 		},
 		{
-			name:     "min execution gap bps",
-			set:      func(c *Config) { c.SetMinExecutionGapBps(2_500) },
-			get:      func(c *Config) int64 { return c.MinExecutionGapBps() },
+			name:     "min execution gap rate",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(2_500) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
 			expected: 2_500,
 		},
 	}
@@ -97,6 +97,90 @@ func TestConfigSetters(t *testing.T) {
 			uassert.Equal(t, tt.expected, tt.get(config))
 		})
 	}
+}
+
+func TestConfigSetProtocolFeeRate(t *testing.T) {
+	tests := []struct {
+		name            string
+		protocolFeeRate int64
+		expected        int64
+		expectedError   error
+	}{
+		{name: "zero", protocolFeeRate: 0, expected: 0},
+		{name: "typical", protocolFeeRate: 30, expected: 30},
+		{name: "maximum", protocolFeeRate: MaxProtocolFeeRate, expected: MaxProtocolFeeRate},
+		{name: "negative keeps the previous rate", protocolFeeRate: -1, expected: 0, expectedError: ErrInvalidInput},
+		{name: "above maximum keeps the previous rate", protocolFeeRate: MaxProtocolFeeRate + 1, expected: 0, expectedError: ErrInvalidInput},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newTestConfig(testIntervals())
+
+			err := config.SetProtocolFeeRate(tt.protocolFeeRate)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				uassert.NoError(t, err)
+			}
+
+			uassert.Equal(t, tt.expected, config.ProtocolFeeRate())
+		})
+	}
+}
+
+func TestConfigClone(t *testing.T) {
+	config := newTestConfig(testIntervals())
+	config.SetMaxClaimBatchSize(30)
+	config.SetProtocolFeeRate(30)
+	config.SetCreationFeeRate(31)
+	config.SetExecutionFeeRate(32)
+	config.SetTwapWindowSeconds(33)
+	config.SetMaxTwapTickDeviation(34)
+	config.SetMinExecutionGapRate(35)
+
+	clone := config.Clone()
+	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
+	uassert.Equal(t, int64(30), clone.ProtocolFeeRate())
+	uassert.Equal(t, int64(31), clone.CreationFeeRate())
+	uassert.Equal(t, int64(32), clone.ExecutionFeeRate())
+	uassert.Equal(t, int64(33), clone.TwapWindowSeconds())
+	uassert.Equal(t, int64(34), clone.MaxTwapTickDeviation())
+	uassert.Equal(t, int64(35), clone.MinExecutionGapRate())
+	assertIntervals(t, testIntervals(), clone)
+
+	clone.SetMaxClaimBatchSize(1)
+	clone.SetProtocolFeeRate(1)
+	clone.SetCreationFeeRate(1)
+	clone.SetExecutionFeeRate(1)
+	clone.SetTwapWindowSeconds(1)
+	clone.SetMaxTwapTickDeviation(1)
+	clone.SetMinExecutionGapRate(1)
+	clone.AddAllowedInterval(120)
+
+	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
+	uassert.Equal(t, int64(30), config.ProtocolFeeRate())
+	uassert.Equal(t, int64(31), config.CreationFeeRate())
+	uassert.Equal(t, int64(32), config.ExecutionFeeRate())
+	uassert.Equal(t, int64(33), config.TwapWindowSeconds())
+	uassert.Equal(t, int64(34), config.MaxTwapTickDeviation())
+	uassert.Equal(t, int64(35), config.MinExecutionGapRate())
+	assertIntervals(t, testIntervals(), config)
+}
+
+func TestNewConfigDisablesFeesAndGuards(t *testing.T) {
+	config := newTestConfig(testIntervals())
+
+	uassert.Equal(t, int64(0), config.CreationFeeRate())
+	uassert.Equal(t, int64(0), config.ExecutionFeeRate())
+	uassert.Equal(t, int64(0), config.ProtocolFeeRate())
+	uassert.Equal(t, int64(0), config.TwapWindowSeconds())
+	uassert.Equal(t, int64(0), config.MinExecutionGapRate())
+}
+
+func TestMaxProtocolFeeRateIsBasisPointDenominator(t *testing.T) {
+	uassert.Equal(t, int64(10_000), BasisPointDenominator)
+	uassert.Equal(t, BasisPointDenominator, MaxProtocolFeeRate)
 }
 
 func TestConfigIsAllowedInterval(t *testing.T) {

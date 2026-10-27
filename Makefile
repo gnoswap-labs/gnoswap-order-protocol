@@ -1,3 +1,5 @@
+-include .env
+
 ROOT        := $(shell pwd)
 TMP_DIR     ?= $(ROOT)/tmp
 GNO_DIR     ?= $(TMP_DIR)/gno
