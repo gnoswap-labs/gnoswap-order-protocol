@@ -2,6 +2,7 @@ package limit
 
 import (
 	"errors"
+	"math"
 	"testing"
 )
 
@@ -137,7 +138,7 @@ func TestRejectedFillLeavesAccountingUnchanged(t *testing.T) {
 
 func TestCumulativeOutputOverflowLeavesAccountingUnchanged(t *testing.T) {
 	order := newModelTestOrder(t, 2, 1, 0)
-	if err := order.ApplyFill(1, MaxInt64, 101); err != nil {
+	if err := order.ApplyFill(1, math.MaxInt64, 101); err != nil {
 		t.Fatalf("initial ApplyFill() error = %v", err)
 	}
 
@@ -153,7 +154,7 @@ func TestCumulativeOutputOverflowLeavesAccountingUnchanged(t *testing.T) {
 }
 
 func TestGetMinimumOutputRejectsGrossRequirementAboveTransferLimit(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", 1, MaxInt64, 0, 50, 100, 200)
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 1, math.MaxInt64, 0, 50, 100, 200)
 	if err != nil {
 		t.Fatalf("NewOrder() error = %v", err)
 	}
