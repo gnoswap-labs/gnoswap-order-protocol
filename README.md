@@ -400,7 +400,8 @@ independent of GnoSwap's halt levels. Each target has an `execute` and a
 
 A `withdraw` halt also stops deposits and rounds, so no funds are escrowed or
 sold while owners cannot withdraw them. While rounds are halted,
-`GetExecutableGroups` lists nothing and groups report `executable: false`.
+`GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
+`"executable":false`.
 The switches are reported by `halt.IsHalted(target, operation)` and
 `halt.GetHaltedJSON(target)`; halted calls fail with `028`.
 
