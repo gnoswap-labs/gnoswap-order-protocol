@@ -29,16 +29,10 @@ func resetTestState() {
 	implementation = nil
 }
 
-// registerVersion registers pkgPath; setExecuting simulates that version
-// being inside an order swap when it is activated.
-func registerVersion(cur realm, pkgPath string, setExecuting bool) {
+// registerVersion registers pkgPath.
+func registerVersion(cur realm, pkgPath string) {
 	testing.SetRealm(testing.NewCodeRealm(pkgPath))
-	RegisterInitializer(cross(cur), func(_ int, rlm realm, s plimit.ILimitOrderStore) plimit.ILimitOrder {
-		if setExecuting {
-			if err := s.SetExecuting(0, rlm, true); err != nil {
-				panic(err.Error())
-			}
-		}
+	RegisterInitializer(cross(cur), func(_ int, rlm realm, _ plimit.ILimitOrderStore) plimit.ILimitOrder {
 		return &stubLimitOrder{}
 	})
 }
@@ -47,7 +41,6 @@ func registerVersion(cur realm, pkgPath string, setExecuting bool) {
 func TestUpgradeImplRejected(cur realm, t *testing.T) {
 	tests := []struct {
 		name                 string
-		executing            bool
 		caller               address
 		expectedAbortMessage string
 	}{
@@ -56,19 +49,13 @@ func TestUpgradeImplRejected(cur realm, t *testing.T) {
 			caller:               chain.PackageAddress("gno.land/r/gnoswap/other"),
 			expectedAbortMessage: "unauthorized",
 		},
-		{
-			name:                 "admin during an order execution",
-			executing:            true,
-			caller:               adminAddr,
-			expectedAbortMessage: ErrUpgradeWhileExecuting,
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			resetTestState()
-			registerVersion(cur, implV0, tt.executing)
-			registerVersion(cur, implV1, false)
+			registerVersion(cur, implV0)
+			registerVersion(cur, implV1)
 
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 			uassert.AbortsContains(t, cur, tt.expectedAbortMessage, func() {

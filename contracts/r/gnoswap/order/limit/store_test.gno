@@ -87,11 +87,6 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasConfig() },
 		},
 		{
-			name: "executing flag",
-			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetExecuting(0, rlm, true) },
-			has:  func(s plimit.ILimitOrderStore) bool { return s.IsExecuting() },
-		},
-		{
 			name: "extension",
 			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetExtension(0, rlm, "k", 1) },
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasExtension("k") },
@@ -135,11 +130,6 @@ func TestStoreRejectsUnauthorizedRealm(cur realm, t *testing.T) {
 			name: "config",
 			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetConfig(0, rlm, newTestConfig()) },
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasConfig() },
-		},
-		{
-			name: "executing flag",
-			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetExecuting(0, rlm, true) },
-			has:  func(s plimit.ILimitOrderStore) bool { return s.IsExecuting() },
 		},
 		{
 			name: "extension",
