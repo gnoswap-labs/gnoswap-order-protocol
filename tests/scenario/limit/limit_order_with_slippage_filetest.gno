@@ -79,7 +79,6 @@ func main(cur realm) {
 	eq(fooPath, field(orderJSON, "tokenIn"))
 	eq(barPath, field(orderJSON, "tokenOut"))
 	eq("50", field(orderJSON, "feeBps"))
-	eq(devopsAddr.String(), field(orderJSON, "feeRecipient"))
 
 	testing.SetRealm(keeperRealm)
 	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), slippageOrderID, 10000)

@@ -2,6 +2,9 @@ package impl
 
 import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
+	prbac "gno.land/p/gnoswap/rbac/v1"
+
+	"gno.land/r/gnoswap/access/v1"
 	lo "gno.land/r/gnoswap/order/limit"
 )
 
@@ -31,7 +34,13 @@ func initStoreData(_ int, rlm realm, s plimit.ILimitOrderStore) error {
 		}
 	}
 	if !s.HasConfig() {
-		config := plimit.NewConfig(defaultExecutionFeeBps, defaultMinOrderDuration, defaultMaxOrderDuration, defaultMaxCleanupBatch)
+		config := plimit.NewConfig(
+			defaultExecutionFeeBps,
+			defaultMinOrderDuration,
+			defaultMaxOrderDuration,
+			defaultMaxCleanupBatch,
+			access.MustGetAddress(prbac.ROLE_DEVOPS.String()),
+		)
 		if err := s.SetConfig(0, rlm, config); err != nil {
 			return err
 		}

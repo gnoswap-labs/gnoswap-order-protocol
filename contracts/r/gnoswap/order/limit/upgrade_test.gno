@@ -91,6 +91,8 @@ func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDurat
 
 func (*stubLimitOrder) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {}
 
+func (*stubLimitOrder) SetFeeRecipient(_ int, rlm realm, recipient address) {}
+
 func (*stubLimitOrder) GetOrderJSON(orderID uint64) string { return "" }
 
 func (*stubLimitOrder) GetConfigJSON() string { return "" }

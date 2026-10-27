@@ -20,7 +20,7 @@ type ILimitOrder interface {
 // ILimitOrderManager covers owner-facing order operations.
 type ILimitOrderManager interface {
 	// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
-	// snapshotting the current execution fee and its recipient.
+	// snapshotting the current execution fee rate.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -40,7 +40,8 @@ type ILimitOrderManager interface {
 // ILimitOrderExecutor covers permissionless execution and cleanup.
 type ILimitOrderExecutor interface {
 	// ExecuteOrder fills amountIn of an order through its best executable
-	// direct pool at execution time and pays the owner and snapshotted fee recipient.
+	// direct pool at execution time and pays the owner and the recipient
+	// configured at the time the execution fee is transferred.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
@@ -51,7 +52,7 @@ type ILimitOrderExecutor interface {
 }
 
 // ILimitOrderAdmin covers admin/governance configuration.
-// Changes apply to new orders and later cleanups only.
+// Changes apply to subsequent orders, cleanups, or fee transfers.
 type ILimitOrderAdmin interface {
 	// SetExecutionFeeBps sets the execution fee snapshotted into new orders,
 	// in bps of gross output.
@@ -60,6 +61,8 @@ type ILimitOrderAdmin interface {
 	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
 	// SetMaxCleanupBatch caps the orders one CleanupExpiredOrders call examines.
 	SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64)
+	// SetFeeRecipient changes the recipient used for fee transfers immediately.
+	SetFeeRecipient(_ int, rlm realm, recipient address)
 }
 
 // ILimitOrderGetter covers read-only queries.

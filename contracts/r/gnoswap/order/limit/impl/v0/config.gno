@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"chain"
 	"gno.land/p/gnoswap/utils/v1"
 )
 
@@ -40,4 +41,25 @@ func (l *limitOrderImpl) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {
 	old := config.MaxCleanupBatch()
 	config.SetMaxCleanupBatch(maxOrders)
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxCleanupBatch", old, maxOrders)
+}
+
+// SetFeeRecipient changes the global recipient used for fee transfers
+// immediately.
+func (l *limitOrderImpl) SetFeeRecipient(_ int, rlm realm, recipient address) {
+	prev := l.assertIsAdminCall(0, rlm)
+	if !recipient.IsValid() {
+		panic(makeErrorWithDetails(errInvalidConfig, "feeRecipient must be a valid address").Error())
+	}
+
+	config := l.store.GetConfig()
+	old := config.FeeRecipient()
+	config.SetFeeRecipient(recipient)
+	chain.Emit(
+		"LimitOrderConfigUpdated",
+		"prevAddr", prev.Address().String(),
+		"prevRealm", prev.PkgPath(),
+		"key", "feeRecipient",
+		"prevValue", old.String(),
+		"newValue", recipient.String(),
+	)
 }

@@ -84,7 +84,7 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), order.Owner(), userOutput)
 	}
 	if fee > 0 {
-		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), order.FeeRecipient(), fee)
+		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), l.store.GetConfig().FeeRecipient(), fee)
 	}
 	return actualInput, routerOutput, fee, selected.poolPath, nil
 }
