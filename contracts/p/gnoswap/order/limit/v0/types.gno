@@ -1,6 +1,7 @@
 package limit
 
 import (
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	bptree "gno.land/p/nt/bptree/v0"
 )
 
@@ -19,8 +20,7 @@ type ILimitOrder interface {
 
 // ILimitOrderManager covers owner-facing order operations.
 type ILimitOrderManager interface {
-	// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
-	// snapshotting the current execution fee rate.
+	// CreateOrder escrows amountIn of tokenIn and snapshots the execution fee rate.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -39,11 +39,10 @@ type ILimitOrderManager interface {
 
 // ILimitOrderExecutor covers keeper-authorized execution and public cleanup.
 type ILimitOrderExecutor interface {
-	// ExecuteOrder fills amountIn through the caller-supplied direct route
-	// tokenIn:tokenOut:fee and pays the owner and the recipient configured
-	// at the time the execution fee is transferred. No route is stored or selected.
+	// ExecuteOrder fills amountIn using caller-supplied Router routes and input
+	// allocation percentages. It pays the owner and current configured fee recipient.
 	// Shared keeper policy gates callers.
-	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routePath string) (actualInput int64, routerNetOutput int64)
+	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
 	// orders after startAfterOrderID in ID order and refunds expired ones.
@@ -66,14 +65,12 @@ type ILimitOrderAdmin interface {
 	SetFeeRecipient(_ int, rlm realm, recipient address)
 }
 
-// ILimitOrderGetter covers read-only queries.
-// JSON getters are meant for off-chain executors and indexers.
+// ILimitOrderGetter exposes detached objects and read-only index views.
 type ILimitOrderGetter interface {
-	GetOrderJSON(orderID uint64) string
-	GetConfigJSON() string
-	GetOrderIDs(startAfterID uint64, count int) string
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
-	GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string
+	GetOrder(orderID uint64) *Order
+	GetConfig() *Config
+	GetOrders() *rotree.ReadOnlyTree
+	GetOrdersByOwner() *rotree.ReadOnlyTree
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.

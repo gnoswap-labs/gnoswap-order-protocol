@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	plimit "gno.land/p/gnoswap/order/limit/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -61,16 +62,10 @@ var (
 )
 
 func main(cur realm) {
-	// An existing but empty direct pool satisfies order creation. Execution
-	// routes are injected later by the keeper, so adding pools never changes
-	// the order itself.
+	// Order creation does not require a pool; keep the injected route separate
+	// from order creation so the keeper can select pools added later.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
-	pool.CreatePool(
-		cross(cur), barPath, fooPath, fee10000,
-		gnsmath.TickMathGetSqrtRatioAtTick(0).ToString(),
-	)
 	foo.Transfer(cross(cur), aliceAddr, 30_000)
 	bar.Transfer(cross(cur), aliceAddr, 30_000)
 
@@ -83,84 +78,64 @@ func main(cur realm) {
 		cross(cur), barPath, fooPath,
 		20_000, 1, 0, time.Now().Unix()+3600,
 	)
+	testing.SetRealm(adminRealm)
+	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(
+		cross(cur), barPath, fooPath, fee10000,
+		gnsmath.TickMathGetSqrtRatioAtTick(0).ToString(),
+	)
 	eq(uint64(1), orderID)
 	eq(aliceBarBeforeOrder-20_000, bar.BalanceOf(aliceAddr))
 	eq(barEscrowBefore+20_000, bar.BalanceOf(lo.Address()))
-	orderJSON := lo.GetOrderJSON(orderID)
-	ok(!strings.Contains(orderJSON, `"poolPath"`), "order JSON must not store a fixed pool")
+	order := lo.GetOrder(orderID)
+	eq(barPath, order.TokenIn())
+	eq(fooPath, order.TokenOut())
 
 	shallowPath := setupPool(cur, fee500, "100000")
 	deepPath := setupPool(cur, fee3000, "10000000")
-	shallowRoutePath := barPath + ":" + fooPath + ":500"
-	deepRoutePath := barPath + ":" + fooPath + ":3000"
-	emptyRoutePath := barPath + ":" + fooPath + ":10000"
+	shallowRouteArr := barPath + ":" + fooPath + ":500"
 	shallowOutput := dryOutput(barPath, fooPath, 10000, shallowPath)
 	deepOutput := dryOutput(barPath, fooPath, 10000, deepPath)
 	ok(deepOutput > shallowOutput, "deep fee-3000 pool must quote more than shallow fee-500")
-	deepQuote := lo.GetExecutionQuote(orderID, 10000, deepRoutePath)
-	eq(deepPath, field(deepQuote, "poolPath"))
-	eq(deepOutput, parseInt(field(deepQuote, "routerNetOutput")))
-	eq(true, boolField(deepQuote, "executable"))
 
-	// Invalid caller-supplied routes never mutate the order, escrow, or token
-	// balances. The multi-hop and split forms reference existing pools.
+	// Copied path-validation failures occur before approvals or token movement.
+	// Router transaction rollback is checked by the real-node lifecycle fixture.
 	aliceFooBeforeInvalid := foo.BalanceOf(aliceAddr)
 	aliceBarBeforeInvalid := bar.BalanceOf(aliceAddr)
 	fooEscrowBeforeInvalid := foo.BalanceOf(lo.Address())
 	barEscrowBeforeInvalid := bar.BalanceOf(lo.Address())
 	devopsFooBeforeInvalid := foo.BalanceOf(devopsAddr)
 	keeperFooBeforeInvalid := foo.BalanceOf(keeperAddr)
-	orderBeforeInvalid := lo.GetOrderJSON(orderID)
+	orderBeforeInvalid := *lo.GetOrder(orderID)
 	testing.SetRealm(keeperRealm)
-	invalidRoutes := []string{
+	invalidRouteArrs := []string{
 		"",
 		"not-a-route",
 		fooPath + ":" + barPath + ":500",
-		barPath + ":" + fooPath + ":250",
-		barPath + ":" + fooPath + ":500*POOL*" +
-			fooPath + ":" + barPath + ":500*POOL*" +
-			barPath + ":" + fooPath + ":500",
-		barPath + ":" + fooPath + ":500," + barPath + ":" + fooPath + ":3000",
 	}
-	for _, invalidRoutePath := range invalidRoutes {
+	invalidRouteErrors := []string{
+		"[GNOSWAP-ROUTER-008] invalid pool path",
+		"[GNOSWAP-ROUTER-008] invalid pool path",
+		"[GNOSWAP-ROUTER-014] invalid route first token",
+	}
+	for i, invalidRouteArr := range invalidRouteArrs {
 		assertRouteFailureNoEffects(
-			cur, orderID, invalidRoutePath, "[GNOSWAP-ORDER-LIMIT-028]",
+			cur, orderID, invalidRouteArr, "100", invalidRouteErrors[i],
 			orderBeforeInvalid, aliceFooBeforeInvalid, aliceBarBeforeInvalid,
 			fooEscrowBeforeInvalid, barEscrowBeforeInvalid,
 			devopsFooBeforeInvalid, keeperFooBeforeInvalid,
 		)
 	}
-
-	// The supplied empty pool is a valid direct route but cannot fill. Even
-	// though fee-500 and fee-3000 pools are executable, execution must not fall
-	// back to either one.
-	emptyQuote := lo.GetExecutionQuote(orderID, 10000, emptyRoutePath)
-	eq(false, boolField(emptyQuote, "executable"))
-	ok(strings.Contains(field(emptyQuote, "error"), "[GNOSWAP-ORDER-LIMIT-024]"),
-		"the supplied empty pool must remain unexecutable")
-	assertRouteFailureNoEffects(
-		cur, orderID, emptyRoutePath, "[GNOSWAP-ORDER-LIMIT-024]",
-		orderBeforeInvalid, aliceFooBeforeInvalid, aliceBarBeforeInvalid,
-		fooEscrowBeforeInvalid, barEscrowBeforeInvalid,
-		devopsFooBeforeInvalid, keeperFooBeforeInvalid,
-	)
-
-	// Select the shallow pool explicitly even though the deep pool quotes more.
-	quote1 := lo.GetExecutionQuote(orderID, 10000, shallowRoutePath)
-	eq(shallowPath, field(quote1, "poolPath"))
-	quote1Output := parseInt(field(quote1, "routerNetOutput"))
-	eq(shallowOutput, quote1Output)
-	ok(quote1Output < deepOutput, "quote must use the supplied lower-output pool")
-	eq("10000", field(quote1, "amountIn"))
-	eq(true, boolField(quote1, "executable"))
+	// The keeper explicitly selects the lower-output pool despite the better alternative.
+	ok(shallowOutput < deepOutput, "the selected route is the supplied lower-output pool")
 
 	aliceBarBeforeFill1 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill1 := foo.BalanceOf(aliceAddr)
 	devopsFooBefore := foo.BalanceOf(devopsAddr)
 	keeperFooBefore := foo.BalanceOf(keeperAddr)
-	actualInput1, routerOutput1 := lo.ExecuteOrder(cross(cur), orderID, 10000, shallowRoutePath)
+	actualInput1, routerOutput1 := lo.ExecuteOrder(cross(cur), orderID, 10000, shallowRouteArr, "100")
 	eq(int64(10000), actualInput1)
-	eq(quote1Output, routerOutput1)
+	eq(shallowOutput, routerOutput1)
 	fee1 := feeFor(routerOutput1, 50)
 	eq(aliceBarBeforeFill1, bar.BalanceOf(aliceAddr))
 	eq(aliceFooBeforeFill1+routerOutput1-fee1, foo.BalanceOf(aliceAddr))
@@ -169,29 +144,24 @@ func main(cur realm) {
 	eq(barEscrowBefore+10000, bar.BalanceOf(lo.Address()))
 	eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
-	eq("ACTIVE", field(lo.GetOrderJSON(orderID), "status"))
+	eq("ACTIVE", lo.GetOrder(orderID).Status().String())
 
 	// A new pool appears after the first partial fill. The next keeper call
 	// selects it explicitly, proving route choice is per execution.
 	newBestPath := setupPool(cur, fee100, "10000000")
-	newBestRoutePath := barPath + ":" + fooPath + ":100"
+	newBestRouteArr := barPath + ":" + fooPath + ":100"
 	newBestOutput := dryOutput(barPath, fooPath, 10000, newBestPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
-	quote2 := lo.GetExecutionQuote(orderID, 0, newBestRoutePath)
-	eq(newBestPath, field(quote2, "poolPath"))
-	quote2Output := parseInt(field(quote2, "routerNetOutput"))
-	eq(newBestOutput, quote2Output)
-	ok(quote2Output > deepOutput && quote2Output > shallowOutput,
+	ok(newBestOutput > deepOutput && newBestOutput > shallowOutput,
 		"new fee-100 pool must quote more than the previously available pools")
-	eq("10000", field(quote2, "amountIn"))
-	eq(true, boolField(quote2, "executable"))
 
 	aliceBarBeforeFill2 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill2 := foo.BalanceOf(aliceAddr)
-	actualInput2, routerOutput2 := lo.ExecuteOrder(cross(cur), orderID, 10000, newBestRoutePath)
+	testing.SetRealm(keeperRealm)
+	actualInput2, routerOutput2 := lo.ExecuteOrder(cross(cur), orderID, 10000, newBestRouteArr, "100")
 	eq(int64(10000), actualInput2)
-	eq(quote2Output, routerOutput2)
+	eq(newBestOutput, routerOutput2)
 	totalOutput := routerOutput1 + routerOutput2
 	totalFee := feeFor(totalOutput, 50)
 	fee2 := totalFee - fee1
@@ -202,16 +172,14 @@ func main(cur realm) {
 	eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
-	orderJSON = lo.GetOrderJSON(orderID)
-	eq("EXECUTED", field(orderJSON, "status"))
-	eq("20000", field(orderJSON, "filledInput"))
-	eq(intToString(totalOutput), field(orderJSON, "grossOutput"))
-	eq(intToString(totalFee), field(orderJSON, "executionFee"))
-	eq(intToString(totalOutput-totalFee), field(orderJSON, "userOutput"))
-	ok(!strings.Contains(orderJSON, `"poolPath"`), "order JSON must not store a fixed pool")
+	order = lo.GetOrder(orderID)
+	eq("EXECUTED", order.Status().String())
+	eq(int64(20000), order.FilledInput())
+	eq(totalOutput, order.GrossOutput())
+	eq(totalFee, order.ExecutionFee())
+	eq(totalOutput-totalFee, order.GrossOutput()-order.ExecutionFee())
 
-	// Reverse the earlier bar->foo order with foo->bar. The injected path is
-	// directional, while the quote reports the canonical bar:foo pool path.
+	// Reverse the earlier bar->foo order with foo->bar using its own directional route.
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), 1000)
 	aliceFooBeforeReverseOrder := foo.BalanceOf(aliceAddr)
@@ -220,19 +188,15 @@ func main(cur realm) {
 		1000, 1, 0, time.Now().Unix()+3600,
 	)
 	eq(aliceFooBeforeReverseOrder-1000, foo.BalanceOf(aliceAddr))
-	reverseRoutePath := fooPath + ":" + barPath + ":100"
-	ok(reverseRoutePath != newBestPath, "reverse route must not use the canonical sorted pool path")
-	reverseQuote := lo.GetExecutionQuote(reverseID, 0, reverseRoutePath)
-	eq(newBestPath, field(reverseQuote, "poolPath"))
-	reverseOutput := parseInt(field(reverseQuote, "routerNetOutput"))
-	eq(dryOutput(fooPath, barPath, 1000, newBestPath), reverseOutput)
-	eq(true, boolField(reverseQuote, "executable"))
+	reverseRouteArr := fooPath + ":" + barPath + ":100"
+	ok(reverseRouteArr != newBestPath, "reverse route must not use the canonical sorted pool path")
+	reverseOutput := dryOutput(fooPath, barPath, 1000, newBestPath)
 	aliceFooBeforeReverseFill := foo.BalanceOf(aliceAddr)
 	aliceBarBeforeReverseFill := bar.BalanceOf(aliceAddr)
 	devopsBarBeforeReverse := bar.BalanceOf(devopsAddr)
 	keeperBarBeforeReverse := bar.BalanceOf(keeperAddr)
 	testing.SetRealm(keeperRealm)
-	reverseInput, reverseActualOutput := lo.ExecuteOrder(cross(cur), reverseID, 1000, reverseRoutePath)
+	reverseInput, reverseActualOutput := lo.ExecuteOrder(cross(cur), reverseID, 1000, reverseRouteArr, "100")
 	eq(int64(1000), reverseInput)
 	eq(reverseOutput, reverseActualOutput)
 	reverseFee := feeFor(reverseActualOutput, 50)
@@ -249,9 +213,10 @@ func main(cur realm) {
 func assertRouteFailureNoEffects(
 	cur realm,
 	orderID uint64,
-	routePath string,
-	errorCode string,
-	orderJSON string,
+	routeArr string,
+	quoteArr string,
+	errorMessage string,
+	orderBeforeInvalid plimit.Order,
 	aliceFooBalance int64,
 	aliceBarBalance int64,
 	fooEscrowBalance int64,
@@ -259,15 +224,12 @@ func assertRouteFailureNoEffects(
 	devopsFooBalance int64,
 	keeperFooBalance int64,
 ) {
-	quote := lo.GetExecutionQuote(orderID, 10000, routePath)
-	eq(false, boolField(quote, "executable"))
-	ok(strings.Contains(field(quote, "error"), errorCode), "route quote must report "+errorCode)
-	if !uassert.AbortsContains(t, cur, errorCode, func() {
-		lo.ExecuteOrder(cross(cur), orderID, 10000, routePath)
+	if !uassert.AbortsContains(t, cur, errorMessage, func() {
+		lo.ExecuteOrder(cross(cur), orderID, 10000, routeArr, quoteArr)
 	}) {
-		panic("expected abort " + errorCode)
+		panic("expected abort " + errorMessage)
 	}
-	eq(orderJSON, lo.GetOrderJSON(orderID))
+	eq(orderBeforeInvalid, *lo.GetOrder(orderID))
 	eq(aliceFooBalance, foo.BalanceOf(aliceAddr))
 	eq(aliceBarBalance, bar.BalanceOf(aliceAddr))
 	eq(fooEscrowBalance, foo.BalanceOf(lo.Address()))
@@ -324,36 +286,6 @@ func dryOutput(input, output string, amount int64, route string) int64 {
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {
 	return cumulativeOutput * feeBps / 10000
-}
-
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
-}
-
-func boolField(jsonText string, key string) bool {
-	marker := `"` + key + `":`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	if strings.HasPrefix(jsonText[start:], "true") {
-		return true
-	}
-	if strings.HasPrefix(jsonText[start:], "false") {
-		return false
-	}
-	panic("invalid boolean field " + key + " in " + jsonText)
 }
 
 func parseInt(value string) int64 {

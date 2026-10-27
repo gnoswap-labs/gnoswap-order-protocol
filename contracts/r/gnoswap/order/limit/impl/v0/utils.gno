@@ -44,9 +44,6 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, amountIn,
 	if slippageBps < 0 || slippageBps > plimit.MaxSlippageBps {
 		return plimit.ErrInvalidSlippage
 	}
-	if !hasDirectPool(tokenIn, tokenOut) {
-		return makeErrorWithDetails(errPoolNotFound, tokenIn+":"+tokenOut)
-	}
 	config := l.store.GetConfig()
 	if expiredAt <= now || expiredAt-now < config.MinOrderDuration() {
 		return makeErrorWithDetails(errDeadlineTooShort, "order expires before minimum duration")
