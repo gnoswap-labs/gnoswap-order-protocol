@@ -47,9 +47,6 @@ const (
 
 	executionFeeRate int64 = 30  // 0.3% of the round input
 	protocolFeeRate  int64 = 100 // 1% of the router output
-
-	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
-	twapWarmupHeights int64 = 61
 )
 
 var (
@@ -225,11 +222,6 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
-
-	// Grow the oracle buffer and let a full TWAP window pass,
-	// so the default price guard can evaluate rounds.
-	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
-	testing.SkipHeights(twapWarmupHeights)
 }
 
 var t = &testing.T{}
