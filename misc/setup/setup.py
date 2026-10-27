@@ -13,16 +13,17 @@ GnoVM tooling (`gno test`, the txtar integration harness) resolves
 module tree there with symlinks:
 
 1. every module of the GnoSwap dependency checkout (`<gnoswap>/contract`),
-   without test files, so the DCA realm can import pool, router, access, ...
+   without test files, so the order realms can import pool, router, access, ...
 2. every module under this repository's `contracts/` and `tests/scenario/`,
    test files included, linked last so they win on path conflicts.
 
 Integration txtar files under `tests/integration/testdata` are linked into
-`<gno>/gno.land/pkg/integration/testdata` with a `dca_order_` prefix.
+`<gno>/gno.land/pkg/integration/testdata` with an `order_` prefix.
 
 Usage:
     python3 misc/setup/setup.py --gno tmp/gno --gnoswap tmp/gnoswap
     python3 misc/setup/setup.py --list-tests
+    python3 misc/setup/setup.py --list-packages [--scenario]
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ MODULE_RE = re.compile(r'^\s*module\s*=\s*"([^"]+)"', re.MULTILINE)
 
 LOCAL_MODULE_DIRS = [REPO_ROOT / "contracts", REPO_ROOT / "tests" / "scenario"]
 INTEGRATION_TESTDATA_DIR = REPO_ROOT / "tests" / "integration" / "testdata"
-INTEGRATION_PREFIX = "dca_order_"
+INTEGRATION_PREFIX = "order_"
 
 # GnoSwap modules that are test-only harnesses and never needed as deps.
 DEPENDENCY_SKIP_DIRS = ("r/scenario",)
@@ -183,6 +184,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--gnoswap", type=Path, default=REPO_ROOT / "tmp" / "gnoswap", help="GnoSwap checkout (default: tmp/gnoswap)"
     )
     parser.add_argument("--list-tests", action="store_true", help="print integration test names and exit")
+    parser.add_argument(
+        "--list-packages", action="store_true", help="print local package paths under contracts/ and exit"
+    )
+    parser.add_argument(
+        "--scenario", action="store_true", help="with --list-packages, list tests/scenario packages instead"
+    )
     return parser.parse_args(argv)
 
 
@@ -192,6 +199,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.list_tests:
         for name, _ in integration_tests():
             print(name)
+        return 0
+
+    if args.list_packages:
+        root = LOCAL_MODULE_DIRS[1] if args.scenario else LOCAL_MODULE_DIRS[0]
+        if root.exists():
+            for module in discover_modules(root):
+                print(module.path)
         return 0
 
     examples_dir = args.gno / "examples" / "gno.land"

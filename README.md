@@ -267,6 +267,25 @@ Every test target runs `make setup` first, so edits are picked up without extra 
 | `make test` / `make test-all`                                                   | unit + scenario / everything                                 |
 | `make lint`, `make fmt`, `make fmt-check`                                       | static checks and formatting                                 |
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on GitHub Actions:
+
+| Event | Jobs |
+| --- | --- |
+| Pull request (opened or updated), push to a branch other than `main` | format check, unit, scenario, and txtar tests |
+| Push to `main` (merge) | format check |
+
+The `toolchain` job resolves the pinned `GNO_VERSION` / `GNOSWAP_VERSION` to
+commit SHAs and caches `tmp/gno`, `tmp/gnoswap`, `tmp/.bootstrap`, and the gno
+CLI under a key made of both SHAs. Each check job restores that cache (no clone,
+no build), runs `make init` + `make setup` at the same commits, and uploads
+`logs/` when it fails. The txtar job also caches Go build output keyed by
+`tmp/gno/go.sum`.
+
+Makefile targets discover packages from `gnomod.toml` files, so every target
+also succeeds on a branch without contracts or tests.
+
 ### Test logs
 
 Test targets print their logs to the terminal and save the same output under

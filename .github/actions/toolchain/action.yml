@@ -1,0 +1,45 @@
+name: Toolchain
+description: >
+  Restore the gno/GnoSwap checkouts and gno CLI cached by the toolchain job,
+  then reset and relink them (make init + make setup).
+
+inputs:
+  cache-key:
+    description: Toolchain cache key from the toolchain job.
+    required: true
+  gno-sha:
+    description: Pinned gno commit.
+    required: true
+  gnoswap-sha:
+    description: Pinned GnoSwap commit.
+    required: true
+  go-build-cache:
+    description: Cache Go modules and build output (for the txtar node).
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Restore toolchain cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          tmp/gno
+          tmp/gnoswap
+          tmp/.bootstrap
+          tmp/bin
+        key: ${{ inputs.cache-key }}
+        fail-on-cache-miss: true
+
+    - uses: actions/setup-go@v5
+      with:
+        go-version: stable
+        cache: ${{ inputs.go-build-cache }}
+        cache-dependency-path: tmp/gno/go.sum
+
+    # With the cache restored, bootstrap neither fetches nor rebuilds;
+    # it only checks the pinned commits, then setup resets and relinks.
+    - name: Set up toolchain
+      shell: bash
+      run: make init GNO_VERSION=${{ inputs.gno-sha }} GNOSWAP_VERSION=${{ inputs.gnoswap-sha }}
