@@ -38,7 +38,7 @@ Limit orders escrow input for a token pair and owner-net minimum. At quote time 
 | Implementation | `gno.land/r/gnoswap/order/limit/impl/v0` | Limit-order operations, validation, configuration, queries, and events. |
 | Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
 | Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
-| Order halt     | `gno.land/r/gnoswap/order/halt`        | Halt switches for integrated order targets; limit-order execution does not currently perform halt checks.                                                                                                                                  |
+| Order halt     | `gno.land/r/gnoswap/order/halt`        | Shared `execute`/`withdraw` halt switches integrated by both DCA and limit-order targets. |
 
 The proxy follows the GnoSwap upgrade pattern:
 
