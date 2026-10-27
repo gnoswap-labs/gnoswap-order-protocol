@@ -1,27 +1,27 @@
 package dca
 
-// CreateOrder creates an order that sells amountPerExecution of tokenIn
-// for tokenOut every interval seconds, totalExecutions times,
+// CreateOrder creates an order that sells amountPerExecution of inputToken
+// for outputToken every interval seconds, executionCount times,
 // and returns its ID.
 //
 // The caller must first approve Address()
-// for amountPerExecution*totalExecutions.
-// Orders with the same tokenIn, tokenOut, and interval share one group
+// for amountPerExecution*executionCount.
+// Orders with the same inputToken, outputToken, and interval share one group
 // and execute together. Each round trades on the pair's best pool,
 // chosen at execution time (see GetExecutionQuote).
 //
 // Parameters:
-//   - tokenIn, tokenOut: at least one direct pool must connect them.
-//   - interval: one of GetConfigJSON().allowedIntervals.
+//   - inputToken, outputToken: at least one direct pool must connect them.
+//   - interval: one of GetConfig().AllowedIntervals().
 func CreateOrder(
 	cur realm,
-	tokenIn string,
-	tokenOut string,
+	inputToken string,
+	outputToken string,
 	interval int64,
 	amountPerExecution int64,
-	totalExecutions int64,
+	executionCount int64,
 ) uint64 {
-	return getImplementation().CreateOrder(0, cur, tokenIn, tokenOut, interval, amountPerExecution, totalExecutions)
+	return getImplementation().CreateOrder(0, cur, inputToken, outputToken, interval, amountPerExecution, executionCount)
 }
 
 // CancelOrder pays accrued output, refunds unsold input, and closes the order.
@@ -46,8 +46,8 @@ func Claim(cur realm, orderID uint64) int64 {
 // Parameters:
 //   - groupID: see GetExecutableGroups.
 //   - amountOutMin: minimum router output; 0 disables it.
-//   - expectedAmountIn: the group rate amountOutMin was quoted for.
-//     If the rate changed before execution,
+//   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
+//     If the orderAmount changed before execution,
 //     amountOutMin is scaled to keep the same minimum price.
 //     0 applies amountOutMin unscaled.
 //
@@ -58,16 +58,16 @@ func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMi
 	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin)
 }
 
-// SettleGroup pays accrued output to the owners of a group's active orders,
-// as Claim does, so owners receive output without claiming.
+// ClaimGroupOrders pays accrued output to the owners of a group's active
+// orders, as Claim does, so owners receive output without claiming.
 // Anyone may call it; output always goes to the order owner.
 //
-// One call examines at most min(maxOrders, maxSettleBatch) orders after
-// startAfterOrderID, in ID order. It returns the number of orders paid or
-// completed and the cursor for the next call; repeat until the cursor is 0.
+// One call examines at most min(maxOrderCount, maxClaimBatchSize) orders
+// after startAfterOrderID, in ID order. It returns the number of orders paid
+// or completed and the cursor for the next call; repeat until the cursor is 0.
 //
 // Finished orders are deleted, and the freed storage deposit is refunded
 // to the caller.
-func SettleGroup(cur realm, groupID string, startAfterOrderID uint64, maxOrders int) (int, uint64) {
-	return getImplementation().SettleGroup(0, cur, groupID, startAfterOrderID, maxOrders)
+func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64) {
+	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
 }

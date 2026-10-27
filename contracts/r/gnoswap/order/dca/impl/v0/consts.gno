@@ -1,15 +1,10 @@
 package impl
 
-import (
-	dca "gno.land/r/gnoswap/order/dca"
-)
-
-const bptreeFanout = dca.DefaultBPTreeFanout
-
 const (
+	dcaBPTreeFanOut              int   = 16
 	defaultMinAmountPerExecution int64 = 1
-	defaultMaxTotalExecutions    int64 = 10_000
-	defaultMaxSettleBatch        int64 = 50
+	defaultMaxExecutionCount     int64 = 10_000
+	defaultMaxClaimBatchSize     int64 = 50
 )
 
 // Intervals new orders may use after deployment, in seconds.

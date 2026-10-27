@@ -5,7 +5,7 @@
 //   - order.gno: CreateOrder, CancelOrder, Claim
 //   - execute.gno: ExecuteGroup and the router swap
 //   - pool_selection.gno: choosing the pool of a round
-//   - settlement.gno: SettleGroup
+//   - claim_group_orders.gno: ClaimGroupOrders
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //

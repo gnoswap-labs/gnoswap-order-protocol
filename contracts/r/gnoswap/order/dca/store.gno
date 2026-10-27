@@ -9,9 +9,6 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 )
 
-// DefaultBPTreeFanout is the fanout of every B+tree in this realm.
-const DefaultBPTreeFanout = pdca.DefaultBPTreeFanout
-
 // NewBPTreeN allocates an empty B+tree in the order/dca realm.
 // Implementations create the store trees through it,
 // so the trees are owned by the realm that stores them.
@@ -28,14 +25,14 @@ func (s StoreKey) String() string {
 
 // Store layout. Tree keys are built by the pdca key helpers.
 //
-//	orders           OrderKey -> *Order
-//	ordersByOwner    OwnerOrderKey -> orderID
-//	groups           groupID -> *Group
-//	scheduledGroups  ScheduleKey -> groupID, groups with rate > 0 only
-//	nextOrderID      uint64
-//	config           *Config
-//	executing        true while ExecuteGroup is inside its router swap
-//	ordersByGroup    GroupOrderKey -> orderID, active orders only
+//	orders               OrderKey -> *Order
+//	ordersByOwner        OwnerOrderKey -> orderID
+//	groups               groupID -> *Group
+//	scheduledGroups      ScheduleKey -> groupID, groups with orderAmount > 0 only
+//	nextOrderID          uint64
+//	config               *Config
+//	executing            true while ExecuteGroup is inside its router swap
+//	ordersByGroup        GroupOrderKey -> orderID, active orders only
 const (
 	StoreKeyOrders          StoreKey = "orders"
 	StoreKeyOrdersByOwner   StoreKey = "ordersByOwner"
@@ -45,11 +42,6 @@ const (
 	StoreKeyConfig          StoreKey = "config"
 	StoreKeyExecuting       StoreKey = "executing"
 	StoreKeyOrdersByGroup   StoreKey = "ordersByGroup"
-
-	// extKeyPrefix namespaces state added by later implementations.
-	// The proxy cannot change after deployment,
-	// so new state goes through the Extension accessors.
-	extKeyPrefix = "ext:"
 )
 
 type dcaOrderStore struct {
@@ -203,28 +195,4 @@ func (s *dcaOrderStore) SetExecuting(_ int, rlm realm, executing bool) error {
 	}
 
 	return s.kvStore.Set(0, rlm, StoreKeyExecuting.String(), executing)
-}
-
-func (s *dcaOrderStore) HasExtension(key string) bool {
-	return s.kvStore.Has(extKeyPrefix + key)
-}
-
-func (s *dcaOrderStore) GetExtension(key string) (any, error) {
-	return s.kvStore.Get(extKeyPrefix + key)
-}
-
-func (s *dcaOrderStore) SetExtension(_ int, rlm realm, key string, value any) error {
-	if !rlm.IsCurrent() {
-		return errors.New(ErrSpoofedRealm)
-	}
-
-	return s.kvStore.Set(0, rlm, extKeyPrefix+key, value)
-}
-
-func (s *dcaOrderStore) DeleteExtension(_ int, rlm realm, key string) error {
-	if !rlm.IsCurrent() {
-		return errors.New(ErrSpoofedRealm)
-	}
-
-	return s.kvStore.Delete(0, rlm, extKeyPrefix+key)
 }

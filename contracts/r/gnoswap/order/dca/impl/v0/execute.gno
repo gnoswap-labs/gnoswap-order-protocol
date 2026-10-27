@@ -47,24 +47,24 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 
 	emitGroupExecuted(prev.Address(), prev.PkgPath(), group, result)
 
-	return result.amountIn, result.amountOut
+	return result.executedAmountIn, result.executedAmountOut
 }
 
-// roundResult describes one executed round.
-type roundResult struct {
-	scheduledAt int64
-	amountIn    int64
-	amountOut   int64
-	endedRate   int64
+// groupRoundResult describes one executed round.
+type groupRoundResult struct {
+	scheduledTimestamp int64
+	executedAmountIn   int64 // input sold, the group orderAmount
+	executedAmountOut  int64 // router output, after the router fee
+	endedOrderAmount   int64 // orderAmount of the orders whose last round this was
 }
 
 // executeGroupRound runs the group's next round: it checks the schedule,
 // picks the pool, swaps, and credits the accumulator.
 //
 // Checks-effects-interactions:
-// the round, schedule, and next rate are written before the router call,
-// and an execution lock blocks re-entry while the swap runs.
-// Only the swap-dependent accumulator is written afterwards.
+// the round, schedule, and next orderAmount are written before the router
+// call, and an execution lock blocks re-entry while the swap runs.
+// Only the swap-dependent accumulator is written after the swap.
 func (d *dcaOrderImpl) executeGroupRound(
 	_ int,
 	rlm realm,
@@ -72,88 +72,92 @@ func (d *dcaOrderImpl) executeGroupRound(
 	expectedAmountIn,
 	amountOutMin,
 	currentTimestamp int64,
-) (roundResult, error) {
-	amountIn := group.Rate()
-	if amountIn <= 0 {
-		return roundResult{}, makeErrorWithDetails(errGroupNotExecutable, ufmt.Sprintf("groupId(%s) has no active rate", group.ID()))
+) (groupRoundResult, error) {
+	orderAmount := group.OrderAmount()
+	if orderAmount <= 0 {
+		return groupRoundResult{}, makeErrorWithDetails(errGroupNotExecutable, ufmt.Sprintf("groupId(%s) has no active order amount", group.ID()))
 	}
 
 	// Check the schedule first,
 	// so a round already run by someone else reports "not executable".
-	scheduledAt := group.NextExecutionAt()
-	if currentTimestamp < scheduledAt {
-		return roundResult{}, makeErrorWithDetails(
+	scheduledTimestamp := group.NextExecutionTimestamp()
+	if currentTimestamp < scheduledTimestamp {
+		return groupRoundResult{}, makeErrorWithDetails(
 			errGroupNotExecutable,
-			ufmt.Sprintf("groupId(%s) next execution at %d, now %d", group.ID(), scheduledAt, currentTimestamp),
+			ufmt.Sprintf("groupId(%s) next execution at %d, now %d", group.ID(), scheduledTimestamp, currentTimestamp),
 		)
 	}
 
-	selected, err := selectRoundPool(group, amountIn)
+	selectedPool, err := selectRoundPool(group, orderAmount)
 	if err != nil {
-		return roundResult{}, err
+		return groupRoundResult{}, err
 	}
 
 	// Orders may join or leave between the keeper's quote and inclusion.
 	// Keep the quoted minimum price instead of reverting the round.
-	amountOutMin, err = pdca.ScaleAmountOutMin(amountOutMin, amountIn, expectedAmountIn)
+	amountOutMin, err = pdca.ScaleAmountOutMin(amountOutMin, orderAmount, expectedAmountIn)
 	if err != nil {
-		return roundResult{}, err
+		return groupRoundResult{}, err
 	}
 
 	// Effects independent of the swap result.
 	round := group.Round() + 1
 	group.SetRound(round)
-	group.SetLastExecutedAt(currentTimestamp)
-	group.SetLastPoolPath(selected.poolPath)
+	group.SetLastExecutionTimestamp(currentTimestamp)
+	group.SetLastPoolPath(selectedPool.poolPath)
 
 	// Orders ending at this round stop selling from the next round.
-	mark := group.GetRoundMark(round)
-	endedRate := int64(0)
-	if mark != nil {
-		endedRate = mark.EndingRate()
+	roundMark := group.GetRoundMark(round)
+	endedOrderAmount := int64(0)
+	if roundMark != nil {
+		endedOrderAmount = roundMark.OrderAmount()
 	}
 
-	// Move to the next slot without the ending rate.
-	// A group with no rate left drops out of the schedule index.
-	next := pdca.NextExecutionAfter(scheduledAt, currentTimestamp, group.Interval())
-	if err := d.reschedule(group, gnsmath.SafeSubInt64(amountIn, endedRate), next); err != nil {
-		return roundResult{}, err
+	// Move to the next slot without the ended order amount.
+	// A group with no order amount left drops out of the schedule index.
+	nextExecutionTimestamp, err := pdca.CalculateNextExecutionTimestamp(scheduledTimestamp, currentTimestamp, group.Interval())
+	if err != nil {
+		return groupRoundResult{}, err
+	}
+
+	nextOrderAmount := gnsmath.SafeSubInt64(orderAmount, endedOrderAmount)
+	if err := d.rescheduleGroup(group, nextOrderAmount, nextExecutionTimestamp); err != nil {
+		return groupRoundResult{}, err
 	}
 
 	if err := d.store.SetExecuting(0, rlm, true); err != nil {
-		return roundResult{}, err
+		return groupRoundResult{}, err
 	}
-	amountOut, err := swapExactIn(0, rlm, group, selected.fee, amountIn, amountOutMin, currentTimestamp)
+
+	executedAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, orderAmount, amountOutMin, currentTimestamp)
 	if err != nil {
-		return roundResult{}, err
+		return groupRoundResult{}, err
 	}
+
 	if err := d.store.SetExecuting(0, rlm, false); err != nil {
-		return roundResult{}, err
+		return groupRoundResult{}, err
 	}
 
-	accDelta, err := pdca.AccumulatorDelta(amountOut, amountIn)
+	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(executedAmountOut, orderAmount)
 	if err != nil {
-		return roundResult{}, err
+		return groupRoundResult{}, err
 	}
-	newAcc, overflow := u256.Zero().AddOverflow(group.AccX128(), accDelta)
+
+	accumulatedOutputPerAmountX128, overflow := u256.Zero().AddOverflow(group.AccumulatedOutputPerAmountX128(), outputPerAmountX128)
 	if overflow {
-		return roundResult{}, makeErrorWithDetails(errOverflow, "accumulator overflow")
+		return groupRoundResult{}, makeErrorWithDetails(errOverflow, "accumulator overflow")
 	}
 
-	group.SetAccX128(newAcc)
-	if mark != nil {
-		mark.SnapshotAccX128(newAcc)
+	group.SetAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
+	if roundMark != nil {
+		roundMark.SnapshotAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
 	}
 
-	// 256-bit statistics counters never overflow, so never block execution.
-	group.SetTotalAmountIn(u256.Zero().Add(group.TotalAmountIn(), u256.NewUint(uint64(amountIn))))
-	group.SetTotalAmountOut(u256.Zero().Add(group.TotalAmountOut(), u256.NewUint(uint64(amountOut))))
-
-	return roundResult{
-		scheduledAt: scheduledAt,
-		amountIn:    amountIn,
-		amountOut:   amountOut,
-		endedRate:   endedRate,
+	return groupRoundResult{
+		scheduledTimestamp: scheduledTimestamp,
+		executedAmountIn:   orderAmount,
+		executedAmountOut:  executedAmountOut,
+		endedOrderAmount:   endedOrderAmount,
 	}, nil
 }
 
@@ -161,22 +165,22 @@ func (d *dcaOrderImpl) executeGroupRound(
 // of fee tier fee, and returns the output received.
 // The router result is checked against the realm's balance changes.
 func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64, amountOutMin int64, currentTimestamp int64) (int64, error) {
-	self := rlm.Address()
-	tokenIn := group.TokenIn()
-	tokenOut := group.TokenOut()
-	route := tokenIn + ":" + tokenOut + ":" + utils.FormatUint(uint64(fee))
+	selfAddress := rlm.Address()
+	inputToken := group.InputToken()
+	outputToken := group.OutputToken()
+	route := inputToken + ":" + outputToken + ":" + utils.FormatUint(uint64(fee))
 
-	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
 
-	inBefore := common.BalanceOf(tokenIn, self)
-	outBefore := common.BalanceOf(tokenOut, self)
+	inputBalanceBefore := common.BalanceOf(inputToken, selfAddress)
+	outputBalanceBefore := common.BalanceOf(outputToken, selfAddress)
 
-	common.SafeGRC20Approve(0, rlm, tokenIn, routerAddr, amountIn)
+	common.SafeGRC20Approve(0, rlm, inputToken, routerAddress, amountIn)
 
-	resultIn, resultOut := router.ExactInSingleSwapRoute(
+	routerAmountIn, routerAmountOut := router.ExactInSingleSwapRoute(
 		cross(rlm),
-		tokenIn,
-		tokenOut,
+		inputToken,
+		outputToken,
 		utils.FormatInt(amountIn),
 		route,
 		utils.FormatInt(amountOutMin), // checked by the router after its fee
@@ -186,24 +190,24 @@ func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64
 	)
 
 	// Never leave a router allowance on escrowed funds.
-	common.SafeGRC20Approve(0, rlm, tokenIn, routerAddr, 0)
+	common.SafeGRC20Approve(0, rlm, inputToken, routerAddress, 0)
 
-	spent := inBefore - common.BalanceOf(tokenIn, self)
-	received := common.BalanceOf(tokenOut, self) - outBefore
+	spentAmount := inputBalanceBefore - common.BalanceOf(inputToken, selfAddress)
+	receivedAmount := common.BalanceOf(outputToken, selfAddress) - outputBalanceBefore
 
-	if spent != amountIn || utils.SafeParseInt64(resultIn) != amountIn {
+	if spentAmount != amountIn || utils.SafeParseInt64(routerAmountIn) != amountIn {
 		return 0, makeErrorWithDetails(
 			errSwapMismatch,
-			ufmt.Sprintf("input spent(%d) router(%s) expected(%d)", spent, resultIn, amountIn),
+			ufmt.Sprintf("input spent(%d) router(%s) expected(%d)", spentAmount, routerAmountIn, amountIn),
 		)
 	}
 
-	if received < 0 || utils.SafeParseInt64(resultOut) != received {
+	if receivedAmount < 0 || utils.SafeParseInt64(routerAmountOut) != receivedAmount {
 		return 0, makeErrorWithDetails(
 			errSwapMismatch,
-			ufmt.Sprintf("output received(%d) router(%s)", received, resultOut),
+			ufmt.Sprintf("output received(%d) router(%s)", receivedAmount, routerAmountOut),
 		)
 	}
 
-	return received, nil
+	return receivedAmount, nil
 }

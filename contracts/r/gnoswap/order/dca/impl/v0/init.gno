@@ -23,31 +23,31 @@ func registerDCAOrderImpl(cur realm) {
 
 func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	if !s.HasOrders() {
-		if err := s.SetOrders(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetOrders(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasOrdersByOwner() {
-		if err := s.SetOrdersByOwner(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetOrdersByOwner(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasGroups() {
-		if err := s.SetGroups(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetGroups(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasScheduledGroups() {
-		if err := s.SetScheduledGroups(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetScheduledGroups(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
 
 	if !s.HasOrdersByGroup() {
-		if err := s.SetOrdersByGroup(0, rlm, dca.NewBPTreeN(bptreeFanout)); err != nil {
+		if err := s.SetOrdersByGroup(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
@@ -59,8 +59,8 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	}
 
 	if !s.HasConfig() {
-		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxTotalExecutions, defaultAllowedIntervals())
-		config.SetMaxSettleBatch(defaultMaxSettleBatch)
+		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
+		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
 		if err := s.SetConfig(0, rlm, config); err != nil {
 			return err
 		}
