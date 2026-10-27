@@ -81,7 +81,9 @@ func GetExecutionQuote(groupID string) string {
 	return getImplementation().GetExecutionQuote(groupID)
 }
 
-// GetPendingFee returns the unwithdrawn creation fees of a token.
-func GetPendingFee(tokenPath string) int64 {
-	return getImplementation().GetPendingFee(tokenPath)
+// GetPendingCreationFeeAmount returns the creation fee of tokenPath prepaid
+// by orders and not yet withdrawn with WithdrawCreationFee.
+// It is tracked apart from GetPendingProtocolFeeAmount.
+func GetPendingCreationFeeAmount(tokenPath string) int64 {
+	return getImplementation().GetPendingCreationFeeAmount(tokenPath)
 }

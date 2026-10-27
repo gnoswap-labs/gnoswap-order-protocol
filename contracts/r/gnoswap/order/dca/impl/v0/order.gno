@@ -72,12 +72,13 @@ func (d *dcaOrderImpl) createOrder(
 	amountPerExecution int64,
 	executionCount int64,
 ) (*pdca.Order, *pdca.Group, bool, int64, error) {
-	totalAmount := gnsmath.SafeMulInt64(amountPerExecution, totalExecutions)
-	feeAmount, err := pdca.CreationFee(totalAmount, d.store.GetConfig().CreationFeeBps())
+	orderAmount := gnsmath.SafeMulInt64(amountPerExecution, executionCount)
+	creationFeeAmount, err := pdca.CalculateCreationFeeAmount(orderAmount, d.store.GetConfig().CreationFeeRate())
 	if err != nil {
 		return nil, nil, false, 0, err
 	}
-	depositAmount := gnsmath.SafeAddInt64(totalAmount, feeAmount)
+
+	depositAmount := gnsmath.SafeAddInt64(orderAmount, creationFeeAmount)
 
 	currentTimestamp := time.Now().Unix()
 	groups := d.store.GetGroups()
@@ -113,7 +114,7 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, err
 	}
 
-	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, totalExecutions, feeAmount, now, runtime.ChainHeight())
+	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, creationFeeAmount, currentTimestamp, runtime.ChainHeight())
 
 	// Store the order's execution logs now,
 	// so the owner pays their storage deposit up front.
@@ -134,8 +135,10 @@ func (d *dcaOrderImpl) createOrder(
 	d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(owner, orderID), orderID)
 	d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(groupID, orderID), orderID)
 
-	if feeAmount > 0 {
-		d.store.GetPendingFees().Set(tokenIn, gnsmath.SafeAddInt64(d.pendingFee(tokenIn), feeAmount))
+	if creationFeeAmount > 0 {
+		pendingCreationFees := d.store.GetPendingCreationFees()
+		pendingCreationFeeAmount := getPendingCreationFeeAmount(pendingCreationFees, inputToken)
+		pendingCreationFees.Set(inputToken, gnsmath.SafeAddInt64(pendingCreationFeeAmount, creationFeeAmount))
 	}
 
 	// Pull funds last; a failure reverts every write above.

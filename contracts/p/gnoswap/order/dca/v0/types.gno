@@ -60,37 +60,34 @@ type IDCAOrderExecutor interface {
 }
 
 // IDCAOrderAdmin covers admin or governance operations.
+// Every rate is in basis points of BasisPointDenominator.
 type IDCAOrderAdmin interface {
 	// SetExecutionFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
+	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
+	// SetCreationFeeRate sets the creation fee,
+	// in basis points of an order's total input.
+	SetCreationFeeRate(_ int, rlm realm, creationFeeRate int64)
+	// SetExecutionFeeRate sets the executor's fee,
+	// in basis points of an execution's input.
 	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
+	// WithdrawCreationFee transfers prepaid creation fees to recipient.
+	WithdrawCreationFee(_ int, rlm realm, tokenPath string, recipient address, amount int64)
 
-	// SetSlotStep sets the spacing of the slot offsets
-	// new orders may use at interval.
-	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
-}
-
-// IDCAOrderAdmin covers admin/governance configuration.
-type IDCAOrderAdmin interface {
-	// SetCreationFeeBps sets the creation fee, in bps of an order's total input.
-	SetCreationFeeBps(_ int, rlm realm, feeBps int64)
-	// SetExecutionFeeBps sets the executor's fee, in bps of a round's input.
-	SetExecutionFeeBps(_ int, rlm realm, feeBps int64)
 	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
 	// orders may use; existing orders keep their interval.
 	AddAllowedInterval(_ int, rlm realm, interval int64)
 	RemoveAllowedInterval(_ int, rlm realm, interval int64)
-	// SetOrderLimits sets the minimum input per round and maximum rounds per order.
-	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxTotalExecutions int64)
-	// WithdrawFee transfers prepaid creation fees to recipient.
-	WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64)
+	// SetOrderLimits sets the minimum input per execution
+	// and the maximum executions per order.
+	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64)
 
 	// SetPriceGuard configures the TWAP price guard of ExecuteGroup.
-	// A twapWindow of 0 disables it.
-	SetPriceGuard(_ int, rlm realm, twapWindow int64, maxTickDeviation int64)
-	// SetExecutionGap sets the minimum gap between a group's rounds,
-	// in bps of its interval.
-	SetExecutionGap(_ int, rlm realm, minExecutionGapBps int64)
+	// A twapWindowSeconds of 0 disables it.
+	SetPriceGuard(_ int, rlm realm, twapWindowSeconds int64, maxTwapTickDeviation int64)
+	// SetMinExecutionGapRate sets the minimum gap between a group's
+	// executions, in basis points of its interval.
+	SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64)
 
 	// SetMaxSettleBatch caps the orders one SettleGroup call examines.
 	SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
@@ -99,15 +96,17 @@ type IDCAOrderAdmin interface {
 // IDCAOrderGetter covers read-only queries.
 // Returned orders, groups, and configs are copies of the stored state.
 type IDCAOrderGetter interface {
-	GetOrderJSON(orderID uint64) string
-	GetGroupJSON(groupID string) string
-	GetConfigJSON() string
-	GetClaimable(orderID uint64) int64
-	GetPendingFee(tokenPath string) int64
-	GetGroupIDs(offset int, count int) string
-	GetExecutableGroups(cursor string, count int) string
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
-	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) string
+	GetOrder(orderID uint64) (*Order, error)
+	GetGroup(groupID string) (*Group, error)
+	GetConfig() (*Config, error)
+	GetClaimableAmount(orderID uint64) int64
+	GetGroupIDs(offset int, count int) ([]string, error)
+	GetExecutableGroups(cursor string, count int) ([]*Group, error)
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
+	GetExecutionLogs(groupID string, count int) ([]*ExecutionLog, error)
+	GetPendingProtocolFeeAmount(tokenPath string) int64
+	GetPendingCreationFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }
 
@@ -129,9 +128,9 @@ type IDCAOrderStore interface {
 	GetScheduledGroups() *bptree.BPTree
 	SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error
 
-	HasPendingFees() bool
-	GetPendingFees() *bptree.BPTree
-	SetPendingFees(_ int, rlm realm, fees *bptree.BPTree) error
+	HasPendingCreationFees() bool
+	GetPendingCreationFees() *bptree.BPTree
+	SetPendingCreationFees(_ int, rlm realm, pendingCreationFees *bptree.BPTree) error
 
 	HasNextOrderID() bool
 	GetNextOrderID() uint64

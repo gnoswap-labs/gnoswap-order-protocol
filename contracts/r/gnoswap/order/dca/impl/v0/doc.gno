@@ -14,10 +14,10 @@
 //
 // ExecuteGroup sells at a pool's spot price, so it is guarded:
 //   - price guard: a pool is eligible only while its spot tick is within
-//     maxTickDeviation of its TWAP, so a price moved inside the same block
-//     (e.g. a sandwich around the round) is not traded on
-//   - execution gap: a group's next round is at least minExecutionGapBps of
-//     its interval after the previous one, even after a late execution
+//     maxTwapTickDeviation of its TWAP, so a price moved inside the same block
+//     (e.g. a sandwich around the execution) is not traded on
+//   - execution gap: a group's next execution is at least minExecutionGapRate
+//     of its interval after the previous one, even after a late execution
 //
 // Keepers earn the execution fee of each round, and the storage deposit of
 // the orders they finalize: finished orders are deleted, which refunds their

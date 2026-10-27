@@ -47,10 +47,10 @@ type Order struct {
 	startRound         uint64
 	endRound           uint64
 
-	accDebtX128 *u256.Uint // group accumulator at the last settlement
-	claimedOut  *u256.Uint // lifetime output paid; 256-bit so it never overflows
-	refundedIn  int64      // unsold input refunded on cancel
-	feePaid     int64      // prepaid creation fee, in the input token
+	debtX128              *u256.Uint // group accumulator at the last payout
+	claimedAmount         *u256.Uint // lifetime output paid; 256-bit so it never overflows
+	refundedAmount        int64      // unsold input refunded on cancel
+	paidCreationFeeAmount int64      // prepaid creation fee, in the input token
 
 	// Last round whose execution log was released;
 	// the logs of rounds (releasedRound, endRound] are stored.
@@ -71,49 +71,94 @@ func NewOrder(
 	owner address,
 	group *Group,
 	amountPerExecution int64,
-	totalExecutions int64,
-	feePaid int64,
-	createdAt int64,
-	createdAtHeight int64,
+	executionCount int64,
+	paidCreationFeeAmount int64,
+	createdTimestamp int64,
+	createdHeight int64,
 ) *Order {
 	return &Order{
-		id:                 id,
-		owner:              owner,
-		groupID:            group.ID(),
-		amountPerExecution: amountPerExecution,
-		startRound:         group.Round(),
-		endRound:           group.Round() + uint64(totalExecutions),
-		accDebtX128:        group.AccX128(), // already a copy
-		claimedOut:         u256.Zero(),
-		refundedIn:         0,
-		feePaid:            feePaid,
-		status:             OrderStatusActive,
-		createdAt:          createdAt,
-		createdAtH:         createdAtHeight,
-		finalizedAt:        0,
+		id:                    id,
+		owner:                 owner,
+		groupID:               group.ID(),
+		amountPerExecution:    amountPerExecution,
+		startRound:            startRound,
+		endRound:              startRound + uint64(executionCount),
+		debtX128:              group.AccumulatedOutputPerAmountX128(), // already a copy
+		claimedAmount:         u256.Zero(),
+		refundedAmount:        0,
+		paidCreationFeeAmount: paidCreationFeeAmount,
+		status:                OrderStatusActive,
+		createdTimestamp:      createdTimestamp,
+		createdHeight:         createdHeight,
+		finalizedTimestamp:    0,
 	}
 }
 
-func (o *Order) ID() uint64                  { return o.id }
-func (o *Order) Owner() address              { return o.owner }
-func (o *Order) GroupID() string             { return o.groupID }
-func (o *Order) AmountPerExecution() int64   { return o.amountPerExecution }
-func (o *Order) TotalExecutions() int64      { return int64(o.endRound - o.startRound) }
-func (o *Order) StartRound() uint64          { return o.startRound }
-func (o *Order) EndRound() uint64            { return o.endRound }
-func (o *Order) AccDebtX128() *u256.Uint     { return o.accDebtX128.Clone() }
-func (o *Order) ClaimedOut() *u256.Uint      { return o.claimedOut.Clone() }
-func (o *Order) RefundedIn() int64           { return o.refundedIn }
-func (o *Order) FeePaid() int64              { return o.feePaid }
-func (o *Order) Status() OrderStatus         { return o.status }
-func (o *Order) CreatedAt() int64            { return o.createdAt }
-func (o *Order) CreatedAtHeight() int64      { return o.createdAtH }
-func (o *Order) FinalizedAt() int64          { return o.finalizedAt }
-func (o *Order) CancelRound() uint64         { return o.cancelRound }
-func (o *Order) SetCancelRound(v uint64)     { o.cancelRound = v }
-func (o *Order) IsActive() bool              { return o.status == OrderStatusActive }
-func (o *Order) SetAccDebtX128(v *u256.Uint) { o.accDebtX128.Set(v) }
-func (o *Order) SetClaimedOut(v *u256.Uint)  { o.claimedOut.Set(v) }
-func (o *Order) SetRefundedIn(v int64)       { o.refundedIn = v }
-func (o *Order) SetStatus(v OrderStatus)     { o.status = v }
-func (o *Order) SetFinalizedAt(v int64)      { o.finalizedAt = v }
+// Clone returns a deep copy of the order,
+// so callers can read it without aliasing stored state.
+func (o *Order) Clone() *Order {
+	return &Order{
+		id:                    o.id,
+		owner:                 o.owner,
+		groupID:               o.groupID,
+		amountPerExecution:    o.amountPerExecution,
+		startRound:            o.startRound,
+		endRound:              o.endRound,
+		cancelRound:           o.cancelRound,
+		debtX128:              o.debtX128.Clone(),
+		claimedAmount:         o.claimedAmount.Clone(),
+		refundedAmount:        o.refundedAmount,
+		paidCreationFeeAmount: o.paidCreationFeeAmount,
+		status:                o.status,
+		createdTimestamp:      o.createdTimestamp,
+		createdHeight:         o.createdHeight,
+		finalizedTimestamp:    o.finalizedTimestamp,
+	}
+}
+
+func (o *Order) ID() uint64 { return o.id }
+
+func (o *Order) Owner() address     { return o.owner }
+func (o *Order) SetOwner(v address) { o.owner = v }
+
+func (o *Order) GroupID() string     { return o.groupID }
+func (o *Order) SetGroupID(v string) { o.groupID = v }
+
+func (o *Order) AmountPerExecution() int64     { return o.amountPerExecution }
+func (o *Order) SetAmountPerExecution(v int64) { o.amountPerExecution = v }
+
+func (o *Order) ExecutionCount() int64 { return int64(o.endRound - o.startRound) }
+
+func (o *Order) StartRound() uint64     { return o.startRound }
+func (o *Order) SetStartRound(v uint64) { o.startRound = v }
+
+func (o *Order) EndRound() uint64     { return o.endRound }
+func (o *Order) SetEndRound(v uint64) { o.endRound = v }
+
+func (o *Order) DebtX128() *u256.Uint     { return o.debtX128.Clone() }
+func (o *Order) SetDebtX128(v *u256.Uint) { o.debtX128.Set(v) }
+
+func (o *Order) ClaimedAmount() *u256.Uint     { return o.claimedAmount.Clone() }
+func (o *Order) SetClaimedAmount(v *u256.Uint) { o.claimedAmount.Set(v) }
+
+func (o *Order) RefundedAmount() int64     { return o.refundedAmount }
+func (o *Order) SetRefundedAmount(v int64) { o.refundedAmount = v }
+
+func (o *Order) PaidCreationFeeAmount() int64     { return o.paidCreationFeeAmount }
+func (o *Order) SetPaidCreationFeeAmount(v int64) { o.paidCreationFeeAmount = v }
+
+func (o *Order) Status() OrderStatus     { return o.status }
+func (o *Order) IsActive() bool          { return o.status == OrderStatusActive }
+func (o *Order) SetStatus(v OrderStatus) { o.status = v }
+
+func (o *Order) CreatedTimestamp() int64     { return o.createdTimestamp }
+func (o *Order) SetCreatedTimestamp(v int64) { o.createdTimestamp = v }
+
+func (o *Order) CreatedHeight() int64     { return o.createdHeight }
+func (o *Order) SetCreatedHeight(v int64) { o.createdHeight = v }
+
+func (o *Order) FinalizedTimestamp() int64     { return o.finalizedTimestamp }
+func (o *Order) SetFinalizedTimestamp(v int64) { o.finalizedTimestamp = v }
+
+func (o *Order) CancelRound() uint64     { return o.cancelRound }
+func (o *Order) SetCancelRound(v uint64) { o.cancelRound = v }
