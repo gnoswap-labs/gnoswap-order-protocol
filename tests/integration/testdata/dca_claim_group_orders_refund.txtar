@@ -1,8 +1,9 @@
 # Storage refunds pay keepers that deliver output.
 #
-# user1 creates ten single-round orders, paying their storage deposit.
+# user1 creates ten single-round orders, paying the storage deposit of each
+# order and of its execution log.
 # test1, acting as keeper, executes the round and claims the group's orders:
-# the finished orders are deleted and their storage deposit is
+# the finished orders are deleted with their logs and their storage deposit is
 # refunded to the keeper, which exceeds the fee it paid even for the full
 # gas-wanted at the 1ugnot/1000gas floor price (3,000,000,000 gas -> 3,000,000ugnot).
 
@@ -81,7 +82,7 @@ gnokey maketx send -send 9000000000ugnot -to $user1_user_addr -gas-fee 100000000
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 1000000 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 1000000 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 
-## Ten single-round orders; each locks a storage deposit
+## Ten single-round orders; each locks a storage deposit, its execution log included
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1

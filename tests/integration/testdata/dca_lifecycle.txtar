@@ -81,6 +81,9 @@ stdout 'OK!'
 
 ## user1 receives FOO and approves the DCA escrow
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+# user1 already holds BAR, so payouts update an existing balance entry
+# and the storage delta of a claim shows only what DCA frees.
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_user_addr -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 
 ## Create a 3-round order selling 1000 FOO per minute
@@ -115,17 +118,21 @@ stdout '\(2000 int64\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-DCA-010'
 
-## A keeper claims the group's orders; output goes to the owner without Claim
+## A keeper claims the group's orders; output goes to the owner without Claim,
+## and releasing the executed round's log refunds its storage to the keeper
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1 int\)'
 stdout '\(0 uint64\)'
 stdout '"type":"DCAOrderClaimed"'
 stdout '"type":"DCAGroupOrdersClaimed"'
+stdout '"key":"releasedExecutionLogCount","value":"1"'
+stdout 'STORAGE DELTA:  -[0-9]+ bytes'
+stdout 'STORAGE REFUND: [0-9]+ugnot'
 
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
 stdout '\(99[0-9] int64\)'
 
-## Claim after ClaimGroupOrders pays nothing
+## Claim after ClaimGroupOrders pays and releases nothing
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(0 int64\)'
 

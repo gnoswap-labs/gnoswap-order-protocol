@@ -76,6 +76,8 @@ func main(cur realm) {
 	group := mustGroup(dca.GetGroup(groupID))
 	eq(int64(1000), group.OrderAmount())
 	eq(int64(1), group.ActiveOrderCount())
+	// The order allocated the logs of its three rounds.
+	eq(3, len(executionLogs(groupID)))
 
 	println("[SCENARIO] 2. Keeper executes round 1 immediately (new group)")
 	testing.SetRealm(keeperRealm)
@@ -84,6 +86,14 @@ func main(cur realm) {
 	ok(out1 > 0, "round 1 must produce output")
 	eq(int64(2_000), foo.BalanceOf(dca.Address()))
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+
+	// The round's log records the swap result.
+	round1Log := executionLogs(groupID)[0]
+	ok(round1Log.IsExecuted(), "round 1 log must be recorded")
+	eq(uint64(1), round1Log.Round())
+	eq(int64(1000), round1Log.ExecutedAmountIn())
+	eq(out1, round1Log.ExecutedAmountOut())
+	eq(int64(0), round1Log.ProtocolFeeAmount())
 
 	println("[SCENARIO] 3. Executing again before the interval reverts")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
@@ -99,6 +109,9 @@ func main(cur realm) {
 	eq(claimed1, bar.BalanceOf(aliceAddr))
 	eq(int64(0), bar.BalanceOf(keeperAddr))
 	eq(int64(0), dca.GetClaimableAmount(orderID))
+	// The claim released the executed log of round 1.
+	eq(2, len(executionLogs(groupID)))
+	eq(uint64(2), executionLogs(groupID)[0].Round())
 
 	println("[SCENARIO] 5. Rounds 2 and 3 run on schedule")
 	testing.SkipHeights(minute / 5)
@@ -120,6 +133,7 @@ func main(cur realm) {
 	println("[SCENARIO] 7. Final claim completes the order and deletes it")
 	order := mustOrder(dca.GetOrder(orderID))
 	eq(pdca.OrderStatusActive, order.Status())
+	eq(2, len(executionLogs(groupID)))
 	println("[INFO] order:", order.ID(), order.Status().String(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
 
 	claimable2 := dca.GetClaimableAmount(orderID)
@@ -132,6 +146,7 @@ func main(cur realm) {
 
 	// The finished order's data is deleted; its final state is in the event.
 	ok(!orderExists(orderID), "finished order must be deleted")
+	eq(0, len(executionLogs(groupID))) // no active order keeps any log
 	eq("", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
 
 	// Only rounding dust (< 1 unit per claim) may remain in escrow.
@@ -228,6 +243,16 @@ func mustOrder(order *pdca.Order, err error) *pdca.Order {
 func orderExists(orderID uint64) bool {
 	_, err := dca.GetOrder(orderID)
 	return err == nil
+}
+
+// executionLogs returns a group's unreleased execution logs.
+func executionLogs(groupID string) []*pdca.ExecutionLog {
+	logs, err := dca.GetExecutionLogs(groupID, 100)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return logs
 }
 
 func setupPoolAndLiquidity(cur realm) {

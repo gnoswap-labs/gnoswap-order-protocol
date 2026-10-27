@@ -102,6 +102,14 @@ func main(cur realm) {
 	// protocol_fee also receives the router fee of the swap.
 	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore >= fee1, "protocol_fee must receive the DCA fee")
 	eq(int64(0), dca.GetPendingProtocolFeeAmount(barPath))
+
+	// The round's log records the swap and the fee it paid.
+	logs, err := dca.GetExecutionLogs(groupID, 1)
+	ok(err == nil && len(logs) == 1, "round 1 log must exist")
+	eq(swapOut1, logs[0].SwapAmountOut())
+	eq(fee1, logs[0].ProtocolFeeAmount())
+	eq(out1, logs[0].ExecutedAmountOut())
+	eq(fee500, logs[0].PoolFee())
 	println("[INFO] round 1 swap out:", swapOut1, "fee:", fee1, "orders:", out1)
 
 	println("[SCENARIO] 4. The order is paid only the output after the fee")

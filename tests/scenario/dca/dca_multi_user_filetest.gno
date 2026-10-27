@@ -89,10 +89,13 @@ func main(cur realm) {
 	// Joiners must not share round-1 output.
 	eq(int64(0), dca.GetClaimableAmount(bobID))
 	eq(int64(0), dca.GetClaimableAmount(carolID))
-	// Claiming nothing is a no-op (no state change, no event).
+	// Claiming nothing pays nothing and leaves the order unchanged;
+	// it only releases the group's executed log of round 1.
+	eq(5, len(executionLogs(groupID)))
 	bobDebt := mustOrder(dca.GetOrder(bobID)).DebtX128().ToString()
 	eq(int64(0), dca.Claim(cross(cur), bobID))
 	eq(bobDebt, mustOrder(dca.GetOrder(bobID)).DebtX128().ToString())
+	eq(4, len(executionLogs(groupID)))
 
 	println("[SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3")
 	testing.SetRealm(keeperRealm)
@@ -270,6 +273,16 @@ func nextCursor(groups []*pdca.Group, err error) string {
 
 	last := groups[len(groups)-1]
 	return pdca.FormatScheduleCursor(last.NextExecutionTimestamp(), last.ID())
+}
+
+// executionLogs returns a group's unreleased execution logs.
+func executionLogs(groupID string) []*pdca.ExecutionLog {
+	logs, err := dca.GetExecutionLogs(groupID, 100)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return logs
 }
 
 func setupPoolAndLiquidity(cur realm) {
