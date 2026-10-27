@@ -29,8 +29,6 @@ func TestNewGroup(t *testing.T) {
 		{name: "round", actual: func(g *Group) any { return g.Round() }, expected: uint64(0)},
 		{name: "order amount", actual: func(g *Group) any { return g.OrderAmount() }, expected: int64(0)},
 		{name: "next execution timestamp", actual: func(g *Group) any { return g.NextExecutionTimestamp() }, expected: int64(1_000)},
-		{name: "last execution timestamp", actual: func(g *Group) any { return g.LastExecutionTimestamp() }, expected: int64(0)},
-		{name: "last pool path", actual: func(g *Group) any { return g.LastPoolPath() }, expected: ""},
 		{name: "active order count", actual: func(g *Group) any { return g.ActiveOrderCount() }, expected: int64(0)},
 		{name: "accumulator", actual: func(g *Group) any { return g.AccumulatedOutputPerAmountX128().ToString() }, expected: "0"},
 		{name: "round marks", actual: func(g *Group) any { return g.RoundMarkCount() }, expected: 0},

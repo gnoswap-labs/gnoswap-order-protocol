@@ -81,9 +81,9 @@ func main(cur realm) {
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
 	eq(expected, out1)
-	group, err := dca.GetGroup(groupID)
-	ok(err == nil, "group must exist")
-	eq(deepPool, group.LastPoolPath())
+	logs, err := dca.GetExecutionLogs(groupID, 1)
+	ok(err == nil && len(logs) == 1, "round 1 log must exist")
+	eq(fee3000, logs[0].PoolFee())
 
 	println("[SCENARIO] done")
 }

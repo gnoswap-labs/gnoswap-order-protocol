@@ -35,12 +35,8 @@ func TestNewOrder(t *testing.T) {
 		{name: "ends after its rounds", actual: func(o *Order) any { return o.EndRound() }, expected: uint64(8)},
 		{name: "debt is the current accumulator", actual: func(o *Order) any { return o.DebtX128().ToString() }, expected: "42"},
 		{name: "nothing claimed", actual: func(o *Order) any { return o.ClaimedAmount().ToString() }, expected: "0"},
-		{name: "nothing refunded", actual: func(o *Order) any { return o.RefundedAmount() }, expected: int64(0)},
-		{name: "status", actual: func(o *Order) any { return o.Status().String() }, expected: "ACTIVE"},
-		{name: "active", actual: func(o *Order) any { return o.IsActive() }, expected: true},
 		{name: "created timestamp", actual: func(o *Order) any { return o.CreatedTimestamp() }, expected: int64(1_234)},
 		{name: "created height", actual: func(o *Order) any { return o.CreatedHeight() }, expected: int64(10)},
-		{name: "not finalized", actual: func(o *Order) any { return o.FinalizedTimestamp() }, expected: int64(0)},
 	}
 
 	for _, tt := range tests {
@@ -103,7 +99,6 @@ func TestOrderClone(t *testing.T) {
 		name   string
 		mutate func(clone *Order)
 	}{
-		{name: "status", mutate: func(clone *Order) { clone.SetStatus(OrderStatusCancelled) }},
 		{name: "debt", mutate: func(clone *Order) { clone.SetDebtX128(u256.NewUint(9)) }},
 		{name: "claimed amount", mutate: func(clone *Order) { clone.SetClaimedAmount(u256.NewUint(9)) }},
 	}
@@ -118,7 +113,6 @@ func TestOrderClone(t *testing.T) {
 
 			tt.mutate(clone)
 
-			uassert.Equal(t, "ACTIVE", order.Status().String())
 			uassert.Equal(t, "42", order.DebtX128().ToString())
 			uassert.Equal(t, "0", order.ClaimedAmount().ToString())
 		})
