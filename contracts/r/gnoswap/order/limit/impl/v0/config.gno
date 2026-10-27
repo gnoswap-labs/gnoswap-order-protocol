@@ -1,7 +1,6 @@
 package impl
 
 import (
-	"chain"
 	"gno.land/p/gnoswap/utils/v1"
 )
 
@@ -14,7 +13,7 @@ func (l *limitOrderImpl) SetExecutionFeeBps(_ int, rlm realm, feeBps int64) {
 	config := l.store.GetConfig()
 	old := config.ExecutionFeeBps()
 	config.SetExecutionFeeBps(feeBps)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "executionFeeBps", old, feeBps)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "executionFeeBps", utils.FormatInt(old), utils.FormatInt(feeBps))
 }
 
 // SetOrderDeadlines keeps new orders within the five-minute/30-day envelope.
@@ -27,8 +26,8 @@ func (l *limitOrderImpl) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDur
 	oldMin, oldMax := config.MinOrderDuration(), config.MaxOrderDuration()
 	config.SetMinOrderDuration(minDuration)
 	config.SetMaxOrderDuration(maxDuration)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minOrderDuration", oldMin, minDuration)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxOrderDuration", oldMax, maxDuration)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minOrderDuration", utils.FormatInt(oldMin), utils.FormatInt(minDuration))
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxOrderDuration", utils.FormatInt(oldMax), utils.FormatInt(maxDuration))
 }
 
 // SetMaxCleanupBatch bounds examined records, not just successful refunds.
@@ -40,7 +39,7 @@ func (l *limitOrderImpl) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {
 	config := l.store.GetConfig()
 	old := config.MaxCleanupBatch()
 	config.SetMaxCleanupBatch(maxOrders)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxCleanupBatch", old, maxOrders)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxCleanupBatch", utils.FormatInt(old), utils.FormatInt(maxOrders))
 }
 
 // SetFeeRecipient changes the global recipient used for fee transfers
@@ -54,12 +53,5 @@ func (l *limitOrderImpl) SetFeeRecipient(_ int, rlm realm, recipient address) {
 	config := l.store.GetConfig()
 	old := config.FeeRecipient()
 	config.SetFeeRecipient(recipient)
-	chain.Emit(
-		"LimitOrderConfigUpdated",
-		"prevAddr", prev.Address().String(),
-		"prevRealm", prev.PkgPath(),
-		"key", "feeRecipient",
-		"prevValue", old.String(),
-		"newValue", recipient.String(),
-	)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "feeRecipient", old.String(), recipient.String())
 }

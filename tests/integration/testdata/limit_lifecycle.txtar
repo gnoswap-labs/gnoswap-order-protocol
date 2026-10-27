@@ -69,6 +69,11 @@ stdout '"type":"LimitOrderCreated"'
 stderr 'unauthorized'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderConfigUpdated"'
+stdout '"key":"prevAddr","value":"'$test1_user_addr
+stdout '"key":"prevRealm","value":""'
+stdout '"key":"key","value":"executionFeeBps"'
+stdout '"key":"prevValue","value":"50"'
+stdout '"key":"newValue","value":"20"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FeeBps()"
 stdout '\(50 int64\)'
 
@@ -76,6 +81,10 @@ stdout '\(50 int64\)'
 stderr 'unauthorized'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetFeeRecipient -args $fee_recipient_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"key":"key","value":"feeRecipient"'
+stdout '"type":"LimitOrderConfigUpdated"'
+stdout '"key":"prevAddr","value":"'$test1_user_addr
+stdout '"key":"prevRealm","value":""'
+stdout '"key":"newValue","value":"'$fee_recipient_user_addr
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().FeeRecipient().String() == \"$fee_recipient_user_addr\""
 stdout '\(true bool\)'
 
