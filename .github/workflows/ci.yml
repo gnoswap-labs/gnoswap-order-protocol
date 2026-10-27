@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  GNOSWAP_VERSION: test/allow-protocol-fee
+  GNOSWAP_VERSION: ${{ vars.GNOSWAP_VERSION || 'main' }}
 
 jobs:
   # Resolves the pinned gno and GnoSwap versions to commits and caches the
