@@ -24,6 +24,8 @@ the bought token accrues to the order and can be claimed at any time.
 
 Limit orders escrow input for a token pair and owner-net minimum. At quote time and for every partial or full fill, they choose the direct pool with the highest valid Router-net output across supported fee tiers (ties prefer the lower fee); selection is recomputed, with no TWAP or multi-hop routing. Creation only requires an existing direct pool, even when it has no executable liquidity. `ExecuteOrder` is permissionless and the limit-order realm does not apply limit-specific keeper authorization or halt hooks. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
 
+Limit execution fee rates are snapshotted per order, but the fee recipient is global configuration. Admin or governance can call `SetFeeRecipient`; each fee transfer reads the current value, including for existing and partially filled orders. Read it through `GetConfigJSON().feeRecipient`, not order JSON or creation events.
+
 ## Design
 
 ### Packages
