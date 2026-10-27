@@ -116,34 +116,6 @@ func (d *dcaOrderImpl) RemoveAllowedInterval(_ int, rlm realm, interval int64) {
 	emitAllowedIntervalUpdated(prev.Address(), prev.PkgPath(), interval, false)
 }
 
-// SetPriceGuard configures the TWAP price guard. Admin or governance only.
-func (d *dcaOrderImpl) SetPriceGuard(_ int, rlm realm, twapWindowSeconds int64, maxTwapTickDeviation int64) {
-	prev := d.assertIsAdminCall(0, rlm)
-
-	if twapWindowSeconds < 0 || twapWindowSeconds > maxTwapWindowSeconds {
-		panic(makeErrorWithDetails(
-			errInvalidConfig,
-			ufmt.Sprintf("twapWindowSeconds(%d) must be in [0, %d]", twapWindowSeconds, maxTwapWindowSeconds),
-		).Error())
-	}
-
-	if maxTwapTickDeviation <= 0 || maxTwapTickDeviation > maxTwapTickDeviationLimit {
-		panic(makeErrorWithDetails(
-			errInvalidConfig,
-			ufmt.Sprintf("maxTwapTickDeviation(%d) must be in [1, %d]", maxTwapTickDeviation, maxTwapTickDeviationLimit),
-		).Error())
-	}
-
-	config := d.store.GetConfig()
-	previousTwapWindowSeconds := config.TwapWindowSeconds()
-	previousMaxTwapTickDeviation := config.MaxTwapTickDeviation()
-	config.SetTwapWindowSeconds(twapWindowSeconds)
-	config.SetMaxTwapTickDeviation(maxTwapTickDeviation)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "twapWindowSeconds", previousTwapWindowSeconds, twapWindowSeconds)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxTwapTickDeviation", previousMaxTwapTickDeviation, maxTwapTickDeviation)
-}
-
 // SetMinExecutionGapRate sets the minimum gap between a group's executions,
 // in basis points of its interval. Admin or governance only.
 func (d *dcaOrderImpl) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64) {

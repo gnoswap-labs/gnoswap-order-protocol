@@ -65,16 +65,6 @@ func CalculateNextExecutionTimestampWithGap(scheduledTimestamp int64, currentTim
 	return CalculateNextExecutionTimestamp(scheduledTimestamp, after, interval)
 }
 
-// CalculateTickDeviation returns |tickA - tickB|.
-func CalculateTickDeviation(tickA int32, tickB int32) int64 {
-	tickDeviation := int64(tickA) - int64(tickB)
-	if tickDeviation < 0 {
-		return -tickDeviation
-	}
-
-	return tickDeviation
-}
-
 // CalculateCreationFeeAmount returns
 // ceil(orderAmount * creationFeeRate / BasisPointDenominator),
 // the fee prepaid at order creation in input-token units.

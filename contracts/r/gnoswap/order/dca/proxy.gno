@@ -9,7 +9,7 @@ package dca
 // Fees are global and admin-set (see GetConfig): the creation fee is
 // prepaid here, and the execution fee in effect applies to every round.
 // Orders with the same inputToken, outputToken, and interval share one group
-// and execute together. Each round trades on the pair's best eligible pool,
+// and execute together. Each round trades on the pair's best pool,
 // chosen at execution time (see GetExecutionQuote).
 //
 // The caller also pays the storage deposit of the execution logs of rounds
@@ -64,10 +64,9 @@ func Claim(cur realm, orderID uint64) int64 {
 //     amountOutMin is scaled to keep the same minimum price.
 //     0 applies amountOutMin unscaled.
 //
-// Pool selection: among the pair's pools (one per fee tier), a pool is
-// eligible when its spot tick is within maxTwapTickDeviation of its TWAP.
-// The eligible pool with the best quote for the full round is used.
-// The round reverts when no pool is eligible.
+// Pool selection: among the pair's pools (one per fee tier),
+// the pool with the best quote for the full round is used.
+// The round reverts when no pool can fill it.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin)
 }
@@ -125,18 +124,6 @@ func AddAllowedInterval(cur realm, interval int64) {
 // At least one interval must stay allowed. Admin or governance only.
 func RemoveAllowedInterval(cur realm, interval int64) {
 	getImplementation().RemoveAllowedInterval(0, cur, interval)
-}
-
-// SetPriceGuard configures the TWAP price guard of ExecuteGroup.
-// A round reverts when the pool's spot tick differs from its TWAP
-// over twapWindowSeconds by more than maxTwapTickDeviation ticks.
-// twapWindowSeconds 0 disables the guard. Admin or governance only.
-//
-// The guard fails closed: without enough oracle history, rounds revert.
-// Raise the pool's observation cardinality so it covers twapWindowSeconds
-// (pool.IncreaseObservationCardinalityNext).
-func SetPriceGuard(cur realm, twapWindowSeconds int64, maxTwapTickDeviation int64) {
-	getImplementation().SetPriceGuard(0, cur, twapWindowSeconds, maxTwapTickDeviation)
 }
 
 // SetMinExecutionGapRate sets the minimum gap between two executions of a

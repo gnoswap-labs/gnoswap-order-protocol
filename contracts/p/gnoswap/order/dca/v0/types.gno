@@ -43,7 +43,7 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the eligible pool with the best quote, after paying the execution
+	// on the pool with the best quote, after paying the execution
 	// fee to the caller, and deducts the protocol fee from the output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
@@ -82,9 +82,6 @@ type IDCAOrderAdmin interface {
 	// and the maximum executions per order.
 	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64)
 
-	// SetPriceGuard configures the TWAP price guard of ExecuteGroup.
-	// A twapWindowSeconds of 0 disables it.
-	SetPriceGuard(_ int, rlm realm, twapWindowSeconds int64, maxTwapTickDeviation int64)
 	// SetMinExecutionGapRate sets the minimum gap between a group's
 	// executions, in basis points of its interval.
 	SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64)

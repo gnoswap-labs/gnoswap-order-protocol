@@ -141,7 +141,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	swapAmountIn := gnsmath.SafeSubInt64(orderAmount, executionFeeAmount)
 
-	selectedPool, err := selectRoundPool(config, group, swapAmountIn)
+	selectedPool, err := selectRoundPool(group, swapAmountIn)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
