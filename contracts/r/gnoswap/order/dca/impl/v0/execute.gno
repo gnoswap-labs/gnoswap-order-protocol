@@ -66,7 +66,9 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 
 // groupRoundResult describes one executed round.
 type groupRoundResult struct {
+	poolPath           string
 	scheduledTimestamp int64
+	executionTimestamp int64
 	executedAmountIn   int64 // input taken from the orders, the group orderAmount
 	executionFeeAmount int64 // paid to the executor from executedAmountIn
 	swapAmountIn       int64 // input sold, executedAmountIn - executionFeeAmount
@@ -141,7 +143,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	swapAmountIn := gnsmath.SafeSubInt64(orderAmount, executionFeeAmount)
 
-	selectedPool, err := selectRoundPool(config, group, swapAmountIn)
+	selectedPool, err := selectRoundPool(group, swapAmountIn)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
@@ -156,8 +158,6 @@ func (d *dcaOrderImpl) executeGroupRound(
 	// Effects independent of the swap result.
 	round := group.Round() + 1
 	group.SetRound(round)
-	group.SetLastExecutionTimestamp(currentTimestamp)
-	group.SetLastPoolPath(selectedPool.poolPath)
 
 	// Orders ending at this round stop selling from the next round.
 	roundMark := group.GetRoundMark(round)
@@ -238,7 +238,9 @@ func (d *dcaOrderImpl) executeGroupRound(
 	}
 
 	return groupRoundResult{
+		poolPath:                   selectedPool.poolPath,
 		scheduledTimestamp:         scheduledTimestamp,
+		executionTimestamp:         currentTimestamp,
 		executedAmountIn:           orderAmount,
 		executionFeeAmount:         executionFeeAmount,
 		swapAmountIn:               swapAmountIn,

@@ -74,8 +74,6 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
 		config.SetCreationFeeRate(defaultCreationFeeRate)
 		config.SetExecutionFeeRate(defaultExecutionFeeRate)
-		config.SetTwapWindowSeconds(defaultTwapWindowSeconds)
-		config.SetMaxTwapTickDeviation(defaultMaxTwapTickDeviation)
 		config.SetMinExecutionGapRate(defaultMinExecutionGapRate)
 		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
 		if err := config.SetProtocolFeeRate(defaultProtocolFeeRate); err != nil {

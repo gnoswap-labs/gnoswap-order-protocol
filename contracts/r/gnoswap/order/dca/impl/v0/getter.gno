@@ -110,8 +110,7 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) ([]string, error) {
 // GetExecutableGroups lists copies of due groups after the cursor entry.
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
-// Pools are not quoted and the price guard is not evaluated;
-// a listed round may still revert.
+// Pools are not quoted; a listed round may still revert.
 func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	if count <= 0 {
 		return []*pdca.Group{}, nil
@@ -180,7 +179,7 @@ func (d *dcaOrderImpl) GetPendingCreationFeeAmount(tokenPath string) int64 {
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
-// Every eligible pool is quoted here, even a single one,
+// Every pool is quoted here, even a single one,
 // so the selection and output match ExecuteGroup in the same block.
 func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	group, err := d.getGroup(groupID)
@@ -204,7 +203,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	if amountIn > 0 {
 		routerFeeRate := router.GetSwapFee()
-		selectedPool, candidates := selectPool(config, group.InputToken(), group.OutputToken(), swapAmountIn, true)
+		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), swapAmountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
 			selectedPoolPath = selectedPool.poolPath
@@ -247,21 +246,6 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	})
 }
 
-// calculateOwedAmount returns all output an order has accrued and not been paid.
-func calculateOwedAmount(order *pdca.Order, group *pdca.Group) (*u256.Uint, error) {
-	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
-	if err != nil {
-		return nil, err
-	}
-
-	owedAmount, err := pdca.CalculateOwedAmount(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
-	if err != nil {
-		return nil, makeErrorWithDetails(errInvalidState, err.Error())
-	}
-
-	return owedAmount, nil
-}
-
 // calculateClaimableAmount returns what the next Claim pays,
 // at most one int64 transfer.
 func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {
@@ -276,7 +260,7 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 
 // isGroupExecutable reports whether the schedule allows
 // the group's next round now.
-// Pools are not quoted and the price guard is not evaluated here.
+// Pools are not quoted here.
 func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
 	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp()
 }

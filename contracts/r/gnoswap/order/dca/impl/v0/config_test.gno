@@ -36,10 +36,6 @@ func setOrderLimits(cur realm, d *dcaOrderImpl, minAmountPerExecution int64, max
 	d.SetOrderLimits(0, cur, minAmountPerExecution, maxExecutionCount)
 }
 
-func setPriceGuard(cur realm, d *dcaOrderImpl, twapWindowSeconds int64, maxTwapTickDeviation int64) {
-	d.SetPriceGuard(0, cur, twapWindowSeconds, maxTwapTickDeviation)
-}
-
 func setMinExecutionGapRate(cur realm, d *dcaOrderImpl, minExecutionGapRate int64) {
 	d.SetMinExecutionGapRate(0, cur, minExecutionGapRate)
 }
@@ -74,8 +70,6 @@ func TestDefaultConfig(cur realm, t *testing.T) {
 		{name: "last allowed interval", actual: func(cur realm) any { return getTestConfig(cur).AllowedIntervals()[4] }, expected: intervalMonth},
 		{name: "creation fee rate", actual: func(cur realm) any { return getTestConfig(cur).CreationFeeRate() }, expected: int64(0)},
 		{name: "execution fee rate", actual: func(cur realm) any { return getTestConfig(cur).ExecutionFeeRate() }, expected: int64(0)},
-		{name: "twap window seconds", actual: func(cur realm) any { return getTestConfig(cur).TwapWindowSeconds() }, expected: int64(300)},
-		{name: "max twap tick deviation", actual: func(cur realm) any { return getTestConfig(cur).MaxTwapTickDeviation() }, expected: int64(200)},
 		{name: "min execution gap rate", actual: func(cur realm) any { return getTestConfig(cur).MinExecutionGapRate() }, expected: int64(5_000)},
 	}
 
@@ -95,8 +89,6 @@ func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 	config.SetProtocolFeeRate(1)
 	config.SetCreationFeeRate(1)
 	config.SetExecutionFeeRate(1)
-	config.SetTwapWindowSeconds(1)
-	config.SetMaxTwapTickDeviation(1)
 	config.SetMinExecutionGapRate(1)
 
 	stored := d.store.GetConfig()
@@ -104,8 +96,6 @@ func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 	uassert.Equal(t, defaultProtocolFeeRate, stored.ProtocolFeeRate())
 	uassert.Equal(t, defaultCreationFeeRate, stored.CreationFeeRate())
 	uassert.Equal(t, defaultExecutionFeeRate, stored.ExecutionFeeRate())
-	uassert.Equal(t, defaultTwapWindowSeconds, stored.TwapWindowSeconds())
-	uassert.Equal(t, defaultMaxTwapTickDeviation, stored.MaxTwapTickDeviation())
 	uassert.Equal(t, defaultMinExecutionGapRate, stored.MinExecutionGapRate())
 }
 
@@ -213,43 +203,6 @@ func TestSetOrderLimits(cur realm, t *testing.T) {
 			setOrderLimits(cross(cur), d, tt.minAmountPerExecution, tt.maxExecutionCount)
 			uassert.Equal(t, tt.minAmountPerExecution, d.store.GetConfig().MinAmountPerExecution())
 			uassert.Equal(t, tt.maxExecutionCount, d.store.GetConfig().MaxExecutionCount())
-		})
-	}
-}
-
-func TestSetPriceGuard(cur realm, t *testing.T) {
-	tests := []struct {
-		name                 string
-		caller               address
-		twapWindowSeconds    int64
-		maxTwapTickDeviation int64
-		expectedError        string
-	}{
-		{name: "admin sets the guard", caller: testAdminAddr, twapWindowSeconds: 600, maxTwapTickDeviation: 100},
-		{name: "zero window disables the guard", caller: testAdminAddr, twapWindowSeconds: 0, maxTwapTickDeviation: 100},
-		{name: "max window and deviation", caller: testAdminAddr, twapWindowSeconds: maxTwapWindowSeconds, maxTwapTickDeviation: maxTwapTickDeviationLimit},
-		{name: "non-admin", caller: testMalloryAddr, twapWindowSeconds: 600, maxTwapTickDeviation: 100, expectedError: "unauthorized"},
-		{name: "negative window", caller: testAdminAddr, twapWindowSeconds: -1, maxTwapTickDeviation: 100, expectedError: errInvalidConfig},
-		{name: "window above the max", caller: testAdminAddr, twapWindowSeconds: maxTwapWindowSeconds + 1, maxTwapTickDeviation: 100, expectedError: errInvalidConfig},
-		{name: "zero deviation", caller: testAdminAddr, twapWindowSeconds: 600, maxTwapTickDeviation: 0, expectedError: errInvalidConfig},
-		{name: "deviation above the max", caller: testAdminAddr, twapWindowSeconds: 600, maxTwapTickDeviation: maxTwapTickDeviationLimit + 1, expectedError: errInvalidConfig},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			testing.SetRealm(testing.NewUserRealm(tt.caller))
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setPriceGuard(cross(cur), d, tt.twapWindowSeconds, tt.maxTwapTickDeviation)
-				})
-				return
-			}
-
-			setPriceGuard(cross(cur), d, tt.twapWindowSeconds, tt.maxTwapTickDeviation)
-			uassert.Equal(t, tt.twapWindowSeconds, d.store.GetConfig().TwapWindowSeconds())
-			uassert.Equal(t, tt.maxTwapTickDeviation, d.store.GetConfig().MaxTwapTickDeviation())
 		})
 	}
 }
@@ -464,7 +417,6 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 		{name: "creation fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, 30) }},
 		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "order limits", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 10, 100) }},
-		{name: "price guard", call: func(d *dcaOrderImpl, rlm realm) { d.SetPriceGuard(0, rlm, 600, 100) }},
 		{name: "min execution gap rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, 2_500) }},
 		{name: "claim batch size", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, 10) }},
 		{name: "add interval", call: func(d *dcaOrderImpl, rlm realm) { d.AddAllowedInterval(0, rlm, 120) }},

@@ -70,18 +70,6 @@ func TestConfigSetters(t *testing.T) {
 			expected: 10,
 		},
 		{
-			name:     "twap window seconds",
-			set:      func(c *Config) { c.SetTwapWindowSeconds(600) },
-			get:      func(c *Config) int64 { return c.TwapWindowSeconds() },
-			expected: 600,
-		},
-		{
-			name:     "max twap tick deviation",
-			set:      func(c *Config) { c.SetMaxTwapTickDeviation(100) },
-			get:      func(c *Config) int64 { return c.MaxTwapTickDeviation() },
-			expected: 100,
-		},
-		{
 			name:     "min execution gap rate",
 			set:      func(c *Config) { c.SetMinExecutionGapRate(2_500) },
 			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
@@ -135,8 +123,6 @@ func TestConfigClone(t *testing.T) {
 	config.SetProtocolFeeRate(30)
 	config.SetCreationFeeRate(31)
 	config.SetExecutionFeeRate(32)
-	config.SetTwapWindowSeconds(33)
-	config.SetMaxTwapTickDeviation(34)
 	config.SetMinExecutionGapRate(35)
 
 	clone := config.Clone()
@@ -144,8 +130,6 @@ func TestConfigClone(t *testing.T) {
 	uassert.Equal(t, int64(30), clone.ProtocolFeeRate())
 	uassert.Equal(t, int64(31), clone.CreationFeeRate())
 	uassert.Equal(t, int64(32), clone.ExecutionFeeRate())
-	uassert.Equal(t, int64(33), clone.TwapWindowSeconds())
-	uassert.Equal(t, int64(34), clone.MaxTwapTickDeviation())
 	uassert.Equal(t, int64(35), clone.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), clone)
 
@@ -153,8 +137,6 @@ func TestConfigClone(t *testing.T) {
 	clone.SetProtocolFeeRate(1)
 	clone.SetCreationFeeRate(1)
 	clone.SetExecutionFeeRate(1)
-	clone.SetTwapWindowSeconds(1)
-	clone.SetMaxTwapTickDeviation(1)
 	clone.SetMinExecutionGapRate(1)
 	clone.AddAllowedInterval(120)
 
@@ -162,19 +144,16 @@ func TestConfigClone(t *testing.T) {
 	uassert.Equal(t, int64(30), config.ProtocolFeeRate())
 	uassert.Equal(t, int64(31), config.CreationFeeRate())
 	uassert.Equal(t, int64(32), config.ExecutionFeeRate())
-	uassert.Equal(t, int64(33), config.TwapWindowSeconds())
-	uassert.Equal(t, int64(34), config.MaxTwapTickDeviation())
 	uassert.Equal(t, int64(35), config.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), config)
 }
 
-func TestNewConfigDisablesFeesAndGuards(t *testing.T) {
+func TestNewConfigDisablesFeesAndGap(t *testing.T) {
 	config := newTestConfig(testIntervals())
 
 	uassert.Equal(t, int64(0), config.CreationFeeRate())
 	uassert.Equal(t, int64(0), config.ExecutionFeeRate())
 	uassert.Equal(t, int64(0), config.ProtocolFeeRate())
-	uassert.Equal(t, int64(0), config.TwapWindowSeconds())
 	uassert.Equal(t, int64(0), config.MinExecutionGapRate())
 }
 

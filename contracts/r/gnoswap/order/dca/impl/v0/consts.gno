@@ -13,10 +13,6 @@ const (
 	// maxExecutionCountLimit bounds the configurable executions per order.
 	maxExecutionCountLimit int64 = 1_000_000
 
-	// Execution guard bounds.
-	maxTwapWindowSeconds      int64 = 24 * 60 * 60
-	maxTwapTickDeviationLimit int64 = 887_272 // MAX_TICK
-
 	// Bounds of an allowed interval: one minute to one year.
 	minAllowedInterval int64 = 60
 	maxAllowedInterval int64 = 365 * 24 * 60 * 60
@@ -31,10 +27,8 @@ const (
 	defaultMaxClaimBatchSize     int64 = 50
 	defaultProtocolFeeRate       int64 = 0 // basis points
 
-	// Starting values for the execution guards; tune per deployment.
-	defaultTwapWindowSeconds    int64 = 5 * 60
-	defaultMaxTwapTickDeviation int64 = 200 // about 2%
-	defaultMinExecutionGapRate  int64 = 5_000
+	// Starting execution gap: half an interval; tune per deployment.
+	defaultMinExecutionGapRate int64 = 5_000
 )
 
 // Intervals new orders may use after deployment, in seconds.
