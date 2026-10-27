@@ -5,7 +5,7 @@ package limit
 //
 // The caller must first approve Address() for amountIn.
 // The execution fee rate is snapshotted into the order; fee transfers use the
-// currently configured recipient (see GetConfigJSON).
+// currently configured recipient (see GetConfig).
 //
 // Parameters:
 //   - tokenIn: registered input token.
@@ -41,10 +41,10 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // Output is paid to the owner immediately, net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
 // Reverts while execution or withdrawals are halted for limit orders.
-// routePath is a caller-selected tokenIn:tokenOut:fee direct route.
-// The contract validates it but never searches for a better pool or falls back.
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routePath string) (int64, int64) {
-	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn, routePath)
+// routeArr and quoteArr are passed to the Router unchanged, supporting
+// multi-hop paths and input splits. No route is selected, stored, or substituted.
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn, routeArr, quoteArr)
 }
 
 // CleanupExpiredOrders expires active orders past their deadline

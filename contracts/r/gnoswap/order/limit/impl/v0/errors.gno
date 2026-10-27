@@ -12,7 +12,6 @@ const (
 	errInvalidAmountIn     = "[GNOSWAP-ORDER-LIMIT-004] invalid amount in (must be > 0)"
 	errInvalidMinAmountOut = "[GNOSWAP-ORDER-LIMIT-005] invalid min amount out (must be > 0)"
 	errInvalidSlippage     = "[GNOSWAP-ORDER-LIMIT-006] invalid slippage (max 10%)"
-	errPoolNotFound        = "[GNOSWAP-ORDER-LIMIT-007] pool not found"
 	errDeadlineTooShort    = "[GNOSWAP-ORDER-LIMIT-008] deadline too short"
 	errDeadlineTooLong     = "[GNOSWAP-ORDER-LIMIT-009] deadline too long"
 	errOrderNotFound       = "[GNOSWAP-ORDER-LIMIT-010] order not found"
@@ -28,10 +27,8 @@ const (
 	errInvalidConfig       = "[GNOSWAP-ORDER-LIMIT-021] invalid config"
 	errInvalidState        = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
 	errInvalidFeeBps       = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee bps"
-	errNoExecutablePool    = "[GNOSWAP-ORDER-LIMIT-024] no executable direct pool"
 	errNotKeeper           = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
 	errHalted              = "[GNOSWAP-ORDER-LIMIT-027] operation halted"
-	errInvalidRoute        = "[GNOSWAP-ORDER-LIMIT-028] invalid route"
 )
 
 func makeErrorWithDetails(message string, details string) error {

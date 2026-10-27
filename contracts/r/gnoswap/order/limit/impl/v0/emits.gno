@@ -20,11 +20,12 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
 	)
 }
 
-func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, poolPath string, amountIn, routerOutput, fee int64) {
+func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, routeArr, quoteArr string, amountIn, routerOutput, fee int64) {
 	chain.Emit(
 		"LimitOrderFilled",
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
-		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()), "poolPath", poolPath,
+		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
+		"routeArr", routeArr, "quoteArr", quoteArr,
 		"tokenIn", order.TokenIn(), "tokenOut", order.TokenOut(),
 		"amountIn", utils.FormatInt(amountIn), "routerNetOutput", utils.FormatInt(routerOutput),
 		"userOutput", utils.FormatInt(routerOutput-fee), "executionFee", utils.FormatInt(fee),
