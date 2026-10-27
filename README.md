@@ -22,7 +22,7 @@ the bought token accrues to the order and can be claimed at any time.
 
 ## Limit orders
 
-Limit orders escrow input for a token pair and owner-net minimum. At quote time and for each partial or full fill, they select the eligible direct pool with the greatest positive Router-net output for the full input, preferring the lower fee on ties; selection is recomputed without TWAP or multi-hop routing. Creation requires an existing direct pool but does not pin a `poolPath`, and order JSON stores no `poolPath`; quotes and fill events expose the selected path. The shared keeper policy restricts `ExecuteOrder` to `LIMIT_ORDER_KEEPER` by default, with no admin bypass. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
+Limit orders escrow input for a token pair and owner-net minimum. Every quote and fill accepts a directional `routePath` (`tokenIn:tokenOut:fee`) supplied by the off-chain caller. The contract uses only that direct single-pool route: it does not rank alternatives, promise optimality, or fall back to another route. Routes are not stored; quotes and fill events report the canonical `poolPath`. The shared keeper policy restricts `ExecuteOrder` to `LIMIT_ORDER_KEEPER` by default, with no admin bypass. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
 
 Limit execution fee rates are snapshotted per order, but the fee recipient is global configuration. Admin or governance can call `SetFeeRecipient`; each fee transfer reads the current value, including for existing and partially filled orders. Read it through `GetConfigJSON().feeRecipient`, not order JSON or creation events.
 

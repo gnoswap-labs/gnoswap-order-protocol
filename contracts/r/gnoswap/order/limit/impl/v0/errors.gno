@@ -31,6 +31,7 @@ const (
 	errNoExecutablePool    = "[GNOSWAP-ORDER-LIMIT-024] no executable direct pool"
 	errNotKeeper           = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
 	errHalted              = "[GNOSWAP-ORDER-LIMIT-027] operation halted"
+	errInvalidRoute        = "[GNOSWAP-ORDER-LIMIT-028] invalid route"
 )
 
 func makeErrorWithDetails(message string, details string) error {

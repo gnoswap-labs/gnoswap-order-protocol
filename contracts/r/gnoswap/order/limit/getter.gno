@@ -24,11 +24,11 @@ func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string {
 	return getImplementation().GetOrderIDsByOwner(owner, startAfterID, count)
 }
 
-// GetExecutionQuote returns, as JSON, how ExecuteOrder(orderID, amountIn)
-// would trade now: the best executable direct pool, input, Router-net output,
-// order fee, owner-net output, owner minimum, and any ineligibility reason.
+// GetExecutionQuote simulates only the supplied tokenIn:tokenOut:fee route.
+// It returns its canonical poolPath, input, Router-net output, order fee,
+// owner-net output, owner minimum, and any ineligibility reason.
 // amountIn 0 quotes the remaining input. It includes halt restrictions but
-// does not check caller authorization, execute a swap, or reserve liquidity.
-func GetExecutionQuote(orderID uint64, amountIn int64) string {
-	return getImplementation().GetExecutionQuote(orderID, amountIn)
+// does not check caller authorization, execute a swap, or select a route.
+func GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string {
+	return getImplementation().GetExecutionQuote(orderID, amountIn, routePath)
 }

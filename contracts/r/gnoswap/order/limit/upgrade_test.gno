@@ -77,7 +77,7 @@ func (*stubLimitOrder) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, a
 
 func (*stubLimitOrder) CancelOrder(_ int, rlm realm, orderID uint64) int64 { return 0 }
 
-func (*stubLimitOrder) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (int64, int64) {
+func (*stubLimitOrder) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routePath string) (int64, int64) {
 	return 0, 0
 }
 
@@ -103,4 +103,6 @@ func (*stubLimitOrder) GetOrderIDsByOwner(owner address, startAfterID uint64, co
 	return ""
 }
 
-func (*stubLimitOrder) GetExecutionQuote(orderID uint64, amountIn int64) string { return "" }
+func (*stubLimitOrder) GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string {
+	return ""
+}

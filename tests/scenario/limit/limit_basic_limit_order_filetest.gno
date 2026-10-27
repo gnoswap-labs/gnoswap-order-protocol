@@ -115,7 +115,8 @@ func main(cur realm) {
 	eq(feeRecipientOneAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
 
 	testing.SetRealm(keeperRealm)
-	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400)
+	routePath := fooPath + ":" + barPath + ":500"
+	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routePath)
 	eq(int64(400), firstInput)
 	firstFee := feeFor(firstOutput, 50)
 	if firstFee <= 0 {
@@ -135,7 +136,7 @@ func main(cur realm) {
 	eq("50", field(lo.GetOrderJSON(orderID), "feeBps"))
 
 	testing.SetRealm(keeperRealm)
-	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 300)
+	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 300, routePath)
 	eq(int64(300), secondInput)
 	totalOutput := firstOutput + secondOutput
 	totalFee := feeFor(totalOutput, 50)
