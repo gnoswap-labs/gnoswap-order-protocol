@@ -29,13 +29,11 @@ func (s StoreKey) String() string {
 //	ordersByOwner  OwnerOrderKey -> orderID
 //	nextOrderID    uint64
 //	config         *Config
-//	executing      true while ExecuteOrder is inside its router swap
 const (
 	StoreKeyOrders        StoreKey = "orders"
 	StoreKeyOrdersByOwner StoreKey = "ordersByOwner"
 	StoreKeyNextOrderID   StoreKey = "nextOrderID"
 	StoreKeyConfig        StoreKey = "config"
-	StoreKeyExecuting     StoreKey = "executing"
 
 	// extKeyPrefix namespaces state added by later implementations.
 	// The proxy cannot change after deployment,
@@ -150,26 +148,6 @@ func (s *limitOrderStore) SetConfig(_ int, rlm realm, config *plimit.Config) err
 	}
 
 	return s.kvStore.Set(0, rlm, StoreKeyConfig.String(), config)
-}
-
-// IsExecuting reports whether an order execution is inside its swap.
-// The flag is in the proxy store,
-// so every version and UpgradeImpl share the same re-entrancy guard.
-func (s *limitOrderStore) IsExecuting() bool {
-	if !s.kvStore.Has(StoreKeyExecuting.String()) {
-		return false
-	}
-
-	executing, err := s.kvStore.GetBool(StoreKeyExecuting.String())
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return executing
-}
-
-func (s *limitOrderStore) SetExecuting(_ int, rlm realm, executing bool) error {
-	return s.set(0, rlm, StoreKeyExecuting.String(), executing)
 }
 
 func (s *limitOrderStore) HasExtension(key string) bool {

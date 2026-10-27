@@ -39,12 +39,6 @@ func UpgradeImpl(cur realm, packagePath string) {
 	caller := cur.Previous().Address()
 	access.AssertIsAdminOrGovernance(caller)
 
-	// The running version still writes the order after its swap,
-	// so never switch during an execution.
-	if NewLimitOrderStore(kvStore).IsExecuting() {
-		panic(ErrUpgradeWhileExecuting)
-	}
-
 	err := versionManager.ChangeImplementation(0, cur, packagePath)
 	if err != nil {
 		panic(err.Error())

@@ -40,8 +40,6 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 		return 0, 0, 0, "", err
 	}
 
-	l.lock(0, rlm)
-	defer l.unlock(0, rlm)
 	selected, err := selectOrderPool(order, amountIn)
 	if err != nil {
 		return 0, 0, 0, "", err
