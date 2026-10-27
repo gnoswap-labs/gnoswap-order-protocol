@@ -8,7 +8,6 @@ package main
 
 import (
 	"chain/runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -77,7 +77,7 @@ func main(cur realm) {
 	println("[SCENARIO] 2. Admin removes the 1-minute interval")
 	testing.SetRealm(adminRealm)
 	dca.RemoveAllowedInterval(cross(cur), minute)
-	ok(!strings.Contains(dca.GetConfigJSON(), `"allowedIntervals":["60"`), dca.GetConfigJSON())
+	ok(!mustConfig(dca.GetConfig()).IsAllowedInterval(minute), "1-minute interval removed")
 
 	println("[SCENARIO] 3. New 1-minute orders are rejected")
 	fundAndApprove(cur, bobRealm, 1000)
@@ -94,14 +94,15 @@ func main(cur realm) {
 	}
 	testing.SetRealm(aliceRealm)
 	ok(dca.Claim(cross(cur), aliceID) > 0, "alice is paid for all rounds")
-	eq("", dca.GetOrderJSON(aliceID))
+	ok(!orderExists(aliceID), "completed orders are deleted")
 
 	println("[SCENARIO] 5. An added interval opens a new group")
 	testing.SetRealm(adminRealm)
 	dca.AddAllowedInterval(cross(cur), 120)
 	testing.SetRealm(bobRealm)
 	dca.CreateOrder(cross(cur), fooPath, barPath, 120, 1000, 1)
-	ok(dca.GetGroupJSON(fooPath+":"+barPath+":120") != "", "120s group exists")
+	_, err := dca.GetGroup(fooPath + ":" + barPath + ":120")
+	ok(err == nil, "120s group exists")
 
 	println("[SCENARIO] 6. Re-adding the 1-minute interval allows it again")
 	testing.SetRealm(adminRealm)
@@ -113,10 +114,24 @@ func main(cur realm) {
 	println("[SCENARIO] done")
 }
 
-func createOrder(cur realm, user runtime.Realm, interval int64, amountPerExecution int64, totalExecutions int64) uint64 {
-	fundAndApprove(cur, user, amountPerExecution*totalExecutions)
+func createOrder(cur realm, user runtime.Realm, interval int64, amountPerExecution int64, executionCount int64) uint64 {
+	fundAndApprove(cur, user, amountPerExecution*executionCount)
 	testing.SetRealm(user)
-	return dca.CreateOrder(cross(cur), fooPath, barPath, interval, amountPerExecution, totalExecutions)
+	return dca.CreateOrder(cross(cur), fooPath, barPath, interval, amountPerExecution, executionCount)
+}
+
+func mustConfig(config *pdca.Config, err error) *pdca.Config {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return config
+}
+
+// orderExists reports whether an order is still stored.
+func orderExists(orderID uint64) bool {
+	_, err := dca.GetOrder(orderID)
+	return err == nil
 }
 
 func fundAndApprove(cur realm, user runtime.Realm, amount int64) {

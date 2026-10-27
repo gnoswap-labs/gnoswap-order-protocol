@@ -11,7 +11,7 @@ var (
 	// ErrOverflow is returned when a result does not fit in int64.
 	ErrOverflow = errors.New("int64 overflow")
 
-	// ErrAccumulatorBackwards is returned when the settlement accumulator
+	// ErrAccumulatorBackwards is returned when the payout accumulator
 	// is below the order's debt.
 	ErrAccumulatorBackwards = errors.New("accumulator moved backwards")
 

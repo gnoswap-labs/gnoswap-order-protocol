@@ -16,7 +16,7 @@ import (
 // A round trades on one direct pool of the pair, chosen at execution time:
 //
 //  1. candidates: existing pools of the pair, one per fee tier, by fee
-//  2. eligibility: the pool's spot tick is within maxTickDeviation of its
+//  2. eligibility: the pool's spot tick is within maxTwapTickDeviation of its
 //     TWAP (skipped when the price guard is off)
 //  3. ranking: the eligible pool whose DrySwap of the full round amount
 //     returns the most output, consuming all input; ties keep the lower fee
@@ -33,27 +33,29 @@ const (
 
 // poolCandidate is one pool of the pair and its evaluation for a round.
 type poolCandidate struct {
-	poolPath string
-	fee      uint32
-	reason   string // why the pool is ineligible; "" when eligible
-	quoted   bool
-	quoteOut int64 // pool output for the full round, before the router fee
+	poolPath         string
+	fee              uint32
+	ineligibleReason string // why the pool is ineligible; "" when eligible
+	isQuoted         bool
+	quotedAmountOut  int64 // pool output for the full round, before the router fee
 }
 
-func (c *poolCandidate) eligible() bool { return c.reason == "" }
+func (c *poolCandidate) isEligible() bool { return c.ineligibleReason == "" }
 
-// candidatePools returns the existing pools of the pair, ordered by fee tier.
-func candidatePools(tokenIn string, tokenOut string) []*poolCandidate {
+// getCandidatePools returns the existing pools of the pair, ordered by fee tier.
+func getCandidatePools(inputToken string, outputToken string) []*poolCandidate {
 	tickSpacings := pool.GetFeeAmountTickSpacings()
+
 	fees := make([]int, 0, len(tickSpacings))
 	for fee := range tickSpacings {
 		fees = append(fees, int(fee))
 	}
+
 	sort.Ints(fees)
 
 	candidates := []*poolCandidate{}
 	for _, fee := range fees {
-		poolPath := pool.GetPoolPath(tokenIn, tokenOut, uint32(fee))
+		poolPath := pool.GetPoolPath(inputToken, outputToken, uint32(fee))
 		if pool.ExistsPoolPath(poolPath) {
 			candidates = append(candidates, &poolCandidate{poolPath: poolPath, fee: uint32(fee)})
 		}
@@ -65,62 +67,65 @@ func candidatePools(tokenIn string, tokenOut string) []*poolCandidate {
 // selectPool evaluates the pair's pools for a round of amountIn
 // and returns the chosen pool (nil if none is eligible) with all candidates.
 // quoteAll quotes every eligible pool, even when only one is eligible.
-func selectPool(config *pdca.Config, tokenIn string, tokenOut string, amountIn int64, quoteAll bool) (*poolCandidate, []*poolCandidate) {
-	candidates := candidatePools(tokenIn, tokenOut)
+func selectPool(config *pdca.Config, inputToken string, outputToken string, amountIn int64, quoteAll bool) (*poolCandidate, []*poolCandidate) {
+	candidates := getCandidatePools(inputToken, outputToken)
 
-	eligible := []*poolCandidate{}
-	for _, c := range candidates {
-		if err := checkPriceWithinTwap(config, c.poolPath); err != nil {
-			c.reason = err.Error()
+	eligibleCandidates := []*poolCandidate{}
+	for _, candidate := range candidates {
+		if err := checkPriceWithinTwap(config, candidate.poolPath); err != nil {
+			candidate.ineligibleReason = err.Error()
 			continue
 		}
-		eligible = append(eligible, c)
+
+		eligibleCandidates = append(eligibleCandidates, candidate)
 	}
 
-	if len(eligible) == 0 {
+	if len(eligibleCandidates) == 0 {
 		return nil, candidates
 	}
 
-	if len(eligible) == 1 && !quoteAll {
-		return eligible[0], candidates
+	if len(eligibleCandidates) == 1 && !quoteAll {
+		return eligibleCandidates[0], candidates
 	}
 
-	var best *poolCandidate
-	for _, c := range eligible {
-		out, err := quoteExactIn(tokenIn, tokenOut, c.fee, amountIn)
+	var bestCandidate *poolCandidate
+
+	for _, candidate := range eligibleCandidates {
+		quotedAmountOut, err := quoteExactIn(inputToken, outputToken, candidate.fee, amountIn)
 		if err != nil {
-			c.reason = err.Error()
+			candidate.ineligibleReason = err.Error()
 			continue
 		}
 
-		c.quoted = true
-		c.quoteOut = out
-		if best == nil || out > best.quoteOut {
-			best = c
+		candidate.isQuoted = true
+		candidate.quotedAmountOut = quotedAmountOut
+
+		if bestCandidate == nil || quotedAmountOut > bestCandidate.quotedAmountOut {
+			bestCandidate = candidate
 		}
 	}
 
-	return best, candidates
+	return bestCandidate, candidates
 }
 
 // selectRoundPool is selectPool for execution. When no pool is eligible,
 // it returns an error listing each candidate's reason.
 func selectRoundPool(config *pdca.Config, group *pdca.Group, amountIn int64) (*poolCandidate, error) {
-	selected, candidates := selectPool(config, group.TokenIn(), group.TokenOut(), amountIn, false)
-	if selected != nil {
-		return selected, nil
+	selectedPool, candidates := selectPool(config, group.InputToken(), group.OutputToken(), amountIn, false)
+	if selectedPool != nil {
+		return selectedPool, nil
 	}
 
 	details := ufmt.Sprintf("groupId(%s)", group.ID())
-	for _, c := range candidates {
-		details += ufmt.Sprintf("; %s: %s", c.poolPath, c.reason)
+	for _, candidate := range candidates {
+		details += ufmt.Sprintf("; %s: %s", candidate.poolPath, candidate.ineligibleReason)
 	}
 
 	return nil, makeErrorWithDetails(errNoEligiblePool, details)
 }
 
 // checkPriceWithinTwap returns an error when the pool's spot tick is more
-// than maxTickDeviation away from its TWAP tick.
+// than maxTwapTickDeviation away from its TWAP tick.
 //
 // Oracle observations store the pre-swap tick at the block time,
 // so a price moved within the current block barely moves the TWAP,
@@ -128,14 +133,14 @@ func selectRoundPool(config *pdca.Config, group *pdca.Group, amountIn int64) (*p
 // Missing oracle history is an error too (fail closed):
 // skipping the check there would reopen the manipulation it prevents.
 func checkPriceWithinTwap(config *pdca.Config, poolPath string) error {
-	window := config.TwapWindow()
-	if window == 0 {
+	twapWindowSeconds := config.TwapWindowSeconds()
+	if twapWindowSeconds == 0 {
 		return nil
 	}
 
-	twapTick, _, err := pool.OracleConsult(poolPath, uint32(window))
+	twapTick, _, err := pool.OracleConsult(poolPath, uint32(twapWindowSeconds))
 	if err != nil {
-		return makeErrorWithDetails(errOracleUnavailable, ufmt.Sprintf("window(%d): %s", window, err.Error()))
+		return makeErrorWithDetails(errOracleUnavailable, ufmt.Sprintf("twapWindowSeconds(%d): %s", twapWindowSeconds, err.Error()))
 	}
 
 	spotTick, err := pool.GetSlot0Tick(poolPath)
@@ -143,10 +148,14 @@ func checkPriceWithinTwap(config *pdca.Config, poolPath string) error {
 		return makeErrorWithDetails(errInvalidPool, err.Error())
 	}
 
-	if deviation := pdca.TickDeviation(spotTick, twapTick); deviation > config.MaxTickDeviation() {
+	tickDeviation := pdca.CalculateTickDeviation(spotTick, twapTick)
+	if tickDeviation > config.MaxTwapTickDeviation() {
 		return makeErrorWithDetails(
 			errPriceDeviation,
-			ufmt.Sprintf("spot tick(%d) twap tick(%d) deviation(%d) > max(%d)", spotTick, twapTick, deviation, config.MaxTickDeviation()),
+			ufmt.Sprintf(
+				"spot tick(%d) twap tick(%d) deviation(%d) > max(%d)",
+				spotTick, twapTick, tickDeviation, config.MaxTwapTickDeviation(),
+			),
 		)
 	}
 
@@ -155,12 +164,12 @@ func checkPriceWithinTwap(config *pdca.Config, poolPath string) error {
 
 // quoteExactIn simulates selling amountIn on the pair's pool of fee tier fee
 // and returns the pool output. It fails unless the whole input is consumed.
-func quoteExactIn(tokenIn string, tokenOut string, fee uint32, amountIn int64) (int64, error) {
-	zeroForOne := tokenIn < tokenOut
-	token0, token1 := tokenIn, tokenOut
+func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn int64) (int64, error) {
+	zeroForOne := inputToken < outputToken
+	token0, token1 := inputToken, outputToken
 	priceLimit := minSqrtRatioPlusOne
 	if !zeroForOne {
-		token0, token1 = tokenOut, tokenIn
+		token0, token1 = outputToken, inputToken
 		priceLimit = maxSqrtRatioMinusOne
 	}
 
@@ -169,20 +178,20 @@ func quoteExactIn(tokenIn string, tokenOut string, fee uint32, amountIn int64) (
 		return 0, err
 	}
 
-	consumed, out := amount0, amount1
+	consumedAmount, outputAmount := amount0, amount1
 	if !zeroForOne {
-		consumed, out = amount1, amount0
+		consumedAmount, outputAmount = amount1, amount0
 	}
 
-	consumedIn, err := strconv.ParseInt(consumed, 10, 64)
+	consumedAmountIn, err := strconv.ParseInt(consumedAmount, 10, 64)
 	if err != nil {
 		return 0, err
 	}
-	if consumedIn != amountIn {
-		return 0, ufmt.Errorf("quote consumed %d of %d input", consumedIn, amountIn)
+	if consumedAmountIn != amountIn {
+		return 0, ufmt.Errorf("quote consumed %d of %d input", consumedAmountIn, amountIn)
 	}
 
-	amountOut, err := strconv.ParseInt(out, 10, 64)
+	amountOut, err := strconv.ParseInt(outputAmount, 10, 64)
 	if err != nil {
 		return 0, err
 	}

@@ -1,6 +1,7 @@
 # DCA order end-to-end lifecycle on an in-process gno.land node:
 # pool setup, order creation, execution quote, permissionless execution and claim,
-# owner-only cancel with refund, and the creation fee guard.
+# keeper claims through ClaimGroupOrders, owner-only cancel with refund,
+# and the creation fee guard.
 #
 # test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin and
 # the foo/bar token owner. user1 owns the DCA order; test1 also acts as keeper.
@@ -89,6 +90,9 @@ stdout 'OK!'
 
 ## user1 receives FOO and approves the DCA escrow
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+# user1 already holds BAR, so payouts update an existing balance entry
+# and the storage delta of a claim shows only what DCA frees.
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_user_addr -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 
 ## Create a 3-round order selling 1000 FOO per minute
@@ -150,17 +154,21 @@ stdout '"type":"RoleRevoked"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func SetTargetFunctionRole -args "gno.land/r/gnoswap/order/dca" -args ExecuteGroup -args 18446744073709551615 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 
-## A keeper settles the group; output goes to the owner without Claim
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SettleGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+## A keeper claims the group's orders; output goes to the owner without Claim,
+## and releasing the executed round's log refunds its storage to the keeper
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1 int\)'
 stdout '\(0 uint64\)'
 stdout '"type":"DCAOrderClaimed"'
-stdout '"type":"DCAGroupSettled"'
+stdout '"type":"DCAGroupOrdersClaimed"'
+stdout '"key":"releasedExecutionLogCount","value":"1"'
+stdout 'STORAGE DELTA:  -[0-9]+ bytes'
+stdout 'STORAGE REFUND: [0-9]+ugnot'
 
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
 stdout '\(99[0-9] int64\)'
 
-## Claim after settlement pays nothing
+## Claim after ClaimGroupOrders pays and releases nothing
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(0 int64\)'
 
@@ -178,24 +186,24 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr
 stdout '\(9000 int64\)'
 
 ## The cancelled order is deleted; its final state is in the DCAOrderCancelled event
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrderJSON(1)"
-stdout '\("" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrder(1)"
+stdout 'GNOSWAP-ORDER-DCA-006'
 
-## The group has no rate left and drops out of the schedule
+## The group has no order amount left and drops out of the schedule
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
-stdout '\("" string\)'
+! stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60'
 
 ## Admin raises the global creation fee; new orders prepay it
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetCreationFeeBps -args 30 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetCreationFeeRate -args 30 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 stdout '"type":"DCAConfigUpdated"'
 
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetCreationFeeBps -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetCreationFeeRate -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout 'OK!'
 
 ## 3000 FOO at 30 bps prepays 9 FOO
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingFee(\"gno.land/r/onbloc/foo.FOO\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingCreationFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(9 int64\)'
