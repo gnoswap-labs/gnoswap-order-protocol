@@ -3,10 +3,10 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
+	plimit "gno.land/p/gnoswap/order/limit/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -55,7 +55,7 @@ func main(cur realm) {
 
 	testing.SetRealm(adminRealm)
 	lo.SetMaxCleanupBatch(cross(cur), 2)
-	eq("2", field(lo.GetConfigJSON(), "maxCleanupBatch"))
+	eq(int64(2), lo.GetConfig().MaxCleanupBatch())
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -111,22 +111,22 @@ func main(cur realm) {
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	eq(0, expired)
 	eq(uint64(2), cursor)
-	eq("ACTIVE", field(lo.GetOrderJSON(firstID), "status"))
-	eq("CANCELLED", field(lo.GetOrderJSON(terminalID), "status"))
-	eq("ACTIVE", field(lo.GetOrderJSON(partialID), "status"))
-	eq("400", field(lo.GetOrderJSON(partialID), "filledInput"))
+	eq(plimit.OrderStatusActive, lo.GetOrder(firstID).Status())
+	eq(plimit.OrderStatusCancelled, lo.GetOrder(terminalID).Status())
+	eq(plimit.OrderStatusActive, lo.GetOrder(partialID).Status())
+	eq(int64(400), lo.GetOrder(partialID).FilledInput())
 	eq(aliceFooBefore-4000, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+3600, foo.BalanceOf(lo.Address()))
 
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), cursor, 1)
 	eq(1, expired)
 	eq(uint64(3), cursor)
-	eq("EXPIRED", field(lo.GetOrderJSON(partialID), "status"))
-	eq("400", field(lo.GetOrderJSON(partialID), "filledInput"))
-	eq("600", field(lo.GetOrderJSON(partialID), "refundedInput"))
-	eq("0", field(lo.GetOrderJSON(partialID), "remainingInput"))
-	eq(intToString(routerNetOutput), field(lo.GetOrderJSON(partialID), "grossOutput"))
-	eq(intToString(fee), field(lo.GetOrderJSON(partialID), "executionFee"))
+	eq(plimit.OrderStatusExpired, lo.GetOrder(partialID).Status())
+	eq(int64(400), lo.GetOrder(partialID).FilledInput())
+	eq(int64(600), lo.GetOrder(partialID).RefundedInput())
+	eq(int64(0), lo.GetOrder(partialID).RemainingInput())
+	eq(routerNetOutput, lo.GetOrder(partialID).GrossOutput())
+	eq(fee, lo.GetOrder(partialID).ExecutionFee())
 	eq(aliceFooBefore-3400, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+3000, foo.BalanceOf(lo.Address()))
 	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
@@ -136,9 +136,9 @@ func main(cur realm) {
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), cursor, 1)
 	eq(1, expired)
 	eq(uint64(0), cursor)
-	eq("EXPIRED", field(lo.GetOrderJSON(lastExpiredID), "status"))
-	eq("2000", field(lo.GetOrderJSON(lastExpiredID), "refundedInput"))
-	eq("0", field(lo.GetOrderJSON(lastExpiredID), "remainingInput"))
+	eq(plimit.OrderStatusExpired, lo.GetOrder(lastExpiredID).Status())
+	eq(int64(2000), lo.GetOrder(lastExpiredID).RefundedInput())
+	eq(int64(0), lo.GetOrder(lastExpiredID).RemainingInput())
 	eq(aliceFooBefore-1400, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), lastExpiredID, 10)
@@ -147,8 +147,12 @@ func main(cur realm) {
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), 0, 0)
 	eq(0, expired)
 	eq(uint64(0), cursor)
-	eq("1,2,3,4", lo.GetOrderIDs(0, 10))
-	eq("1,2,3,4", lo.GetOrderIDsByOwner(aliceAddr, 0, 10))
+	orders := lo.GetOrders()
+	ownerOrders := lo.GetOrdersByOwner()
+	eq(4, orders.Size())
+	eq(4, ownerOrders.Size())
+	eq(uint64(4), orders.Get(plimit.OrderKey(lastExpiredID)).(*plimit.Order).ID())
+	eq(lastExpiredID, ownerOrders.Get(plimit.OwnerOrderKey(aliceAddr, lastExpiredID)).(uint64))
 }
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {
@@ -190,24 +194,6 @@ func tokenFaucet(cur realm, tokenPath string, to address) {
 	} else if tokenPath == barPath {
 		bar.Transfer(cross(cur), to, amount)
 	}
-}
-
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
-}
-
-func intToString(value int64) string {
-	return ufmt.Sprintf("%d", value)
 }
 
 func eq(want, got any) {

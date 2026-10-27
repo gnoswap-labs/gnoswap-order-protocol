@@ -72,7 +72,7 @@ Admin or governance can update these parameters:
 | `SetOrderDeadlines` | 300–2,592,000 seconds | `minDuration >= 300`, `maxDuration <= 2,592,000`, and `minDuration <= maxDuration`; applies to new orders. |
 | `SetMaxCleanupBatch` | 100 records | 1–500; caps records examined by later cleanup calls. |
 
-Slippage is bounded to 0–1,000 bps. Read-only ID queries cap each page at 100. Reactivating the same implementation preserves configuration and existing order state; initialization creates only missing store keys.
+Slippage is bounded to 0–1,000 bps. Read-only trees let callers choose their own iteration bounds and page size. Reactivating the same implementation preserves configuration and existing order state; initialization creates only missing store keys.
 
 ## Public API
 
@@ -95,10 +95,10 @@ func SetMaxCleanupBatch(cur realm, maxOrders int64)
 func UpgradeImpl(cur realm, packagePath string)
 func GetImplementationPackagePath() string
 
-func GetOrderJSON(orderID uint64) string
-func GetConfigJSON() string
-func GetOrderIDs(startAfterID uint64, count int) string
-func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
+func GetOrder(orderID uint64) *plimit.Order
+func GetConfig() *plimit.Config
+func GetOrders() *rotree.ReadOnlyTree
+func GetOrdersByOwner() *rotree.ReadOnlyTree
 ```
 
 `expiredAt` is a Unix timestamp in seconds. IDs are `uint64`; token amounts, fee rates, and timestamps are `int64`. Execution requires an explicit positive amount:
@@ -111,17 +111,17 @@ This is a breaking proxy ABI change: callers must pass both strings to every fil
 
 ### Queries and pagination
 
-- `GetOrderJSON` returns `""` for an unknown ID. Otherwise it includes the stored order terms, fee-rate snapshot, status, `filledInput`, `refundedInput`, `remainingInput`, `grossOutput`, `executionFee`, and cumulative `userOutput`; a backend can use these terms to calculate the per-fill minimum. It includes neither `feeRecipient` nor a stored route. `active` checks status, deadline, and remaining input; `expired` means the deadline has passed, whether or not cleanup has run.
-- `GetConfigJSON` returns the current `executionFeeBps`, `feeRecipient`, duration bounds, and cleanup limit. Read `feeRecipient` here instead of from order JSON; it describes the current destination for future fee transfers, not a historical destination.
-- JSON numbers, including IDs and timestamps, are strings to preserve 64-bit precision in clients; boolean flags are JSON booleans.
-- ID getters return comma-separated IDs strictly greater than `startAfterID`, in numeric order, including terminal history. Start at 0, then pass the last returned ID. Nonpositive counts return `""`; counts above 100 are clamped.
+- `GetOrder` returns `nil` for an unknown ID, otherwise a detached copy of the stored [`Order`](../contracts/p/gnoswap/order/limit/v0/order.gno), including terminal history. Its methods expose order terms, fee-rate snapshot, status, and cumulative accounting. Use `GetMinimumOutput(amountIn)` for the per-fill minimum, `IsActive(now)` / `IsExpired(now)` for time-dependent state, and `GrossOutput() - ExecutionFee()` for cumulative owner output. Neither the fee recipient nor routing plans are stored per order.
+- `GetConfig` returns a detached copy of the current [`Config`](../contracts/p/gnoswap/order/limit/v0/config.gno). Read `FeeRecipient()` here for the destination of future fee transfers, not historical payments. Mutating a returned order or configuration cannot modify stored state.
+- `GetOrders` returns a live `rotree.ReadOnlyTree` view keyed by `plimit.OrderKey(id)`, with detached `*plimit.Order` values. Reads and iteration clone entries lazily; no full-tree copy is made. Tree mutation is rejected.
+- `GetOrdersByOwner` returns the global read-only index: `plimit.OwnerOrderKey(owner, id)` maps to a `uint64` order ID. Iterate from `plimit.OwnerOrderKey(owner, cursor)` to `plimit.PrefixEnd(plimit.OwnerOrderPrefix(owner))`, skip IDs at or below the cursor, and stop after the caller's chosen page size. Terminal orders remain in both trees. Object and tree getters do not serialize JSON or comma-separated IDs.
 - Cleanup examines at most `min(maxOrders, maxCleanupBatch)` records, including terminal and unexpired orders. It returns a nonzero `nextCursor` while more records remain, and 0 when exhausted. Continue when the cursor is nonzero even if `expired` is zero.
 
 ### Events and errors
 
 Order events are `LimitOrderCreated`, `LimitOrderFilled`, `LimitOrderCompleted`, `LimitOrderCancelled`, and `LimitOrderExpired`. All include immediate-caller context (`prevAddr`, `prevRealm`); the order owner is a separate field. Creation, completion, and refund events do not imply a fixed route. Fill events include the exact supplied `routeArr` and `quoteArr` strings and distinguish Router-net output, owner output, and incremental fee; they report the complete routing plan. Terminal events include final accounting. Configuration changes emit `LimitOrderConfigUpdated` with `key`, `prevValue`, and `newValue`.
 
-`LimitOrderCreated` includes the order's snapshotted `feeBps`, but no `feeRecipient`. Recipient changes emit `LimitOrderConfigUpdated` with `key: "feeRecipient"` and the old/new address strings in `prevValue`/`newValue`. Consumers that previously read a recipient from order JSON or creation events must use `GetConfigJSON` for the current setting; actual token transfer events identify historical payment destinations.
+`LimitOrderCreated` includes the order's snapshotted `feeBps`, but no `feeRecipient`. Recipient changes emit `LimitOrderConfigUpdated` with `key: "feeRecipient"` and the old/new address strings in `prevValue`/`newValue`. Use `GetConfig().FeeRecipient()` for the current setting; actual token transfer events identify historical payment destinations.
 
 Limit-order errors use stable `[GNOSWAP-ORDER-LIMIT-NNN]` codes for order-specific failures. Route and pool validation errors retain their original Router messages/codes rather than being translated to a Limit route error. Expected internal failures return errors; entry points panic with their string messages. Dependency errors, including access-control errors, may retain their original format. See the [domain](../contracts/p/gnoswap/order/limit/v0/errors.gno), [implementation](../contracts/r/gnoswap/order/limit/impl/v0/errors.gno), and [proxy](../contracts/r/gnoswap/order/limit/errors.gno) error definitions.
 
@@ -139,11 +139,11 @@ tests/integration/testdata/limit_lifecycle.txtar
 
 The pure-domain tests cover proportional rounding, cumulative fee boundaries, overflow, expiry, refund-once behavior, and numeric/owner key ordering. Proxy tests cover store write authorization, extension isolation, and implementation upgrades.
 
-Eight filetests in `tests/scenario/limit/` cover the order lifecycle and balances (including registered factory tokens, fee snapshots/configuration authorization, and same-version upgrades), bounded expiry cleanup and history pagination, slippage in both directions, backend-supplied single-route execution in `limit_order_injected_route_filetest.gno`, and multi-hop/split execution (including a mixed direct-plus-two-hop plan) in `limit_order_multi_route_filetest.gno`. Assertions panic on failure.
+Eight filetests in `tests/scenario/limit/` cover the order lifecycle and balances (including registered factory tokens, fee snapshots/configuration authorization, and same-version upgrades), bounded expiry cleanup, typed getter mutation isolation and owner-index pagination, slippage in both directions, backend-supplied single-route execution in `limit_order_injected_route_filetest.gno`, and multi-hop/split execution (including a mixed direct-plus-two-hop plan) in `limit_order_multi_route_filetest.gno`. Assertions panic on failure.
 
 The basic lifecycle scenario changes the global recipient after order creation and again between partial fills of the same order. Exact recipient and owner balances verify the transfer-time lookup and unchanged cumulative fee accounting. Unauthorized, empty-address, and malformed-address updates are rejected without changing configuration. The node lifecycle fixture also verifies setter authorization and a fee payment to the new recipient for an already-created order.
 
-The node lifecycle fixture at `tests/integration/testdata/limit_lifecycle.txtar` submits real local transactions and checks the revised ABI, typed results, exact supplied `routeArr` and `quoteArr` in fill events, partial-fill payout, owner-only cancellation and refunds, fee snapshots across configuration changes and upgrades, paged history, and rollback/refund after a minimum-output rejection. Live fills enforce the owner-net minimum through the Router, require the full requested input, verify custody balance deltas, and clear Router allowance; an external Router quote does not guarantee that the routing plan remains executable.
+The node lifecycle fixture at `tests/integration/testdata/limit_lifecycle.txtar` submits real local transactions and checks the revised ABI, typed getters and read-only history trees, exact supplied `routeArr` and `quoteArr` in fill events, partial-fill payout, owner-only cancellation and refunds, fee snapshots across configuration changes and upgrades, and rollback/refund after a minimum-output rejection. Live fills enforce the owner-net minimum through the Router, require the full requested input, verify custody balance deltas, and clear Router allowance; an external Router quote does not guarantee that the routing plan remains executable.
 
 ```sh
 make test-integration TEST=order_limit_lifecycle
@@ -151,4 +151,4 @@ make test-integration TEST=order_limit_lifecycle
 
 ## Deployment
 
-No external-chain deployment workflow is included. With compatible GnoSwap dependencies available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Verify `GetImplementationPackagePath()` and `GetConfigJSON()`, registered tokens and pools, and the configured `feeRecipient` before accepting deposits. Its initial value is the DevOps address; use `SetFeeRecipient` to select a different destination. Users must approve the proxy address, not an implementation address.
+No external-chain deployment workflow is included. With compatible GnoSwap dependencies available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Verify `GetImplementationPackagePath()` and `GetConfig()`, registered tokens and pools, and the configured `FeeRecipient()` before accepting deposits. Its initial value is the DevOps address; use `SetFeeRecipient` to select a different destination. Users must approve the proxy address, not an implementation address.

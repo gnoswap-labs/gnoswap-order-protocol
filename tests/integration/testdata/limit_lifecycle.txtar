@@ -1,8 +1,9 @@
-# Public limit-order ABI, escrow settlement, fee snapshots and paged history
+# Public limit-order ABI, escrow settlement, fee snapshots and read-only history
 # against an in-process gno.land node. test1 owns the tokens and LP; user1 owns
 # the orders. test1 also executes orders without a keeper service.
 
 loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
 loadpkg gno.land/p/onbloc/json/v0
 loadpkg gno.land/p/nt/ownable/v0
@@ -68,15 +69,15 @@ stdout '"type":"LimitOrderCreated"'
 stderr 'unauthorized'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderConfigUpdated"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
-stdout 'feeBps\\":\\"50'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FeeBps()"
+stdout '\(50 int64\)'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetFeeRecipient -args $fee_recipient_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetFeeRecipient -args $fee_recipient_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"key":"key","value":"feeRecipient"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfigJSON()"
-stdout 'feeRecipient\\":\\"'$fee_recipient_user_addr
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().FeeRecipient().String() == \"$fee_recipient_user_addr\""
+stdout '\(true bool\)'
 
 # A permissionless execution uses typed int64 results and pays the owner now.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
@@ -98,14 +99,14 @@ stdout '\(600 int64\)'
 stdout '"type":"LimitOrderCancelled"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(9600 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
-stdout 'status\\":\\"CANCELLED'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Status().String()"
+stdout '\("CANCELLED" string\)'
 
 # New order snapshots the changed fee; a same-version upgrade keeps the policy.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
-stdout 'feeBps\\":\\"20'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).FeeBps()"
+stdout '\(20 int64\)'
 
 
 # Router-side failures must roll back the temporary allowance and escrow.
@@ -124,20 +125,19 @@ stdout '\(0 int64\)'
 stderr 'GNOSWAP-ROUTER-014'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
-stdout 'filledInput\\":\\"0'
-stdout 'executionFee\\":\\"0'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).FilledInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).ExecutionFee()"
+stdout '\(0 int64\)'
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1000 int64\)'
 
-# History remains queryable, with stable cursor pages rather than raw trees.
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderIDsByOwner(\"$user1_user_addr\", 0, 1)"
-stdout '\("1" string\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderIDsByOwner(\"$user1_user_addr\", 1, 1)"
-stdout '\("2" string\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderIDsByOwner(\"$user1_user_addr\", 2, 1)"
-stdout '\("" string\)'
+# Terminal history remains available through the read-only order and owner trees.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(2 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(2 int\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(0 int64\)'
 
@@ -152,11 +152,14 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(8600 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(3)"
-stdout 'filledInput\\":\\"0'
-stdout 'grossOutput\\":\\"0'
-stdout 'executionFee\\":\\"0'
-stdout 'remainingInput\\":\\"1000'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(3).FilledInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(3).GrossOutput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(3).ExecutionFee()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(3).RemainingInput()"
+stdout '\(1000 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"

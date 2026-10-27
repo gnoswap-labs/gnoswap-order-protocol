@@ -8,6 +8,7 @@ import (
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	"gno.land/p/gnoswap/store/v1"
 	"gno.land/p/gnoswap/version_manager/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -93,12 +94,10 @@ func (*stubLimitOrder) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {}
 
 func (*stubLimitOrder) SetFeeRecipient(_ int, rlm realm, recipient address) {}
 
-func (*stubLimitOrder) GetOrderJSON(orderID uint64) string { return "" }
+func (*stubLimitOrder) GetOrder(orderID uint64) *plimit.Order { return nil }
 
-func (*stubLimitOrder) GetConfigJSON() string { return "" }
+func (*stubLimitOrder) GetConfig() *plimit.Config { return nil }
 
-func (*stubLimitOrder) GetOrderIDs(startAfterID uint64, count int) string { return "" }
+func (*stubLimitOrder) GetOrders() *rotree.ReadOnlyTree { return nil }
 
-func (*stubLimitOrder) GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string {
-	return ""
-}
+func (*stubLimitOrder) GetOrdersByOwner() *rotree.ReadOnlyTree { return nil }

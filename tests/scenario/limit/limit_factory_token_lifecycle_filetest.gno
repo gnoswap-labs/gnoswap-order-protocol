@@ -3,7 +3,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -130,9 +129,8 @@ func main(cur realm) {
 	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
 	eq(int64(0), inputToken.Allowance(aliceAddr, lo.Address()))
 	eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
-	eq(inputTokenKey, field(lo.GetOrderJSON(forwardOrderID), "tokenIn"))
-	eq(outputTokenKey, field(lo.GetOrderJSON(forwardOrderID), "tokenOut"))
-	eq("1", lo.GetOrderIDs(0, 10))
+	eq(inputTokenKey, lo.GetOrder(forwardOrderID).TokenIn())
+	eq(outputTokenKey, lo.GetOrder(forwardOrderID).TokenOut())
 
 	aliceOutputBeforeFill := outputToken.BalanceOf(aliceAddr)
 	devopsOutputBeforeFill := outputToken.BalanceOf(devopsAddr)
@@ -151,13 +149,12 @@ func main(cur realm) {
 	eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
 	eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
 
-	orderJSON := lo.GetOrderJSON(forwardOrderID)
-	eq("ACTIVE", field(orderJSON, "status"))
-	eq("400", field(orderJSON, "filledInput"))
-	eq("600", field(orderJSON, "remainingInput"))
-	eq(intToString(routerOutput), field(orderJSON, "grossOutput"))
-	eq(intToString(fee), field(orderJSON, "executionFee"))
-
+	order := lo.GetOrder(forwardOrderID)
+	eq("ACTIVE", order.Status().String())
+	eq(int64(400), order.FilledInput())
+	eq(int64(600), order.RemainingInput())
+	eq(routerOutput, order.GrossOutput())
+	eq(fee, order.ExecutionFee())
 	testing.SetRealm(aliceRealm)
 	refundIn := lo.CancelOrder(cross(cur), forwardOrderID)
 	eq(int64(600), refundIn)
@@ -166,12 +163,11 @@ func main(cur realm) {
 	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
 	eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
 	eq(devopsOutputBeforeFill+fee, outputToken.BalanceOf(devopsAddr))
-	orderJSON = lo.GetOrderJSON(forwardOrderID)
-	eq("CANCELLED", field(orderJSON, "status"))
-	eq("400", field(orderJSON, "filledInput"))
-	eq("600", field(orderJSON, "refundedInput"))
-	eq("0", field(orderJSON, "remainingInput"))
-
+	order = lo.GetOrder(forwardOrderID)
+	eq("CANCELLED", order.Status().String())
+	eq(int64(400), order.FilledInput())
+	eq(int64(600), order.RefundedInput())
+	eq(int64(0), order.RemainingInput())
 	inputBalanceBefore = inputToken.BalanceOf(aliceAddr)
 	outputBalanceBefore = outputToken.BalanceOf(aliceAddr)
 	inputEscrowBefore = inputToken.BalanceOf(lo.Address())
@@ -187,9 +183,8 @@ func main(cur realm) {
 	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
 	eq(int64(0), outputToken.Allowance(aliceAddr, lo.Address()))
 	eq(int64(0), inputToken.Allowance(aliceAddr, lo.Address()))
-	eq(outputTokenKey, field(lo.GetOrderJSON(reverseOrderID), "tokenIn"))
-	eq(inputTokenKey, field(lo.GetOrderJSON(reverseOrderID), "tokenOut"))
-	eq("1,2", lo.GetOrderIDs(0, 10))
+	eq(outputTokenKey, lo.GetOrder(reverseOrderID).TokenIn())
+	eq(inputTokenKey, lo.GetOrder(reverseOrderID).TokenOut())
 
 	aliceInputBeforeReverseFill := inputToken.BalanceOf(aliceAddr)
 	devopsInputBeforeReverseFill := inputToken.BalanceOf(devopsAddr)
@@ -215,13 +210,13 @@ func main(cur realm) {
 	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
 	eq(aliceInputBeforeReverseFill+reverseRouterOutput-reverseFee, inputToken.BalanceOf(aliceAddr))
 	eq(devopsInputBeforeReverseFill+reverseFee, inputToken.BalanceOf(devopsAddr))
-	orderJSON = lo.GetOrderJSON(reverseOrderID)
-	eq("CANCELLED", field(orderJSON, "status"))
-	eq("300", field(orderJSON, "filledInput"))
-	eq("700", field(orderJSON, "refundedInput"))
-	eq("0", field(orderJSON, "remainingInput"))
-	eq(intToString(reverseRouterOutput), field(orderJSON, "grossOutput"))
-	eq(intToString(reverseFee), field(orderJSON, "executionFee"))
+	order = lo.GetOrder(reverseOrderID)
+	eq("CANCELLED", order.Status().String())
+	eq(int64(300), order.FilledInput())
+	eq(int64(700), order.RefundedInput())
+	eq(int64(0), order.RemainingInput())
+	eq(reverseRouterOutput, order.GrossOutput())
+	eq(reverseFee, order.ExecutionFee())
 }
 
 func mustMint(ledger *grc20.PrivateLedger, owner address, amount int64) {
@@ -262,29 +257,11 @@ func assertInvalidRegistryOrderNoEffects(
 	eq(outputEscrow, outputToken.BalanceOf(lo.Address()))
 	eq(inputAllowance, inputToken.Allowance(owner, lo.Address()))
 	eq(outputAllowance, outputToken.Allowance(owner, lo.Address()))
-	eq("", lo.GetOrderIDs(0, 100))
+	eq(true, lo.GetOrder(1) == nil)
 }
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {
 	return cumulativeOutput * feeBps / 10000
-}
-
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
-}
-
-func intToString(value int64) string {
-	return ufmt.Sprintf("%d", value)
 }
 
 func eq(want, got any) {

@@ -1,25 +1,28 @@
 package limit
 
-// GetOrderJSON returns an order as JSON, including terminal orders,
-// or "" if it does not exist.
-func GetOrderJSON(orderID uint64) string {
-	return getImplementation().GetOrderJSON(orderID)
+import (
+	plimit "gno.land/p/gnoswap/order/limit/v0"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
+)
+
+// GetOrder returns a detached order, including terminal history, or nil if absent.
+func GetOrder(orderID uint64) *plimit.Order {
+	return getImplementation().GetOrder(orderID)
 }
 
-// GetConfigJSON returns the configuration as JSON.
-func GetConfigJSON() string {
-	return getImplementation().GetConfigJSON()
+// GetConfig returns a detached copy of the current global configuration.
+func GetConfig() *plimit.Config {
+	return getImplementation().GetConfig()
 }
 
-// GetOrderIDs returns up to count comma-separated order IDs, including
-// terminal orders, ascending and greater than startAfterID
-// (0 starts from the first). Page by passing the last returned ID.
-func GetOrderIDs(startAfterID uint64, count int) string {
-	return getImplementation().GetOrderIDs(startAfterID, count)
+// GetOrders returns a live read-only view keyed by OrderKey.
+// Each order read from the view is detached from stored state.
+func GetOrders() *rotree.ReadOnlyTree {
+	return getImplementation().GetOrders()
 }
 
-// GetOrderIDsByOwner returns up to count comma-separated order IDs of owner,
-// including terminal orders. Page as GetOrderIDs.
-func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string {
-	return getImplementation().GetOrderIDsByOwner(owner, startAfterID, count)
+// GetOrdersByOwner returns the read-only OwnerOrderKey -> orderID index.
+// Callers iterate an owner's OwnerOrderPrefix range and choose their page size.
+func GetOrdersByOwner() *rotree.ReadOnlyTree {
+	return getImplementation().GetOrdersByOwner()
 }

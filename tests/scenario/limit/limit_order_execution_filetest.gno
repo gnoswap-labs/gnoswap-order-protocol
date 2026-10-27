@@ -3,10 +3,10 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
+	plimit "gno.land/p/gnoswap/order/limit/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -61,7 +61,7 @@ func main(cur realm) {
 	lo.SetExecutionFeeBps(cross(cur), 30)
 	lo.SetOrderDeadlines(cross(cur), 600, 86400)
 	lo.SetMaxCleanupBatch(cross(cur), 7)
-	assertConfig("30", "600", "86400", "7")
+	assertConfig(30, 600, 86400, 7)
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -74,12 +74,11 @@ func main(cur realm) {
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 	eq(uint64(1), oldOrderID)
-	eq("30", field(lo.GetOrderJSON(oldOrderID), "feeBps"))
-	ok(!strings.Contains(lo.GetOrderJSON(oldOrderID), `"poolPath"`), "order JSON must not store a fixed pool")
+	eq(int64(30), lo.GetOrder(oldOrderID).FeeBps())
 
 	testing.SetRealm(adminRealm)
 	lo.SetExecutionFeeBps(cross(cur), 10)
-	assertConfig("10", "600", "86400", "7")
+	assertConfig(10, 600, 86400, 7)
 	testing.SetRealm(bobRealm)
 	foo.Approve(cross(cur), lo.Address(), 1000)
 	bobFooBefore := foo.BalanceOf(bobAddr)
@@ -89,7 +88,7 @@ func main(cur realm) {
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 	eq(uint64(2), newOrderID)
-	eq("10", field(lo.GetOrderJSON(newOrderID), "feeBps"))
+	eq(int64(10), lo.GetOrder(newOrderID).FeeBps())
 	eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
 
 	// Invalid fills leave escrow and both orders unchanged.
@@ -108,8 +107,8 @@ func main(cur realm) {
 	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(escrowBeforeInvalid, foo.BalanceOf(lo.Address()))
-	eq("0", field(lo.GetOrderJSON(oldOrderID), "filledInput"))
-	eq("0", field(lo.GetOrderJSON(newOrderID), "filledInput"))
+	eq(int64(0), lo.GetOrder(oldOrderID).FilledInput())
+	eq(int64(0), lo.GetOrder(newOrderID).FilledInput())
 
 	testing.SetRealm(aliceRealm)
 	// Dependency-owned admin errors are checked for denial and unchanged policy/state without pinning their wording.
@@ -125,9 +124,9 @@ func main(cur realm) {
 	aborts(cur, "", func() {
 		lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
 	})
-	assertConfig("10", "600", "86400", "7")
-	eq("30", field(lo.GetOrderJSON(oldOrderID), "feeBps"))
-	eq("10", field(lo.GetOrderJSON(newOrderID), "feeBps"))
+	assertConfig(10, 600, 86400, 7)
+	eq(int64(30), lo.GetOrder(oldOrderID).FeeBps())
+	eq(int64(10), lo.GetOrder(newOrderID).FeeBps())
 	testing.SetRealm(keeperRealm)
 
 	// A partial execution establishes live state before a same-version upgrade.
@@ -137,25 +136,27 @@ func main(cur realm) {
 	eq(aliceBarBefore+oldOutput1-oldFee1, bar.BalanceOf(aliceAddr))
 	eq(devopsBarBefore+oldFee1, bar.BalanceOf(devopsAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	oldPartialJSON := lo.GetOrderJSON(oldOrderID)
-	eq("ACTIVE", field(oldPartialJSON, "status"))
-	eq("400", field(oldPartialJSON, "filledInput"))
-	eq("600", field(oldPartialJSON, "remainingInput"))
-	eq(intToString(oldOutput1), field(oldPartialJSON, "grossOutput"))
-	eq(intToString(oldFee1), field(oldPartialJSON, "executionFee"))
-	eq(intToString(oldOutput1-oldFee1), field(oldPartialJSON, "userOutput"))
+	oldPartial := lo.GetOrder(oldOrderID)
+	eq(plimit.OrderStatusActive, oldPartial.Status())
+	eq(int64(400), oldPartial.FilledInput())
+	eq(int64(600), oldPartial.RemainingInput())
+	eq(oldOutput1, oldPartial.GrossOutput())
+	eq(oldFee1, oldPartial.ExecutionFee())
+	eq(oldOutput1-oldFee1, oldPartial.GrossOutput()-oldPartial.ExecutionFee())
 
 	testing.SetRealm(adminRealm)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
-	assertConfig("10", "600", "86400", "7")
-	oldAfterUpgrade := lo.GetOrderJSON(oldOrderID)
-	eq("ACTIVE", field(oldAfterUpgrade, "status"))
-	eq("400", field(oldAfterUpgrade, "filledInput"))
-	eq("600", field(oldAfterUpgrade, "remainingInput"))
-	eq("30", field(oldAfterUpgrade, "feeBps"))
-	eq(intToString(oldOutput1), field(oldAfterUpgrade, "grossOutput"))
-	eq(intToString(oldFee1), field(oldAfterUpgrade, "executionFee"))
-	eq("1,2", lo.GetOrderIDs(0, 10))
+	assertConfig(10, 600, 86400, 7)
+	oldAfterUpgrade := lo.GetOrder(oldOrderID)
+	eq(plimit.OrderStatusActive, oldAfterUpgrade.Status())
+	eq(int64(400), oldAfterUpgrade.FilledInput())
+	eq(int64(600), oldAfterUpgrade.RemainingInput())
+	eq(int64(30), oldAfterUpgrade.FeeBps())
+	eq(oldOutput1, oldAfterUpgrade.GrossOutput())
+	eq(oldFee1, oldAfterUpgrade.ExecutionFee())
+	orders := lo.GetOrders()
+	eq(oldOrderID, orders.Get(plimit.OrderKey(oldOrderID)).(*plimit.Order).ID())
+	eq(newOrderID, orders.Get(plimit.OrderKey(newOrderID)).(*plimit.Order).ID())
 
 	// Finish the old order at its snapshotted fee, then execute the new-fee order.
 	testing.SetRealm(keeperRealm)
@@ -167,11 +168,11 @@ func main(cur realm) {
 	eq(aliceBarBefore+oldGross-oldTotalFee, bar.BalanceOf(aliceAddr))
 	eq(devopsBarBefore+oldTotalFee, bar.BalanceOf(devopsAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	eq("EXECUTED", field(lo.GetOrderJSON(oldOrderID), "status"))
-	eq("30", field(lo.GetOrderJSON(oldOrderID), "feeBps"))
-	eq(intToString(oldGross), field(lo.GetOrderJSON(oldOrderID), "grossOutput"))
-	eq(intToString(oldTotalFee), field(lo.GetOrderJSON(oldOrderID), "executionFee"))
-	eq(intToString(oldGross-oldTotalFee), field(lo.GetOrderJSON(oldOrderID), "userOutput"))
+	eq(plimit.OrderStatusExecuted, lo.GetOrder(oldOrderID).Status())
+	eq(int64(30), lo.GetOrder(oldOrderID).FeeBps())
+	eq(oldGross, lo.GetOrder(oldOrderID).GrossOutput())
+	eq(oldTotalFee, lo.GetOrder(oldOrderID).ExecutionFee())
+	eq(oldGross-oldTotalFee, lo.GetOrder(oldOrderID).GrossOutput()-lo.GetOrder(oldOrderID).ExecutionFee())
 
 	newInput, newOutput := lo.ExecuteOrder(cross(cur), newOrderID, 1000, routeArr, "100")
 	eq(int64(1000), newInput)
@@ -180,12 +181,13 @@ func main(cur realm) {
 	eq(bobBarBefore+newOutput-newFee, bar.BalanceOf(bobAddr))
 	eq(devopsBarBefore+oldTotalFee+newFee, bar.BalanceOf(devopsAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	eq("EXECUTED", field(lo.GetOrderJSON(newOrderID), "status"))
-	eq("10", field(lo.GetOrderJSON(newOrderID), "feeBps"))
-	eq(intToString(newOutput), field(lo.GetOrderJSON(newOrderID), "grossOutput"))
-	eq(intToString(newFee), field(lo.GetOrderJSON(newOrderID), "executionFee"))
-	eq("1", lo.GetOrderIDsByOwner(aliceAddr, 0, 10))
-	eq("2", lo.GetOrderIDsByOwner(bobAddr, 0, 10))
+	eq(plimit.OrderStatusExecuted, lo.GetOrder(newOrderID).Status())
+	eq(int64(10), lo.GetOrder(newOrderID).FeeBps())
+	eq(newOutput, lo.GetOrder(newOrderID).GrossOutput())
+	eq(newFee, lo.GetOrder(newOrderID).ExecutionFee())
+	ownerOrders := lo.GetOrdersByOwner()
+	eq(oldOrderID, ownerOrders.Get(plimit.OwnerOrderKey(aliceAddr, oldOrderID)).(uint64))
+	eq(newOrderID, ownerOrders.Get(plimit.OwnerOrderKey(bobAddr, newOrderID)).(uint64))
 
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-011]", func() {
 		lo.ExecuteOrder(cross(cur), oldOrderID, 1, routeArr, "100")
@@ -239,41 +241,17 @@ func feeFor(cumulativeOutput int64, feeBps int64) int64 {
 	return cumulativeOutput * feeBps / 10000
 }
 
-func assertConfig(feeBps string, minDuration string, maxDuration string, maxBatch string) {
-	config := lo.GetConfigJSON()
-	eq(feeBps, field(config, "executionFeeBps"))
-	eq(minDuration, field(config, "minOrderDuration"))
-	eq(maxDuration, field(config, "maxOrderDuration"))
-	eq(maxBatch, field(config, "maxCleanupBatch"))
-}
-
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
-}
-
-func intToString(value int64) string {
-	return ufmt.Sprintf("%d", value)
+func assertConfig(feeBps int64, minDuration int64, maxDuration int64, maxBatch int64) {
+	config := lo.GetConfig()
+	eq(feeBps, config.ExecutionFeeBps())
+	eq(minDuration, config.MinOrderDuration())
+	eq(maxDuration, config.MaxOrderDuration())
+	eq(maxBatch, config.MaxCleanupBatch())
 }
 
 func eq(want, got any) {
 	if want != got {
 		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func ok(condition bool, message string) {
-	if !condition {
-		panic("assertion failed: " + message)
 	}
 }
 

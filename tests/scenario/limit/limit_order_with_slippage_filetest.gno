@@ -3,7 +3,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -73,14 +72,13 @@ func main(cur realm) {
 	)
 	eq(uint64(1), slippageOrderID)
 	eq(aliceFooBefore-10000, foo.BalanceOf(aliceAddr))
-	orderJSON := lo.GetOrderJSON(slippageOrderID)
-	eq("10000", field(orderJSON, "amountIn"))
-	eq("9500", field(orderJSON, "minAmountOut"))
-	eq("100", field(orderJSON, "slippageBps"))
-	eq(fooPath, field(orderJSON, "tokenIn"))
-	eq(barPath, field(orderJSON, "tokenOut"))
-	eq("50", field(orderJSON, "feeBps"))
-
+	order := lo.GetOrder(slippageOrderID)
+	eq(int64(10000), order.AmountIn())
+	eq(int64(9500), order.MinAmountOut())
+	eq(int64(100), order.SlippageBps())
+	eq(fooPath, order.TokenIn())
+	eq(barPath, order.TokenOut())
+	eq(int64(50), order.FeeBps())
 	testing.SetRealm(keeperRealm)
 	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), slippageOrderID, 10000, forwardRouteArr, "100")
 	eq(int64(10000), actualInput)
@@ -92,14 +90,13 @@ func main(cur realm) {
 	eq(aliceFooBefore-10000, foo.BalanceOf(aliceAddr))
 	eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 
-	orderJSON = lo.GetOrderJSON(slippageOrderID)
-	eq("EXECUTED", field(orderJSON, "status"))
-	eq("50", field(orderJSON, "feeBps"))
-	eq("10000", field(orderJSON, "filledInput"))
-	eq(intToString(routerNetOutput), field(orderJSON, "grossOutput"))
-	eq(intToString(fee), field(orderJSON, "executionFee"))
-	eq(intToString(routerNetOutput-fee), field(orderJSON, "userOutput"))
-
+	order = lo.GetOrder(slippageOrderID)
+	eq("EXECUTED", order.Status().String())
+	eq(int64(50), order.FeeBps())
+	eq(int64(10000), order.FilledInput())
+	eq(routerNetOutput, order.GrossOutput())
+	eq(fee, order.ExecutionFee())
+	eq(routerNetOutput-fee, order.GrossOutput()-order.ExecutionFee())
 	testing.SetRealm(aliceRealm)
 	aliceFooBeforeReverse := foo.BalanceOf(aliceAddr)
 	aliceBarBeforeReverse := bar.BalanceOf(aliceAddr)
@@ -123,13 +120,12 @@ func main(cur realm) {
 	eq(keeperFooBeforeReverse, foo.BalanceOf(keeperAddr))
 	eq(barEscrowBeforeReverse, bar.BalanceOf(lo.Address()))
 
-	orderJSON = lo.GetOrderJSON(reverseOrderID)
-	eq("EXECUTED", field(orderJSON, "status"))
-	eq("50", field(orderJSON, "feeBps"))
-	eq("1000", field(orderJSON, "filledInput"))
-	eq(intToString(reverseRouterOutput), field(orderJSON, "grossOutput"))
-	eq(intToString(reverseFee), field(orderJSON, "executionFee"))
-
+	order = lo.GetOrder(reverseOrderID)
+	eq("EXECUTED", order.Status().String())
+	eq(int64(50), order.FeeBps())
+	eq(int64(1000), order.FilledInput())
+	eq(reverseRouterOutput, order.GrossOutput())
+	eq(reverseFee, order.ExecutionFee())
 	testing.SetRealm(aliceRealm)
 	fooBeforeExactOrder := foo.BalanceOf(aliceAddr)
 	exactOrderID := lo.CreateOrder(
@@ -154,7 +150,7 @@ func main(cur realm) {
 		"",
 	)
 
-	eq("10000", field(lo.GetOrderJSON(exactOrderID), "remainingInput"))
+	eq(int64(10000), lo.GetOrder(exactOrderID).RemainingInput())
 	// revive catches the Router minimum-output abort but does not roll back VM state;
 	// the node lifecycle checks transaction-layer escrow/order/refund rollback.
 	testing.SetRealm(keeperRealm)
@@ -202,24 +198,6 @@ func tokenFaucet(cur realm, tokenPath string, to address) {
 	} else if tokenPath == barPath {
 		bar.Transfer(cross(cur), to, amount)
 	}
-}
-
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
-}
-
-func intToString(value int64) string {
-	return ufmt.Sprintf("%d", value)
 }
 
 func eq(want, got any) {

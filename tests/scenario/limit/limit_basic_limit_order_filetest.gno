@@ -3,10 +3,10 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
+	plimit "gno.land/p/gnoswap/order/limit/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -74,26 +74,31 @@ func main(cur realm) {
 	eq(uint64(1), orderID)
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
-	createdOrderJSON := lo.GetOrderJSON(orderID)
-	if strings.Contains(createdOrderJSON, `"poolPath"`) {
-		panic("order JSON must not include a fixed pool path")
-	}
-	eq("1000", field(createdOrderJSON, "amountIn"))
-	eq("900", field(createdOrderJSON, "minAmountOut"))
-	eq("0", field(createdOrderJSON, "slippageBps"))
-	eq(fooPath, field(createdOrderJSON, "tokenIn"))
-	eq(barPath, field(createdOrderJSON, "tokenOut"))
-	eq("50", field(createdOrderJSON, "feeBps"))
-	if strings.Contains(createdOrderJSON, `"feeRecipient"`) {
-		panic("order JSON must not snapshot the global fee recipient")
-	}
-	eq(devopsAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+	createdOrder := lo.GetOrder(orderID)
+	eq(int64(1000), createdOrder.AmountIn())
+	eq(int64(900), createdOrder.MinAmountOut())
+	eq(int64(0), createdOrder.SlippageBps())
+	eq(fooPath, createdOrder.TokenIn())
+	eq(barPath, createdOrder.TokenOut())
+	eq(int64(50), createdOrder.FeeBps())
+	eq(plimit.OrderStatusActive, createdOrder.Status())
+	eq(true, createdOrder.IsActive(time.Now().Unix()))
+	orderSnapshot := *createdOrder
+	createdOrder.SetStatus(plimit.OrderStatusCancelled)
+	eq(orderSnapshot, *lo.GetOrder(orderID))
+
+	configSnapshot := *lo.GetConfig()
+	returnedConfig := lo.GetConfig()
+	returnedConfig.SetFeeRecipient(feeRecipientOneAddr)
+	returnedConfig.SetExecutionFeeBps(returnedConfig.ExecutionFeeBps() + 1)
+	eq(configSnapshot, *lo.GetConfig())
+	eq(devopsAddr, lo.GetConfig().FeeRecipient())
 
 	testing.SetRealm(bobRealm)
 	aborts(cur, "", func() {
 		lo.SetFeeRecipient(cross(cur), feeRecipientOneAddr)
 	})
-	eq(devopsAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+	eq(devopsAddr, lo.GetConfig().FeeRecipient())
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-017]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
@@ -107,9 +112,9 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.SetFeeRecipient(cross(cur), address("g1invalid"))
 	})
-	eq(devopsAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+	eq(devopsAddr, lo.GetConfig().FeeRecipient())
 	lo.SetFeeRecipient(cross(cur), feeRecipientOneAddr)
-	eq(feeRecipientOneAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
+	eq(feeRecipientOneAddr, lo.GetConfig().FeeRecipient())
 
 	testing.SetRealm(keeperRealm)
 	routeArr := fooPath + ":" + barPath + ":500"
@@ -129,8 +134,8 @@ func main(cur realm) {
 
 	testing.SetRealm(adminRealm)
 	lo.SetFeeRecipient(cross(cur), feeRecipientTwoAddr)
-	eq(feeRecipientTwoAddr.String(), field(lo.GetConfigJSON(), "feeRecipient"))
-	eq("50", field(lo.GetOrderJSON(orderID), "feeBps"))
+	eq(feeRecipientTwoAddr, lo.GetConfig().FeeRecipient())
+	eq(int64(50), lo.GetOrder(orderID).FeeBps())
 
 	testing.SetRealm(keeperRealm)
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 300, routeArr, "100")
@@ -160,14 +165,15 @@ func main(cur realm) {
 	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
-	orderJSON := lo.GetOrderJSON(orderID)
-	eq("CANCELLED", field(orderJSON, "status"))
-	eq("700", field(orderJSON, "filledInput"))
-	eq("300", field(orderJSON, "refundedInput"))
-	eq("0", field(orderJSON, "remainingInput"))
-	eq(strconvFormatInt(totalOutput), field(orderJSON, "grossOutput"))
-	eq(strconvFormatInt(totalFee), field(orderJSON, "executionFee"))
-	eq("1", lo.GetOrderIDsByOwner(aliceAddr, 0, 10))
+	order := lo.GetOrder(orderID)
+	eq(plimit.OrderStatusCancelled, order.Status())
+	eq(int64(700), order.FilledInput())
+	eq(int64(300), order.RefundedInput())
+	eq(int64(0), order.RemainingInput())
+	eq(totalOutput, order.GrossOutput())
+	eq(totalFee, order.ExecutionFee())
+	ownerOrders := lo.GetOrdersByOwner()
+	eq(orderID, ownerOrders.Get(plimit.OwnerOrderKey(aliceAddr, orderID)).(uint64))
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-019]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
@@ -218,24 +224,6 @@ func tokenFaucet(cur realm, tokenPath string, to address) {
 	} else if tokenPath == barPath {
 		bar.Transfer(cross(cur), to, amount)
 	}
-}
-
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
-}
-
-func strconvFormatInt(value int64) string {
-	return ufmt.Sprintf("%d", value)
 }
 
 func eq(want, got any) {

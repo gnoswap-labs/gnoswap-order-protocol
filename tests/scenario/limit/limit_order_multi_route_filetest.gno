@@ -99,12 +99,13 @@ func main(cur realm) {
 		cross(cur), alphaPath, deltaPath, multiRouteAmount, 1, 0, time.Now().Unix()+86400,
 	)
 	multiRouteEq(uint64(1), orderID)
-	multiRouteEq(multiRouteIntString(multiRouteFeeBps), multiRouteField(lo.GetOrderJSON(orderID), "feeBps"))
+	order := lo.GetOrder(orderID)
+	multiRouteEq(multiRouteFeeBps, order.FeeBps())
 	multiRouteEq(ownerAlphaBeforeOrder-multiRouteAmount, alpha.BalanceOf(multiRouteOwnerAddr))
 	multiRouteEq(ownerDeltaBeforeOrder, delta.BalanceOf(multiRouteOwnerAddr))
 	multiRouteEq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
-	multiRouteEq(alphaPath, multiRouteField(lo.GetOrderJSON(orderID), "tokenIn"))
-	multiRouteEq(deltaPath, multiRouteField(lo.GetOrderJSON(orderID), "tokenOut"))
+	multiRouteEq(alphaPath, order.TokenIn())
+	multiRouteEq(deltaPath, order.TokenOut())
 	multiRouteEq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
 
 	// First fill is an explicit two-hop route even though no direct Alpha/Delta
@@ -215,12 +216,13 @@ func main(cur realm) {
 	multiRouteEq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
 	multiRouteEq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
 	multiRouteEq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
-	multiRouteEq("EXECUTED", multiRouteField(lo.GetOrderJSON(orderID), "status"))
-	multiRouteEq("10001", multiRouteField(lo.GetOrderJSON(orderID), "filledInput"))
-	multiRouteEq("0", multiRouteField(lo.GetOrderJSON(orderID), "remainingInput"))
-	multiRouteEq(multiRouteIntString(cumulativeOutput), multiRouteField(lo.GetOrderJSON(orderID), "grossOutput"))
-	multiRouteEq(multiRouteIntString(cumulativeFee), multiRouteField(lo.GetOrderJSON(orderID), "executionFee"))
-	multiRouteEq(multiRouteIntString(cumulativeOutput-cumulativeFee), multiRouteField(lo.GetOrderJSON(orderID), "userOutput"))
+	order = lo.GetOrder(orderID)
+	multiRouteEq("EXECUTED", order.Status().String())
+	multiRouteEq(multiRouteAmount, order.FilledInput())
+	multiRouteEq(int64(0), order.RemainingInput())
+	multiRouteEq(cumulativeOutput, order.GrossOutput())
+	multiRouteEq(cumulativeFee, order.ExecutionFee())
+	multiRouteEq(cumulativeOutput-cumulativeFee, order.GrossOutput()-order.ExecutionFee())
 	multiRouteEq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
 	for _, token := range allTokens {
 		multiRouteEq(int64(0), token.Allowance(lo.Address(), multiRouteRouterAddr))
@@ -274,7 +276,7 @@ func multiRouteApprove(
 func multiRouteSetFeeRecipient(cur realm, recipient address) {
 	testing.SetRealm(multiRouteAdminRealm)
 	lo.SetFeeRecipient(cross(cur), recipient)
-	multiRouteEq(recipient.String(), multiRouteField(lo.GetConfigJSON(), "feeRecipient"))
+	multiRouteEq(recipient, lo.GetConfig().FeeRecipient())
 }
 
 func multiRouteExpectedOutput(
@@ -316,20 +318,6 @@ func multiRouteAssertEqualIntSlices(want, got []int64) {
 
 func multiRouteFeeFor(cumulativeOutput int64, feeBps int64) int64 {
 	return cumulativeOutput * feeBps / 10000
-}
-
-func multiRouteField(jsonText, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
-	}
-	return jsonText[start : start+end]
 }
 
 func multiRouteIntString(value int64) string {

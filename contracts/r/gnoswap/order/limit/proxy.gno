@@ -5,7 +5,7 @@ package limit
 //
 // The caller must first approve Address() for amountIn.
 // The execution fee rate is snapshotted into the order; fee transfers use the
-// currently configured recipient (see GetConfigJSON).
+// currently configured recipient (see GetConfig).
 //
 // Parameters:
 //   - tokenIn: registered input token.

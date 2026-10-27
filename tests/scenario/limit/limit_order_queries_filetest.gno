@@ -3,11 +3,11 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
 	testutils "gno.land/p/nt/testutils/v0"
+	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
@@ -17,6 +17,7 @@ import (
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
 	_ "gno.land/r/gnoswap/pool/v1"
 
+	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
 	lo "gno.land/r/gnoswap/order/limit"
@@ -39,6 +40,8 @@ var (
 	fooPath      = "gno.land/r/onbloc/foo.FOO"
 	barPath      = "gno.land/r/onbloc/bar.BAR"
 )
+
+var t = &testing.T{}
 
 func main(cur realm) {
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
@@ -83,46 +86,123 @@ func main(cur realm) {
 	eq(aliceFooBefore-3000, foo.BalanceOf(aliceAddr))
 	eq(bobFooBefore-2000, foo.BalanceOf(bobAddr))
 
-	// Global pages advance by ID despite interleaved owners and retained terminal history.
-	eq("1,2,3", lo.GetOrderIDs(0, 3))
-	eq("4,5,6", lo.GetOrderIDs(3, 3))
-	eq("7", lo.GetOrderIDs(6, 3))
-	eq("", lo.GetOrderIDs(7, 3))
-	eq("", lo.GetOrderIDs(0, 0))
+	// Global pages traverse the actual order-key range and preserve the exclusive cursor.
+	assertIDs([]uint64{1, 2, 3}, globalOrderPage(0, 3))
+	assertIDs([]uint64{4, 5, 6}, globalOrderPage(3, 3))
+	assertIDs([]uint64{7}, globalOrderPage(6, 3))
+	assertIDs([]uint64{}, globalOrderPage(7, 3))
 
-	// Owner pages use the same cursor contract and omit every other owner's IDs.
-	eq("1,3", lo.GetOrderIDsByOwner(aliceAddr, 0, 2))
-	eq("5,7", lo.GetOrderIDsByOwner(aliceAddr, 3, 2))
-	eq("", lo.GetOrderIDsByOwner(aliceAddr, 7, 2))
-	eq("2", lo.GetOrderIDsByOwner(bobAddr, 0, 1))
-	eq("4,6", lo.GetOrderIDsByOwner(bobAddr, 2, 2))
-	eq("", lo.GetOrderIDsByOwner(bobAddr, 6, 2))
-	eq("", lo.GetOrderIDsByOwner(testutils.TestAddress("query-empty"), 0, 10))
+	// Owner pages traverse each owner's prefixed key range and preserve history.
+	assertIDs([]uint64{1, 3}, ownerOrderPage(aliceAddr, 0, 2))
+	assertIDs([]uint64{5, 7}, ownerOrderPage(aliceAddr, 3, 2))
+	assertIDs([]uint64{}, ownerOrderPage(aliceAddr, 7, 2))
+	assertIDs([]uint64{2}, ownerOrderPage(bobAddr, 0, 1))
+	assertIDs([]uint64{4, 6}, ownerOrderPage(bobAddr, 2, 2))
+	assertIDs([]uint64{}, ownerOrderPage(bobAddr, 6, 2))
+	assertIDs([]uint64{}, ownerOrderPage(testutils.TestAddress("query-empty"), 0, 10))
 
-	// Both owner and global listings keep cancelled orders, with JSON exposing final accounting.
-	eq("CANCELLED", field(lo.GetOrderJSON(id3), "status"))
-	eq("1000", field(lo.GetOrderJSON(id3), "refundedInput"))
-	eq("0", field(lo.GetOrderJSON(id3), "remainingInput"))
-	eq(aliceAddr.String(), field(lo.GetOrderJSON(id3), "owner"))
-	eq("CANCELLED", field(lo.GetOrderJSON(id4), "status"))
-	eq("1000", field(lo.GetOrderJSON(id4), "refundedInput"))
-	eq(bobAddr.String(), field(lo.GetOrderJSON(id4), "owner"))
-	eq("ACTIVE", field(lo.GetOrderJSON(id5), "status"))
-	eq("", lo.GetOrderJSON(999))
+	orders := lo.GetOrders()
+	ownerOrders := lo.GetOrdersByOwner()
+	eq(7, orders.Size())
+	eq(7, ownerOrders.Size())
+	eq(uint64(3), ownerOrders.Get(plimit.OwnerOrderKey(aliceAddr, id3)).(uint64))
+	eq(uint64(4), ownerOrders.Get(plimit.OwnerOrderKey(bobAddr, id4)).(uint64))
+
+	// Terminal orders remain queryable in both indexes with their final accounting.
+	id3Order := lo.GetOrder(id3)
+	eq(plimit.OrderStatusCancelled, id3Order.Status())
+	eq(int64(1000), id3Order.RefundedInput())
+	eq(int64(0), id3Order.RemainingInput())
+	eq(aliceAddr, id3Order.Owner())
+	id4Order := lo.GetOrder(id4)
+	eq(plimit.OrderStatusCancelled, id4Order.Status())
+	eq(int64(1000), id4Order.RefundedInput())
+	eq(bobAddr, id4Order.Owner())
+	eq(plimit.OrderStatusActive, lo.GetOrder(id5).Status())
+
+	// Missing objects and index entries return nil and do not appear in either tree.
+	missingOrderKey := plimit.OrderKey(999)
+	missingOwnerKey := plimit.OwnerOrderKey(aliceAddr, 999)
+	eq(true, lo.GetOrder(999) == nil)
+	eq(false, orders.Has(missingOrderKey))
+	eq(nil, orders.Get(missingOrderKey))
+	eq(false, ownerOrders.Has(missingOwnerKey))
+	eq(nil, ownerOrders.Get(missingOwnerKey))
+
+	// Tree reads are detached as well as direct order reads.
+	orderKey := plimit.OrderKey(id3)
+	treeOrder := orders.Get(orderKey).(*plimit.Order)
+	treeOrderSnapshot := *treeOrder
+	treeOrder.SetStatus(plimit.OrderStatusExpired)
+	eq(treeOrderSnapshot, *lo.GetOrder(id3))
+	eq(plimit.OrderStatusCancelled, orders.Get(orderKey).(*plimit.Order).Status())
+
+	// Both exposed indexes reject writes.
+	aborts(cur, "", func() {
+		orders.Set(orderKey, lo.GetOrder(id3))
+	})
+	aborts(cur, "", func() {
+		orders.Remove(orderKey)
+	})
+	ownerKey := plimit.OwnerOrderKey(aliceAddr, id3)
+	aborts(cur, "", func() {
+		ownerOrders.Set(ownerKey, id3)
+	})
+	aborts(cur, "", func() {
+		ownerOrders.Remove(ownerKey)
+	})
+	eq(7, orders.Size())
+	eq(7, ownerOrders.Size())
+	eq(plimit.OrderStatusCancelled, lo.GetOrder(id3).Status())
+	eq(uint64(3), ownerOrders.Get(ownerKey).(uint64))
 }
 
-func field(jsonText string, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
+func globalOrderPage(startAfterID uint64, count int) []uint64 {
+	page := make([]uint64, 0, count)
+	lo.GetOrders().Iterate(plimit.OrderKey(startAfterID), "", func(key string, value any) bool {
+		order := value.(*plimit.Order)
+		eq(plimit.OrderKey(order.ID()), key)
+		if order.ID() <= startAfterID {
+			return false
+		}
+		page = append(page, order.ID())
+		return len(page) == count
+	})
+	return page
+}
+
+func ownerOrderPage(owner address, startAfterID uint64, count int) []uint64 {
+	prefix := plimit.OwnerOrderPrefix(owner)
+	page := make([]uint64, 0, count)
+	lo.GetOrdersByOwner().Iterate(
+		plimit.OwnerOrderKey(owner, startAfterID),
+		plimit.PrefixEnd(prefix),
+		func(key string, value any) bool {
+			orderID := value.(uint64)
+			eq(plimit.OwnerOrderKey(owner, orderID), key)
+			if orderID <= startAfterID {
+				return false
+			}
+			page = append(page, orderID)
+			return len(page) == count
+		},
+	)
+	return page
+}
+
+func assertIDs(want []uint64, got []uint64) {
+	if len(want) != len(got) {
+		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
 	}
-	start += len(marker)
-	end := strings.Index(jsonText[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key + " in " + jsonText)
+	for i, id := range want {
+		eq(id, got[i])
 	}
-	return jsonText[start : start+end]
+}
+
+func aborts(cur realm, code string, fn func()) {
+	if !uassert.AbortsContains(t, cur, code, fn) {
+		panic("expected abort " + code)
+	}
 }
 
 func eq(want, got any) {

@@ -1,6 +1,7 @@
 package limit
 
 import (
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	bptree "gno.land/p/nt/bptree/v0"
 )
 
@@ -63,13 +64,12 @@ type ILimitOrderAdmin interface {
 	SetFeeRecipient(_ int, rlm realm, recipient address)
 }
 
-// ILimitOrderGetter covers read-only queries.
-// JSON getters are meant for off-chain executors and indexers.
+// ILimitOrderGetter exposes detached objects and read-only index views.
 type ILimitOrderGetter interface {
-	GetOrderJSON(orderID uint64) string
-	GetConfigJSON() string
-	GetOrderIDs(startAfterID uint64, count int) string
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
+	GetOrder(orderID uint64) *Order
+	GetConfig() *Config
+	GetOrders() *rotree.ReadOnlyTree
+	GetOrdersByOwner() *rotree.ReadOnlyTree
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.
