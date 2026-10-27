@@ -24,7 +24,7 @@ func TestNewOrderRejectsInvalidDomainTerms(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewOrder(1, address("g1owner"), "in", "out", tt.amountIn, tt.minAmountOut, tt.slippageBps, tt.feeBps, address("g1fee"), 100, 200)
+			_, err := NewOrder(1, address("g1owner"), "in", "out", tt.amountIn, tt.minAmountOut, tt.slippageBps, tt.feeBps, 100, 200)
 			if !errors.Is(err, tt.expectedError) {
 				t.Fatalf("NewOrder() error = %v, want %v", err, tt.expectedError)
 			}
@@ -153,7 +153,7 @@ func TestCumulativeOutputOverflowLeavesAccountingUnchanged(t *testing.T) {
 }
 
 func TestGetMinimumOutputRejectsGrossRequirementAboveTransferLimit(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", 1, MaxInt64, 0, 50, address("g1fee"), 100, 200)
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 1, MaxInt64, 0, 50, 100, 200)
 	if err != nil {
 		t.Fatalf("NewOrder() error = %v", err)
 	}
@@ -202,7 +202,6 @@ func newModelTestOrder(t *testing.T, amountIn, minAmountOut, slippageBps int64) 
 		minAmountOut,
 		slippageBps,
 		50,
-		address("g1devops"),
 		100,
 		3_700,
 	)

@@ -37,7 +37,7 @@ func TestCumulativeExecutionFeeRoundingAndBounds(t *testing.T) {
 }
 
 func TestMinimumOutputWidenedAtInt64Boundary(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", MaxInt64, MaxInt64, 0, 0, address("g1fee"), 100, 200)
+	order, err := NewOrder(1, address("g1owner"), "in", "out", MaxInt64, MaxInt64, 0, 0, 100, 200)
 	if err != nil {
 		t.Fatalf("NewOrder() error = %v", err)
 	}

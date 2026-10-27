@@ -4,8 +4,6 @@ import (
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
-	prbac "gno.land/p/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 	lo "gno.land/r/gnoswap/order/limit"
 )
@@ -29,8 +27,7 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 	if orderID == ^uint64(0) {
 		return nil, plimit.ErrAmountOverflow
 	}
-	feeRecipient := access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, l.store.GetConfig().ExecutionFeeBps(), feeRecipient, now, expiredAt)
+	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, l.store.GetConfig().ExecutionFeeBps(), now, expiredAt)
 	if err != nil {
 		return nil, err
 	}
