@@ -43,9 +43,8 @@ type Order struct {
 	startRound         uint64
 	endRound           uint64
 
-	debtX128              *u256.Uint // group accumulator at the last payout
-	claimedAmount         *u256.Uint // lifetime output paid; 256-bit so it never overflows
-	paidCreationFeeAmount int64      // prepaid creation fee, in the input token
+	debtX128      *u256.Uint // group accumulator at the last payout
+	claimedAmount *u256.Uint // lifetime output paid; 256-bit so it never overflows
 
 	createdTimestamp int64
 	createdHeight    int64
@@ -60,24 +59,22 @@ func NewOrder(
 	group *Group,
 	amountPerExecution int64,
 	executionCount int64,
-	paidCreationFeeAmount int64,
 	createdTimestamp int64,
 	createdHeight int64,
 ) *Order {
 	startRound := group.Round()
 
 	return &Order{
-		id:                    id,
-		owner:                 owner,
-		groupID:               group.ID(),
-		amountPerExecution:    amountPerExecution,
-		startRound:            startRound,
-		endRound:              startRound + uint64(executionCount),
-		debtX128:              group.AccumulatedOutputPerAmountX128(), // already a copy
-		claimedAmount:         u256.Zero(),
-		paidCreationFeeAmount: paidCreationFeeAmount,
-		createdTimestamp:      createdTimestamp,
-		createdHeight:         createdHeight,
+		id:                 id,
+		owner:              owner,
+		groupID:            group.ID(),
+		amountPerExecution: amountPerExecution,
+		startRound:         startRound,
+		endRound:           startRound + uint64(executionCount),
+		debtX128:           group.AccumulatedOutputPerAmountX128(), // already a copy
+		claimedAmount:      u256.Zero(),
+		createdTimestamp:   createdTimestamp,
+		createdHeight:      createdHeight,
 	}
 }
 
@@ -85,17 +82,16 @@ func NewOrder(
 // so callers can read it without aliasing stored state.
 func (o *Order) Clone() *Order {
 	return &Order{
-		id:                    o.id,
-		owner:                 o.owner,
-		groupID:               o.groupID,
-		amountPerExecution:    o.amountPerExecution,
-		startRound:            o.startRound,
-		endRound:              o.endRound,
-		debtX128:              o.debtX128.Clone(),
-		claimedAmount:         o.claimedAmount.Clone(),
-		paidCreationFeeAmount: o.paidCreationFeeAmount,
-		createdTimestamp:      o.createdTimestamp,
-		createdHeight:         o.createdHeight,
+		id:                 o.id,
+		owner:              o.owner,
+		groupID:            o.groupID,
+		amountPerExecution: o.amountPerExecution,
+		startRound:         o.startRound,
+		endRound:           o.endRound,
+		debtX128:           o.debtX128.Clone(),
+		claimedAmount:      o.claimedAmount.Clone(),
+		createdTimestamp:   o.createdTimestamp,
+		createdHeight:      o.createdHeight,
 	}
 }
 
@@ -114,6 +110,3 @@ func (o *Order) SetDebtX128(v *u256.Uint) { o.debtX128.Set(v) }
 
 func (o *Order) ClaimedAmount() *u256.Uint     { return o.claimedAmount.Clone() }
 func (o *Order) SetClaimedAmount(v *u256.Uint) { o.claimedAmount.Set(v) }
-
-func (o *Order) PaidCreationFeeAmount() int64     { return o.paidCreationFeeAmount }
-func (o *Order) SetPaidCreationFeeAmount(v int64) { o.paidCreationFeeAmount = v }

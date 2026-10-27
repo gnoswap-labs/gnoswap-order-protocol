@@ -27,6 +27,9 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 }
 
 func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, depositAmount int64) {
+	// The deposit is the order input plus the prepaid creation fee.
+	creationFeeAmount := depositAmount - order.AmountPerExecution()*order.ExecutionCount()
+
 	chain.Emit(
 		"DCAOrderCreated",
 		"prevAddr", prevAddr.String(),
@@ -40,7 +43,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
 		"executionCount", utils.FormatInt(order.ExecutionCount()),
 		"depositAmount", utils.FormatInt(depositAmount),
-		"paidCreationFeeAmount", utils.FormatInt(order.PaidCreationFeeAmount()),
+		"creationFeeAmount", utils.FormatInt(creationFeeAmount),
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
 		"debtX128", order.DebtX128().ToString(),

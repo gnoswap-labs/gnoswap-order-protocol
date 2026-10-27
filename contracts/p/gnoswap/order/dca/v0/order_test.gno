@@ -17,7 +17,7 @@ func newTestOrder() (*Group, *Order) {
 	group.SetRound(5)
 	group.SetAccumulatedOutputPerAmountX128(u256.NewUint(42))
 
-	return group, NewOrder(1, testOwner, group, 100, 3, 9, 1_234, 10)
+	return group, NewOrder(1, testOwner, group, 100, 3, 1_234, 10)
 }
 
 func TestNewOrder(t *testing.T) {
@@ -35,7 +35,6 @@ func TestNewOrder(t *testing.T) {
 		{name: "ends after its rounds", actual: func(o *Order) any { return o.EndRound() }, expected: uint64(8)},
 		{name: "debt is the current accumulator", actual: func(o *Order) any { return o.DebtX128().ToString() }, expected: "42"},
 		{name: "nothing claimed", actual: func(o *Order) any { return o.ClaimedAmount().ToString() }, expected: "0"},
-		{name: "paid creation fee amount", actual: func(o *Order) any { return o.PaidCreationFeeAmount() }, expected: int64(9)},
 		{name: "created timestamp", actual: func(o *Order) any { return o.CreatedTimestamp() }, expected: int64(1_234)},
 		{name: "created height", actual: func(o *Order) any { return o.CreatedHeight() }, expected: int64(10)},
 	}
@@ -102,7 +101,6 @@ func TestOrderClone(t *testing.T) {
 	}{
 		{name: "debt", mutate: func(clone *Order) { clone.SetDebtX128(u256.NewUint(9)) }},
 		{name: "claimed amount", mutate: func(clone *Order) { clone.SetClaimedAmount(u256.NewUint(9)) }},
-		{name: "paid creation fee amount", mutate: func(clone *Order) { clone.SetPaidCreationFeeAmount(1) }},
 	}
 
 	for _, tt := range tests {
@@ -112,13 +110,11 @@ func TestOrderClone(t *testing.T) {
 			clone := order.Clone()
 			uassert.Equal(t, order.ID(), clone.ID())
 			uassert.Equal(t, order.EndRound(), clone.EndRound())
-			uassert.Equal(t, order.PaidCreationFeeAmount(), clone.PaidCreationFeeAmount())
 
 			tt.mutate(clone)
 
 			uassert.Equal(t, "42", order.DebtX128().ToString())
 			uassert.Equal(t, "0", order.ClaimedAmount().ToString())
-			uassert.Equal(t, int64(9), order.PaidCreationFeeAmount())
 		})
 	}
 }

@@ -101,7 +101,7 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, err
 	}
 
-	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, creationFeeAmount, currentTimestamp, runtime.ChainHeight())
+	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, currentTimestamp, runtime.ChainHeight())
 
 	// Allocate the logs now, so the owner pays their storage deposit
 	// instead of the keeper who later executes the rounds.
