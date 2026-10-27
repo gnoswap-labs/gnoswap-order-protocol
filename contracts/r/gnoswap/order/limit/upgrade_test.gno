@@ -92,8 +92,6 @@ func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDurat
 
 func (*stubLimitOrder) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {}
 
-func (*stubLimitOrder) SetFeeRecipient(_ int, rlm realm, recipient address) {}
-
 func (*stubLimitOrder) GetOrder(orderID uint64) *plimit.Order { return nil }
 
 func (*stubLimitOrder) GetConfig() *plimit.Config { return nil }
@@ -101,3 +99,5 @@ func (*stubLimitOrder) GetConfig() *plimit.Config { return nil }
 func (*stubLimitOrder) GetOrders() *rotree.ReadOnlyTree { return nil }
 
 func (*stubLimitOrder) GetOrdersByOwner() *rotree.ReadOnlyTree { return nil }
+
+func (*stubLimitOrder) GetPendingProtocolFeeAmount(tokenPath string) int64 { return 0 }

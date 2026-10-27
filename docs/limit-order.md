@@ -16,13 +16,15 @@ The proxy owns the store and escrow address. Implementations share the versioned
 
 ## Lifecycle and execution
 
-1. Approve the proxy's `Address()` to spend `tokenIn`, then call `CreateOrder`. It escrows `amountIn` and snapshots the execution fee rate only; the fee recipient is global configuration, not an order field.
+1. Approve the proxy's `Address()` to spend `tokenIn`, then call `CreateOrder`. It escrows `amountIn` and snapshots the execution fee rate; Limit has no fee-recipient setting.
 2. A caller authorized by the shared keeper policy supplies a positive input no greater than the order's remaining balance, plus `routeArr` and `quoteArr`, for every partial or full fill. Both strings are supplied anew; no route is pinned at creation.
-3. A successful fill pays the owner immediately and reads `Config.FeeRecipient()` just before transferring the execution fee. Remaining input stays in escrow; the final fill marks the order `EXECUTED`.
+3. A successful fill pays the owner immediately and accounts for its incremental execution fee. Limit attempts to forward fees through ProtocolFee; if forwarding is deferred, the owner payout is unchanged. Remaining input stays in escrow; the final fill marks the order `EXECUTED`.
 4. The owner may call `CancelOrder` to refund unsold input. After the deadline, cancellation refunds the same way but marks the order `EXPIRED`.
 5. Anyone may page through `CleanupExpiredOrders` to expire and refund orders. Reaching the deadline blocks execution, but does **not** schedule a refund transaction. No automatic cleanup service is included.
 
 Terminal orders remain in state and owner listings with status `EXECUTED`, `CANCELLED`, or `EXPIRED`. Refunds are recorded separately from traded input. There is no separate claim or withdrawal step.
+
+Pending protocol fees are tracked separately from order escrow by output-token path, belong to protocol fee accounting rather than the owner, and are never included in cancellation or expiry refunds.
 
 Tokens must be distinct, registered GRC20 keys, such as `gno.land/r/onbloc/foo.FOO`, not bare realm paths or addresses. Creation does not require an existing direct pool or select/store a route, so orders may be created for pairs that are only connected through multi-hop routes. Native coins are not accepted; use registered wrapped tokens where appropriate.
 
@@ -61,13 +63,17 @@ ceil(minAmountOut * fillInput * (10000 - slippageBps) / (amountIn * 10000))
 
 Slippage can permit execution below the original target ratio; use zero slippage for a strict ratio. Orders use the token pair's exchange ratio, not a USD-price trigger.
 
-The default order execution fee is **50 bps (0.5%)**, paid in the output token to the current global `feeRecipient`, not to the caller. The order's `feeBps` stays fixed from creation. Each fill charges the increase of `floor(cumulative Router-net output * feeBps / 10000)`, so splitting fills cannot evade fee rounding. Pool and Router fees are separate; the Router uses its current fee at execution.
+The default order execution fee is **50 bps (0.5%)**. The `feeBps` rate is snapshotted at order creation; each fill charges the increase in `floor(cumulative Router-net output * feeBps / 10000)`, so splitting fills cannot evade fee rounding. The incremental fee is charged from output and excluded from the owner's payout whether it is deposited immediately or deferred. Pool and Router fees are separate; the Router uses its current fee at execution.
 
-The initial recipient is the DevOps address resolved when Config is first created. Admin or governance can change it with `SetFeeRecipient`; the new value applies to every subsequent fee transfer, including orders created before the change and the next partial fill of an existing order. Already transferred fees are not moved, and changing the recipient does not change an order's fee rate or cumulative fee rounding. Changing the DevOps role address alone does not update this Config value.
+For a forwarding attempt, Limit approves the ProtocolFee realm for exactly the amount to be submitted and calls `pf.AddToProtocolFee(cross(cur), outputToken, fee)`. The ProtocolFee API pulls those tokens from Limit custody and registers its distribution buckets. Limit clears the ProtocolFee allowance after the attempt.
+
+If the global ProtocolFee operation is halted or `AddToProtocolFee` returns an error, the fill still succeeds and the owner receives the same net payout. The charged fee remains in Limit custody as a pending amount keyed to its output-token path. `GetPendingProtocolFeeAmount(tokenPath string)` returns that amount, or zero when none is pending. On a later fill with the same output token, Limit tries to forward the pending amount plus that fill's incremental fee; this collection runs even when the current incremental fee is zero. Pending amounts for different tokens are never combined. If forwarding is still halted or returns an error, the amount remains pending. There is no separate flush endpoint or background retry service.
+
+The execution-fee fields in Limit fill/completion events report fees charged, not necessarily fees deposited at that moment. A ProtocolFee `AddToProtocolFee` event confirms a successful deposit.
 
 `routerNetOutput` and cumulative `grossOutput` are net of Router fees but before the order execution fee. The owner-net minimum is checked after both fees. Amounts and cumulative output must fit `int64`; arithmetic intermediates use `uint256` and are checked against the read-only `maxInt64U256` bound.
 
-Execution requires the Router to consume the full requested input. It verifies actual token balance deltas, clears Router allowance, and updates accounting before owner and recipient payments.
+Execution requires the Router to consume the full requested input. It verifies actual token balance deltas and clears Router allowance; Limit separately clears its ProtocolFee allowance after a forwarding attempt.
 
 ## Configuration
 
@@ -76,11 +82,12 @@ Admin or governance can update these parameters:
 | Setter | Default | Allowed values / effect |
 | --- | --- | --- |
 | `SetExecutionFeeBps` | 50 bps | 0–50; snapshotted into new orders only. |
-| `SetFeeRecipient` | DevOps address at Config initialization | Valid Gno address; read immediately before each execution fee transfer, including for existing orders. |
 | `SetOrderDeadlines` | 300–2,592,000 seconds | `minDuration >= 300`, `maxDuration <= 2,592,000`, and `minDuration <= maxDuration`; applies to new orders. |
 | `SetMaxCleanupBatch` | 100 records | 1–500; caps records examined by later cleanup calls. |
 
 Slippage is bounded to 0–1,000 bps. Read-only trees let callers choose their own iteration bounds and page size. Reactivating the same implementation preserves configuration and existing order state; initialization creates only missing store keys.
+
+Limit does not configure a fee destination: GnoSwap ProtocolFee controls how successfully deposited fees are distributed. The global ProtocolFee halt is separate from the Limit order halt; a halted ProtocolFee operation defers forwarding without halting a Limit fill.
 
 ## Public API
 
@@ -97,7 +104,6 @@ func CleanupExpiredOrders(cur realm, startAfterOrderID uint64,
     maxOrders int) (expired int, nextCursor uint64)
 
 func SetExecutionFeeBps(cur realm, feeBps int64)
-func SetFeeRecipient(cur realm, recipient address)
 func SetOrderDeadlines(cur realm, minDuration, maxDuration int64)
 func SetMaxCleanupBatch(cur realm, maxOrders int64)
 func UpgradeImpl(cur realm, packagePath string)
@@ -105,6 +111,7 @@ func GetImplementationPackagePath() string
 
 func GetOrder(orderID uint64) *plimit.Order
 func GetConfig() *plimit.Config
+func GetPendingProtocolFeeAmount(tokenPath string) int64
 func GetOrders() *rotree.ReadOnlyTree
 func GetOrdersByOwner() *rotree.ReadOnlyTree
 ```
@@ -119,17 +126,18 @@ This is a breaking proxy ABI change: callers must pass both strings to every fil
 
 ### Queries and pagination
 
-- `GetOrder` returns `nil` for an unknown ID, otherwise a detached copy of the stored [`Order`](../contracts/p/gnoswap/order/limit/v0/order.gno), including terminal history. Its methods expose order terms, fee-rate snapshot, status, and cumulative accounting. Use `GetMinimumOutput(amountIn)` for the per-fill minimum, `IsActive(now)` / `IsExpired(now)` for time-dependent state, and `GrossOutput() - ExecutionFee()` for cumulative owner output. Neither the fee recipient nor routing plans are stored per order.
-- `GetConfig` returns a detached copy of the current [`Config`](../contracts/p/gnoswap/order/limit/v0/config.gno). Read `FeeRecipient()` here for the destination of future fee transfers, not historical payments. Mutating a returned order or configuration cannot modify stored state.
+- `GetOrder` returns `nil` for an unknown ID, otherwise a detached copy of the stored [`Order`](../contracts/p/gnoswap/order/limit/v0/order.gno), including terminal history. Its methods expose order terms, fee-rate snapshot, status, and cumulative accounting. Use `GetMinimumOutput(amountIn)` for the per-fill minimum, `IsActive(now)` / `IsExpired(now)` for time-dependent state, and `GrossOutput() - ExecutionFee()` for cumulative owner output. Orders do not store routing plans or a ProtocolFee destination.
+- `GetConfig` returns a detached copy of the current [`Config`](../contracts/p/gnoswap/order/limit/v0/config.gno), including the execution fee rate, deadlines, and cleanup limit. It has no fee-recipient setting. Mutating a returned order or configuration cannot modify stored state.
+- `GetPendingProtocolFeeAmount(tokenPath)` returns the protocol fee amount pending for that output-token path, or zero if no amount is pending. Pending fees are not order-owner funds and are not included in cancel or expiry refunds.
 - `GetOrders` returns a live `rotree.ReadOnlyTree` view keyed by `plimit.OrderKey(id)`, with detached `*plimit.Order` values. Reads and iteration clone entries lazily; no full-tree copy is made. Tree mutation is rejected.
 - `GetOrdersByOwner` returns the global read-only index: `plimit.OwnerOrderKey(owner, id)` maps to a `uint64` order ID. Iterate from `plimit.OwnerOrderKey(owner, cursor)` to `plimit.PrefixEnd(plimit.OwnerOrderPrefix(owner))`, skip IDs at or below the cursor, and stop after the caller's chosen page size. Terminal orders remain in both trees. Object and tree getters do not serialize JSON or comma-separated IDs.
 - Cleanup examines at most `min(maxOrders, maxCleanupBatch)` records, including terminal and unexpired orders. It returns a nonzero `nextCursor` while more records remain, and 0 when exhausted. Continue when the cursor is nonzero even if `expired` is zero.
 
 ### Events and errors
 
-Order events are `LimitOrderCreated`, `LimitOrderFilled`, `LimitOrderCompleted`, `LimitOrderCancelled`, and `LimitOrderExpired`. All include immediate-caller context (`prevAddr`, `prevRealm`); the order owner is a separate field. Creation, completion, and refund events do not imply a fixed route. Fill events include the exact supplied `routeArr` and `quoteArr` strings and distinguish Router-net output, owner output, and incremental fee; they report the complete routing plan. Terminal events include final accounting. Configuration changes emit `LimitOrderConfigUpdated` with `key`, `prevValue`, and `newValue`.
+Order events are `LimitOrderCreated`, `LimitOrderFilled`, `LimitOrderCompleted`, `LimitOrderCancelled`, and `LimitOrderExpired`. All include immediate-caller context (`prevAddr`, `prevRealm`); the order owner is a separate field. Creation, completion, and refund events do not imply a fixed route. Fill events include the exact supplied `routeArr` and `quoteArr` strings, distinguish Router-net output, owner output, and incremental execution fee, and report the complete routing plan. Terminal events include final accounting. Configuration changes emit `LimitOrderConfigUpdated` with `key`, `prevValue`, and `newValue`.
 
-`LimitOrderCreated` includes the order's snapshotted `feeBps`, but no `feeRecipient`. Recipient changes emit `LimitOrderConfigUpdated` with `key: "feeRecipient"` and the old/new address strings in `prevValue`/`newValue`. Use `GetConfig().FeeRecipient()` for the current setting; actual token transfer events identify historical payment destinations.
+`LimitOrderCreated` includes the order's snapshotted `feeBps`. Limit configuration events do not change a fee destination because none is configurable. Fill/completion `executionFee` fields report charged incremental fees even when ProtocolFee forwarding is deferred; a ProtocolFee `AddToProtocolFee` event confirms a successful deposit.
 
 Limit-order errors use stable `[GNOSWAP-ORDER-LIMIT-NNN]` codes for order-specific failures. Route and pool validation errors retain their original Router messages/codes rather than being translated to a Limit route error. Expected internal failures return errors; entry points panic with their string messages. Dependency errors, including access-control errors, may retain their original format. See the [domain](../contracts/p/gnoswap/order/limit/v0/errors.gno), [implementation](../contracts/r/gnoswap/order/limit/impl/v0/errors.gno), and [proxy](../contracts/r/gnoswap/order/limit/errors.gno) error definitions.
 
@@ -147,16 +155,18 @@ tests/integration/testdata/limit_lifecycle.txtar
 
 The pure-domain tests cover proportional rounding, cumulative fee boundaries, overflow, expiry, refund-once behavior, and numeric/owner key ordering. Proxy tests cover store write authorization, extension isolation, and implementation upgrades.
 
-Nine filetests in `tests/scenario/limit/` cover the order lifecycle and balances (including registered factory tokens, fee snapshots/configuration authorization, and same-version upgrades), bounded expiry cleanup, typed getter mutation isolation and owner-index pagination, slippage in both directions, backend-supplied single-route execution in `limit_order_injected_route_filetest.gno`, multi-hop/split execution in `limit_order_multi_route_filetest.gno`, and keeper grant/revoke, role remapping, target-closure boundaries, and intermediary-realm authorization. Assertions panic on failure.
+Nine filetests in `tests/scenario/limit/` cover the order lifecycle and balances, fee snapshots/configuration authorization, same-version upgrades, bounded expiry cleanup, typed getter mutation isolation, owner-index pagination, slippage, supplied single/multi-hop/split routes, and keeper grant/revoke, role remapping, target closure, and intermediary-realm authorization. Fee scenarios cover ProtocolFee settlement and deferral, cancellation-preserved pending fees, and zero-fee fills that drain pending without charging the owner twice.
 
-The basic lifecycle scenario changes the global recipient after order creation and again between partial fills of the same order. Exact recipient and owner balances verify the transfer-time lookup and unchanged cumulative fee accounting. Unauthorized, empty-address, and malformed-address updates are rejected without changing configuration. The node lifecycle fixture also verifies setter authorization and a fee payment to the new recipient for an already-created order.
-
-The node lifecycle fixture at `tests/integration/testdata/limit_lifecycle.txtar` submits real local transactions and checks the revised ABI, typed getters and read-only history trees, exact supplied `routeArr` and `quoteArr` in fill events, partial-fill payout, owner-only cancellation and refunds, fee snapshots across configuration changes and upgrades, and rollback/refund after Router rejection. A deployed consumer realm proves immediate-caller authorization in both directions: a keeper signer cannot bypass an unauthorized realm, and an authorized realm can fill for a non-keeper signer. Live fills enforce the owner-net minimum through the Router, require the full requested input, verify custody balance deltas, and clear Router allowance.
+The node lifecycle fixture at `tests/integration/testdata/limit_lifecycle.txtar` submits real local transactions and checks typed getters, read-only history trees, supplied routing plans, partial-fill payouts, refunds, fee snapshots, ProtocolFee deposits, token-isolated pending balances, upgrade preservation, zero-fee draining, and Router-rejection rollback. A deployed consumer realm proves immediate-caller authorization in both directions: a keeper signer cannot bypass an unauthorized realm, and an authorized realm can fill for a non-keeper signer. Live fills enforce the owner-net minimum, full input, custody deltas, and cleared allowances.
 
 ```sh
 make test-integration TEST=order_limit_lifecycle
 ```
 
+## ProtocolFee compatibility
+
+Limit forwards execution fees through the ProtocolFee realm's `AddToProtocolFee` API, which pulls tokens from Limit and registers distribution buckets. The dependency pinned for this repository, `test/allow-protocol-fee`, grants the caller permission needed by this integration. The production upstream still restricts callers, so a compatible upstream permission or release is required before real deployment.
+
 ## Deployment
 
-No external-chain deployment workflow is included. With compatible GnoSwap dependencies and the shared keeper realm available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()` and `GetConfig()`, registered tokens and pools, and the configured `FeeRecipient()` before accepting deposits. Its initial value is the DevOps address; use `SetFeeRecipient` to select a different destination. Users must approve the proxy address, not an implementation address.
+With compatible GnoSwap dependencies and the shared keeper realm available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()`, `GetConfig()`, registered tokens and pools, and that Limit can successfully call ProtocolFee before accepting deposits. Users must approve the proxy address, not an implementation address.

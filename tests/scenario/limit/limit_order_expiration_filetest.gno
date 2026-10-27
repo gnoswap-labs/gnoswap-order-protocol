@@ -39,16 +39,16 @@ const (
 var t = &testing.T{}
 
 var (
-	adminAddr, _ = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm   = testing.NewUserRealm(adminAddr)
-	poolAddr, _  = access.GetAddress(prbac.ROLE_POOL.String())
-	aliceAddr    = testutils.TestAddress("expiry-alice")
-	aliceRealm   = testing.NewUserRealm(aliceAddr)
-	keeperAddr   = testutils.TestAddress("expiry-keeper")
-	keeperRealm  = testing.NewUserRealm(keeperAddr)
-	devopsAddr   = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	fooPath      = "gno.land/r/onbloc/foo.FOO"
-	barPath      = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _    = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm      = testing.NewUserRealm(adminAddr)
+	poolAddr, _     = access.GetAddress(prbac.ROLE_POOL.String())
+	aliceAddr       = testutils.TestAddress("expiry-alice")
+	aliceRealm      = testing.NewUserRealm(aliceAddr)
+	keeperAddr      = testutils.TestAddress("expiry-keeper")
+	keeperRealm     = testing.NewUserRealm(keeperAddr)
+	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	fooPath         = "gno.land/r/onbloc/foo.FOO"
+	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
 
 func main(cur realm) {
@@ -63,7 +63,8 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	devopsBarBefore := bar.BalanceOf(devopsAddr)
+	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
+	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	escrowBefore := foo.BalanceOf(lo.Address())
 
@@ -99,7 +100,12 @@ func main(cur realm) {
 	eq(int64(400), actualInput)
 	fee := feeFor(routerNetOutput, 50)
 	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore+fee, bar.BalanceOf(devopsAddr))
+	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
+		panic("protocol_fee must receive the Limit execution fee")
+	}
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(escrowBefore+3600, foo.BalanceOf(lo.Address()))
 
@@ -107,6 +113,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
 		lo.ExecuteOrder(cross(cur), partialID, 100, routeArr, "100")
 	})
+	eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 
 	// maxOrders=10 is capped by the configured scan bound of 2. Both examined
 	// records are skipped (one live, one terminal), so no later order expires.
@@ -132,7 +139,12 @@ func main(cur realm) {
 	eq(aliceFooBefore-3400, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+3000, foo.BalanceOf(lo.Address()))
 	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore+fee, bar.BalanceOf(devopsAddr))
+	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
+		panic("protocol_fee must retain the expired order's execution fee")
+	}
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), cursor, 1)
@@ -143,6 +155,7 @@ func main(cur realm) {
 	eq(int64(0), lo.GetOrder(lastExpiredID).RemainingInput())
 	eq(aliceFooBefore-1400, foo.BalanceOf(aliceAddr))
 	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
+	eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), lastExpiredID, 10)
 	eq(0, expired)
 	eq(uint64(0), cursor)

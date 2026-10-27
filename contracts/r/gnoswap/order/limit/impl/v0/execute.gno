@@ -76,12 +76,10 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	}
 	fee := order.ExecutionFee() - feeBefore
 	userOutput := routerOutput - fee
-	// Pure model updates are persisted before either external payment.
+	// Persist order accounting before paying the owner or collecting protocol fees.
 	if userOutput > 0 {
 		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), order.Owner(), userOutput)
 	}
-	if fee > 0 {
-		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), l.store.GetConfig().FeeRecipient(), fee)
-	}
+	l.collectProtocolFee(0, rlm, order.TokenOut(), fee)
 	return actualInput, routerOutput, fee, nil
 }
