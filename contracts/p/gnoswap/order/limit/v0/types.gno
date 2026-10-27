@@ -92,9 +92,6 @@ type ILimitOrderStore interface {
 	GetConfig() *Config
 	SetConfig(_ int, rlm realm, config *Config) error
 
-	IsExecuting() bool
-	SetExecuting(_ int, rlm realm, executing bool) error
-
 	HasExtension(key string) bool
 	GetExtension(key string) (any, error)
 	SetExtension(_ int, rlm realm, key string, value any) error

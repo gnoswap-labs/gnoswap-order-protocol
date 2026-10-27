@@ -25,7 +25,6 @@ const (
 	errNotOrderOwner       = "[GNOSWAP-ORDER-LIMIT-017] unauthorized caller"
 	errAlreadyExecuted     = "[GNOSWAP-ORDER-LIMIT-018] already executed"
 	errAlreadyCancelled    = "[GNOSWAP-ORDER-LIMIT-019] already cancelled"
-	errReentrant           = "[GNOSWAP-ORDER-LIMIT-020] reentrant call"
 	errInvalidConfig       = "[GNOSWAP-ORDER-LIMIT-021] invalid config"
 	errInvalidState        = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
 	errInvalidFeeBps       = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee bps"

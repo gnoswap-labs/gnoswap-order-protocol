@@ -35,8 +35,6 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 		return nil, err
 	}
 
-	l.lock(0, rlm)
-	defer l.unlock(0, rlm)
 	if err := l.store.SetNextOrderID(0, rlm, orderID+1); err != nil {
 		return nil, err
 	}
@@ -66,8 +64,6 @@ func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 		panic(makeErrorWithDetails(errOrderNotActive, "cannot cancel an inactive order").Error())
 	}
 
-	l.lock(0, rlm)
-	defer l.unlock(0, rlm)
 	refund := order.RefundInput()
 	if order.IsExpired(time.Now().Unix()) {
 		order.SetStatus(plimit.OrderStatusExpired)
@@ -107,8 +103,6 @@ func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderI
 		return false
 	})
 
-	l.lock(0, rlm)
-	defer l.unlock(0, rlm)
 	now := time.Now().Unix()
 	expired := 0
 	for _, orderID := range ids {
