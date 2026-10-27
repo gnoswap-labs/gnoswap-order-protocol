@@ -25,7 +25,6 @@ func newTestConfig() *plimit.Config {
 		300,
 		2592000,
 		100,
-		chain.PackageAddress("gno.land/r/gnoswap/order/limit_test_fee_recipient"),
 	)
 }
 
@@ -47,6 +46,12 @@ func TestStoreRejectsNilValues(cur realm, t *testing.T) {
 			set:           func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetOrdersByOwner(0, rlm, nil) },
 			has:           func(s plimit.ILimitOrderStore) bool { return s.HasOrdersByOwner() },
 			expectedError: "ordersByOwner is nil",
+		},
+		{
+			name:          "nil pending protocol fee tree",
+			set:           func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, nil) },
+			has:           func(s plimit.ILimitOrderStore) bool { return s.HasPendingProtocolFees() },
+			expectedError: "pendingProtocolFees is nil",
 		},
 		{
 			name:          "nil config",
@@ -81,6 +86,11 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			name: "owner index tree",
 			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetOrdersByOwner(0, rlm, newTree()) },
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasOrdersByOwner() },
+		},
+		{
+			name: "pending protocol fee tree",
+			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s plimit.ILimitOrderStore) bool { return s.HasPendingProtocolFees() },
 		},
 		{
 			name: "next order id",
@@ -131,6 +141,11 @@ func TestStoreRejectsUnauthorizedRealm(cur realm, t *testing.T) {
 			name: "orders tree",
 			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetOrders(0, rlm, newTree()) },
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasOrders() },
+		},
+		{
+			name: "pending protocol fee tree",
+			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s plimit.ILimitOrderStore) bool { return s.HasPendingProtocolFees() },
 		},
 		{
 			name: "config",

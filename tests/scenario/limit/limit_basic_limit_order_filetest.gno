@@ -23,6 +23,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	lo "gno.land/r/gnoswap/order/limit"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
@@ -38,20 +39,18 @@ const (
 var t = &testing.T{}
 
 var (
-	adminAddr, _        = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm          = testing.NewUserRealm(adminAddr)
-	poolAddr, _         = access.GetAddress(prbac.ROLE_POOL.String())
-	aliceAddr           = testutils.TestAddress("alice")
-	aliceRealm          = testing.NewUserRealm(aliceAddr)
-	bobAddr             = testutils.TestAddress("bob")
-	bobRealm            = testing.NewUserRealm(bobAddr)
-	keeperAddr          = testutils.TestAddress("keeper")
-	keeperRealm         = testing.NewUserRealm(keeperAddr)
-	devopsAddr          = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	feeRecipientOneAddr = testutils.TestAddress("fee-recipient-one")
-	feeRecipientTwoAddr = testutils.TestAddress("fee-recipient-two")
-	fooPath             = "gno.land/r/onbloc/foo.FOO"
-	barPath             = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _    = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm      = testing.NewUserRealm(adminAddr)
+	poolAddr, _     = access.GetAddress(prbac.ROLE_POOL.String())
+	aliceAddr       = testutils.TestAddress("alice")
+	aliceRealm      = testing.NewUserRealm(aliceAddr)
+	bobAddr         = testutils.TestAddress("bob")
+	bobRealm        = testing.NewUserRealm(bobAddr)
+	keeperAddr      = testutils.TestAddress("keeper")
+	keeperRealm     = testing.NewUserRealm(keeperAddr)
+	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	fooPath         = "gno.land/r/onbloc/foo.FOO"
+	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
 
 func main(cur realm) {
@@ -61,11 +60,10 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	devopsBarBefore := bar.BalanceOf(devopsAddr)
-	feeRecipientOneBarBefore := bar.BalanceOf(feeRecipientOneAddr)
-	feeRecipientTwoBarBefore := bar.BalanceOf(feeRecipientTwoAddr)
+	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	escrowBefore := foo.BalanceOf(lo.Address())
+	inputEscrowBefore := foo.BalanceOf(lo.Address())
+	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(
 		cross(cur), fooPath, barPath,
 		1000, 900, 0, time.Now().Unix()+3600,
@@ -73,7 +71,7 @@ func main(cur realm) {
 
 	eq(uint64(1), orderID)
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
-	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
+	eq(inputEscrowBefore+1000, foo.BalanceOf(lo.Address()))
 	createdOrder := lo.GetOrder(orderID)
 	eq(int64(1000), createdOrder.AmountIn())
 	eq(int64(900), createdOrder.MinAmountOut())
@@ -89,32 +87,19 @@ func main(cur realm) {
 
 	configSnapshot := *lo.GetConfig()
 	returnedConfig := lo.GetConfig()
-	returnedConfig.SetFeeRecipient(feeRecipientOneAddr)
 	returnedConfig.SetExecutionFeeBps(returnedConfig.ExecutionFeeBps() + 1)
 	eq(configSnapshot, *lo.GetConfig())
-	eq(devopsAddr, lo.GetConfig().FeeRecipient())
 
 	testing.SetRealm(bobRealm)
 	aborts(cur, "", func() {
-		lo.SetFeeRecipient(cross(cur), feeRecipientOneAddr)
+		lo.SetExecutionFeeBps(cross(cur), 25)
 	})
-	eq(devopsAddr, lo.GetConfig().FeeRecipient())
+	eq(int64(50), lo.GetConfig().ExecutionFeeBps())
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-017]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
-	eq(escrowBefore+1000, foo.BalanceOf(lo.Address()))
-
-	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
-		lo.SetFeeRecipient(cross(cur), address(""))
-	})
-	aborts(cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
-		lo.SetFeeRecipient(cross(cur), address("g1invalid"))
-	})
-	eq(devopsAddr, lo.GetConfig().FeeRecipient())
-	lo.SetFeeRecipient(cross(cur), feeRecipientOneAddr)
-	eq(feeRecipientOneAddr, lo.GetConfig().FeeRecipient())
+	eq(inputEscrowBefore+1000, foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(keeperRealm)
 	routeArr := fooPath + ":" + barPath + ":500"
@@ -125,17 +110,19 @@ func main(cur realm) {
 		panic("first partial fill must produce a fee")
 	}
 	eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
-	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
-	eq(feeRecipientTwoBarBefore, bar.BalanceOf(feeRecipientTwoAddr))
+	eq(firstFee, lo.GetOrder(orderID).ExecutionFee())
+	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+firstFee {
+		panic("protocol_fee must receive the first Limit execution fee")
+	}
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
-	eq(escrowBefore+600, foo.BalanceOf(lo.Address()))
+	eq(inputEscrowBefore+600, foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(adminRealm)
-	lo.SetFeeRecipient(cross(cur), feeRecipientTwoAddr)
-	eq(feeRecipientTwoAddr, lo.GetConfig().FeeRecipient())
-	eq(int64(50), lo.GetOrder(orderID).FeeBps())
+	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 
 	testing.SetRealm(keeperRealm)
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 300, routeArr, "100")
@@ -144,25 +131,27 @@ func main(cur realm) {
 	totalFee := feeFor(totalOutput, 50)
 	secondFee := totalFee - firstFee
 	if secondFee <= 0 {
-		panic("second partial fill must produce a fee")
+		panic("halted partial fill must produce an incremental fee")
 	}
 	eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
-	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
-	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
+	eq(totalFee, lo.GetOrder(orderID).ExecutionFee())
+	eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
-	eq(escrowBefore+300, foo.BalanceOf(lo.Address()))
+	eq(inputEscrowBefore+300, foo.BalanceOf(lo.Address()))
+	eq(int64(50), lo.GetOrder(orderID).FeeBps())
 
 	testing.SetRealm(aliceRealm)
 	refundIn := lo.CancelOrder(cross(cur), orderID)
 	eq(int64(300), refundIn)
 	eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
-	eq(escrowBefore, foo.BalanceOf(lo.Address()))
+	eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
 	eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
-	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
-	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
+	eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	order := lo.GetOrder(orderID)
@@ -179,10 +168,52 @@ func main(cur realm) {
 	})
 	eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
 	eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
-	eq(feeRecipientOneBarBefore+firstFee, bar.BalanceOf(feeRecipientOneAddr))
-	eq(feeRecipientTwoBarBefore+secondFee, bar.BalanceOf(feeRecipientTwoAddr))
+	eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
+
+	testing.SetRealm(adminRealm)
+	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
+	lo.SetExecutionFeeBps(cross(cur), 0)
+
+	testing.SetRealm(aliceRealm)
+	aliceFooBeforeZeroFeeOrder := foo.BalanceOf(aliceAddr)
+	aliceBarBeforeZeroFeeOrder := bar.BalanceOf(aliceAddr)
+	zeroFeeInputEscrowBefore := foo.BalanceOf(lo.Address())
+	zeroFeeOrderID := lo.CreateOrder(
+		cross(cur), fooPath, barPath,
+		1000, 900, 0, time.Now().Unix()+3600,
+	)
+	eq(uint64(2), zeroFeeOrderID)
+	eq(int64(0), lo.GetOrder(zeroFeeOrderID).FeeBps())
+	eq(int64(50), lo.GetOrder(orderID).FeeBps())
+	eq(aliceFooBeforeZeroFeeOrder-1000, foo.BalanceOf(aliceAddr))
+	eq(aliceBarBeforeZeroFeeOrder, bar.BalanceOf(aliceAddr))
+	eq(zeroFeeInputEscrowBefore+1000, foo.BalanceOf(lo.Address()))
+	eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+
+	testing.SetRealm(keeperRealm)
+	protocolFeeBarBeforeFlush := bar.BalanceOf(protocolFeeAddr)
+	pendingBeforeFlush := lo.GetPendingProtocolFeeAmount(barPath)
+	eq(secondFee, pendingBeforeFlush)
+	zeroFeeInput, zeroFeeOutput := lo.ExecuteOrder(cross(cur), zeroFeeOrderID, 1000, routeArr, "100")
+	eq(int64(1000), zeroFeeInput)
+	eq(aliceFooBeforeZeroFeeOrder-1000, foo.BalanceOf(aliceAddr))
+	eq(aliceBarBeforeZeroFeeOrder+zeroFeeOutput, bar.BalanceOf(aliceAddr))
+	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBeforeFlush+pendingBeforeFlush {
+		panic("protocol_fee must receive the pending Limit execution fee")
+	}
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	eq(zeroFeeInputEscrowBefore, foo.BalanceOf(lo.Address()))
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
+	eq(plimit.OrderStatusExecuted, lo.GetOrder(zeroFeeOrderID).Status())
+	eq(zeroFeeOutput, lo.GetOrder(zeroFeeOrderID).GrossOutput())
+	eq(int64(0), lo.GetOrder(zeroFeeOrderID).ExecutionFee())
+	eq(totalOutput, lo.GetOrder(orderID).GrossOutput())
+	eq(totalFee, lo.GetOrder(orderID).ExecutionFee())
 }
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {

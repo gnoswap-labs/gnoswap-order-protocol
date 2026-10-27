@@ -40,7 +40,7 @@ type ILimitOrderManager interface {
 // ILimitOrderExecutor covers permissionless execution and cleanup.
 type ILimitOrderExecutor interface {
 	// ExecuteOrder fills amountIn using caller-supplied Router routes and input
-	// allocation percentages. It pays the owner and current configured fee recipient.
+	// allocation percentages. It pays the owner and collects the fee via ProtocolFee.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
@@ -51,7 +51,7 @@ type ILimitOrderExecutor interface {
 }
 
 // ILimitOrderAdmin covers admin/governance configuration.
-// Changes apply to subsequent orders, cleanups, or fee transfers.
+// Changes apply to subsequent orders or cleanups.
 type ILimitOrderAdmin interface {
 	// SetExecutionFeeBps sets the execution fee snapshotted into new orders,
 	// in bps of gross output.
@@ -60,8 +60,6 @@ type ILimitOrderAdmin interface {
 	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
 	// SetMaxCleanupBatch caps the orders one CleanupExpiredOrders call examines.
 	SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64)
-	// SetFeeRecipient changes the recipient used for fee transfers immediately.
-	SetFeeRecipient(_ int, rlm realm, recipient address)
 }
 
 // ILimitOrderGetter exposes detached objects and read-only index views.
@@ -70,6 +68,7 @@ type ILimitOrderGetter interface {
 	GetConfig() *Config
 	GetOrders() *rotree.ReadOnlyTree
 	GetOrdersByOwner() *rotree.ReadOnlyTree
+	GetPendingProtocolFeeAmount(tokenPath string) int64
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.
@@ -83,6 +82,10 @@ type ILimitOrderStore interface {
 	HasOrdersByOwner() bool
 	GetOrdersByOwner() *bptree.BPTree
 	SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptree.BPTree) error
+
+	HasPendingProtocolFees() bool
+	GetPendingProtocolFees() *bptree.BPTree
+	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
 
 	HasNextOrderID() bool
 	GetNextOrderID() uint64

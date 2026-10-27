@@ -27,6 +27,7 @@ import (
 	lo "gno.land/r/gnoswap/order/limit"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
+	pf "gno.land/r/gnoswap/protocol_fee"
 	"gno.land/r/nt/grc20reg/v0"
 )
 
@@ -47,6 +48,7 @@ func main(cur realm) {
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	devopsAddr := access.MustGetAddress(prbac.ROLE_DEVOPS.String())
+	protocolFeeAddr := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 
 	inputToken, inputLedger := grc20.NewToken("Limit Order Alpha", "LOALPHA", 6, 0, cur)
 	inputTokenKey := grc20reg.Register(cross(cur), inputToken, "")
@@ -135,14 +137,24 @@ func main(cur realm) {
 	aliceOutputBeforeFill := outputToken.BalanceOf(aliceAddr)
 	devopsOutputBeforeFill := outputToken.BalanceOf(devopsAddr)
 	keeperOutputBeforeFill := outputToken.BalanceOf(keeperAddr)
+	protocolFeeOutputBeforeFill := outputToken.BalanceOf(protocolFeeAddr)
+	protocolFeeAccountingBeforeFill := feeAccruedByProtocolFee(outputTokenKey)
 	forwardRouteArr := inputTokenKey + ":" + outputTokenKey + ":500"
 	testing.SetRealm(keeperRealm)
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRouteArr, "100")
 	eq(int64(400), actualInput)
 	fee := feeFor(routerOutput, 50)
 	eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
-	eq(devopsOutputBeforeFill+fee, outputToken.BalanceOf(devopsAddr))
+	eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
 	eq(keeperOutputBeforeFill, outputToken.BalanceOf(keeperAddr))
+	ok(outputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee,
+		"protocol_fee must receive the Limit execution fee")
+	ok(feeAccruedByProtocolFee(outputTokenKey)-protocolFeeAccountingBeforeFill >= fee,
+		"protocol_fee must account for the Limit execution fee")
+	eq(int64(0), outputToken.Allowance(lo.Address(), protocolFeeAddr))
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(outputTokenKey))
+	protocolFeeOutputAfterFill := outputToken.BalanceOf(protocolFeeAddr)
+	protocolFeeAccountingAfterFill := feeAccruedByProtocolFee(outputTokenKey)
 	eq(inputEscrowBefore+600, inputToken.BalanceOf(lo.Address()))
 	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
 	eq(inputBalanceBefore-1000, inputToken.BalanceOf(aliceAddr))
@@ -162,7 +174,9 @@ func main(cur realm) {
 	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
 	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
 	eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
-	eq(devopsOutputBeforeFill+fee, outputToken.BalanceOf(devopsAddr))
+	eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
+	eq(protocolFeeOutputAfterFill, outputToken.BalanceOf(protocolFeeAddr))
+	eq(protocolFeeAccountingAfterFill, feeAccruedByProtocolFee(outputTokenKey))
 	order = lo.GetOrder(forwardOrderID)
 	eq("CANCELLED", order.Status().String())
 	eq(int64(400), order.FilledInput())
@@ -189,14 +203,24 @@ func main(cur realm) {
 	aliceInputBeforeReverseFill := inputToken.BalanceOf(aliceAddr)
 	devopsInputBeforeReverseFill := inputToken.BalanceOf(devopsAddr)
 	keeperInputBeforeReverseFill := inputToken.BalanceOf(keeperAddr)
+	reverseProtocolFeeBeforeFill := inputToken.BalanceOf(protocolFeeAddr)
+	reverseProtocolFeeAccountingBeforeFill := feeAccruedByProtocolFee(inputTokenKey)
 	reverseRouteArr := outputTokenKey + ":" + inputTokenKey + ":500"
 	testing.SetRealm(keeperRealm)
 	reverseActualInput, reverseRouterOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, 300, reverseRouteArr, "100")
 	eq(int64(300), reverseActualInput)
 	reverseFee := feeFor(reverseRouterOutput, 50)
 	eq(aliceInputBeforeReverseFill+reverseRouterOutput-reverseFee, inputToken.BalanceOf(aliceAddr))
-	eq(devopsInputBeforeReverseFill+reverseFee, inputToken.BalanceOf(devopsAddr))
+	eq(devopsInputBeforeReverseFill, inputToken.BalanceOf(devopsAddr))
 	eq(keeperInputBeforeReverseFill, inputToken.BalanceOf(keeperAddr))
+	ok(inputToken.BalanceOf(protocolFeeAddr)-reverseProtocolFeeBeforeFill >= reverseFee,
+		"protocol_fee must receive the reverse Limit execution fee")
+	ok(feeAccruedByProtocolFee(inputTokenKey)-reverseProtocolFeeAccountingBeforeFill >= reverseFee,
+		"protocol_fee must account for the reverse Limit execution fee")
+	eq(int64(0), inputToken.Allowance(lo.Address(), protocolFeeAddr))
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(inputTokenKey))
+	reverseProtocolFeeAfterFill := inputToken.BalanceOf(protocolFeeAddr)
+	reverseProtocolFeeAccountingAfterFill := feeAccruedByProtocolFee(inputTokenKey)
 	eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
 	eq(int64(0), outputToken.Allowance(lo.Address(), routerAddr))
 	eq(outputEscrowBefore+700, outputToken.BalanceOf(lo.Address()))
@@ -209,7 +233,9 @@ func main(cur realm) {
 	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
 	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
 	eq(aliceInputBeforeReverseFill+reverseRouterOutput-reverseFee, inputToken.BalanceOf(aliceAddr))
-	eq(devopsInputBeforeReverseFill+reverseFee, inputToken.BalanceOf(devopsAddr))
+	eq(devopsInputBeforeReverseFill, inputToken.BalanceOf(devopsAddr))
+	eq(reverseProtocolFeeAfterFill, inputToken.BalanceOf(protocolFeeAddr))
+	eq(reverseProtocolFeeAccountingAfterFill, feeAccruedByProtocolFee(inputTokenKey))
 	order = lo.GetOrder(reverseOrderID)
 	eq("CANCELLED", order.Status().String())
 	eq(int64(300), order.FilledInput())
@@ -262,6 +288,10 @@ func assertInvalidRegistryOrderNoEffects(
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {
 	return cumulativeOutput * feeBps / 10000
+}
+func feeAccruedByProtocolFee(tokenPath string) int64 {
+	return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
+		pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
 }
 
 func eq(want, got any) {

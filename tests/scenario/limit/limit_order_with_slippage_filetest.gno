@@ -26,6 +26,7 @@ import (
 	lo "gno.land/r/gnoswap/order/limit"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
+	pf "gno.land/r/gnoswap/protocol_fee"
 	router "gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -39,19 +40,20 @@ const (
 var t = &testing.T{}
 
 var (
-	adminAddr, _  = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm    = testing.NewUserRealm(adminAddr)
-	poolAddr, _   = access.GetAddress(prbac.ROLE_POOL.String())
-	routerAddr, _ = access.GetAddress(prbac.ROLE_ROUTER.String())
-	aliceAddr     = testutils.TestAddress("slippage-alice")
-	aliceRealm    = testing.NewUserRealm(aliceAddr)
-	bobAddr       = testutils.TestAddress("slippage-bob")
-	bobRealm      = testing.NewUserRealm(bobAddr)
-	keeperAddr    = testutils.TestAddress("slippage-keeper")
-	keeperRealm   = testing.NewUserRealm(keeperAddr)
-	devopsAddr    = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	fooPath       = "gno.land/r/onbloc/foo.FOO"
-	barPath       = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _    = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm      = testing.NewUserRealm(adminAddr)
+	poolAddr, _     = access.GetAddress(prbac.ROLE_POOL.String())
+	routerAddr, _   = access.GetAddress(prbac.ROLE_ROUTER.String())
+	aliceAddr       = testutils.TestAddress("slippage-alice")
+	aliceRealm      = testing.NewUserRealm(aliceAddr)
+	bobAddr         = testutils.TestAddress("slippage-bob")
+	bobRealm        = testing.NewUserRealm(bobAddr)
+	keeperAddr      = testutils.TestAddress("slippage-keeper")
+	keeperRealm     = testing.NewUserRealm(keeperAddr)
+	devopsAddr      = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
+	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	fooPath         = "gno.land/r/onbloc/foo.FOO"
+	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
 
 func main(cur realm) {
@@ -64,6 +66,9 @@ func main(cur realm) {
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	aliceBarBefore := bar.BalanceOf(aliceAddr)
 	devopsBarBefore := bar.BalanceOf(devopsAddr)
+	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
+	protocolFeeAccountingBarBefore := feeAccruedByProtocolFee(barPath)
+	barEscrowBefore := bar.BalanceOf(lo.Address())
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	fooEscrowBefore := foo.BalanceOf(lo.Address())
 	slippageOrderID := lo.CreateOrder(
@@ -85,8 +90,15 @@ func main(cur realm) {
 	fee := feeFor(routerNetOutput, 50)
 	ok(routerNetOutput-fee >= 9405, "owner must receive the 9,405 slippage-adjusted minimum after execution fee")
 	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
-	eq(devopsBarBefore+fee, bar.BalanceOf(devopsAddr))
+	eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
+	ok(bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore >= fee,
+		"protocol_fee must receive the Limit execution fee")
+	ok(feeAccruedByProtocolFee(barPath)-protocolFeeAccountingBarBefore >= fee,
+		"protocol_fee must account for the Limit execution fee")
+	eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	eq(aliceFooBefore-10000, foo.BalanceOf(aliceAddr))
 	eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 
@@ -103,6 +115,9 @@ func main(cur realm) {
 	devopsFooBeforeReverse := foo.BalanceOf(devopsAddr)
 	keeperFooBeforeReverse := foo.BalanceOf(keeperAddr)
 	barEscrowBeforeReverse := bar.BalanceOf(lo.Address())
+	protocolFeeFooBeforeReverse := foo.BalanceOf(protocolFeeAddr)
+	protocolFeeAccountingFooBeforeReverse := feeAccruedByProtocolFee(fooPath)
+	fooEscrowBeforeReverse := foo.BalanceOf(lo.Address())
 	reverseOrderID := lo.CreateOrder(
 		cross(cur), barPath, fooPath,
 		1000, 900, 100, time.Now().Unix()+86400,
@@ -116,8 +131,15 @@ func main(cur realm) {
 	reverseFee := feeFor(reverseRouterOutput, 50)
 	ok(reverseRouterOutput-reverseFee >= 891, "reverse-direction owner output must meet the 891 slippage-adjusted minimum")
 	eq(aliceFooBeforeReverse+reverseRouterOutput-reverseFee, foo.BalanceOf(aliceAddr))
-	eq(devopsFooBeforeReverse+reverseFee, foo.BalanceOf(devopsAddr))
+	eq(devopsFooBeforeReverse, foo.BalanceOf(devopsAddr))
 	eq(keeperFooBeforeReverse, foo.BalanceOf(keeperAddr))
+	ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBeforeReverse >= reverseFee,
+		"protocol_fee must receive the reverse Limit execution fee")
+	ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBeforeReverse >= reverseFee,
+		"protocol_fee must account for the reverse Limit execution fee")
+	eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	eq(fooEscrowBeforeReverse, foo.BalanceOf(lo.Address()))
 	eq(barEscrowBeforeReverse, bar.BalanceOf(lo.Address()))
 
 	order = lo.GetOrder(reverseOrderID)
@@ -161,6 +183,10 @@ func main(cur realm) {
 
 func feeFor(cumulativeOutput int64, feeBps int64) int64 {
 	return cumulativeOutput * feeBps / 10000
+}
+func feeAccruedByProtocolFee(tokenPath string) int64 {
+	return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
+		pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
 }
 
 func setupPoolAndLiquidity(cur realm) {

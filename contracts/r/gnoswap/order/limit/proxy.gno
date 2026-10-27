@@ -1,15 +1,15 @@
 package limit
 
-// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
-// and returns its ID. The best executable pool is selected at execution time.
+// CreateOrder escrows amountIn of tokenIn for a backend-routed swap to tokenOut,
+// and returns its ID. Each fill supplies its own routing plan.
 //
 // The caller must first approve Address() for amountIn.
-// The execution fee rate is snapshotted into the order; fee transfers use the
-// currently configured recipient (see GetConfig).
+// The execution fee rate is snapshotted into the order. Fees are collected
+// through GnoSwap ProtocolFee, or held pending while collection is unavailable.
 //
 // Parameters:
 //   - tokenIn: registered input token.
-//   - tokenOut: distinct registered output token with an existing direct pool.
+//   - tokenOut: distinct registered output token.
 //   - minAmountOut: owner-net output for the full amountIn.
 //   - slippageBps: tolerance below minAmountOut (max 1000).
 //   - expiredAt: unix seconds, within the configured order deadlines.
@@ -71,11 +71,4 @@ func SetOrderDeadlines(cur realm, minDuration int64, maxDuration int64) {
 // bounding its gas. Admin or governance only.
 func SetMaxCleanupBatch(cur realm, maxOrders int64) {
 	getImplementation().SetMaxCleanupBatch(0, cur, maxOrders)
-}
-
-// SetFeeRecipient changes the global recipient used for fee transfers
-// immediately.
-// Admin or governance only.
-func SetFeeRecipient(cur realm, recipient address) {
-	getImplementation().SetFeeRecipient(0, cur, recipient)
 }
