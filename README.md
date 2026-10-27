@@ -22,7 +22,7 @@ the bought token accrues to the order and can be claimed at any time.
 
 ## Limit orders
 
-Limit orders escrow input for a token pair and owner-net minimum. Every quote and fill accepts a directional `routePath` (`tokenIn:tokenOut:fee`) supplied by the off-chain caller. The contract uses only that direct single-pool route: it does not rank alternatives, promise optimality, or fall back to another route. Routes are not stored, and the reported canonical `poolPath` may differ from `routePath` for reverse token order; stale or invalid routes fail safely. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
+Limit orders escrow input for a token pair and owner-net minimum. The backend supplies each fill's `routeArr` and `quoteArr` in GnoSwap Router format: `*POOL*` joins hops within a route and commas separate routes. The Router accepts 1–7 routes with 1–3 hops each; `quoteArr` contains positive integer percentages summing to 100 (use `"100"` for one route). The Limit API has no quote endpoint; a backend can simulate directly with the Router. Creation does not require a direct pool, and the contract does not store, choose, optimize, or fall back to another route. Fill events report the supplied `routeArr` and `quoteArr`. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
 
 Limit execution fee rates are snapshotted per order, but the fee recipient is global configuration. Admin or governance can call `SetFeeRecipient`; each fee transfer reads the current value, including for existing and partially filled orders. Read it through `GetConfigJSON().feeRecipient`, not order JSON or creation events.
 

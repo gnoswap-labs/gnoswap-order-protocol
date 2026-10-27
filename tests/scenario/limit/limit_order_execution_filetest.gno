@@ -3,7 +3,6 @@
 package main
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,8 +54,7 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	expectedQuotePoolPath := pool.GetPoolPath(barPath, fooPath, fee500)
-	routePath := fooPath + ":" + barPath + ":500"
+	routeArr := fooPath + ":" + barPath + ":500"
 
 	// Admin policy changes affect new orders; each order retains its own fee.
 	testing.SetRealm(adminRealm)
@@ -98,10 +96,10 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 	escrowBeforeInvalid := foo.BalanceOf(lo.Address())
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), oldOrderID, 0, routePath)
+		lo.ExecuteOrder(cross(cur), oldOrderID, 0, routeArr, "100")
 	})
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), oldOrderID, 1001, routePath)
+		lo.ExecuteOrder(cross(cur), oldOrderID, 1001, routeArr, "100")
 	})
 	eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
@@ -113,23 +111,8 @@ func main(cur realm) {
 	eq("0", field(lo.GetOrderJSON(oldOrderID), "filledInput"))
 	eq("0", field(lo.GetOrderJSON(newOrderID), "filledInput"))
 
-	// The quote describes the remaining order without executing or changing it.
 	testing.SetRealm(aliceRealm)
-	quote := lo.GetExecutionQuote(oldOrderID, 0, routePath)
-	quoteOutput := parseInt(field(quote, "routerNetOutput"))
-	quoteFee := feeFor(quoteOutput, 30)
-	eq("1", field(quote, "orderId"))
-	eq(expectedQuotePoolPath, field(quote, "poolPath"))
-	eq("1000", field(quote, "amountIn"))
-	eq(intToString(quoteFee), field(quote, "executionFee"))
-	eq(intToString(quoteOutput-quoteFee), field(quote, "userOutput"))
-	eq("900", field(quote, "minimumUserOutput"))
-	eq(true, boolField(quote, "executable"))
-	eq("", field(quote, "error"))
-	eq("0", field(lo.GetOrderJSON(oldOrderID), "filledInput"))
-
-	// Dependency-owned admin errors have no numeric code; verify denial and
-	// unchanged policy/state rather than pinning their wording.
+	// Dependency-owned admin errors are checked for denial and unchanged policy/state without pinning their wording.
 	aborts(cur, "", func() {
 		lo.SetExecutionFeeBps(cross(cur), 20)
 	})
@@ -148,7 +131,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	// A partial execution establishes live state before a same-version upgrade.
-	oldInput1, oldOutput1 := lo.ExecuteOrder(cross(cur), oldOrderID, 400, routePath)
+	oldInput1, oldOutput1 := lo.ExecuteOrder(cross(cur), oldOrderID, 400, routeArr, "100")
 	eq(int64(400), oldInput1)
 	oldFee1 := feeFor(oldOutput1, 30)
 	eq(aliceBarBefore+oldOutput1-oldFee1, bar.BalanceOf(aliceAddr))
@@ -176,7 +159,7 @@ func main(cur realm) {
 
 	// Finish the old order at its snapshotted fee, then execute the new-fee order.
 	testing.SetRealm(keeperRealm)
-	oldInput2, oldOutput2 := lo.ExecuteOrder(cross(cur), oldOrderID, 600, routePath)
+	oldInput2, oldOutput2 := lo.ExecuteOrder(cross(cur), oldOrderID, 600, routeArr, "100")
 	eq(int64(600), oldInput2)
 	oldGross := oldOutput1 + oldOutput2
 	oldTotalFee := feeFor(oldGross, 30)
@@ -190,7 +173,7 @@ func main(cur realm) {
 	eq(intToString(oldTotalFee), field(lo.GetOrderJSON(oldOrderID), "executionFee"))
 	eq(intToString(oldGross-oldTotalFee), field(lo.GetOrderJSON(oldOrderID), "userOutput"))
 
-	newInput, newOutput := lo.ExecuteOrder(cross(cur), newOrderID, 1000, routePath)
+	newInput, newOutput := lo.ExecuteOrder(cross(cur), newOrderID, 1000, routeArr, "100")
 	eq(int64(1000), newInput)
 	newFee := feeFor(newOutput, 10)
 	eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
@@ -205,17 +188,13 @@ func main(cur realm) {
 	eq("2", lo.GetOrderIDsByOwner(bobAddr, 0, 10))
 
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-011]", func() {
-		lo.ExecuteOrder(cross(cur), oldOrderID, 1, routePath)
+		lo.ExecuteOrder(cross(cur), oldOrderID, 1, routeArr, "100")
 	})
 	eq(aliceBarBefore+oldGross-oldTotalFee, bar.BalanceOf(aliceAddr))
 	eq(bobBarBefore+newOutput-newFee, bar.BalanceOf(bobAddr))
 	eq(devopsBarBefore+oldTotalFee+newFee, bar.BalanceOf(devopsAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
-	// A completed order remains queryable, but its quote is no longer executable.
-	completedQuote := lo.GetExecutionQuote(newOrderID, 1, routePath)
-	eq(false, boolField(completedQuote, "executable"))
-	ok(field(completedQuote, "error") != "", "completed order quote must explain ineligibility")
 }
 
 func setupPoolAndLiquidity(cur realm) {
@@ -280,30 +259,6 @@ func field(jsonText string, key string) string {
 		panic("unterminated field " + key + " in " + jsonText)
 	}
 	return jsonText[start : start+end]
-}
-
-func boolField(jsonText string, key string) bool {
-	marker := `"` + key + `":`
-	start := strings.Index(jsonText, marker)
-	if start < 0 {
-		panic("missing field " + key + " in " + jsonText)
-	}
-	start += len(marker)
-	if strings.HasPrefix(jsonText[start:], "true") {
-		return true
-	}
-	if strings.HasPrefix(jsonText[start:], "false") {
-		return false
-	}
-	panic("invalid boolean field " + key + " in " + jsonText)
-}
-
-func parseInt(value string) int64 {
-	parsed, err := strconv.ParseInt(value, 10, 64)
-	if err != nil {
-		panic(err.Error())
-	}
-	return parsed
 }
 
 func intToString(value int64) string {

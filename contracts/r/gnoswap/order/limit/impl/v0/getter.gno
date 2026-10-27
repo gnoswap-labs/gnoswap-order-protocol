@@ -100,57 +100,6 @@ func (l *limitOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, 
 	return strings.Join(ids, ",")
 }
 
-// GetExecutionQuote reports the supplied route's economic eligibility, not a
-// transaction guarantee. Execution revalidates the same route and balances.
-func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string {
-	order := l.queryOrder(orderID)
-	if order == nil {
-		return ""
-	}
-	if amountIn == 0 {
-		amountIn = order.RemainingInput()
-	}
-	poolPath, output, fee, minimum, err := quoteOrder(order, amountIn, time.Now().Unix(), routePath)
-	reason := ""
-	if err != nil {
-		reason = realmError(err).Error()
-	}
-	return marshal(map[string]*json.Node{
-		"orderId": uintNode(order.ID()), "poolPath": json.StringNode("", poolPath),
-		"amountIn": intNode(amountIn), "routerNetOutput": intNode(output),
-		"executionFee": intNode(fee), "userOutput": intNode(output - fee),
-		"minimumUserOutput": intNode(minimum), "executable": json.BoolNode("", err == nil),
-		"error": json.StringNode("", reason),
-	})
-}
-
-func quoteOrder(order *plimit.Order, amountIn, now int64, routePath string) (string, int64, int64, int64, error) {
-	if err := validateExecution(order, amountIn, now); err != nil {
-		return "", 0, 0, 0, err
-	}
-	minimum, err := order.MinimumUserOutput(amountIn)
-	if err != nil {
-		return "", 0, 0, 0, err
-	}
-	poolPath, output, err := quoteSuppliedRoute(order, amountIn, routePath)
-	if err != nil {
-		return poolPath, 0, 0, minimum, err
-	}
-	if output > plimit.MaxInt64-order.GrossOutput() {
-		return poolPath, output, 0, minimum, plimit.ErrAmountOverflow
-	}
-	// DrySwapRoute already deducts the Router fee; never subtract it twice.
-	cumulativeFee, err := plimit.CumulativeExecutionFee(order.GrossOutput()+output, order.FeeBps())
-	if err != nil {
-		return poolPath, output, 0, minimum, err
-	}
-	fee := cumulativeFee - order.ExecutionFee()
-	if output-fee < minimum {
-		return poolPath, output, fee, minimum, plimit.ErrSlippageExceeded
-	}
-	return poolPath, output, fee, minimum, nil
-}
-
 func marshal(fields map[string]*json.Node) string {
 	data, err := json.Marshal(json.ObjectNode("", fields))
 	if err != nil {

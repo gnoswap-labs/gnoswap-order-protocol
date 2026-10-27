@@ -52,6 +52,7 @@ stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
 # Seed a direct pool and user funds. Custody stays at the permanent proxy.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 3000 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -78,12 +79,11 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfigJSON()"
 stdout 'feeRecipient\\":\\"'$fee_recipient_user_addr
 
 # A permissionless execution uses typed int64 results and pays the owner now.
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400, \"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500\")"
-stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
-stdout '"key":"poolPath","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
+stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
+stdout '"key":"quoteArr","value":"100"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\") >= 360"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$fee_recipient_user_addr\")"
@@ -107,12 +107,21 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
 stdout 'feeBps\\":\\"20'
 
+
+# Router-side failures must roll back the temporary allowance and escrow.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500,gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "40,50" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-004'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
+stdout '\(0 int64\)'
+
+# The empty fee-3000 pool is not replaced by the executable fee-500 pool.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3000" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-020'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
+stdout '\(0 int64\)'
 # Caller-supplied routes must match the order direction; rejection preserves escrow.
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(2, 1000, \"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500\")"
-stdout 'executable\\":false'
-stdout 'GNOSWAP-ORDER-LIMIT-028'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-028'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-014'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
@@ -132,15 +141,11 @@ stdout '\("" string\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(0 int64\)'
 
-# The supplied route quote is below the order's owner-net minimum. The failed
-# transaction preserves escrow/order state and still permits owner refunds.
+# The live Router enforces the order's owner-net minimum without a dry run.
+# The failed transaction preserves escrow/order state and permits owner refunds.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0, \"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500\")"
-stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
-stdout 'executable\\":false'
-stdout 'error\\":\\"\[GNOSWAP-ORDER-LIMIT-016\]'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-016'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-001'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"

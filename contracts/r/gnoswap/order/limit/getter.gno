@@ -23,11 +23,3 @@ func GetOrderIDs(startAfterID uint64, count int) string {
 func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string {
 	return getImplementation().GetOrderIDsByOwner(owner, startAfterID, count)
 }
-
-// GetExecutionQuote simulates only the supplied tokenIn:tokenOut:fee route.
-// It returns its canonical poolPath, input, Router-net output, order fee,
-// owner-net output, owner minimum, and any ineligibility reason.
-// amountIn 0 quotes the remaining input. It does not execute or select a route.
-func GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string {
-	return getImplementation().GetExecutionQuote(orderID, amountIn, routePath)
-}

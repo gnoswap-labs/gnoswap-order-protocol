@@ -92,8 +92,8 @@ func main(cur realm) {
 	eq(escrowBefore+4000, foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(keeperRealm)
-	routePath := fooPath + ":" + barPath + ":500"
-	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), partialID, 400, routePath)
+	routeArr := fooPath + ":" + barPath + ":500"
+	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), partialID, 400, routeArr, "100")
 	eq(int64(400), actualInput)
 	fee := feeFor(routerNetOutput, 50)
 	eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
@@ -103,7 +103,7 @@ func main(cur realm) {
 
 	testing.SkipHeights(121)
 	aborts(cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrder(cross(cur), partialID, 100, routePath)
+		lo.ExecuteOrder(cross(cur), partialID, 100, routeArr, "100")
 	})
 
 	// maxOrders=10 is capped by the configured scan bound of 2. Both examined

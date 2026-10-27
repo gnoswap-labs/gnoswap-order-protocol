@@ -19,8 +19,7 @@ type ILimitOrder interface {
 
 // ILimitOrderManager covers owner-facing order operations.
 type ILimitOrderManager interface {
-	// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
-	// snapshotting the current execution fee rate.
+	// CreateOrder escrows amountIn of tokenIn and snapshots the execution fee rate.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -39,10 +38,9 @@ type ILimitOrderManager interface {
 
 // ILimitOrderExecutor covers permissionless execution and cleanup.
 type ILimitOrderExecutor interface {
-	// ExecuteOrder fills amountIn through the caller-supplied direct route
-	// tokenIn:tokenOut:fee and pays the owner and the recipient configured
-	// at the time the execution fee is transferred. No route is stored or selected.
-	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routePath string) (actualInput int64, routerNetOutput int64)
+	// ExecuteOrder fills amountIn using caller-supplied Router routes and input
+	// allocation percentages. It pays the owner and current configured fee recipient.
+	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
 	// orders after startAfterOrderID in ID order and refunds expired ones.
@@ -72,7 +70,6 @@ type ILimitOrderGetter interface {
 	GetConfigJSON() string
 	GetOrderIDs(startAfterID uint64, count int) string
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
-	GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.

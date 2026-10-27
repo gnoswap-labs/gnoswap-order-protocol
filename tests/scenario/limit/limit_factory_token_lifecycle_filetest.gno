@@ -137,9 +137,9 @@ func main(cur realm) {
 	aliceOutputBeforeFill := outputToken.BalanceOf(aliceAddr)
 	devopsOutputBeforeFill := outputToken.BalanceOf(devopsAddr)
 	keeperOutputBeforeFill := outputToken.BalanceOf(keeperAddr)
-	forwardRoutePath := inputTokenKey + ":" + outputTokenKey + ":500"
+	forwardRouteArr := inputTokenKey + ":" + outputTokenKey + ":500"
 	testing.SetRealm(keeperRealm)
-	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRoutePath)
+	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRouteArr, "100")
 	eq(int64(400), actualInput)
 	fee := feeFor(routerOutput, 50)
 	eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
@@ -194,9 +194,9 @@ func main(cur realm) {
 	aliceInputBeforeReverseFill := inputToken.BalanceOf(aliceAddr)
 	devopsInputBeforeReverseFill := inputToken.BalanceOf(devopsAddr)
 	keeperInputBeforeReverseFill := inputToken.BalanceOf(keeperAddr)
-	reverseRoutePath := outputTokenKey + ":" + inputTokenKey + ":500"
+	reverseRouteArr := outputTokenKey + ":" + inputTokenKey + ":500"
 	testing.SetRealm(keeperRealm)
-	reverseActualInput, reverseRouterOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, 300, reverseRoutePath)
+	reverseActualInput, reverseRouterOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, 300, reverseRouteArr, "100")
 	eq(int64(300), reverseActualInput)
 	reverseFee := feeFor(reverseRouterOutput, 50)
 	eq(aliceInputBeforeReverseFill+reverseRouterOutput-reverseFee, inputToken.BalanceOf(aliceAddr))
