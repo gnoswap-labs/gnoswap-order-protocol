@@ -23,8 +23,6 @@ type Group struct {
 	orderAmount                    int64      // input sold in the next round, sum of active amountPerExecution
 	accumulatedOutputPerAmountX128 *u256.Uint // cumulative output per unit of input, Q128
 	nextExecutionTimestamp         int64      // earliest unix time of the next execution
-	lastExecutionTimestamp         int64      // unix time of the last execution, 0 if none
-	lastPoolPath                   string     // pool used by the last execution, "" if none
 
 	activeOrderCount int64 // number of unfinalized orders
 
@@ -47,8 +45,6 @@ func NewGroup(id string, inputToken string, outputToken string, interval int64, 
 		orderAmount:                    0,
 		accumulatedOutputPerAmountX128: u256.Zero(),
 		nextExecutionTimestamp:         nextExecutionTimestamp,
-		lastExecutionTimestamp:         0,
-		lastPoolPath:                   "",
 		activeOrderCount:               0,
 		roundMarks:                     bptree.NewBPTreeN(roundMarkBPTreeFanout),
 	}
@@ -73,23 +69,15 @@ func (g *Group) Clone() *Group {
 		orderAmount:                    g.orderAmount,
 		accumulatedOutputPerAmountX128: g.accumulatedOutputPerAmountX128.Clone(),
 		nextExecutionTimestamp:         g.nextExecutionTimestamp,
-		lastExecutionTimestamp:         g.lastExecutionTimestamp,
-		lastPoolPath:                   g.lastPoolPath,
 		activeOrderCount:               g.activeOrderCount,
 		roundMarks:                     roundMarks,
 	}
 }
 
-func (g *Group) ID() string { return g.id }
-
-func (g *Group) InputToken() string     { return g.inputToken }
-func (g *Group) SetInputToken(v string) { g.inputToken = v }
-
-func (g *Group) OutputToken() string     { return g.outputToken }
-func (g *Group) SetOutputToken(v string) { g.outputToken = v }
-
+func (g *Group) ID() string          { return g.id }
+func (g *Group) InputToken() string  { return g.inputToken }
+func (g *Group) OutputToken() string { return g.outputToken }
 func (g *Group) Interval() int64     { return g.interval }
-func (g *Group) SetInterval(v int64) { g.interval = v }
 
 func (g *Group) Round() uint64     { return g.round }
 func (g *Group) SetRound(v uint64) { g.round = v }
@@ -106,12 +94,6 @@ func (g *Group) SetAccumulatedOutputPerAmountX128(v *u256.Uint) {
 
 func (g *Group) NextExecutionTimestamp() int64     { return g.nextExecutionTimestamp }
 func (g *Group) SetNextExecutionTimestamp(v int64) { g.nextExecutionTimestamp = v }
-
-func (g *Group) LastExecutionTimestamp() int64     { return g.lastExecutionTimestamp }
-func (g *Group) SetLastExecutionTimestamp(v int64) { g.lastExecutionTimestamp = v }
-
-func (g *Group) LastPoolPath() string     { return g.lastPoolPath }
-func (g *Group) SetLastPoolPath(v string) { g.lastPoolPath = v }
 
 func (g *Group) ActiveOrderCount() int64     { return g.activeOrderCount }
 func (g *Group) SetActiveOrderCount(v int64) { g.activeOrderCount = v }
@@ -178,8 +160,7 @@ func (m *RoundMark) SetOrderAmount(v int64) { m.orderAmount = v }
 func (m *RoundMark) OrderCount() int64     { return m.orderCount }
 func (m *RoundMark) SetOrderCount(v int64) { m.orderCount = v }
 
-func (m *RoundMark) IsExecuted() bool   { return m.executed }
-func (m *RoundMark) SetExecuted(v bool) { m.executed = v }
+func (m *RoundMark) IsExecuted() bool { return m.executed }
 
 func (m *RoundMark) AccumulatedOutputPerAmountX128() *u256.Uint {
 	return m.accumulatedOutputPerAmountX128.Clone()

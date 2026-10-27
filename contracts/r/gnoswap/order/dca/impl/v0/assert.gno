@@ -94,13 +94,6 @@ func assertIsOrderOwner(order *pdca.Order, caller address) {
 	}
 }
 
-// assertIsActiveOrder checks that the order is still active.
-func assertIsActiveOrder(order *pdca.Order) {
-	if !order.IsActive() {
-		panic(makeErrorWithDetails(errOrderNotActive, ufmt.Sprintf("orderId(%d) status(%s)", order.ID(), order.Status())).Error())
-	}
-}
-
 // assertIsValidProtocolFeeRate checks that the rate is within [0, 10000] basis points.
 func assertIsValidProtocolFeeRate(protocolFeeRate int64) {
 	if protocolFeeRate < 0 || protocolFeeRate > pdca.MaxProtocolFeeRate {

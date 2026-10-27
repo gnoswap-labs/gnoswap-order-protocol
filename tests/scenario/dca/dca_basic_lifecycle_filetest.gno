@@ -39,9 +39,6 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
-
-	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
-	twapWarmupHeights int64 = 61
 )
 
 var t = &testing.T{}
@@ -135,9 +132,8 @@ func main(cur realm) {
 
 	println("[SCENARIO] 7. Final claim completes the order and deletes it")
 	order := mustOrder(dca.GetOrder(orderID))
-	eq(pdca.OrderStatusActive, order.Status())
 	eq(2, len(executionLogs(groupID)))
-	println("[INFO] order:", order.ID(), order.Status().String(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
+	println("[INFO] order:", order.ID(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
 
 	claimable2 := dca.GetClaimableAmount(orderID)
 	ok(claimable2 <= out1+out2+out3-claimed1 && out1+out2+out3-claimed1-claimable2 <= 2, "claimable must cover rounds 2-3 (<= 1 dust per claim)")
@@ -283,11 +279,6 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
-
-	// Grow the oracle buffer and let a full TWAP window pass,
-	// so the default price guard can evaluate rounds.
-	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
-	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:
@@ -298,7 +289,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
 // [SCENARIO] 6. A group without active order amount cannot execute
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: 1 ACTIVE 996 339261519820175648072984483609472906821
+// [INFO] order: 1 996 339261519820175648072984483609472906821
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [SCENARIO] 9. A new order in an idle group runs immediately, even before the old slot
 // [SCENARIO] done

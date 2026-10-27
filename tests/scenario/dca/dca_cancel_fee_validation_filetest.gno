@@ -42,9 +42,6 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
-
-	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
-	twapWarmupHeights int64 = 61
 )
 
 var t = &testing.T{}
@@ -315,11 +312,6 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
-
-	// Grow the oracle buffer and let a full TWAP window pass,
-	// so the default price guard can evaluate rounds.
-	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
-	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:
