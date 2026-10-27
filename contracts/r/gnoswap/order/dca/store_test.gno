@@ -31,6 +31,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "next order id", has: func(s pdca.IDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s pdca.IDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "executing flag", has: func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() }},
+		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
 	}
 
 	for _, tt := range tests {
@@ -76,6 +77,12 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetScheduledGroups(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasScheduledGroups() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetScheduledGroups() },
+		},
+		{
+			name: "pending protocol fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingProtocolFees() },
 		},
 	}
 
@@ -192,6 +199,11 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			name: "executing flag",
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExecuting(0, rlm, true) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() },
+		},
+		{
+			name: "pending protocol fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
 		},
 	}
 

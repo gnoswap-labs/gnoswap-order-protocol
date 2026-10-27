@@ -19,6 +19,8 @@ type mockDCAOrderStore struct {
 	config          *pdca.Config
 	executing       bool
 	ordersByGroup   *bptree.BPTree
+
+	pendingProtocolFees *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
@@ -86,6 +88,16 @@ func (s *mockDCAOrderStore) GetOrdersByGroup() *bptree.BPTree {
 
 func (s *mockDCAOrderStore) SetOrdersByGroup(_ int, _ realm, v *bptree.BPTree) error {
 	s.ordersByGroup = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasPendingProtocolFees() bool { return s.pendingProtocolFees != nil }
+func (s *mockDCAOrderStore) GetPendingProtocolFees() *bptree.BPTree {
+	return s.pendingProtocolFees
+}
+
+func (s *mockDCAOrderStore) SetPendingProtocolFees(_ int, _ realm, v *bptree.BPTree) error {
+	s.pendingProtocolFees = v
 	return nil
 }
 

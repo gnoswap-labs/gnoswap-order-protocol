@@ -69,6 +69,38 @@ func TestCalculateNextExecutionTimestamp(t *testing.T) {
 	}
 }
 
+func TestCalculateProtocolFeeAmount(t *testing.T) {
+	tests := []struct {
+		name            string
+		amount          int64
+		protocolFeeRate int64
+		expected        int64
+		expectedError   error
+	}{
+		{name: "zero rate", amount: 1_000, protocolFeeRate: 0, expected: 0},
+		{name: "zero amount", amount: 0, protocolFeeRate: 30, expected: 0},
+		{name: "rounds down", amount: 999, protocolFeeRate: 30, expected: 2},
+		{name: "exact", amount: 10_000, protocolFeeRate: 30, expected: 30},
+		{name: "full rate", amount: 1_000, protocolFeeRate: MaxProtocolFeeRate, expected: 1_000},
+		{name: "large amount stays exact", amount: math.MaxInt64, protocolFeeRate: 5_000, expected: math.MaxInt64 / 2},
+		{name: "negative amount", amount: -1, protocolFeeRate: 30, expectedError: ErrInvalidInput},
+		{name: "rate above maximum", amount: 1_000, protocolFeeRate: MaxProtocolFeeRate + 1, expectedError: ErrInvalidInput},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			protocolFeeAmount, err := CalculateProtocolFeeAmount(tt.amount, tt.protocolFeeRate)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, protocolFeeAmount)
+		})
+	}
+}
+
 func TestScaleAmountOutMin(t *testing.T) {
 	tests := []struct {
 		name             string

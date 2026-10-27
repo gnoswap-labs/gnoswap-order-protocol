@@ -69,17 +69,51 @@ func TestConfigSetters(t *testing.T) {
 	}
 }
 
+func TestConfigSetProtocolFeeRate(t *testing.T) {
+	tests := []struct {
+		name            string
+		protocolFeeRate int64
+		expected        int64
+		expectedError   error
+	}{
+		{name: "zero", protocolFeeRate: 0, expected: 0},
+		{name: "typical", protocolFeeRate: 30, expected: 30},
+		{name: "maximum", protocolFeeRate: MaxProtocolFeeRate, expected: MaxProtocolFeeRate},
+		{name: "negative keeps the previous rate", protocolFeeRate: -1, expected: 0, expectedError: ErrInvalidInput},
+		{name: "above maximum keeps the previous rate", protocolFeeRate: MaxProtocolFeeRate + 1, expected: 0, expectedError: ErrInvalidInput},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newTestConfig(testIntervals())
+
+			err := config.SetProtocolFeeRate(tt.protocolFeeRate)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				uassert.NoError(t, err)
+			}
+
+			uassert.Equal(t, tt.expected, config.ProtocolFeeRate())
+		})
+	}
+}
+
 func TestConfigClone(t *testing.T) {
 	config := newTestConfig(testIntervals())
 	config.SetMaxClaimBatchSize(30)
+	config.SetProtocolFeeRate(30)
 
 	clone := config.Clone()
 	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
+	uassert.Equal(t, int64(30), clone.ProtocolFeeRate())
 	assertIntervals(t, testIntervals(), clone)
 
 	clone.SetMaxClaimBatchSize(1)
+	clone.SetProtocolFeeRate(1)
 
 	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
+	uassert.Equal(t, int64(30), config.ProtocolFeeRate())
 }
 
 func TestConfigIsAllowedInterval(t *testing.T) {
