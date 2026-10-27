@@ -3,7 +3,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +40,7 @@ func main(cur realm) {
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	tokenIn := "gno.land/r/onbloc/foo.FOO"
 	tokenOut := "gno.land/r/onbloc/bar.BAR"
+	routePath := tokenIn + ":" + tokenOut + ":500"
 	const approve int64 = 9223372036854775806
 
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -59,26 +59,26 @@ func main(cur realm) {
 
 	// Neither an arbitrary account nor a DCA-only keeper may sell the escrow.
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200) })
+	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200) })
+	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
 	eq(int64(1000), foo.BalanceOf(lo.Address()))
 	eq(ownerOutputBefore, bar.BalanceOf(alice))
-	eq("0", field(lo.GetOrderJSON(id), "filledInput"))
+	eq(int64(0), lo.GetOrder(id).FilledInput())
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	in1, out1 := lo.ExecuteOrder(cross(cur), id, 200)
+	in1, out1 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	eq(int64(200), in1)
 	eq(ownerOutputBefore+out1-out1*50/10000, bar.BalanceOf(alice))
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200) })
-	eq("200", field(lo.GetOrderJSON(id), "filledInput"))
+	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
+	eq(int64(200), lo.GetOrder(id).FilledInput())
 
 	// Selector changes apply to the existing order, without changing its terms.
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -86,7 +86,7 @@ func main(cur realm) {
 	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, backup)
 	keeper.GrantRole(cross(cur), backup, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200)
+	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	eq(int64(200), in2)
 	gross := out1 + out2
 	eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
@@ -96,16 +96,16 @@ func main(cur realm) {
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, manager.PublicRole)
 	testing.SetRealm(testing.NewUserRealm(outsider))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 100) })
-	eq("400", field(lo.GetOrderJSON(id), "filledInput"))
+	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 100, routePath, "100") })
+	eq(int64(400), lo.GetOrder(id).FilledInput())
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, false)
 	testing.SetRealm(testing.NewUserRealm(outsider))
-	in3, out3 := lo.ExecuteOrder(cross(cur), id, 100)
+	in3, out3 := lo.ExecuteOrder(cross(cur), id, 100, routePath, "100")
 	eq(int64(100), in3)
 	gross += out3
 	eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
-	eq("50", field(lo.GetOrderJSON(id), "feeBps"))
+	eq(int64(50), lo.GetOrder(id).FeeBps())
 
 	// Closing execution does not prevent owner refunds or public expiry cleanup.
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -121,20 +121,6 @@ func main(cur realm) {
 	eq(uint64(0), cursor)
 	eq(ownerInputBefore-500, foo.BalanceOf(alice))
 	eq(int64(0), foo.BalanceOf(lo.Address()))
-}
-
-func field(text, key string) string {
-	marker := `"` + key + `":"`
-	start := strings.Index(text, marker)
-	if start < 0 {
-		panic("missing field " + key)
-	}
-	start += len(marker)
-	end := strings.Index(text[start:], `"`)
-	if end < 0 {
-		panic("unterminated field " + key)
-	}
-	return text[start : start+end]
 }
 
 func eq(want, got any) {

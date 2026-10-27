@@ -25,6 +25,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/pool"
 	"gno.land/r/gnoswap/position"
@@ -84,6 +85,8 @@ func main(cur realm) {
 
 	// Router confirms the direct input/output pool is absent, while the
 	// order can still be created against its registered tokens.
+	testing.SetRealm(multiRouteAdminRealm)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, multiRouteKeeperAddr)
 	testing.SetRealm(multiRouteKeeperRealm)
 	_, _, directErr := router.DrySwapRoute(
 		alphaPath, deltaPath, "1000", "EXACT_IN", alphaDeltaDirectRoute, "100", "1",

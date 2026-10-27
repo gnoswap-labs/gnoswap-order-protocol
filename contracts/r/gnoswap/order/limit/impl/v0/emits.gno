@@ -62,10 +62,10 @@ func emitOrderRefunded(prevAddr address, prevRealm string, order *plimit.Order, 
 	)
 }
 
-func emitConfigUpdated(prevAddr address, prevRealm, key string, previous, next int64) {
+func emitConfigUpdated(prevAddr address, prevRealm, key, previous, next string) {
 	chain.Emit(
 		"LimitOrderConfigUpdated",
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
-		"key", key, "prevValue", utils.FormatInt(previous), "newValue", utils.FormatInt(next),
+		"key", key, "prevValue", previous, "newValue", next,
 	)
 }
