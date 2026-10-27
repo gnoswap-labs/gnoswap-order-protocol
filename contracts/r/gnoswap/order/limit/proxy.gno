@@ -38,8 +38,10 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // Anyone may call it; output is paid to the owner immediately,
 // net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
-	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn)
+// routePath is a caller-selected tokenIn:tokenOut:fee direct route.
+// The contract validates it but never searches for a better pool or falls back.
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routePath string) (int64, int64) {
+	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn, routePath)
 }
 
 // CleanupExpiredOrders expires active orders past their deadline

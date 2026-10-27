@@ -100,9 +100,9 @@ func (l *limitOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, 
 	return strings.Join(ids, ",")
 }
 
-// GetExecutionQuote reports current direct-pool economic eligibility, not a
-// transaction guarantee. Execution reselects the pool and revalidates balances.
-func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) string {
+// GetExecutionQuote reports the supplied route's economic eligibility, not a
+// transaction guarantee. Execution revalidates the same route and balances.
+func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string {
 	order := l.queryOrder(orderID)
 	if order == nil {
 		return ""
@@ -110,7 +110,7 @@ func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) strin
 	if amountIn == 0 {
 		amountIn = order.RemainingInput()
 	}
-	poolPath, output, fee, minimum, err := quoteOrder(order, amountIn, time.Now().Unix())
+	poolPath, output, fee, minimum, err := quoteOrder(order, amountIn, time.Now().Unix(), routePath)
 	reason := ""
 	if err != nil {
 		reason = realmError(err).Error()
@@ -124,7 +124,7 @@ func (l *limitOrderImpl) GetExecutionQuote(orderID uint64, amountIn int64) strin
 	})
 }
 
-func quoteOrder(order *plimit.Order, amountIn, now int64) (string, int64, int64, int64, error) {
+func quoteOrder(order *plimit.Order, amountIn, now int64, routePath string) (string, int64, int64, int64, error) {
 	if err := validateExecution(order, amountIn, now); err != nil {
 		return "", 0, 0, 0, err
 	}
@@ -132,24 +132,23 @@ func quoteOrder(order *plimit.Order, amountIn, now int64) (string, int64, int64,
 	if err != nil {
 		return "", 0, 0, 0, err
 	}
-	selected, err := selectOrderPool(order, amountIn)
+	poolPath, output, err := quoteSuppliedRoute(order, amountIn, routePath)
 	if err != nil {
-		return "", 0, 0, minimum, err
+		return poolPath, 0, 0, minimum, err
 	}
-	output := selected.quoteOut
 	if output > plimit.MaxInt64-order.GrossOutput() {
-		return selected.poolPath, output, 0, minimum, plimit.ErrAmountOverflow
+		return poolPath, output, 0, minimum, plimit.ErrAmountOverflow
 	}
 	// DrySwapRoute already deducts the Router fee; never subtract it twice.
 	cumulativeFee, err := plimit.CumulativeExecutionFee(order.GrossOutput()+output, order.FeeBps())
 	if err != nil {
-		return selected.poolPath, output, 0, minimum, err
+		return poolPath, output, 0, minimum, err
 	}
 	fee := cumulativeFee - order.ExecutionFee()
 	if output-fee < minimum {
-		return selected.poolPath, output, fee, minimum, plimit.ErrSlippageExceeded
+		return poolPath, output, fee, minimum, plimit.ErrSlippageExceeded
 	}
-	return selected.poolPath, output, fee, minimum, nil
+	return poolPath, output, fee, minimum, nil
 }
 
 func marshal(fields map[string]*json.Node) string {

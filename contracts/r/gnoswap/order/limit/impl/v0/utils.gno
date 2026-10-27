@@ -44,7 +44,7 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, amountIn,
 	if slippageBps < 0 || slippageBps > plimit.MaxSlippageBps {
 		return plimit.ErrInvalidSlippage
 	}
-	if len(candidatePools(tokenIn, tokenOut)) == 0 {
+	if !hasDirectPool(tokenIn, tokenOut) {
 		return makeErrorWithDetails(errPoolNotFound, tokenIn+":"+tokenOut)
 	}
 	config := l.store.GetConfig()

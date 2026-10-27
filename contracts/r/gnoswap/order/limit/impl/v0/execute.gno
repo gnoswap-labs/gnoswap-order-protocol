@@ -12,13 +12,13 @@ import (
 )
 
 // ExecuteOrder returns input consumed and Router-net output before the order fee.
-func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (int64, int64) {
+func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routePath string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())
 	}
-	actualInput, routerOutput, fee, poolPath, err := l.executeOrder(0, rlm, order, amountIn)
+	actualInput, routerOutput, fee, poolPath, err := l.executeOrder(0, rlm, order, amountIn, routePath)
 	if err != nil {
 		panic(realmError(err).Error())
 	}
@@ -29,7 +29,7 @@ func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn
 	return actualInput, routerOutput
 }
 
-func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amountIn int64) (int64, int64, int64, string, error) {
+func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amountIn int64, routePath string) (int64, int64, int64, string, error) {
 	now := time.Now().Unix()
 	if err := validateExecution(order, amountIn, now); err != nil {
 		return 0, 0, 0, "", err
@@ -39,11 +39,11 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 		return 0, 0, 0, "", err
 	}
 
-	selected, err := selectOrderPool(order, amountIn)
+	poolPath, quoteOut, err := quoteSuppliedRoute(order, amountIn, routePath)
 	if err != nil {
 		return 0, 0, 0, "", err
 	}
-	if selected.quoteOut < minOutput {
+	if quoteOut < minOutput {
 		return 0, 0, 0, "", plimit.ErrSlippageExceeded
 	}
 	custody := lo.Address()
@@ -53,7 +53,7 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddr, amountIn)
 	actualInputString, routerOutputString := router.ExactInSingleSwapRoute(
 		cross(rlm), order.TokenIn(), order.TokenOut(), strconv.FormatInt(amountIn, 10),
-		buildOrderRoutePath(order, selected.fee), strconv.FormatInt(minOutput, 10), "0", now+300, "",
+		routePath, strconv.FormatInt(minOutput, 10), "0", now+300, "",
 	)
 	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddr, 0)
 	actualInput, err := parseRouterAmount(actualInputString)
@@ -86,5 +86,5 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	if fee > 0 {
 		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), l.store.GetConfig().FeeRecipient(), fee)
 	}
-	return actualInput, routerOutput, fee, selected.poolPath, nil
+	return actualInput, routerOutput, fee, poolPath, nil
 }

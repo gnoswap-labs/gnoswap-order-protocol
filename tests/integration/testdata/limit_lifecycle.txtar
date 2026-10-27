@@ -78,9 +78,9 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfigJSON()"
 stdout 'feeRecipient\\":\\"'$fee_recipient_user_addr
 
 # A permissionless execution uses typed int64 results and pays the owner now.
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400)"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400, \"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500\")"
 stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"poolPath","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
@@ -106,6 +106,19 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -ar
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
 stdout 'feeBps\\":\\"20'
+
+# Caller-supplied routes must match the order direction; rejection preserves escrow.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(2, 1000, \"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500\")"
+stdout 'executable\\":false'
+stdout 'GNOSWAP-ORDER-LIMIT-028'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(1000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
+stdout 'filledInput\\":\\"0'
+stdout 'executionFee\\":\\"0'
+
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1000 int64\)'
 
@@ -119,15 +132,14 @@ stdout '\("" string\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(0 int64\)'
 
-# The best quote is below the order's owner-net minimum, so execution rejects
-# before Router. Verify the failed transaction preserves escrow/order state and
-# still allows the owner to refund it at the real transaction layer.
+# The supplied route quote is below the order's owner-net minimum. The failed
+# transaction preserves escrow/order state and still permits owner refunds.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0)"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0, \"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500\")"
 stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
 stdout 'executable\\":false'
 stdout 'error\\":\\"\[GNOSWAP-ORDER-LIMIT-016\]'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-016'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
