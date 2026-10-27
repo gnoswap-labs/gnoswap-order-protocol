@@ -70,8 +70,9 @@ func main(cur realm) {
 	println("[SCENARIO] 1. The quote ranks pools by output, not by fee tier")
 	quote := dca.GetExecutionQuote(groupID)
 	eq(deepPool, field(quote, "selectedPool"))
-	ok(strings.Contains(quote, `"poolPath":"`+shallowPool+`","eligible":true`), quote)
-	ok(strings.Contains(quote, `"poolPath":"`+deepPool+`","eligible":true`), quote)
+	ok(strings.Contains(quote, `"poolPath":"`+shallowPool+`"`), quote)
+	ok(strings.Contains(quote, `"poolPath":"`+deepPool+`"`), quote)
+	ok(!strings.Contains(quote, `"eligible":false`), quote)
 	println("[INFO] quote:", quote)
 
 	println("[SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output")
@@ -80,7 +81,9 @@ func main(cur realm) {
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
 	eq(expected, out1)
-	eq(deepPool, field(dca.GetGroupJSON(groupID), "lastPoolPath"))
+	group, err := dca.GetGroup(groupID)
+	ok(err == nil, "group must exist")
+	eq(deepPool, group.LastPoolPath())
 
 	println("[SCENARIO] done")
 }
@@ -144,6 +147,6 @@ func ok(cond bool, msg string) {
 
 // Output:
 // [SCENARIO] 1. The quote ranks pools by output, not by fee tier
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"reason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"reason":"","amountOut":"9951"}]}
+// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"9951"}]}
 // [SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output
 // [SCENARIO] done

@@ -46,15 +46,15 @@ func TestConfigSetters(t *testing.T) {
 			expected: 5,
 		},
 		{
-			name:     "max total executions",
-			set:      func(c *Config) { c.SetMaxTotalExecutions(20) },
-			get:      func(c *Config) int64 { return c.MaxTotalExecutions() },
+			name:     "max execution count",
+			set:      func(c *Config) { c.SetMaxExecutionCount(20) },
+			get:      func(c *Config) int64 { return c.MaxExecutionCount() },
 			expected: 20,
 		},
 		{
-			name:     "max settle batch",
-			set:      func(c *Config) { c.SetMaxSettleBatch(30) },
-			get:      func(c *Config) int64 { return c.MaxSettleBatch() },
+			name:     "max claim batch size",
+			set:      func(c *Config) { c.SetMaxClaimBatchSize(30) },
+			get:      func(c *Config) int64 { return c.MaxClaimBatchSize() },
 			expected: 30,
 		},
 	}
@@ -67,6 +67,19 @@ func TestConfigSetters(t *testing.T) {
 			uassert.Equal(t, tt.expected, tt.get(config))
 		})
 	}
+}
+
+func TestConfigClone(t *testing.T) {
+	config := newTestConfig(testIntervals())
+	config.SetMaxClaimBatchSize(30)
+
+	clone := config.Clone()
+	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
+	assertIntervals(t, testIntervals(), clone)
+
+	clone.SetMaxClaimBatchSize(1)
+
+	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
 }
 
 func TestConfigIsAllowedInterval(t *testing.T) {

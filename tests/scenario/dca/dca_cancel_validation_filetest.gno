@@ -15,6 +15,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -76,7 +77,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 0) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 10_001) })
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 9_000_000_000_000_000_000, 2) })
-	eq("", dca.GetGroupIDs(0, 10))
+	eq(0, len(mustGroupIDs(dca.GetGroupIDs(0, 10))))
 
 	println("[SCENARIO] 2. Orders escrow exactly their input")
 	aliceBefore := foo.BalanceOf(aliceAddr)
@@ -87,10 +88,10 @@ func main(cur realm) {
 	testing.SetRealm(bobRealm)
 	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 2000, 5)
 	eq(int64(5000+10000), foo.BalanceOf(dca.Address()))
-	eq("1", dca.GetOrderIDsByOwner(aliceAddr, 0, 10))
-	eq("", dca.GetOrderIDsByOwner(aliceAddr, 1, 10))
-	eq("2", dca.GetOrderIDsByOwner(bobAddr, 0, 10))
-	eq("1,2", dca.GetOrderIDsByGroup(groupID, 0, 10))
+	eq("1", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
+	eq("", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 1, 10)))
+	eq("2", joinIDs(dca.GetOrderIDsByOwner(bobAddr, 0, 10)))
+	eq("1,2", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 3. Two rounds execute, then Alice cancels")
 	testing.SetRealm(keeperRealm)
@@ -109,15 +110,15 @@ func main(cur realm) {
 
 	testing.SetRealm(aliceRealm)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
-	expectedAliceOut := dca.GetClaimable(aliceID)
+	expectedAliceOut := dca.GetClaimableAmount(aliceID)
 	refund, claimed := dca.CancelOrder(cross(cur), aliceID)
 	eq(int64(3*1000), refund)
 	eq(expectedAliceOut, claimed)
 	ok(claimed*3 <= out1+out2 && out1+out2-claimed*3 <= 3*2, "alice owns one third of rounds 1-2")
 	eq(aliceFooBefore+3000, foo.BalanceOf(aliceAddr))
 	eq(claimed, bar.BalanceOf(aliceAddr))
-	eq("", dca.GetOrderJSON(aliceID)) // cancelled orders are deleted
-	ok(strings.Contains(dca.GetGroupJSON(groupID), `"rate":"2000"`), "group rate drops to bob only")
+	ok(!orderExists(aliceID), "cancelled orders are deleted")
+	eq(int64(2000), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group order amount drops to bob only
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), aliceID) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.Claim(cross(cur), aliceID) })
 
@@ -130,14 +131,14 @@ func main(cur realm) {
 		// A second executor learns the round already ran.
 		aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1) })
 	}
-	ok(strings.Contains(dca.GetGroupJSON(groupID), `"rate":"0"`), "group idle after bob's last round")
+	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
 
 	println("[SCENARIO] 5. Cancelling a fully executed order completes it with no refund")
 	testing.SetRealm(bobRealm)
 	bobRefund, bobClaimed := dca.CancelOrder(cross(cur), bobID)
 	eq(int64(0), bobRefund)
 	ok(bobClaimed > 0, "bob receives output")
-	eq("", dca.GetOrderJSON(bobID)) // completed orders are deleted
+	ok(!orderExists(bobID), "completed orders are deleted")
 
 	// Escrow holds only output rounding dust.
 	eq(int64(0), foo.BalanceOf(dca.Address()))
@@ -171,6 +172,64 @@ func aborts(cur realm, substr string, fn func()) {
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+}
+
+// dueIDs joins the IDs of the groups returned by GetExecutableGroups.
+func dueIDs(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	ids := []string{}
+	for _, group := range groups {
+		ids = append(ids, group.ID())
+	}
+
+	return strings.Join(ids, ",")
+}
+
+// joinIDs joins the order IDs returned by an order ID getter.
+func joinIDs(orderIDs []uint64, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	ids := []string{}
+	for _, orderID := range orderIDs {
+		ids = append(ids, ufmt.Sprintf("%d", orderID))
+	}
+
+	return strings.Join(ids, ",")
+}
+
+func mustGroup(group *pdca.Group, err error) *pdca.Group {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group
+}
+
+func mustOrder(order *pdca.Order, err error) *pdca.Order {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return order
+}
+
+// orderExists reports whether an order is still stored.
+func orderExists(orderID uint64) bool {
+	_, err := dca.GetOrder(orderID)
+	return err == nil
+}
+
+func mustGroupIDs(groupIDs []string, err error) []string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return groupIDs
 }
 
 func setupPoolAndLiquidity(cur realm) {

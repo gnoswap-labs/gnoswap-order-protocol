@@ -19,11 +19,10 @@ type mockDCAOrderStore struct {
 	config          *pdca.Config
 	executing       bool
 	ordersByGroup   *bptree.BPTree
-	extensions      map[string]any
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
-	return &mockDCAOrderStore{extensions: map[string]any{}}
+	return &mockDCAOrderStore{}
 }
 
 func (s *mockDCAOrderStore) HasOrders() bool           { return s.orders != nil }
@@ -87,25 +86,6 @@ func (s *mockDCAOrderStore) GetOrdersByGroup() *bptree.BPTree {
 
 func (s *mockDCAOrderStore) SetOrdersByGroup(_ int, _ realm, v *bptree.BPTree) error {
 	s.ordersByGroup = v
-	return nil
-}
-
-func (s *mockDCAOrderStore) HasExtension(key string) bool {
-	_, ok := s.extensions[key]
-	return ok
-}
-
-func (s *mockDCAOrderStore) GetExtension(key string) (any, error) {
-	return s.extensions[key], nil
-}
-
-func (s *mockDCAOrderStore) SetExtension(_ int, _ realm, key string, value any) error {
-	s.extensions[key] = value
-	return nil
-}
-
-func (s *mockDCAOrderStore) DeleteExtension(_ int, _ realm, key string) error {
-	delete(s.extensions, key)
 	return nil
 }
 

@@ -1,9 +1,8 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - keeper settlement: SettleGroup pays owners without Claim,
-// in pages bounded by maxOrders. Orders added or cancelled
-// between pages are neither skipped nor paid twice, and finished orders leave
-// the settlement index.
+// DCA order - keeper claims: ClaimGroupOrders pays owners without Claim,
+// in pages bounded by maxOrderCount. Orders added or cancelled between pages
+// are neither skipped nor paid twice, and finished orders leave the group index.
 
 package main
 
@@ -17,6 +16,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -63,7 +63,7 @@ var (
 	groupID      = fooPath + ":" + barPath + ":60"
 )
 
-// paid tracks what each owner should have received through settlement.
+// paid tracks what each owner should have received through ClaimGroupOrders.
 var paid = map[address]int64{}
 
 func main(cur realm) {
@@ -79,14 +79,14 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
-	println("[SCENARIO] 1. Page 1 settles the first two orders")
+	println("[SCENARIO] 1. Page 1 claims the first two orders")
 	expectOwed(id1, owners)
 	expectOwed(id2, owners)
-	settled, cursor := settle(cur, 0, 2)
-	eq(2, settled)
+	claimedOrderCount, cursor := claimPage(cur, 0, 2)
+	eq(2, claimedOrderCount)
 	eq(id2, cursor)
-	eq(int64(0), dca.GetClaimable(id1))
-	eq(int64(0), dca.GetClaimable(id2))
+	eq(int64(0), dca.GetClaimableAmount(id1))
+	eq(int64(0), dca.GetClaimableAmount(id2))
 
 	println("[SCENARIO] 2. Between pages: carol cancels, dave joins")
 	testing.SetRealm(carolRealm)
@@ -94,22 +94,22 @@ func main(cur realm) {
 	paid[carolAddr] += carolOut
 	id6 := createOrder(cur, daveRealm, 1000)
 	owners[id6] = daveAddr
-	eq("1,2,4,5,6", dca.GetOrderIDsByGroup(groupID, 0, 10))
+	eq("1,2,4,5,6", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating")
 	expectOwed(id4, owners)
 	expectOwed(id5, owners)
-	settled, cursor = settle(cur, cursor, 2)
-	eq(2, settled)
+	claimedOrderCount, cursor = claimPage(cur, cursor, 2)
+	eq(2, claimedOrderCount)
 	eq(id5, cursor)
 
 	println("[SCENARIO] 4. Dave joined after round 1, so the last page pays nothing")
-	settled, cursor = settle(cur, cursor, 2)
-	eq(0, settled)
+	claimedOrderCount, cursor = claimPage(cur, cursor, 2)
+	eq(0, claimedOrderCount)
 	eq(uint64(0), cursor)
 	assertBalances()
 
-	println("[SCENARIO] 5. Settled orders have nothing left to claim")
+	println("[SCENARIO] 5. Claimed orders have nothing left to claim")
 	testing.SetRealm(aliceRealm)
 	eq(int64(0), dca.Claim(cross(cur), id1))
 
@@ -125,22 +125,23 @@ func main(cur realm) {
 	cursor = 0
 	pages := 0
 	for {
-		settled, cursor = settle(cur, cursor, 2)
+		claimedOrderCount, cursor = claimPage(cur, cursor, 2)
 		pages++
 		if cursor == 0 {
 			break
 		}
-		eq(2, settled)
+		eq(2, claimedOrderCount)
 	}
 	eq(3, pages)
 	assertBalances()
 
 	// Completed and cancelled orders are deleted.
 	for _, id := range []uint64{id1, id2, id3, id4, id5} {
-		eq("", dca.GetOrderJSON(id))
+		ok(!orderExists(id), "finished orders are deleted")
 	}
-	ok(strings.Contains(dca.GetOrderJSON(id6), `"status":"ACTIVE"`), dca.GetOrderJSON(id6))
-	eq("6", dca.GetOrderIDsByGroup(groupID, 0, 10))
+	order6 := mustOrder(dca.GetOrder(id6))
+	eq(pdca.OrderStatusActive, order6.Status())
+	eq("6", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 7. Paid output never exceeds what the rounds received")
 	totalPaid := int64(0)
@@ -154,14 +155,14 @@ func main(cur realm) {
 	println("[SCENARIO] done")
 }
 
-func settle(cur realm, cursor uint64, maxOrders int) (int, uint64) {
+func claimPage(cur realm, cursor uint64, maxOrderCount int) (int, uint64) {
 	testing.SetRealm(keeperRealm)
-	return dca.SettleGroup(cross(cur), groupID, cursor, maxOrders)
+	return dca.ClaimGroupOrders(cross(cur), groupID, cursor, maxOrderCount)
 }
 
 // expectOwed records an order's claimable output as owed to its owner.
 func expectOwed(orderID uint64, owners map[uint64]address) {
-	paid[owners[orderID]] += dca.GetClaimable(orderID)
+	paid[owners[orderID]] += dca.GetClaimableAmount(orderID)
 }
 
 func assertBalances() {
@@ -193,6 +194,56 @@ func ok(cond bool, msg string) {
 	}
 }
 
+// dueIDs joins the IDs of the groups returned by GetExecutableGroups.
+func dueIDs(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	ids := []string{}
+	for _, group := range groups {
+		ids = append(ids, group.ID())
+	}
+
+	return strings.Join(ids, ",")
+}
+
+// joinIDs joins the order IDs returned by an order ID getter.
+func joinIDs(orderIDs []uint64, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	ids := []string{}
+	for _, orderID := range orderIDs {
+		ids = append(ids, ufmt.Sprintf("%d", orderID))
+	}
+
+	return strings.Join(ids, ",")
+}
+
+func mustGroup(group *pdca.Group, err error) *pdca.Group {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group
+}
+
+func mustOrder(order *pdca.Order, err error) *pdca.Order {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return order
+}
+
+// orderExists reports whether an order is still stored.
+func orderExists(orderID uint64) bool {
+	_, err := dca.GetOrder(orderID)
+	return err == nil
+}
+
 func setupPoolAndLiquidity(cur realm) {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
@@ -221,11 +272,11 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
-// [SCENARIO] 1. Page 1 settles the first two orders
+// [SCENARIO] 1. Page 1 claims the first two orders
 // [SCENARIO] 2. Between pages: carol cancels, dave joins
 // [SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating
 // [SCENARIO] 4. Dave joined after round 1, so the last page pays nothing
-// [SCENARIO] 5. Settled orders have nothing left to claim
+// [SCENARIO] 5. Claimed orders have nothing left to claim
 // [SCENARIO] 6. Finished orders are completed and leave the index
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
 // [INFO] rounds out: 5687 6182 paid: 11864 left in escrow: 5

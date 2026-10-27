@@ -1,10 +1,10 @@
-# Storage refunds pay keepers that finalize orders.
+# Storage refunds pay keepers that deliver output.
 #
 # user1 creates ten single-round orders, paying their storage deposit.
-# test1, acting as keeper, executes the round and settles the group:
-# the finished orders are deleted and their storage deposit is refunded
-# to the keeper, which exceeds the fee it paid even for the full gas-wanted
-# at the 1ugnot/1000gas floor price (3,000,000,000 gas -> 3,000,000ugnot).
+# test1, acting as keeper, executes the round and claims the group's orders:
+# the finished orders are deleted and their storage deposit is
+# refunded to the keeper, which exceeds the fee it paid even for the full
+# gas-wanted at the 1ugnot/1000gas floor price (3,000,000,000 gas -> 3,000,000ugnot).
 
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -107,8 +107,8 @@ stdout 'STORAGE DELTA:  [0-9]+ bytes'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout OK!
 
-## Settling completes and deletes all ten orders: the keeper is refunded more than it paid
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SettleGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+## Claiming completes and deletes all ten orders: the keeper is refunded more than it paid
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(10 int\)'
 stdout 'STORAGE DELTA:  -[0-9]+ bytes'
 stdout 'STORAGE REFUND: [0-9]+ugnot'
@@ -116,4 +116,4 @@ stdout 'TOTAL TX COST:  -[0-9]+ugnot'
 stdout '"refund_withheld":false'
 
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrderIDsByGroup(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60\", 0, 100)"
-stdout '\("" string\)'
+! stdout '[0-9]+ uint64'

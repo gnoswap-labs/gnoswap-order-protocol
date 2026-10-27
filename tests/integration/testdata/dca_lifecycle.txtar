@@ -1,6 +1,6 @@
 # DCA order end-to-end lifecycle on an in-process gno.land node:
 # pool setup, order creation, execution quote, permissionless execution and claim,
-# keeper settlement, and owner-only cancel with refund.
+# keeper claims through ClaimGroupOrders, and owner-only cancel with refund.
 #
 # test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin and
 # the foo/bar token owner. user1 owns the DCA order; test1 also acts as keeper.
@@ -115,17 +115,17 @@ stdout '\(2000 int64\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-DCA-010'
 
-## A keeper settles the group; output goes to the owner without Claim
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SettleGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+## A keeper claims the group's orders; output goes to the owner without Claim
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1 int\)'
 stdout '\(0 uint64\)'
 stdout '"type":"DCAOrderClaimed"'
-stdout '"type":"DCAGroupSettled"'
+stdout '"type":"DCAGroupOrdersClaimed"'
 
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
 stdout '\(99[0-9] int64\)'
 
-## Claim after settlement pays nothing
+## Claim after ClaimGroupOrders pays nothing
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(0 int64\)'
 
@@ -143,9 +143,9 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr
 stdout '\(9000 int64\)'
 
 ## The cancelled order is deleted; its final state is in the DCAOrderCancelled event
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrderJSON(1)"
-stdout '\("" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrder(1)"
+stdout 'GNOSWAP-ORDER-DCA-006'
 
-## The group has no rate left and drops out of the schedule
+## The group has no order amount left and drops out of the schedule
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
-stdout '\("" string\)'
+! stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60'

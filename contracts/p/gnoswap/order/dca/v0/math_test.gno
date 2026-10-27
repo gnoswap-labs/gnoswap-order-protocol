@@ -1,6 +1,7 @@
 package dca
 
 import (
+	"math"
 	"testing"
 
 	u256 "gno.land/p/gnoswap/uint256/v1"
@@ -36,25 +37,34 @@ func TestQ128(t *testing.T) {
 	}
 }
 
-func TestNextExecutionAfter(t *testing.T) {
+func TestCalculateNextExecutionTimestamp(t *testing.T) {
 	tests := []struct {
-		name        string
-		scheduledAt int64
-		now         int64
-		interval    int64
-		expected    int64
+		name               string
+		scheduledTimestamp int64
+		currentTimestamp   int64
+		interval           int64
+		expected           int64
+		expectedError      error
 	}{
-		{name: "on time", scheduledAt: 1000, now: 1000, interval: 60, expected: 1060},
-		{name: "slightly late keeps cadence", scheduledAt: 1000, now: 1030, interval: 60, expected: 1060},
-		{name: "exactly one slot late", scheduledAt: 1000, now: 1060, interval: 60, expected: 1120},
-		{name: "several slots late skips missed slots", scheduledAt: 1000, now: 1210, interval: 60, expected: 1240},
-		{name: "early call is defensive", scheduledAt: 1000, now: 990, interval: 60, expected: 1060},
-		{name: "daily interval", scheduledAt: 0, now: testDay*3 + 1, interval: testDay, expected: testDay * 4},
+		{name: "on time", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: 60, expected: 1060},
+		{name: "slightly late keeps cadence", scheduledTimestamp: 1000, currentTimestamp: 1030, interval: 60, expected: 1060},
+		{name: "exactly one slot late", scheduledTimestamp: 1000, currentTimestamp: 1060, interval: 60, expected: 1120},
+		{name: "several slots late skips missed slots", scheduledTimestamp: 1000, currentTimestamp: 1210, interval: 60, expected: 1240},
+		{name: "early call is defensive", scheduledTimestamp: 1000, currentTimestamp: 990, interval: 60, expected: 1060},
+		{name: "daily interval", scheduledTimestamp: 0, currentTimestamp: testDay*3 + 1, interval: testDay, expected: testDay * 4},
+		{name: "zero interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: 0, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			uassert.Equal(t, tt.expected, NextExecutionAfter(tt.scheduledAt, tt.now, tt.interval))
+			nextExecutionTimestamp, err := CalculateNextExecutionTimestamp(tt.scheduledTimestamp, tt.currentTimestamp, tt.interval)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, nextExecutionTimestamp)
 		})
 	}
 }
@@ -74,7 +84,7 @@ func TestScaleAmountOutMin(t *testing.T) {
 		{name: "input grew", amountOutMin: 900, amountIn: 2_000, expectedAmountIn: 1_000, expected: 1_800},
 		{name: "input shrank rounds up", amountOutMin: 999, amountIn: 1_000, expectedAmountIn: 3_000, expected: 333},
 		{name: "input shrank with remainder", amountOutMin: 1_000, amountIn: 1_000, expectedAmountIn: 3_000, expected: 334},
-		{name: "overflow", amountOutMin: MaxInt64, amountIn: MaxInt64, expectedAmountIn: 1, expectedError: ErrOverflow},
+		{name: "overflow", amountOutMin: math.MaxInt64, amountIn: math.MaxInt64, expectedAmountIn: 1, expectedError: ErrOverflow},
 		{name: "negative input", amountOutMin: 1, amountIn: -1, expectedAmountIn: 1, expectedError: ErrInvalidInput},
 	}
 
@@ -92,7 +102,7 @@ func TestScaleAmountOutMin(t *testing.T) {
 	}
 }
 
-func TestAccumulatorDelta(t *testing.T) {
+func TestCalculateOutputPerAmountX128(t *testing.T) {
 	tests := []struct {
 		name          string
 		amountOut     int64
@@ -108,7 +118,7 @@ func TestAccumulatorDelta(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			delta, err := AccumulatorDelta(tt.amountOut, tt.amountIn)
+			delta, err := CalculateOutputPerAmountX128(tt.amountOut, tt.amountIn)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
 				return
@@ -120,7 +130,7 @@ func TestAccumulatorDelta(t *testing.T) {
 	}
 }
 
-func TestOwedOutput(t *testing.T) {
+func TestCalculateOwedAmount(t *testing.T) {
 	// 997 output per 1000 input.
 	acc := accPerUnit(997, 1_000)
 	// 4 rounds of 10^12 output per unit of input.
@@ -143,7 +153,7 @@ func TestOwedOutput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			owed, err := OwedOutput(tt.rate, tt.endAccX128, tt.debtX128)
+			owed, err := CalculateOwedAmount(tt.rate, tt.endAccX128, tt.debtX128)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
 				return
@@ -155,7 +165,7 @@ func TestOwedOutput(t *testing.T) {
 	}
 }
 
-func TestOwedOutputProRata(t *testing.T) {
+func TestCalculateOwedAmountProRata(t *testing.T) {
 	tests := []struct {
 		name      string
 		amountIn  uint64
@@ -175,7 +185,7 @@ func TestOwedOutputProRata(t *testing.T) {
 			// one unit each to rounding.
 			total := uint64(0)
 			for _, rate := range tt.rates {
-				owed, err := OwedOutput(rate, acc, u256.Zero())
+				owed, err := CalculateOwedAmount(rate, acc, u256.Zero())
 				urequire.NoError(t, err)
 				total += owed.Uint64()
 			}
@@ -186,7 +196,7 @@ func TestOwedOutputProRata(t *testing.T) {
 	}
 }
 
-func TestSettle(t *testing.T) {
+func TestCalculatePayoutAndDebt(t *testing.T) {
 	smallAcc := accPerUnit(997, 1_000)
 	// 4 rounds of 2^62 output per unit of input with rate 4: 2^66 owed.
 	oversizedAcc := u256.Zero().Mul(u256.Zero().Lsh(u256.One(), 62), Q128())
@@ -198,7 +208,7 @@ func TestSettle(t *testing.T) {
 		endAccX128        *u256.Uint
 		debtX128          *u256.Uint
 		expectedPayout    int64
-		expectedSettled   bool
+		expectedFullyPaid bool
 		expectedDebtAtEnd bool
 		expectedError     error
 	}{
@@ -208,7 +218,7 @@ func TestSettle(t *testing.T) {
 			endAccX128:        smallAcc,
 			debtX128:          u256.Zero(),
 			expectedPayout:    996,
-			expectedSettled:   true,
+			expectedFullyPaid: true,
 			expectedDebtAtEnd: true,
 		},
 		{
@@ -216,8 +226,8 @@ func TestSettle(t *testing.T) {
 			rate:              4,
 			endAccX128:        oversizedAcc,
 			debtX128:          u256.Zero(),
-			expectedPayout:    MaxInt64,
-			expectedSettled:   false,
+			expectedPayout:    math.MaxInt64,
+			expectedFullyPaid: false,
 			expectedDebtAtEnd: false,
 		},
 		{
@@ -231,7 +241,7 @@ func TestSettle(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			payout, debt, settled, err := Settle(tt.rate, tt.endAccX128, tt.debtX128)
+			payout, debt, isFullyPaid, err := CalculatePayoutAndDebt(tt.rate, tt.endAccX128, tt.debtX128)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
 				return
@@ -239,14 +249,14 @@ func TestSettle(t *testing.T) {
 
 			uassert.NoError(t, err)
 			uassert.Equal(t, tt.expectedPayout, payout)
-			uassert.Equal(t, tt.expectedSettled, settled)
+			uassert.Equal(t, tt.expectedFullyPaid, isFullyPaid)
 			uassert.Equal(t, tt.expectedDebtAtEnd, debt.Eq(tt.endAccX128))
 			uassert.True(t, debt.Lte(tt.endAccX128))
 		})
 	}
 }
 
-func TestSettleUntilDone(t *testing.T) {
+func TestCalculatePayoutAndDebtUntilFullyPaid(t *testing.T) {
 	tests := []struct {
 		name        string
 		rate        int64
@@ -263,20 +273,20 @@ func TestSettleUntilDone(t *testing.T) {
 			acc := u256.Zero().Mul(u256.Zero().Lsh(u256.One(), tt.perUnitBits), Q128())
 			acc = u256.Zero().Mul(acc, u256.NewUint(4))
 
-			owed, err := OwedOutput(tt.rate, acc, u256.Zero())
+			owed, err := CalculateOwedAmount(tt.rate, acc, u256.Zero())
 			urequire.NoError(t, err)
 
 			paid := u256.Zero()
 			debt := u256.Zero()
-			settled := false
-			for i := 0; i < tt.maxCalls && !settled; i++ {
+			isFullyPaid := false
+			for i := 0; i < tt.maxCalls && !isFullyPaid; i++ {
 				var payout int64
-				payout, debt, settled, err = Settle(tt.rate, acc, debt)
+				payout, debt, isFullyPaid, err = CalculatePayoutAndDebt(tt.rate, acc, debt)
 				urequire.NoError(t, err)
 				paid = u256.Zero().Add(paid, u256.NewUint(uint64(payout)))
 			}
 
-			uassert.True(t, settled)
+			uassert.True(t, isFullyPaid)
 			uassert.True(t, paid.Lte(owed), "paid more than accrued")
 			dust := u256.Zero().Sub(owed, paid)
 			uassert.True(t, dust.Lte(u256.NewUint(tt.maxDust)), "lost more than rounding dust")

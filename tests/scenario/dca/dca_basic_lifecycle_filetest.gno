@@ -15,6 +15,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -72,7 +73,9 @@ func main(cur realm) {
 
 	groupID := fooPath + ":" + barPath + ":60"
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
-	println("[INFO] group:", dca.GetGroupJSON(groupID))
+	group := mustGroup(dca.GetGroup(groupID))
+	eq(int64(1000), group.OrderAmount())
+	eq(int64(1), group.ActiveOrderCount())
 
 	println("[SCENARIO] 2. Keeper executes round 1 immediately (new group)")
 	testing.SetRealm(keeperRealm)
@@ -88,14 +91,14 @@ func main(cur realm) {
 	})
 
 	println("[SCENARIO] 4. Anyone can claim; output always goes to the owner")
-	// Settlement rounds down; at most 1 unit per claim stays as dust.
-	claimable1 := dca.GetClaimable(orderID)
+	// Payouts round down; at most 1 unit per claim stays as dust.
+	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be out1 minus at most 1 dust")
 	claimed1 := dca.Claim(cross(cur), orderID)
 	eq(claimable1, claimed1)
 	eq(claimed1, bar.BalanceOf(aliceAddr))
 	eq(int64(0), bar.BalanceOf(keeperAddr))
-	eq(int64(0), dca.GetClaimable(orderID))
+	eq(int64(0), dca.GetClaimableAmount(orderID))
 
 	println("[SCENARIO] 5. Rounds 2 and 3 run on schedule")
 	testing.SkipHeights(minute / 5)
@@ -104,23 +107,22 @@ func main(cur realm) {
 	_, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(0), foo.BalanceOf(dca.Address()))
 
-	groupJSON := dca.GetGroupJSON(groupID)
-	ok(strings.Contains(groupJSON, `"round":"3"`), groupJSON)
-	ok(strings.Contains(groupJSON, `"rate":"0"`), groupJSON)
+	group = mustGroup(dca.GetGroup(groupID))
+	eq(uint64(3), group.Round())
+	eq(int64(0), group.OrderAmount())
 
-	println("[SCENARIO] 6. A group without active rate cannot execute")
+	println("[SCENARIO] 6. A group without active order amount cannot execute")
 	testing.SkipHeights(minute / 5)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	})
 
 	println("[SCENARIO] 7. Final claim completes the order and deletes it")
-	orderJSON := dca.GetOrderJSON(orderID)
-	ok(strings.Contains(orderJSON, `"status":"ACTIVE"`), orderJSON)
-	ok(strings.Contains(orderJSON, `"executedRounds":"3"`), orderJSON)
-	println("[INFO] order:", orderJSON)
+	order := mustOrder(dca.GetOrder(orderID))
+	eq(pdca.OrderStatusActive, order.Status())
+	println("[INFO] order:", order.ID(), order.Status().String(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
 
-	claimable2 := dca.GetClaimable(orderID)
+	claimable2 := dca.GetClaimableAmount(orderID)
 	ok(claimable2 <= out1+out2+out3-claimed1 && out1+out2+out3-claimed1-claimable2 <= 2, "claimable must cover rounds 2-3 (<= 1 dust per claim)")
 	testing.SetRealm(aliceRealm)
 	claimed2 := dca.Claim(cross(cur), orderID)
@@ -129,8 +131,8 @@ func main(cur realm) {
 	eq(out1+out2+out3-claimed1-claimed2, bar.BalanceOf(dca.Address()))
 
 	// The finished order's data is deleted; its final state is in the event.
-	eq("", dca.GetOrderJSON(orderID))
-	eq("", dca.GetOrderIDsByOwner(aliceAddr, 0, 10))
+	ok(!orderExists(orderID), "finished order must be deleted")
+	eq("", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
 
 	// Only rounding dust (< 1 unit per claim) may remain in escrow.
 	ok(bar.BalanceOf(dca.Address()) <= 2, "unexpected output left in escrow")
@@ -178,18 +180,54 @@ func aborts(cur realm, substr string, fn func()) {
 	}
 }
 
-// dueIDs strips the "<nextExecutionAt>|" prefix from GetExecutableGroups entries.
-func dueIDs(entries string) string {
-	if entries == "" {
-		return ""
+// dueIDs joins the IDs of the groups returned by GetExecutableGroups.
+func dueIDs(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
 	}
 
 	ids := []string{}
-	for _, entry := range strings.Split(entries, ",") {
-		ids = append(ids, entry[strings.Index(entry, "|")+1:])
+	for _, group := range groups {
+		ids = append(ids, group.ID())
 	}
 
 	return strings.Join(ids, ",")
+}
+
+// joinIDs joins the order IDs returned by an order ID getter.
+func joinIDs(orderIDs []uint64, err error) string {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	ids := []string{}
+	for _, orderID := range orderIDs {
+		ids = append(ids, ufmt.Sprintf("%d", orderID))
+	}
+
+	return strings.Join(ids, ",")
+}
+
+func mustGroup(group *pdca.Group, err error) *pdca.Group {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group
+}
+
+func mustOrder(order *pdca.Order, err error) *pdca.Order {
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return order
+}
+
+// orderExists reports whether an order is still stored.
+func orderExists(orderID uint64) bool {
+	_, err := dca.GetOrder(orderID)
+	return err == nil
 }
 
 func setupPoolAndLiquidity(cur realm) {
@@ -221,14 +259,13 @@ func setupPoolAndLiquidity(cur realm) {
 
 // Output:
 // [SCENARIO] 1. Alice creates a 3-round DCA order selling 1000 FOO per minute
-// [INFO] group: {"id":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","interval":"60","round":"0","rate":"1000","accX128":"0","nextExecutionAt":"1234567890","lastExecutedAt":"0","lastPoolPath":"","activeOrders":"1","totalAmountIn":"0","totalAmountOut":"0","executable":true}
 // [SCENARIO] 2. Keeper executes round 1 immediately (new group)
 // [SCENARIO] 3. Executing again before the interval reverts
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
-// [SCENARIO] 6. A group without active rate cannot execute
+// [SCENARIO] 6. A group without active order amount cannot execute
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: {"id":"1","owner":"g1v9kxjcm9ta047h6lta047h6lta047h6lzd40gh","groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","interval":"60","amountPerExecution":"1000","totalExecutions":"3","executedRounds":"3","startRound":"0","endRound":"3","cancelRound":"0","accDebtX128":"339261519820175648072984483609472906821","claimedOut":"996","claimable":"1993","refundedIn":"0","status":"ACTIVE","createdAt":"1234567890","createdAtHeight":"123","finalizedAt":"0"}
+// [INFO] order: 1 ACTIVE 996 339261519820175648072984483609472906821
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [SCENARIO] 9. A new order in an idle group runs immediately, even before the old slot
 // [SCENARIO] done
