@@ -1,6 +1,8 @@
 package limit
 
 import (
+	"math"
+
 	u256 "gno.land/p/gnoswap/uint256/v1"
 )
 
@@ -178,7 +180,7 @@ func (o *Order) ApplyFill(fillInput, routerNetOutput, now int64) error {
 	if routerNetOutput <= 0 {
 		return ErrInsufficientOutput
 	}
-	if routerNetOutput > MaxInt64-o.grossOutput {
+	if routerNetOutput > math.MaxInt64-o.grossOutput {
 		return ErrAmountOverflow
 	}
 
