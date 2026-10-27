@@ -13,6 +13,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  GNOSWAP_VERSION: test/allow-protocol-fee
+
 jobs:
   # Resolves the pinned gno and GnoSwap versions to commits and caches the
   # checkouts and the gno CLI per commit pair, so later jobs and runs reuse them.
