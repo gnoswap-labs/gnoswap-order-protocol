@@ -45,7 +45,7 @@ Owner cancellation and public expiry cleanup do not require a keeper role. Quote
 
 A withdrawal halt also blocks deposits and sales: funds must not enter escrow or be sold while owners cannot recover them. Expired orders remain pending until refunds resume; lifting a halt does not itself send a refund. Reads do not change stored status. Administration remains subject to its normal authorization and reentry guards.
 
-Halted operations fail with `GNOSWAP-ORDER-LIMIT-028` and the blocking operation. `GetExecutionQuote` reports `executable: false` and the same reason while execution or withdrawals are halted. It does not check the querying caller's keeper role.
+Halted operations fail with `GNOSWAP-ORDER-LIMIT-027` and the blocking operation. `GetExecutionQuote` reports `executable: false` and the same reason while execution or withdrawals are halted. It does not check the querying caller's keeper role.
 
 ## Price and fees
 

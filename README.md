@@ -406,7 +406,7 @@ limit's `GetExecutionQuote` reports `executable: false` with the blocking halt
 reason. Reads, configuration, and implementation upgrades remain available.
 The switches are reported by `halt.IsHalted(target, operation)` and
 `halt.GetHaltedJSON(target)`; halted calls fail with `GNOSWAP-ORDER-DCA-028`
-or `GNOSWAP-ORDER-LIMIT-028`.
+or `GNOSWAP-ORDER-LIMIT-027`.
 
 The order halt is separate from GnoSwap's protocol fee halt: while GnoSwap halts
 protocol fee collection, rounds still run and the protocol fee waits in
