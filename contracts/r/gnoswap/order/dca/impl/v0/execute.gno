@@ -38,7 +38,9 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 		panic(err.Error())
 	}
 
-	result, err := d.executeRound(0, rlm, group, expectedAmountIn, amountOutMin)
+	currentTimestamp := time.Now().Unix()
+
+	result, err := d.executeGroupRound(0, rlm, group, expectedAmountIn, amountOutMin, currentTimestamp)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -56,22 +58,21 @@ type roundResult struct {
 	endedRate   int64
 }
 
-// executeRound runs the group's next round: it checks the schedule, picks
-// the pool, swaps, and credits the accumulator.
+// executeGroupRound runs the group's next round: it checks the schedule,
+// picks the pool, swaps, and credits the accumulator.
 //
 // Checks-effects-interactions:
 // the round, schedule, and next rate are written before the router call,
 // and an execution lock blocks re-entry while the swap runs.
 // Only the swap-dependent accumulator is written afterwards.
-func (d *dcaOrderImpl) executeRound(
+func (d *dcaOrderImpl) executeGroupRound(
 	_ int,
 	rlm realm,
 	group *pdca.Group,
-	expectedAmountIn int64,
-	amountOutMin int64,
+	expectedAmountIn,
+	amountOutMin,
+	currentTimestamp int64,
 ) (roundResult, error) {
-	now := time.Now().Unix()
-
 	amountIn := group.Rate()
 	if amountIn <= 0 {
 		return roundResult{}, makeErrorWithDetails(errGroupNotExecutable, ufmt.Sprintf("groupId(%s) has no active rate", group.ID()))
@@ -80,10 +81,10 @@ func (d *dcaOrderImpl) executeRound(
 	// Check the schedule first,
 	// so a round already run by someone else reports "not executable".
 	scheduledAt := group.NextExecutionAt()
-	if now < scheduledAt {
+	if currentTimestamp < scheduledAt {
 		return roundResult{}, makeErrorWithDetails(
 			errGroupNotExecutable,
-			ufmt.Sprintf("groupId(%s) next execution at %d, now %d", group.ID(), scheduledAt, now),
+			ufmt.Sprintf("groupId(%s) next execution at %d, now %d", group.ID(), scheduledAt, currentTimestamp),
 		)
 	}
 
@@ -102,7 +103,7 @@ func (d *dcaOrderImpl) executeRound(
 	// Effects independent of the swap result.
 	round := group.Round() + 1
 	group.SetRound(round)
-	group.SetLastExecutedAt(now)
+	group.SetLastExecutedAt(currentTimestamp)
 	group.SetLastPoolPath(selected.poolPath)
 
 	// Orders ending at this round stop selling from the next round.
@@ -114,7 +115,7 @@ func (d *dcaOrderImpl) executeRound(
 
 	// Move to the next slot without the ending rate.
 	// A group with no rate left drops out of the schedule index.
-	next := pdca.NextExecutionAfter(scheduledAt, now, group.Interval())
+	next := pdca.NextExecutionAfter(scheduledAt, currentTimestamp, group.Interval())
 	if err := d.reschedule(group, gnsmath.SafeSubInt64(amountIn, endedRate), next); err != nil {
 		return roundResult{}, err
 	}
@@ -122,7 +123,7 @@ func (d *dcaOrderImpl) executeRound(
 	if err := d.store.SetExecuting(0, rlm, true); err != nil {
 		return roundResult{}, err
 	}
-	amountOut, err := swapExactIn(0, rlm, group, selected.fee, amountIn, amountOutMin, now)
+	amountOut, err := swapExactIn(0, rlm, group, selected.fee, amountIn, amountOutMin, currentTimestamp)
 	if err != nil {
 		return roundResult{}, err
 	}
@@ -159,7 +160,7 @@ func (d *dcaOrderImpl) executeRound(
 // swapExactIn sells amountIn through the single-hop route on the pair's pool
 // of fee tier fee, and returns the output received.
 // The router result is checked against the realm's balance changes.
-func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64, amountOutMin int64, now int64) (int64, error) {
+func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64, amountOutMin int64, currentTimestamp int64) (int64, error) {
 	self := rlm.Address()
 	tokenIn := group.TokenIn()
 	tokenOut := group.TokenOut()
@@ -180,7 +181,7 @@ func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64
 		route,
 		utils.FormatInt(amountOutMin), // checked by the router after its fee
 		"0",                           // no price limit: full input must be used
-		now,
+		currentTimestamp,
 		"",
 	)
 

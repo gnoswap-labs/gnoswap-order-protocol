@@ -43,10 +43,12 @@ func (c *poolCandidate) eligible() bool { return c.reason == "" }
 // candidatePools returns the existing pools of the pair, ordered by fee tier.
 func candidatePools(tokenIn string, tokenOut string) []*poolCandidate {
 	tickSpacings := pool.GetFeeAmountTickSpacings()
+
 	fees := make([]int, 0, len(tickSpacings))
 	for fee := range tickSpacings {
 		fees = append(fees, int(fee))
 	}
+
 	sort.Ints(fees)
 
 	candidates := []*poolCandidate{}
@@ -83,6 +85,7 @@ func selectPool(tokenIn string, tokenOut string, amountIn int64, quoteAll bool) 
 
 		c.quoted = true
 		c.quoteOut = out
+
 		if best == nil || out > best.quoteOut {
 			best = c
 		}
