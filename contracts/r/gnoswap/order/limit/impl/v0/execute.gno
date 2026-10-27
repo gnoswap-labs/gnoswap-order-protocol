@@ -46,6 +46,9 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 		return 0, 0, 0, err
 	}
 	custody := lo.Address()
+	// Pull only this fill, as the proxy identity already approved by the owner.
+	// Any later failure must panic at the public entry point to roll back the pull.
+	common.SafeGRC20TransferFrom(0, rlm, order.TokenIn(), order.Owner(), custody, amountIn)
 	inputBefore := common.BalanceOf(order.TokenIn(), custody)
 	outputBefore := common.BalanceOf(order.TokenOut(), custody)
 	routerAddr := chain.PackageAddress("gno.land/r/gnoswap/router")

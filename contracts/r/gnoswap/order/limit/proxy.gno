@@ -1,9 +1,8 @@
 package limit
 
-// CreateOrder escrows amountIn of tokenIn for a direct-pool swap to tokenOut,
-// and returns its ID. The best executable pool is selected at execution time.
-//
-// The caller must first approve Address() for amountIn.
+// CreateOrder records an unfunded input commitment and returns its ID.
+// Each fill pulls its input from the owner's wallet using the allowance to Address().
+// Approval and sufficient balance are required at execution, not creation.
 // The execution fee rate is snapshotted into the order; fee transfers use the
 // currently configured recipient (see GetConfig).
 //
@@ -27,9 +26,9 @@ func CreateOrder(
 	return getImplementation().CreateOrder(0, cur, tokenIn, tokenOut, amountIn, minAmountOut, slippageBps, expiredAt)
 }
 
-// CancelOrder refunds the remaining input and closes the order.
-// A past-expiry order is closed as expired and still refunds.
-// It returns the refunded input.
+// CancelOrder closes the remaining commitment without transferring tokens.
+// A past-expiry order is closed as expired.
+// It returns zero because no input was escrowed.
 //
 // Owner only. Reverts while withdrawals are halted for limit orders.
 func CancelOrder(cur realm, orderID uint64) int64 {
@@ -48,7 +47,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
 }
 
 // CleanupExpiredOrders expires active orders past their deadline
-// and refunds their remaining input to the owners.
+// without transferring tokens.
 // Anyone may call it.
 //
 // One call examines at most min(maxOrders, maxCleanupBatch) orders after

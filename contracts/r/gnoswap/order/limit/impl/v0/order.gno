@@ -4,9 +4,7 @@ import (
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
-	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
-	lo "gno.land/r/gnoswap/order/limit"
 )
 
 func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, amountIn, minAmountOut, slippageBps, expiredAt int64) uint64 {
@@ -39,11 +37,10 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 	}
 	l.store.GetOrders().Set(plimit.OrderKey(orderID), order)
 	l.store.GetOrdersByOwner().Set(plimit.OwnerOrderKey(owner, orderID), orderID)
-	common.SafeGRC20TransferFrom(0, rlm, tokenIn, owner, lo.Address(), amountIn)
 	return order, nil
 }
 
-// CancelOrder returns the unsold input in the same transaction.
+// CancelOrder closes the unfunded remainder without moving tokens.
 func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 	prev := l.assertIsCall(0, rlm)
 	assertIsNotHalted(halt.OperationWithdraw)
@@ -56,25 +53,23 @@ func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 	case plimit.OrderStatusExecuted:
 		panic(makeErrorWithDetails(errAlreadyExecuted, "order is fully filled").Error())
 	case plimit.OrderStatusCancelled:
-		panic(makeErrorWithDetails(errAlreadyCancelled, "remaining input was refunded").Error())
+		panic(makeErrorWithDetails(errAlreadyCancelled, "remaining commitment was released").Error())
 	case plimit.OrderStatusExpired:
-		panic(makeErrorWithDetails(errOrderExpired, "order was already refunded after expiry").Error())
+		panic(makeErrorWithDetails(errOrderExpired, "order was already closed after expiry").Error())
 	case plimit.OrderStatusActive:
 	default:
 		panic(makeErrorWithDetails(errOrderNotActive, "cannot cancel an inactive order").Error())
 	}
 
-	refund := order.RefundInput()
+	// POC: retain the existing model's released-input accounting without a refund.
+	order.RefundInput()
 	if order.IsExpired(time.Now().Unix()) {
 		order.SetStatus(plimit.OrderStatusExpired)
 	} else {
 		order.SetStatus(plimit.OrderStatusCancelled)
 	}
-	if refund > 0 {
-		common.SafeGRC20Transfer(0, rlm, order.TokenIn(), order.Owner(), refund)
-	}
-	emitOrderRefunded(prev.Address(), prev.PkgPath(), order, refund)
-	return refund
+	emitOrderRefunded(prev.Address(), prev.PkgPath(), order, 0)
+	return 0
 }
 
 // CleanupExpiredOrders bounds examined records, including unexpired/terminal ones.
@@ -114,12 +109,9 @@ func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderI
 		if order.Status() != plimit.OrderStatusActive || !order.IsExpired(now) {
 			continue
 		}
-		refund := order.RefundInput()
+		order.RefundInput()
 		order.SetStatus(plimit.OrderStatusExpired)
-		if refund > 0 {
-			common.SafeGRC20Transfer(0, rlm, order.TokenIn(), order.Owner(), refund)
-		}
-		emitOrderRefunded(prev.Address(), prev.PkgPath(), order, refund)
+		emitOrderRefunded(prev.Address(), prev.PkgPath(), order, 0)
 		expired++
 	}
 	if more {
