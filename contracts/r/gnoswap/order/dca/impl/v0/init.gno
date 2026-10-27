@@ -52,6 +52,12 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
+	if !s.HasPendingProtocolFees() {
+		if err := s.SetPendingProtocolFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
+			return err
+		}
+	}
+
 	if !s.HasNextOrderID() {
 		if err := s.SetNextOrderID(0, rlm, 1); err != nil {
 			return err
@@ -61,6 +67,10 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	if !s.HasConfig() {
 		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
 		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
+		if err := config.SetProtocolFeeRate(defaultProtocolFeeRate); err != nil {
+			return err
+		}
+
 		if err := s.SetConfig(0, rlm, config); err != nil {
 			return err
 		}

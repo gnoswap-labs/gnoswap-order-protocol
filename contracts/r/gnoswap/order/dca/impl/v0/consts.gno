@@ -5,6 +5,7 @@ const (
 	defaultMinAmountPerExecution int64 = 1
 	defaultMaxExecutionCount     int64 = 10_000
 	defaultMaxClaimBatchSize     int64 = 50
+	defaultProtocolFeeRate       int64 = 0 // basis points
 )
 
 // Intervals new orders may use after deployment, in seconds.

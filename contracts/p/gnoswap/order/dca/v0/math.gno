@@ -56,6 +56,25 @@ func ScaleAmountOutMin(amountOutMin int64, amountIn int64, expectedAmountIn int6
 	))
 }
 
+// CalculateProtocolFeeAmount returns amount * protocolFeeRate / 10000,
+// rounded down, so the fee never exceeds the configured share.
+// protocolFeeRate is in basis points, within [0, MaxProtocolFeeRate].
+func CalculateProtocolFeeAmount(amount int64, protocolFeeRate int64) (int64, error) {
+	if amount < 0 || protocolFeeRate < 0 || protocolFeeRate > MaxProtocolFeeRate {
+		return 0, ErrInvalidInput
+	}
+
+	if amount == 0 || protocolFeeRate == 0 {
+		return 0, nil
+	}
+
+	return toInt64(u256.MulDiv(
+		u256.NewUint(uint64(amount)),
+		u256.NewUint(uint64(protocolFeeRate)),
+		u256.NewUint(uint64(MaxProtocolFeeRate)),
+	))
+}
+
 // CalculateOutputPerAmountX128 returns amountOut * 2^128 / amountIn,
 // rounded down: the output per unit of input of one round,
 // added to the group accumulator.

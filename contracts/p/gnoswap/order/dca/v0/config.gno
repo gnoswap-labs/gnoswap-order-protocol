@@ -1,5 +1,8 @@
 package dca
 
+// MaxProtocolFeeRate is the largest protocol fee rate, in basis points (100%).
+const MaxProtocolFeeRate int64 = 10_000
+
 // Config holds the DCA parameters.
 type Config struct {
 	minAmountPerExecution int64 // minimum input per execution
@@ -9,6 +12,10 @@ type Config struct {
 	allowedIntervals []int64
 
 	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
+
+	// protocolFeeRate is the share of each execution's output,
+	// in basis points, sent to the protocol fee realm.
+	protocolFeeRate int64
 }
 
 // NewConfig returns a config that allows allowedIntervals, which must be
@@ -19,6 +26,7 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
 		maxClaimBatchSize:     0,
+		protocolFeeRate:       0,
 	}
 }
 
@@ -29,6 +37,7 @@ func (c *Config) Clone() *Config {
 		maxExecutionCount:     c.maxExecutionCount,
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
 		maxClaimBatchSize:     c.maxClaimBatchSize,
+		protocolFeeRate:       c.protocolFeeRate,
 	}
 }
 
@@ -40,6 +49,20 @@ func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
 
 func (c *Config) MaxClaimBatchSize() int64     { return c.maxClaimBatchSize }
 func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }
+
+func (c *Config) ProtocolFeeRate() int64 { return c.protocolFeeRate }
+
+// SetProtocolFeeRate sets the protocol fee rate in basis points.
+// It returns ErrInvalidInput outside [0, MaxProtocolFeeRate].
+func (c *Config) SetProtocolFeeRate(v int64) error {
+	if v < 0 || v > MaxProtocolFeeRate {
+		return ErrInvalidInput
+	}
+
+	c.protocolFeeRate = v
+
+	return nil
+}
 
 // AllowedIntervals returns a copy of the allowed intervals, ascending.
 func (c *Config) AllowedIntervals() []int64 {

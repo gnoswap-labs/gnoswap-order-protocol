@@ -59,7 +59,10 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"outputToken", group.OutputToken(),
 		"round", utils.FormatUint(group.Round()),
 		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
+		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
+		"protocolFeeAmount", utils.FormatInt(result.protocolFeeAmount),
 		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
+		"protocolFeeRate", utils.FormatInt(result.protocolFeeRate),
 		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
 		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
 		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
@@ -120,5 +123,36 @@ func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, g
 		"debtX128", order.DebtX128().ToString(),
 		"status", order.Status().String(),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
+	)
+}
+
+func emitProtocolFeeCollected(
+	prevAddr address,
+	prevRealm string,
+	group *pdca.Group,
+	protocolFeeAmount int64,
+	forwardedAmount int64,
+	pendingAmount int64,
+) {
+	chain.Emit(
+		"DCAProtocolFeeCollected",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"groupId", group.ID(),
+		"tokenPath", group.OutputToken(),
+		"round", utils.FormatUint(group.Round()),
+		"protocolFeeAmount", utils.FormatInt(protocolFeeAmount),
+		"forwardedAmount", utils.FormatInt(forwardedAmount),
+		"pendingAmount", utils.FormatInt(pendingAmount),
+	)
+}
+
+func emitProtocolFeeRateChanged(prevAddr address, prevRealm string, previousProtocolFeeRate int64, protocolFeeRate int64) {
+	chain.Emit(
+		"DCAProtocolFeeRateChanged",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"previousProtocolFeeRate", utils.FormatInt(previousProtocolFeeRate),
+		"protocolFeeRate", utils.FormatInt(protocolFeeRate),
 	)
 }

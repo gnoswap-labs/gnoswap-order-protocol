@@ -62,3 +62,13 @@ func assertIsActiveOrder(order *pdca.Order) {
 		panic(makeErrorWithDetails(errOrderNotActive, ufmt.Sprintf("orderId(%d) status(%s)", order.ID(), order.Status())).Error())
 	}
 }
+
+// assertIsValidProtocolFeeRate checks that the rate is within [0, 10000] basis points.
+func assertIsValidProtocolFeeRate(protocolFeeRate int64) {
+	if protocolFeeRate < 0 || protocolFeeRate > pdca.MaxProtocolFeeRate {
+		panic(makeErrorWithDetails(
+			errInvalidProtocolFeeRate,
+			ufmt.Sprintf("protocolFeeRate(%d) must be in [0, %d]", protocolFeeRate, pdca.MaxProtocolFeeRate),
+		).Error())
+	}
+}

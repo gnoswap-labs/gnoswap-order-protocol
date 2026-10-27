@@ -41,11 +41,13 @@ func Claim(cur realm, orderID uint64) int64 {
 
 // ExecuteGroup runs the next round of a group once it is due.
 // Anyone may call it.
-// It returns the round input and the output received after the router fee.
+// It returns the round input and the output credited to the orders,
+// after the router fee and the protocol fee.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
-//   - amountOutMin: minimum router output; 0 disables it.
+//   - amountOutMin: minimum router output, before the protocol fee;
+//     0 disables it.
 //   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
 //     If the orderAmount changed before execution,
 //     amountOutMin is scaled to keep the same minimum price.
@@ -70,4 +72,12 @@ func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMi
 // to the caller.
 func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64) {
 	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
+}
+
+// SetProtocolFeeRate sets the share of each execution's output,
+// in basis points (0 to 10000), sent to the protocol fee realm.
+//
+// Admin or governance only.
+func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {
+	getImplementation().SetProtocolFeeRate(0, cur, protocolFeeRate)
 }

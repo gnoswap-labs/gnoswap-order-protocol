@@ -55,9 +55,16 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	return getImplementation().GetExecutableGroups(cursor, count)
 }
 
+// GetPendingProtocolFeeAmount returns the protocol fee of tokenPath held
+// by this realm because the protocol fee realm could not accept it yet.
+// It is forwarded by the next execution that collects the same token.
+func GetPendingProtocolFeeAmount(tokenPath string) int64 {
+	return getImplementation().GetPendingProtocolFeeAmount(tokenPath)
+}
+
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the selected pool, the expected output after the router
-// fee, and every candidate pool's quote or ineligibility
+// now: its input, the selected pool, the expected router output,
+// the protocol fee, and every candidate pool's quote or ineligibility
 // reason. "" if the group does not exist.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.

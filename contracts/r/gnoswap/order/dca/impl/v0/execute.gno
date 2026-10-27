@@ -16,7 +16,8 @@ import (
 )
 
 // ExecuteGroup sells one round of a group through the router,
-// and credits the output to the group accumulator.
+// deducts the protocol fee from the output,
+// and credits the rest to the group accumulator.
 // Anyone may call it: the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
 func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
@@ -46,6 +47,16 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 	}
 
 	emitGroupExecuted(prev.Address(), prev.PkgPath(), group, result)
+	if result.protocolFeeAmount > 0 || result.forwardedProtocolFeeAmount > 0 || result.pendingProtocolFeeAmount > 0 {
+		emitProtocolFeeCollected(
+			prev.Address(),
+			prev.PkgPath(),
+			group,
+			result.protocolFeeAmount,
+			result.forwardedProtocolFeeAmount,
+			result.pendingProtocolFeeAmount,
+		)
+	}
 
 	return result.executedAmountIn, result.executedAmountOut
 }
@@ -54,16 +65,30 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 type groupRoundResult struct {
 	scheduledTimestamp int64
 	executedAmountIn   int64 // input sold, the group orderAmount
-	executedAmountOut  int64 // router output, after the router fee
+	swapAmountOut      int64 // router output, after the router fee
+	protocolFeeAmount  int64 // protocol fee deducted from swapAmountOut
+	executedAmountOut  int64 // output credited to the orders
+	protocolFeeRate    int64 // basis points applied to swapAmountOut
 	endedOrderAmount   int64 // orderAmount of the orders whose last round this was
+
+	forwardedProtocolFeeAmount int64 // sent to the protocol fee realm, pending included
+	pendingProtocolFeeAmount   int64 // held by this realm for a later round
 }
 
 // executeGroupRound runs the group's next round: it checks the schedule,
-// picks the pool, swaps, and credits the accumulator.
+// picks the pool, swaps, deducts the protocol fee,
+// and credits the accumulator.
+//
+// The protocol fee is taken here, once per round on the group's total output,
+// rather than when orders are paid:
+// every payout path (Claim, ClaimGroupOrders, CancelOrder) then reads the
+// same net accumulator, a rate change applies only to later rounds,
+// and the fee costs one transfer per round instead of one per order.
 //
 // Checks-effects-interactions:
 // the round, schedule, and next orderAmount are written before the router
-// call, and an execution lock blocks re-entry while the swap runs.
+// call, and an execution lock blocks re-entry while the swap and the
+// protocol fee transfer run.
 // Only the swap-dependent accumulator is written after the swap.
 func (d *dcaOrderImpl) executeGroupRound(
 	_ int,
@@ -129,14 +154,18 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	executedAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, orderAmount, amountOutMin, currentTimestamp)
+	swapAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, orderAmount, amountOutMin, currentTimestamp)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
 
-	if err := d.store.SetExecuting(0, rlm, false); err != nil {
-		return groupRoundResult{}, err
+	protocolFeeRate := d.store.GetConfig().ProtocolFeeRate()
+	protocolFeeAmount, err := pdca.CalculateProtocolFeeAmount(swapAmountOut, protocolFeeRate)
+	if err != nil {
+		return groupRoundResult{}, makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error())
 	}
+
+	executedAmountOut := gnsmath.SafeSubInt64(swapAmountOut, protocolFeeAmount)
 
 	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(executedAmountOut, orderAmount)
 	if err != nil {
@@ -153,11 +182,22 @@ func (d *dcaOrderImpl) executeGroupRound(
 		roundMark.SnapshotAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
 	}
 
+	forwardedProtocolFeeAmount, pendingProtocolFeeAmount := d.collectProtocolFee(0, rlm, group.OutputToken(), protocolFeeAmount)
+
+	if err := d.store.SetExecuting(0, rlm, false); err != nil {
+		return groupRoundResult{}, err
+	}
+
 	return groupRoundResult{
-		scheduledTimestamp: scheduledTimestamp,
-		executedAmountIn:   orderAmount,
-		executedAmountOut:  executedAmountOut,
-		endedOrderAmount:   endedOrderAmount,
+		scheduledTimestamp:         scheduledTimestamp,
+		executedAmountIn:           orderAmount,
+		swapAmountOut:              swapAmountOut,
+		protocolFeeAmount:          protocolFeeAmount,
+		executedAmountOut:          executedAmountOut,
+		protocolFeeRate:            protocolFeeRate,
+		endedOrderAmount:           endedOrderAmount,
+		forwardedProtocolFeeAmount: forwardedProtocolFeeAmount,
+		pendingProtocolFeeAmount:   pendingProtocolFeeAmount,
 	}, nil
 }
 

@@ -13,6 +13,7 @@ import (
 type IDCAOrder interface {
 	IDCAOrderManager
 	IDCAOrderExecutor
+	IDCAOrderAdmin
 	IDCAOrderGetter
 }
 
@@ -41,7 +42,8 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote.
+	// on the pool with the best quote, and deducts the protocol fee
+	// from the output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
 	// If the group orderAmount changed before execution,
@@ -56,6 +58,13 @@ type IDCAOrderExecutor interface {
 	ClaimGroupOrders(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (claimedOrderCount int, nextCursor uint64)
 }
 
+// IDCAOrderAdmin covers admin or governance operations.
+type IDCAOrderAdmin interface {
+	// SetProtocolFeeRate sets the share of each execution's output,
+	// in basis points, sent to the protocol fee realm.
+	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
+}
+
 // IDCAOrderGetter covers read-only queries.
 // Returned orders, groups, and configs are copies of the stored state.
 type IDCAOrderGetter interface {
@@ -67,6 +76,7 @@ type IDCAOrderGetter interface {
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
+	GetPendingProtocolFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }
 
@@ -102,4 +112,8 @@ type IDCAOrderStore interface {
 	HasOrdersByGroup() bool
 	GetOrdersByGroup() *bptree.BPTree
 	SetOrdersByGroup(_ int, rlm realm, ordersByGroup *bptree.BPTree) error
+
+	HasPendingProtocolFees() bool
+	GetPendingProtocolFees() *bptree.BPTree
+	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
 }
