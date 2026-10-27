@@ -39,11 +39,11 @@ type ILimitOrderManager interface {
 
 // ILimitOrderExecutor covers keeper-authorized execution and public cleanup.
 type ILimitOrderExecutor interface {
-	// ExecuteOrder fills amountIn of an order through its best executable
-	// direct pool at execution time and pays the owner and the recipient
-	// configured at the time the execution fee is transferred.
+	// ExecuteOrder fills amountIn through the caller-supplied direct route
+	// tokenIn:tokenOut:fee and pays the owner and the recipient configured
+	// at the time the execution fee is transferred. No route is stored or selected.
 	// Shared keeper policy gates callers.
-	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64) (actualInput int64, routerNetOutput int64)
+	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routePath string) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
 	// orders after startAfterOrderID in ID order and refunds expired ones.
@@ -73,7 +73,7 @@ type ILimitOrderGetter interface {
 	GetConfigJSON() string
 	GetOrderIDs(startAfterID uint64, count int) string
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) string
-	GetExecutionQuote(orderID uint64, amountIn int64) string
+	GetExecutionQuote(orderID uint64, amountIn int64, routePath string) string
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.

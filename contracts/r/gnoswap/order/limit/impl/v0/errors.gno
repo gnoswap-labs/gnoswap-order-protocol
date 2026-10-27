@@ -30,6 +30,7 @@ const (
 	errInvalidFeeBps       = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee bps"
 	errNoExecutablePool    = "[GNOSWAP-ORDER-LIMIT-024] no executable direct pool"
 	errNotKeeper           = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
+	errInvalidRoute        = "[GNOSWAP-ORDER-LIMIT-028] invalid route"
 )
 
 func makeErrorWithDetails(message string, details string) error {

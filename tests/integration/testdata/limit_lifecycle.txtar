@@ -81,14 +81,14 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfigJSON()"
 stdout 'feeRecipient\\":\\"'$fee_recipient_user_addr
 
 # The shared policy denies execution by default, including for the protocol admin.
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400)"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(1, 400, \"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500\")"
 stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-026'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 # A keeper origin cannot bypass an unauthorized consumer realm.
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-026'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(1)"
 stdout 'filledInput\\":\\"0'
@@ -98,7 +98,7 @@ stdout '\(1000 int64\)'
 # Once the realm holds the role, a non-keeper signer can call through it.
 # This proves authorization uses the immediate caller and the proxy target.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_relay.gno
-gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"poolPath","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
@@ -124,6 +124,19 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -ar
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
 stdout 'feeBps\\":\\"20'
+
+# Caller-supplied routes must match the order direction; rejection preserves escrow.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(2, 1000, \"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500\")"
+stdout 'executable\\":false'
+stdout 'GNOSWAP-ORDER-LIMIT-028'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-028'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(1000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrderJSON(2)"
+stdout 'filledInput\\":\\"0'
+stdout 'executionFee\\":\\"0'
+
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1000 int64\)'
 
@@ -137,15 +150,14 @@ stdout '\("" string\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(0 int64\)'
 
-# The best quote is below the order's owner-net minimum, so execution rejects
-# before Router. Verify the failed transaction preserves escrow/order state and
-# still allows the owner to refund it at the real transaction layer.
+# The supplied route quote is below the order's owner-net minimum. The failed
+# transaction preserves escrow/order state and still permits owner refunds.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0)"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetExecutionQuote(3, 0, \"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500\")"
 stdout 'poolPath\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
 stdout 'executable\\":false'
 stdout 'error\\":\\"\[GNOSWAP-ORDER-LIMIT-016\]'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 3 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-016'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
@@ -211,8 +223,8 @@ func Address() address {
     return chain.PackageAddress("gno.land/r/demo/limit_relay")
 }
 
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64) (int64, int64) {
-    return lo.ExecuteOrder(cross(cur), orderID, amountIn)
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routePath string) (int64, int64) {
+    return lo.ExecuteOrder(cross(cur), orderID, amountIn, routePath)
 }
 
 -- grant_relay.gno --
