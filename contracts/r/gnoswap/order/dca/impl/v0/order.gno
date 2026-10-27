@@ -114,7 +114,7 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, err
 	}
 
-	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, creationFeeAmount, currentTimestamp, runtime.ChainHeight())
+	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, currentTimestamp, runtime.ChainHeight())
 
 	// Store the order's execution logs now,
 	// so the owner pays their storage deposit up front.

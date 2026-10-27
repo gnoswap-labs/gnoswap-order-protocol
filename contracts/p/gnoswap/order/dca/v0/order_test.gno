@@ -18,7 +18,17 @@ func newTestOrder() (*Group, *Order) {
 	group.SetRound(5)
 	group.SetAccumulatedOutputPerAmountX128(u256.NewUint(42))
 
-	return group, NewOrder(1, testOwner, group, 100, 3, 9, 1_234, 10)
+	return group, mustNewOrder(1, group, 100, 3)
+}
+
+// mustNewOrder creates an order of testOwner, panicking on invalid input.
+func mustNewOrder(id uint64, group *Group, amountPerExecution int64, executionCount int64) *Order {
+	order, err := NewOrder(id, testOwner, group, amountPerExecution, executionCount, 1_234, 10)
+	if err != nil {
+		panic(err)
+	}
+
+	return order
 }
 
 func TestNewOrder(t *testing.T) {
@@ -36,13 +46,8 @@ func TestNewOrder(t *testing.T) {
 		{name: "ends after its rounds", actual: func(o *Order) any { return o.EndRound() }, expected: uint64(8)},
 		{name: "debt is the current accumulator", actual: func(o *Order) any { return o.DebtX128().ToString() }, expected: "42"},
 		{name: "nothing claimed", actual: func(o *Order) any { return o.ClaimedAmount().ToString() }, expected: "0"},
-		{name: "nothing refunded", actual: func(o *Order) any { return o.RefundedAmount() }, expected: int64(0)},
-		{name: "paid creation fee amount", actual: func(o *Order) any { return o.PaidCreationFeeAmount() }, expected: int64(9)},
-		{name: "status", actual: func(o *Order) any { return o.Status().String() }, expected: "ACTIVE"},
-		{name: "active", actual: func(o *Order) any { return o.IsActive() }, expected: true},
-		{name: "created at", actual: func(o *Order) any { return o.CreatedAt() }, expected: int64(1_234)},
-		{name: "created at height", actual: func(o *Order) any { return o.CreatedAtHeight() }, expected: int64(10)},
-		{name: "not finalized", actual: func(o *Order) any { return o.FinalizedAt() }, expected: int64(0)},
+		{name: "created timestamp", actual: func(o *Order) any { return o.CreatedTimestamp() }, expected: int64(1_234)},
+		{name: "created height", actual: func(o *Order) any { return o.CreatedHeight() }, expected: int64(10)},
 	}
 
 	for _, tt := range tests {
@@ -211,7 +216,7 @@ func TestOrderClone(t *testing.T) {
 	}{
 		{name: "debt", mutate: func(clone *Order) { clone.SetDebtX128(u256.NewUint(9)) }},
 		{name: "claimed amount", mutate: func(clone *Order) { clone.SetClaimedAmount(u256.NewUint(9)) }},
-		{name: "paid creation fee amount", mutate: func(clone *Order) { clone.SetPaidCreationFeeAmount(1) }},
+		{name: "released round", mutate: func(clone *Order) { clone.releasedRound = clone.EndRound() }},
 	}
 
 	for _, tt := range tests {
@@ -221,13 +226,44 @@ func TestOrderClone(t *testing.T) {
 			clone := order.Clone()
 			uassert.Equal(t, order.ID(), clone.ID())
 			uassert.Equal(t, order.EndRound(), clone.EndRound())
-			uassert.Equal(t, order.PaidCreationFeeAmount(), clone.PaidCreationFeeAmount())
 
 			tt.mutate(clone)
 
 			uassert.Equal(t, "42", order.DebtX128().ToString())
 			uassert.Equal(t, "0", order.ClaimedAmount().ToString())
-			uassert.Equal(t, int64(9), order.PaidCreationFeeAmount())
+			uassert.Equal(t, int64(1), order.ExecutionLogCount())
+		})
+	}
+}
+
+func TestOrderCloneCopiesFields(t *testing.T) {
+	_, order := newTestOrder()
+	order.SetClaimedAmount(u256.NewUint(5))
+	order.releasedRound = 6
+
+	clone := order.Clone()
+
+	tests := []struct {
+		name     string
+		actual   any
+		expected any
+	}{
+		{name: "id", actual: clone.ID(), expected: uint64(1)},
+		{name: "owner", actual: clone.Owner().String(), expected: testOwner.String()},
+		{name: "group id", actual: clone.GroupID(), expected: order.GroupID()},
+		{name: "amount per execution", actual: clone.AmountPerExecution(), expected: int64(100)},
+		{name: "start round", actual: clone.StartRound(), expected: uint64(5)},
+		{name: "end round", actual: clone.EndRound(), expected: uint64(8)},
+		{name: "debt", actual: clone.DebtX128().ToString(), expected: "42"},
+		{name: "claimed amount", actual: clone.ClaimedAmount().ToString(), expected: "5"},
+		{name: "unreleased logs", actual: clone.ExecutionLogCount(), expected: int64(1)},
+		{name: "created timestamp", actual: clone.CreatedTimestamp(), expected: int64(1_234)},
+		{name: "created height", actual: clone.CreatedHeight(), expected: int64(10)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual)
 		})
 	}
 }
