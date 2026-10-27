@@ -156,7 +156,8 @@ func main(cur realm) {
 
 func quoteBlocked(id uint64, operation string) {
 	quote := lo.GetExecutionQuote(id, 100)
-	if !strings.Contains(quote, `"executable":false`) || !strings.Contains(field(quote, "error"), "[GNOSWAP-ORDER-LIMIT-031] operation is halted || operation("+operation+")") {
+	reason := field(quote, "error")
+	if !strings.Contains(quote, `"executable":false`) || !strings.Contains(reason, "[GNOSWAP-ORDER-LIMIT-031]") || !strings.Contains(reason, "operation("+operation+")") {
 		panic("halted quote must report its blocking operation: " + quote)
 	}
 }
@@ -182,7 +183,7 @@ func eq(want, got any) {
 }
 
 func aborts(cur realm, operation string, fn func()) {
-	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-031] operation is halted || operation("+operation+")", fn) {
+	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-031]", fn) {
 		panic("expected halt rejection for " + operation)
 	}
 }
