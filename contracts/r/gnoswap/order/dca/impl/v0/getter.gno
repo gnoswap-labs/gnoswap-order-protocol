@@ -231,21 +231,6 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	})
 }
 
-// calculateOwedAmount returns all output an order has accrued and not been paid.
-func calculateOwedAmount(order *pdca.Order, group *pdca.Group) (*u256.Uint, error) {
-	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
-	if err != nil {
-		return nil, err
-	}
-
-	owedAmount, err := pdca.CalculateOwedAmount(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
-	if err != nil {
-		return nil, makeErrorWithDetails(errInvalidState, err.Error())
-	}
-
-	return owedAmount, nil
-}
-
 // calculateClaimableAmount returns what the next Claim pays,
 // at most one int64 transfer.
 func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {

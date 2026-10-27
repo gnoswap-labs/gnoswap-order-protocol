@@ -55,7 +55,7 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
 		"groupId", group.ID(),
-		"poolPath", group.LastPoolPath(),
+		"poolPath", result.poolPath,
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
 		"round", utils.FormatUint(group.Round()),
@@ -68,7 +68,7 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
 		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"scheduledTimestamp", utils.FormatInt(result.scheduledTimestamp),
-		"executionTimestamp", utils.FormatInt(group.LastExecutionTimestamp()),
+		"executionTimestamp", utils.FormatInt(result.executionTimestamp),
 		"nextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
 }
@@ -94,7 +94,14 @@ func emitGroupOrdersClaimed(
 	)
 }
 
-func emitOrderClaimed(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, claimedAmount int64) {
+func emitOrderClaimed(
+	prevAddr address,
+	prevRealm string,
+	order *pdca.Order,
+	group *pdca.Group,
+	claimedAmount int64,
+	status pdca.OrderStatus,
+) {
 	chain.Emit(
 		"DCAOrderClaimed",
 		"prevAddr", prevAddr.String(),
@@ -106,11 +113,18 @@ func emitOrderClaimed(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"claimedAmount", utils.FormatInt(claimedAmount),
 		"totalClaimedAmount", order.ClaimedAmount().ToString(),
 		"debtX128", order.DebtX128().ToString(),
-		"status", order.Status().String(),
+		"status", status.String(),
 	)
 }
 
-func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, claimedAmount int64) {
+func emitOrderCancelled(
+	prevAddr address,
+	prevRealm string,
+	order *pdca.Order,
+	group *pdca.Group,
+	claimedAmount int64,
+	refundedAmount int64,
+) {
 	chain.Emit(
 		"DCAOrderCancelled",
 		"prevAddr", prevAddr.String(),
@@ -120,11 +134,12 @@ func emitOrderCancelled(prevAddr address, prevRealm string, order *pdca.Order, g
 		"groupId", order.GroupID(),
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
-		"refundedAmount", utils.FormatInt(order.RefundedAmount()),
+		"refundedAmount", utils.FormatInt(refundedAmount),
 		"claimedAmount", utils.FormatInt(claimedAmount),
 		"totalClaimedAmount", order.ClaimedAmount().ToString(),
 		"debtX128", order.DebtX128().ToString(),
-		"status", order.Status().String(),
+		"status", pdca.OrderStatusCancelled.String(),
+		"cancelRound", utils.FormatUint(group.Round()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
 	)
 }
