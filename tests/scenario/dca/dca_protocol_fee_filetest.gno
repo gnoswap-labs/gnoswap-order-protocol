@@ -93,7 +93,7 @@ func main(cur realm) {
 	// The quote and the round run in the same block, so they match exactly.
 	swapOut1 := parseInt(field(quote, "expectedAmountOut"))
 	fee1 := parseInt(field(quote, "expectedProtocolFeeAmount"))
-	eq(swapOut1*protocolFeeRate/pdca.MaxProtocolFeeRate, fee1)
+	eq(swapOut1*protocolFeeRate/pdca.BasisPointDenominator, fee1)
 	eq(swapOut1-fee1, parseInt(field(quote, "expectedOrderAmountOut")))
 
 	testing.SetRealm(keeperRealm)
@@ -242,7 +242,7 @@ func setupPoolAndLiquidity(cur realm) {
 // Output:
 // [SCENARIO] 1. Only admin or governance sets a valid protocol fee rate
 // [SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executionFee":"0","swapAmountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","protocolFeeRate":"100","expectedProtocolFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
+// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executionFeeAmount":"0","swapAmountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","protocolFeeRate":"100","expectedProtocolFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
 // [SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest
 // [INFO] round 1 swap out: 9977 fee: 99 orders: 9878
 // [SCENARIO] 4. The order is paid only the output after the fee

@@ -13,6 +13,7 @@ func testExecutionResult(amountIn int64) ExecutionResult {
 		ExecutionTimestamp: 1_000,
 		PoolFee:            500,
 		ExecutedAmountIn:   amountIn,
+		ExecutionFeeAmount: 2,
 		SwapAmountOut:      amountIn - 3,
 		ProtocolFeeAmount:  1,
 		ExecutedAmountOut:  amountIn - 4,
@@ -74,6 +75,7 @@ func TestRecordAndReleaseExecutionLogs(t *testing.T) {
 	uassert.Equal(t, int64(1_000), recorded.ExecutionTimestamp())
 	uassert.Equal(t, uint32(500), recorded.PoolFee())
 	uassert.Equal(t, int64(100), recorded.ExecutedAmountIn())
+	uassert.Equal(t, int64(2), recorded.ExecutionFeeAmount())
 	uassert.Equal(t, int64(97), recorded.SwapAmountOut())
 	uassert.Equal(t, int64(1), recorded.ProtocolFeeAmount())
 	uassert.Equal(t, int64(96), recorded.ExecutedAmountOut())

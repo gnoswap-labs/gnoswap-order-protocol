@@ -23,7 +23,7 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		}, expected: 0},
 		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { values, _ := d.GetOrderIDsByGroup("missing", 0, 10); return len(values) }, expected: 0},
 		{name: "pending protocol fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingProtocolFeeAmount(testBarPath) }, expected: int64(0)},
-		{name: "pending fee", actual: func(d *dcaOrderImpl) any { return d.GetPendingFee(testFooPath) }, expected: int64(0)},
+		{name: "pending creation fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingCreationFeeAmount(testFooPath) }, expected: int64(0)},
 		{name: "execution quote", actual: func(d *dcaOrderImpl) any { return d.GetExecutionQuote("missing") }, expected: ""},
 	}
 

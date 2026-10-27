@@ -132,19 +132,19 @@ func main(cur realm) {
 	println("[SCENARIO] done")
 }
 
-// swap sells amountIn of tokenIn for tokenOut as realmUser and returns the output.
-func swap(cur realm, realmUser runtime.Realm, tokenIn string, tokenOut string, amountIn int64) int64 {
+// swap sells amountIn of inputToken for outputToken as realmUser and returns the output.
+func swap(cur realm, realmUser runtime.Realm, inputToken string, outputToken string, amountIn int64) int64 {
 	user := realmUser.Address()
 
 	testing.SetRealm(adminRealm)
-	if tokenIn == fooPath {
+	if inputToken == fooPath {
 		foo.Transfer(cross(cur), user, amountIn)
 	} else {
 		bar.Transfer(cross(cur), user, amountIn)
 	}
 
 	testing.SetRealm(realmUser)
-	if tokenIn == fooPath {
+	if inputToken == fooPath {
 		foo.Approve(cross(cur), poolAddr, maxApprove)
 		foo.Approve(cross(cur), routerAddr, maxApprove)
 	} else {
@@ -154,10 +154,10 @@ func swap(cur realm, realmUser runtime.Realm, tokenIn string, tokenOut string, a
 
 	_, out := router.ExactInSingleSwapRoute(
 		cross(cur),
-		tokenIn,
-		tokenOut,
+		inputToken,
+		outputToken,
 		strconv.FormatInt(amountIn, 10),
-		tokenIn+":"+tokenOut+":500",
+		inputToken+":"+outputToken+":500",
 		"0",
 		"0",
 		time.Now().Unix()+3600,

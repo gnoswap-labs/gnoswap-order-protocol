@@ -10,16 +10,16 @@ import (
 // mockDCAOrderStore is an in-memory IDCAOrderStore without realm checks,
 // for testing the implementation without the proxy realm.
 type mockDCAOrderStore struct {
-	orders          *bptree.BPTree
-	ordersByOwner   *bptree.BPTree
-	groups          *bptree.BPTree
-	scheduledGroups *bptree.BPTree
-	pendingFees     *bptree.BPTree
-	nextOrderID     uint64
-	hasNextOrderID  bool
-	config          *pdca.Config
-	executing       bool
-	ordersByGroup   *bptree.BPTree
+	orders              *bptree.BPTree
+	ordersByOwner       *bptree.BPTree
+	groups              *bptree.BPTree
+	scheduledGroups     *bptree.BPTree
+	pendingCreationFees *bptree.BPTree
+	nextOrderID         uint64
+	hasNextOrderID      bool
+	config              *pdca.Config
+	executing           bool
+	ordersByGroup       *bptree.BPTree
 
 	pendingProtocolFees *bptree.BPTree
 }
@@ -40,13 +40,13 @@ func (s *mockDCAOrderStore) HasScheduledGroups() bool  { return s.scheduledGroup
 func (s *mockDCAOrderStore) GetScheduledGroups() *bptree.BPTree {
 	return s.scheduledGroups
 }
-func (s *mockDCAOrderStore) HasPendingFees() bool           { return s.pendingFees != nil }
-func (s *mockDCAOrderStore) GetPendingFees() *bptree.BPTree { return s.pendingFees }
-func (s *mockDCAOrderStore) HasNextOrderID() bool           { return s.hasNextOrderID }
-func (s *mockDCAOrderStore) GetNextOrderID() uint64         { return s.nextOrderID }
-func (s *mockDCAOrderStore) HasConfig() bool                { return s.config != nil }
-func (s *mockDCAOrderStore) GetConfig() *pdca.Config        { return s.config }
-func (s *mockDCAOrderStore) IsExecuting() bool              { return s.executing }
+func (s *mockDCAOrderStore) HasPendingCreationFees() bool           { return s.pendingCreationFees != nil }
+func (s *mockDCAOrderStore) GetPendingCreationFees() *bptree.BPTree { return s.pendingCreationFees }
+func (s *mockDCAOrderStore) HasNextOrderID() bool                   { return s.hasNextOrderID }
+func (s *mockDCAOrderStore) GetNextOrderID() uint64                 { return s.nextOrderID }
+func (s *mockDCAOrderStore) HasConfig() bool                        { return s.config != nil }
+func (s *mockDCAOrderStore) GetConfig() *pdca.Config                { return s.config }
+func (s *mockDCAOrderStore) IsExecuting() bool                      { return s.executing }
 
 func (s *mockDCAOrderStore) SetOrders(_ int, _ realm, v *bptree.BPTree) error {
 	s.orders = v
@@ -68,8 +68,8 @@ func (s *mockDCAOrderStore) SetScheduledGroups(_ int, _ realm, v *bptree.BPTree)
 	return nil
 }
 
-func (s *mockDCAOrderStore) SetPendingFees(_ int, _ realm, v *bptree.BPTree) error {
-	s.pendingFees = v
+func (s *mockDCAOrderStore) SetPendingCreationFees(_ int, _ realm, v *bptree.BPTree) error {
+	s.pendingCreationFees = v
 	return nil
 }
 
