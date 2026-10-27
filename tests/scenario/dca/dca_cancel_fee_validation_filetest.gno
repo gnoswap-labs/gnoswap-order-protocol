@@ -92,14 +92,20 @@ func main(cur realm) {
 	eq(0, len(dca.GetGroupIDs(0, 10)))
 
 	println("[SCENARIO] 2. Admin-only configuration")
-	aborts(cur, "unauthorized", func() { dca.SetCreationFeeBps(cross(cur), 50) })
+	aborts(cur, "unauthorized", func() { dca.SetCreationFeeRate(cross(cur), 50) })
 	aborts(cur, "unauthorized", func() { dca.SetOrderLimits(cross(cur), 1, 100) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetCreationFeeBps(cross(cur), 1001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetCreationFeeRate(cross(cur), 1001) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
-	dca.SetCreationFeeBps(cross(cur), 50) // 0.5%
+	dca.SetCreationFeeRate(cross(cur), 50) // 0.5%
 	dca.SetOrderLimits(cross(cur), 100, 20)
-	println("[INFO] config:", dca.GetConfigJSON())
+	config := mustConfig(dca.GetConfig())
+	eq(int64(50), config.CreationFeeRate())
+	eq(int64(100), config.MinAmountPerExecution())
+	eq(int64(20), config.MaxExecutionCount())
+	println("[INFO] config: creationFeeRate", config.CreationFeeRate(),
+		"minAmountPerExecution", config.MinAmountPerExecution(),
+		"maxExecutionCount", config.MaxExecutionCount())
 
 	testing.SetRealm(aliceRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 99, 3) })
@@ -109,7 +115,7 @@ func main(cur realm) {
 	feeProbeBefore := foo.BalanceOf(aliceAddr)
 	probeID := dca.CreateOrder(cross(cur), fooPath, barPath, IntervalHourForTest, 199, 1) // 199 * 0.5% = 0.995 -> 1
 	eq(feeProbeBefore-199-1, foo.BalanceOf(aliceAddr))
-	eq(int64(1), dca.GetPendingFee(fooPath))
+	eq(int64(1), dca.GetPendingCreationFeeAmount(fooPath))
 	refundProbe, _ := dca.CancelOrder(cross(cur), probeID)
 	eq(int64(199), refundProbe)
 
@@ -117,12 +123,12 @@ func main(cur realm) {
 	aliceBefore := foo.BalanceOf(aliceAddr)
 	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 5)
 	eq(aliceBefore-5000-25, foo.BalanceOf(aliceAddr))
-	eq(int64(1+25), dca.GetPendingFee(fooPath))
+	eq(int64(1+25), dca.GetPendingCreationFeeAmount(fooPath))
 
 	fund(cur, bobRealm, bobAddr, 1_000_000)
 	testing.SetRealm(bobRealm)
 	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 2000, 5)
-	eq(int64(1+25+50), dca.GetPendingFee(fooPath))
+	eq(int64(1+25+50), dca.GetPendingCreationFeeAmount(fooPath))
 	eq(int64(1+5000+25+10000+50), foo.BalanceOf(dca.Address()))
 	// The cancelled probe order (1) was deleted; the index lists active orders.
 	eq("2", dca.GetOrderIDsByOwner(aliceAddr, 0, 10))
@@ -191,14 +197,14 @@ func main(cur realm) {
 
 	println("[SCENARIO] 7. Fee withdrawal is admin-only and bounded")
 	testing.SetRealm(aliceRealm)
-	aborts(cur, "unauthorized", func() { dca.WithdrawFee(cross(cur), fooPath, aliceAddr, 10) })
+	aborts(cur, "unauthorized", func() { dca.WithdrawCreationFee(cross(cur), fooPath, aliceAddr, 10) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-014]", func() { dca.WithdrawFee(cross(cur), fooPath, adminAddr, 77) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-013]", func() { dca.WithdrawFee(cross(cur), fooPath, dca.Address(), 76) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-014]", func() { dca.WithdrawCreationFee(cross(cur), fooPath, adminAddr, 77) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-013]", func() { dca.WithdrawCreationFee(cross(cur), fooPath, dca.Address(), 76) })
 	adminFooBefore := foo.BalanceOf(adminAddr)
-	dca.WithdrawFee(cross(cur), fooPath, adminAddr, 76)
+	dca.WithdrawCreationFee(cross(cur), fooPath, adminAddr, 76)
 	eq(adminFooBefore+76, foo.BalanceOf(adminAddr))
-	eq(int64(0), dca.GetPendingFee(fooPath))
+	eq(int64(0), dca.GetPendingCreationFeeAmount(fooPath))
 	eq(int64(0), foo.BalanceOf(dca.Address()))
 
 	println("[SCENARIO] done")
@@ -326,7 +332,7 @@ func setupPoolAndLiquidity(cur realm) {
 // Output:
 // [SCENARIO] 1. Input validation
 // [SCENARIO] 2. Admin-only configuration
-// [INFO] config: {"creationFeeBps":"50","executionFeeBps":"0","minAmountPerExecution":"100","maxTotalExecutions":"20","twapWindow":"300","maxTickDeviation":"200","minExecutionGapBps":"5000","maxSettleBatch":"50","allowedIntervals":["60","3600","86400","604800","2592000"]}
+// [INFO] config: creationFeeRate 50 minAmountPerExecution 100 maxExecutionCount 20
 // [SCENARIO] 3b. The creation fee rounds up in favor of the protocol
 // [SCENARIO] 3. Creation fee is prepaid on top of the order input
 // [SCENARIO] 4. Two rounds execute, then Alice cancels

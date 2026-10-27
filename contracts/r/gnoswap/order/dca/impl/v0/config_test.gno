@@ -21,24 +21,24 @@ var (
 // Crossing helpers: like the proxy, they make the realm set by
 // testing.SetRealm visible to the implementation as rlm.Previous().
 
-func setCreationFeeBps(cur realm, d *dcaOrderImpl, feeBps int64) {
-	d.SetCreationFeeBps(0, cur, feeBps)
+func setCreationFeeRate(cur realm, d *dcaOrderImpl, creationFeeRate int64) {
+	d.SetCreationFeeRate(0, cur, creationFeeRate)
 }
 
-func setExecutionFeeBps(cur realm, d *dcaOrderImpl, feeBps int64) {
-	d.SetExecutionFeeBps(0, cur, feeBps)
+func setExecutionFeeRate(cur realm, d *dcaOrderImpl, executionFeeRate int64) {
+	d.SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
-func setOrderLimits(cur realm, d *dcaOrderImpl, minAmount int64, maxExecutions int64) {
-	d.SetOrderLimits(0, cur, minAmount, maxExecutions)
+func setOrderLimits(cur realm, d *dcaOrderImpl, minAmountPerExecution int64, maxExecutionCount int64) {
+	d.SetOrderLimits(0, cur, minAmountPerExecution, maxExecutionCount)
 }
 
-func setPriceGuard(cur realm, d *dcaOrderImpl, twapWindow int64, maxTickDeviation int64) {
-	d.SetPriceGuard(0, cur, twapWindow, maxTickDeviation)
+func setPriceGuard(cur realm, d *dcaOrderImpl, twapWindowSeconds int64, maxTwapTickDeviation int64) {
+	d.SetPriceGuard(0, cur, twapWindowSeconds, maxTwapTickDeviation)
 }
 
-func setExecutionGap(cur realm, d *dcaOrderImpl, gapBps int64) {
-	d.SetExecutionGap(0, cur, gapBps)
+func setMinExecutionGapRate(cur realm, d *dcaOrderImpl, minExecutionGapRate int64) {
+	d.SetMinExecutionGapRate(0, cur, minExecutionGapRate)
 }
 
 func setMaxSettleBatch(cur realm, d *dcaOrderImpl, maxSettleBatch int64) {
@@ -53,8 +53,8 @@ func removeAllowedInterval(cur realm, d *dcaOrderImpl, interval int64) {
 	d.RemoveAllowedInterval(0, cur, interval)
 }
 
-func withdrawFee(cur realm, d *dcaOrderImpl, tokenPath string, recipient address, amount int64) {
-	d.WithdrawFee(0, cur, tokenPath, recipient, amount)
+func withdrawCreationFee(cur realm, d *dcaOrderImpl, tokenPath string, recipient address, amount int64) {
+	d.WithdrawCreationFee(0, cur, tokenPath, recipient, amount)
 }
 
 func TestDefaultConfig(cur realm, t *testing.T) {
@@ -63,15 +63,17 @@ func TestDefaultConfig(cur realm, t *testing.T) {
 		actual   func(cur realm) any
 		expected any
 	}{
-		{name: "creation fee", expected: `"creationFeeBps":"0"`},
-		{name: "execution fee", expected: `"executionFeeBps":"0"`},
-		{name: "min amount per execution", expected: `"minAmountPerExecution":"1"`},
-		{name: "max total executions", expected: `"maxTotalExecutions":"10000"`},
-		{name: "twap window", expected: `"twapWindow":"300"`},
-		{name: "max tick deviation", expected: `"maxTickDeviation":"200"`},
-		{name: "min execution gap", expected: `"minExecutionGapBps":"5000"`},
-		{name: "max settle batch", expected: `"maxSettleBatch":"50"`},
-		{name: "allowed intervals", expected: `"allowedIntervals":["60","3600","86400","604800","2592000"]`},
+		{name: "min amount per execution", actual: func(cur realm) any { return getTestConfig(cur).MinAmountPerExecution() }, expected: int64(1)},
+		{name: "max execution count", actual: func(cur realm) any { return getTestConfig(cur).MaxExecutionCount() }, expected: int64(10_000)},
+		{name: "max claim batch size", actual: func(cur realm) any { return getTestConfig(cur).MaxClaimBatchSize() }, expected: int64(50)},
+		{name: "protocol fee rate", actual: func(cur realm) any { return getTestConfig(cur).ProtocolFeeRate() }, expected: defaultProtocolFeeRate},
+		{name: "allowed interval count", actual: func(cur realm) any { return len(getTestConfig(cur).AllowedIntervals()) }, expected: 5},
+		{name: "last allowed interval", actual: func(cur realm) any { return getTestConfig(cur).AllowedIntervals()[4] }, expected: intervalMonth},
+		{name: "creation fee rate", actual: func(cur realm) any { return getTestConfig(cur).CreationFeeRate() }, expected: int64(0)},
+		{name: "execution fee rate", actual: func(cur realm) any { return getTestConfig(cur).ExecutionFeeRate() }, expected: int64(0)},
+		{name: "twap window seconds", actual: func(cur realm) any { return getTestConfig(cur).TwapWindowSeconds() }, expected: int64(300)},
+		{name: "max twap tick deviation", actual: func(cur realm) any { return getTestConfig(cur).MaxTwapTickDeviation() }, expected: int64(200)},
+		{name: "min execution gap rate", actual: func(cur realm) any { return getTestConfig(cur).MinExecutionGapRate() }, expected: int64(5_000)},
 	}
 
 	for _, tt := range tests {
@@ -86,10 +88,21 @@ func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 
 	config := d.GetConfig()
 	config.SetMaxClaimBatchSize(1)
+	config.SetProtocolFeeRate(1)
+	config.SetCreationFeeRate(1)
 	config.SetExecutionFeeRate(1)
+	config.SetTwapWindowSeconds(1)
+	config.SetMaxTwapTickDeviation(1)
+	config.SetMinExecutionGapRate(1)
 
-	uassert.Equal(t, defaultMaxClaimBatchSize, d.store.GetConfig().MaxClaimBatchSize())
-	uassert.Equal(t, defaultExecutionFeeRate, d.store.GetConfig().ExecutionFeeRate())
+	stored := d.store.GetConfig()
+	uassert.Equal(t, defaultMaxClaimBatchSize, stored.MaxClaimBatchSize())
+	uassert.Equal(t, defaultProtocolFeeRate, stored.ProtocolFeeRate())
+	uassert.Equal(t, defaultCreationFeeRate, stored.CreationFeeRate())
+	uassert.Equal(t, defaultExecutionFeeRate, stored.ExecutionFeeRate())
+	uassert.Equal(t, defaultTwapWindowSeconds, stored.TwapWindowSeconds())
+	uassert.Equal(t, defaultMaxTwapTickDeviation, stored.MaxTwapTickDeviation())
+	uassert.Equal(t, defaultMinExecutionGapRate, stored.MinExecutionGapRate())
 }
 
 func getTestConfig(cur realm) *pdca.Config {
@@ -98,96 +111,18 @@ func getTestConfig(cur realm) *pdca.Config {
 	return config
 }
 
-func TestSetSlotStep(cur realm, t *testing.T) {
+func TestSetCreationFeeRate(cur realm, t *testing.T) {
 	tests := []struct {
-		name          string
-		caller        address
-		interval      int64
-		slotStep      int64
-		expectedStep  int64
-		expectedError string
+		name            string
+		caller          address
+		creationFeeRate int64
+		expectedError   string
 	}{
-		{name: "finer daily slots", caller: testAdminAddr, interval: intervalDay, slotStep: 30 * intervalMinute, expectedStep: 30 * intervalMinute},
-		{name: "single daily slot", caller: testAdminAddr, interval: intervalDay, slotStep: intervalDay, expectedStep: intervalDay},
-		{name: "split a single-slot interval", caller: testAdminAddr, interval: intervalHour, slotStep: 15 * intervalMinute, expectedStep: 15 * intervalMinute},
-		{name: "not admin or governance", caller: testAliceAddr, interval: intervalDay, slotStep: 30 * intervalMinute, expectedStep: intervalHour, expectedError: "unauthorized"},
-		{name: "interval not allowed", caller: testAdminAddr, interval: 120, slotStep: intervalMinute, expectedStep: 0, expectedError: errInvalidInterval},
-		{name: "step not dividing the interval", caller: testAdminAddr, interval: intervalDay, slotStep: 7 * intervalHour, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
-		{name: "step longer than the interval", caller: testAdminAddr, interval: intervalDay, slotStep: 2 * intervalDay, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
-		{name: "zero step", caller: testAdminAddr, interval: intervalDay, slotStep: 0, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
-		{name: "negative step", caller: testAdminAddr, interval: intervalDay, slotStep: -intervalHour, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-
-			call := func() {
-				callAs(cur, tt.caller, func(_ int, rlm realm) { d.SetSlotStep(0, rlm, tt.interval, tt.slotStep) })
-			}
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, call)
-			} else {
-				call()
-			}
-
-			uassert.Equal(t, tt.expectedStep, d.store.GetConfig().SlotStep(tt.interval))
-		})
-	}
-}
-
-func TestSlotStepAppliesToNewOrdersOnly(cur realm, t *testing.T) {
-	ensureStack(cur)
-
-	tests := []struct {
-		name          string
-		slotStep      int64
-		slotOffset    int64
-		expectedError string
-	}{
-		{name: "finer step opens a half-hour slot", slotStep: 30 * intervalMinute, slotOffset: 9*intervalHour + 30*intervalMinute},
-		{name: "coarser step closes an hourly slot", slotStep: 12 * intervalHour, slotOffset: 9 * intervalHour, expectedError: errInvalidSlotOffset},
-		{name: "coarser step keeps its own slots", slotStep: 12 * intervalHour, slotOffset: 12 * intervalHour},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, tt.slotStep) })
-			fund(cur, testAliceAddr, 1000)
-
-			create := func() {
-				callAs(cur, testAliceAddr, func(_ int, rlm realm) {
-					d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalDay, tt.slotOffset, 1000, 1)
-				})
-			}
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, create)
-				return
-			}
-
-			create()
-
-			groupID := pdca.MakeGroupID(testFooPath, testBarPath, intervalDay, tt.slotOffset)
-			uassert.Equal(t, tt.slotOffset, mustGroup(d, groupID).NextExecutionTimestamp()%intervalDay)
-		})
-	}
-}
-
-func TestSetCreationFeeBps(cur realm, t *testing.T) {
-	tests := []struct {
-		name          string
-		caller        address
-		feeBps        int64
-		expectedError string
-	}{
-		{name: "admin sets the fee", caller: testAdminAddr, feeBps: 30},
-		{name: "admin sets the max fee", caller: testAdminAddr, feeBps: maxCreationFeeBps},
-		{name: "non-admin", caller: testMalloryAddr, feeBps: 30, expectedError: "unauthorized"},
-		{name: "above the max", caller: testAdminAddr, feeBps: maxCreationFeeBps + 1, expectedError: errInvalidConfig},
-		{name: "negative", caller: testAdminAddr, feeBps: -1, expectedError: errInvalidConfig},
+		{name: "admin sets the fee", caller: testAdminAddr, creationFeeRate: 30},
+		{name: "admin sets the max fee", caller: testAdminAddr, creationFeeRate: maxCreationFeeRate},
+		{name: "non-admin", caller: testMalloryAddr, creationFeeRate: 30, expectedError: "unauthorized"},
+		{name: "above the max", caller: testAdminAddr, creationFeeRate: maxCreationFeeRate + 1, expectedError: errInvalidConfig},
+		{name: "negative", caller: testAdminAddr, creationFeeRate: -1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -197,29 +132,29 @@ func TestSetCreationFeeBps(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setCreationFeeBps(cross(cur), d, tt.feeBps)
+					setCreationFeeRate(cross(cur), d, tt.creationFeeRate)
 				})
 				return
 			}
 
-			setCreationFeeBps(cross(cur), d, tt.feeBps)
-			uassert.Equal(t, tt.feeBps, d.store.GetConfig().CreationFeeBps())
+			setCreationFeeRate(cross(cur), d, tt.creationFeeRate)
+			uassert.Equal(t, tt.creationFeeRate, d.store.GetConfig().CreationFeeRate())
 		})
 	}
 }
 
-func TestSetExecutionFeeBps(cur realm, t *testing.T) {
+func TestSetExecutionFeeRate(cur realm, t *testing.T) {
 	tests := []struct {
-		name          string
-		caller        address
-		feeBps        int64
-		expectedError string
+		name             string
+		caller           address
+		executionFeeRate int64
+		expectedError    string
 	}{
-		{name: "admin sets the fee", caller: testAdminAddr, feeBps: 10},
-		{name: "admin sets the max fee", caller: testAdminAddr, feeBps: maxExecutionFeeBps},
-		{name: "non-admin", caller: testMalloryAddr, feeBps: 10, expectedError: "unauthorized"},
-		{name: "above the max", caller: testAdminAddr, feeBps: maxExecutionFeeBps + 1, expectedError: errInvalidConfig},
-		{name: "negative", caller: testAdminAddr, feeBps: -1, expectedError: errInvalidConfig},
+		{name: "admin sets the fee", caller: testAdminAddr, executionFeeRate: 10},
+		{name: "admin sets the max fee", caller: testAdminAddr, executionFeeRate: maxExecutionFeeRate},
+		{name: "non-admin", caller: testMalloryAddr, executionFeeRate: 10, expectedError: "unauthorized"},
+		{name: "above the max", caller: testAdminAddr, executionFeeRate: maxExecutionFeeRate + 1, expectedError: errInvalidConfig},
+		{name: "negative", caller: testAdminAddr, executionFeeRate: -1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -229,31 +164,31 @@ func TestSetExecutionFeeBps(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setExecutionFeeBps(cross(cur), d, tt.feeBps)
+					setExecutionFeeRate(cross(cur), d, tt.executionFeeRate)
 				})
 				return
 			}
 
-			setExecutionFeeBps(cross(cur), d, tt.feeBps)
-			uassert.Equal(t, tt.feeBps, d.store.GetConfig().ExecutionFeeBps())
+			setExecutionFeeRate(cross(cur), d, tt.executionFeeRate)
+			uassert.Equal(t, tt.executionFeeRate, d.store.GetConfig().ExecutionFeeRate())
 		})
 	}
 }
 
 func TestSetOrderLimits(cur realm, t *testing.T) {
 	tests := []struct {
-		name          string
-		caller        address
-		minAmount     int64
-		maxExecutions int64
-		expectedError string
+		name                  string
+		caller                address
+		minAmountPerExecution int64
+		maxExecutionCount     int64
+		expectedError         string
 	}{
-		{name: "admin sets the limits", caller: testAdminAddr, minAmount: 10, maxExecutions: 100},
-		{name: "admin sets the hard max", caller: testAdminAddr, minAmount: 1, maxExecutions: hardMaxTotalExecutions},
-		{name: "non-admin", caller: testMalloryAddr, minAmount: 10, maxExecutions: 100, expectedError: "unauthorized"},
-		{name: "zero min amount", caller: testAdminAddr, minAmount: 0, maxExecutions: 100, expectedError: errInvalidConfig},
-		{name: "zero max executions", caller: testAdminAddr, minAmount: 1, maxExecutions: 0, expectedError: errInvalidConfig},
-		{name: "above the hard max", caller: testAdminAddr, minAmount: 1, maxExecutions: hardMaxTotalExecutions + 1, expectedError: errInvalidConfig},
+		{name: "admin sets the limits", caller: testAdminAddr, minAmountPerExecution: 10, maxExecutionCount: 100},
+		{name: "admin sets the limit", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: maxExecutionCountLimit},
+		{name: "non-admin", caller: testMalloryAddr, minAmountPerExecution: 10, maxExecutionCount: 100, expectedError: "unauthorized"},
+		{name: "zero min amount", caller: testAdminAddr, minAmountPerExecution: 0, maxExecutionCount: 100, expectedError: errInvalidConfig},
+		{name: "zero max execution count", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: 0, expectedError: errInvalidConfig},
+		{name: "above the limit", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: maxExecutionCountLimit + 1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -263,34 +198,34 @@ func TestSetOrderLimits(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setOrderLimits(cross(cur), d, tt.minAmount, tt.maxExecutions)
+					setOrderLimits(cross(cur), d, tt.minAmountPerExecution, tt.maxExecutionCount)
 				})
 				return
 			}
 
-			setOrderLimits(cross(cur), d, tt.minAmount, tt.maxExecutions)
-			uassert.Equal(t, tt.minAmount, d.store.GetConfig().MinAmountPerExecution())
-			uassert.Equal(t, tt.maxExecutions, d.store.GetConfig().MaxTotalExecutions())
+			setOrderLimits(cross(cur), d, tt.minAmountPerExecution, tt.maxExecutionCount)
+			uassert.Equal(t, tt.minAmountPerExecution, d.store.GetConfig().MinAmountPerExecution())
+			uassert.Equal(t, tt.maxExecutionCount, d.store.GetConfig().MaxExecutionCount())
 		})
 	}
 }
 
 func TestSetPriceGuard(cur realm, t *testing.T) {
 	tests := []struct {
-		name             string
-		caller           address
-		twapWindow       int64
-		maxTickDeviation int64
-		expectedError    string
+		name                 string
+		caller               address
+		twapWindowSeconds    int64
+		maxTwapTickDeviation int64
+		expectedError        string
 	}{
-		{name: "admin sets the guard", caller: testAdminAddr, twapWindow: 600, maxTickDeviation: 100},
-		{name: "zero window disables the guard", caller: testAdminAddr, twapWindow: 0, maxTickDeviation: 100},
-		{name: "max window and deviation", caller: testAdminAddr, twapWindow: maxTwapWindow, maxTickDeviation: maxTickDeviationCap},
-		{name: "non-admin", caller: testMalloryAddr, twapWindow: 600, maxTickDeviation: 100, expectedError: "unauthorized"},
-		{name: "negative window", caller: testAdminAddr, twapWindow: -1, maxTickDeviation: 100, expectedError: errInvalidConfig},
-		{name: "window above the max", caller: testAdminAddr, twapWindow: maxTwapWindow + 1, maxTickDeviation: 100, expectedError: errInvalidConfig},
-		{name: "zero deviation", caller: testAdminAddr, twapWindow: 600, maxTickDeviation: 0, expectedError: errInvalidConfig},
-		{name: "deviation above the max", caller: testAdminAddr, twapWindow: 600, maxTickDeviation: maxTickDeviationCap + 1, expectedError: errInvalidConfig},
+		{name: "admin sets the guard", caller: testAdminAddr, twapWindowSeconds: 600, maxTwapTickDeviation: 100},
+		{name: "zero window disables the guard", caller: testAdminAddr, twapWindowSeconds: 0, maxTwapTickDeviation: 100},
+		{name: "max window and deviation", caller: testAdminAddr, twapWindowSeconds: maxTwapWindowSeconds, maxTwapTickDeviation: maxTwapTickDeviationLimit},
+		{name: "non-admin", caller: testMalloryAddr, twapWindowSeconds: 600, maxTwapTickDeviation: 100, expectedError: "unauthorized"},
+		{name: "negative window", caller: testAdminAddr, twapWindowSeconds: -1, maxTwapTickDeviation: 100, expectedError: errInvalidConfig},
+		{name: "window above the max", caller: testAdminAddr, twapWindowSeconds: maxTwapWindowSeconds + 1, maxTwapTickDeviation: 100, expectedError: errInvalidConfig},
+		{name: "zero deviation", caller: testAdminAddr, twapWindowSeconds: 600, maxTwapTickDeviation: 0, expectedError: errInvalidConfig},
+		{name: "deviation above the max", caller: testAdminAddr, twapWindowSeconds: 600, maxTwapTickDeviation: maxTwapTickDeviationLimit + 1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -300,31 +235,31 @@ func TestSetPriceGuard(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setPriceGuard(cross(cur), d, tt.twapWindow, tt.maxTickDeviation)
+					setPriceGuard(cross(cur), d, tt.twapWindowSeconds, tt.maxTwapTickDeviation)
 				})
 				return
 			}
 
-			setPriceGuard(cross(cur), d, tt.twapWindow, tt.maxTickDeviation)
-			uassert.Equal(t, tt.twapWindow, d.store.GetConfig().TwapWindow())
-			uassert.Equal(t, tt.maxTickDeviation, d.store.GetConfig().MaxTickDeviation())
+			setPriceGuard(cross(cur), d, tt.twapWindowSeconds, tt.maxTwapTickDeviation)
+			uassert.Equal(t, tt.twapWindowSeconds, d.store.GetConfig().TwapWindowSeconds())
+			uassert.Equal(t, tt.maxTwapTickDeviation, d.store.GetConfig().MaxTwapTickDeviation())
 		})
 	}
 }
 
-func TestSetExecutionGap(cur realm, t *testing.T) {
+func TestSetMinExecutionGapRate(cur realm, t *testing.T) {
 	tests := []struct {
-		name          string
-		caller        address
-		gapBps        int64
-		expectedError string
+		name                string
+		caller              address
+		minExecutionGapRate int64
+		expectedError       string
 	}{
-		{name: "admin sets the gap", caller: testAdminAddr, gapBps: 2_500},
-		{name: "no gap", caller: testAdminAddr, gapBps: 0},
-		{name: "full interval", caller: testAdminAddr, gapBps: 10_000},
-		{name: "non-admin", caller: testMalloryAddr, gapBps: 2_500, expectedError: "unauthorized"},
-		{name: "negative", caller: testAdminAddr, gapBps: -1, expectedError: errInvalidConfig},
-		{name: "above a full interval", caller: testAdminAddr, gapBps: 10_001, expectedError: errInvalidConfig},
+		{name: "admin sets the gap", caller: testAdminAddr, minExecutionGapRate: 2_500},
+		{name: "no gap", caller: testAdminAddr, minExecutionGapRate: 0},
+		{name: "full interval", caller: testAdminAddr, minExecutionGapRate: 10_000},
+		{name: "non-admin", caller: testMalloryAddr, minExecutionGapRate: 2_500, expectedError: "unauthorized"},
+		{name: "negative", caller: testAdminAddr, minExecutionGapRate: -1, expectedError: errInvalidConfig},
+		{name: "above a full interval", caller: testAdminAddr, minExecutionGapRate: 10_001, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -334,13 +269,13 @@ func TestSetExecutionGap(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setExecutionGap(cross(cur), d, tt.gapBps)
+					setMinExecutionGapRate(cross(cur), d, tt.minExecutionGapRate)
 				})
 				return
 			}
 
-			setExecutionGap(cross(cur), d, tt.gapBps)
-			uassert.Equal(t, tt.gapBps, d.store.GetConfig().MinExecutionGapBps())
+			setMinExecutionGapRate(cross(cur), d, tt.minExecutionGapRate)
+			uassert.Equal(t, tt.minExecutionGapRate, d.store.GetConfig().MinExecutionGapRate())
 		})
 	}
 }
@@ -352,12 +287,12 @@ func TestSetMaxSettleBatch(cur realm, t *testing.T) {
 		maxSettleBatch int64
 		expectedError  string
 	}{
-		{name: "admin sets the batch", caller: testAdminAddr, maxSettleBatch: 10},
-		{name: "admin sets the hard max", caller: testAdminAddr, maxSettleBatch: hardMaxSettleBatch},
-		{name: "non-admin", caller: testMalloryAddr, maxSettleBatch: 10, expectedError: "unauthorized"},
-		{name: "zero", caller: testAdminAddr, maxSettleBatch: 0, expectedError: errInvalidConfig},
-		{name: "negative", caller: testAdminAddr, maxSettleBatch: -1, expectedError: errInvalidConfig},
-		{name: "above the hard max", caller: testAdminAddr, maxSettleBatch: hardMaxSettleBatch + 1, expectedError: errInvalidConfig},
+		{name: "admin sets the batch", caller: testAdminAddr, maxClaimBatchSize: 10},
+		{name: "admin sets the limit", caller: testAdminAddr, maxClaimBatchSize: maxClaimBatchSizeLimit},
+		{name: "non-admin", caller: testMalloryAddr, maxClaimBatchSize: 10, expectedError: "unauthorized"},
+		{name: "zero", caller: testAdminAddr, maxClaimBatchSize: 0, expectedError: errInvalidConfig},
+		{name: "negative", caller: testAdminAddr, maxClaimBatchSize: -1, expectedError: errInvalidConfig},
+		{name: "above the limit", caller: testAdminAddr, maxClaimBatchSize: maxClaimBatchSizeLimit + 1, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -395,13 +330,13 @@ func TestAddAllowedInterval(cur realm, t *testing.T) {
 		{
 			name:     "max bound",
 			caller:   testAdminAddr,
-			interval: maxIntervalBound,
-			expected: `"allowedIntervals":["60","3600","86400","604800","2592000","31536000"]`,
+			interval: maxAllowedInterval,
+			expected: []int64{60, 3600, 86400, 604800, 2592000, 31536000},
 		},
 		{name: "non-admin", caller: testMalloryAddr, interval: 120, expectedError: "unauthorized"},
 		{name: "zero", caller: testAdminAddr, interval: 0, expectedError: errInvalidInterval},
-		{name: "below the min bound", caller: testAdminAddr, interval: minIntervalBound - 1, expectedError: errInvalidInterval},
-		{name: "above the max bound", caller: testAdminAddr, interval: maxIntervalBound + 1, expectedError: errInvalidInterval},
+		{name: "below the min bound", caller: testAdminAddr, interval: minAllowedInterval - 1, expectedError: errInvalidInterval},
+		{name: "above the max bound", caller: testAdminAddr, interval: maxAllowedInterval + 1, expectedError: errInvalidInterval},
 		{name: "already allowed", caller: testAdminAddr, interval: intervalHour, expectedError: errInvalidInterval},
 	}
 
@@ -473,7 +408,7 @@ func containsInterval(intervals []int64, interval int64) bool {
 	return false
 }
 
-func TestWithdrawFeeValidation(cur realm, t *testing.T) {
+func TestWithdrawCreationFeeValidation(cur realm, t *testing.T) {
 	treasury := testutils.TestAddress("treasury")
 
 	tests := []struct {
@@ -487,16 +422,18 @@ func TestWithdrawFeeValidation(cur realm, t *testing.T) {
 		{name: "invalid recipient", caller: testAdminAddr, recipient: address(""), amount: 1, expectedError: errInvalidAddress},
 		{name: "zero amount", caller: testAdminAddr, recipient: treasury, amount: 0, expectedError: errInvalidAmount},
 		{name: "negative amount", caller: testAdminAddr, recipient: treasury, amount: -1, expectedError: errInvalidAmount},
-		{name: "more than pending", caller: testAdminAddr, recipient: treasury, amount: 1, expectedError: errInsufficientFee},
+		{name: "more than pending", caller: testAdminAddr, recipient: treasury, amount: 1, expectedError: errInsufficientCreationFee},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
+			// Pending protocol fees of the same token are not creation fees.
+			d.store.GetPendingProtocolFees().Set(testFooPath, int64(100))
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				withdrawFee(cross(cur), d, testFooPath, tt.recipient, tt.amount)
+				withdrawCreationFee(cross(cur), d, testFooPath, tt.recipient, tt.amount)
 			})
 		})
 	}
@@ -507,15 +444,16 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 		name string
 		call func(d *dcaOrderImpl, rlm realm)
 	}{
-		{name: "creation fee", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeBps(0, rlm, 30) }},
-		{name: "execution fee", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeBps(0, rlm, 10) }},
+		{name: "protocol fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) }},
+		{name: "creation fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, 30) }},
+		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "order limits", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 10, 100) }},
 		{name: "price guard", call: func(d *dcaOrderImpl, rlm realm) { d.SetPriceGuard(0, rlm, 600, 100) }},
-		{name: "execution gap", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionGap(0, rlm, 2_500) }},
-		{name: "settle batch", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxSettleBatch(0, rlm, 10) }},
+		{name: "min execution gap rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, 2_500) }},
+		{name: "claim batch size", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, 10) }},
 		{name: "add interval", call: func(d *dcaOrderImpl, rlm realm) { d.AddAllowedInterval(0, rlm, 120) }},
 		{name: "remove interval", call: func(d *dcaOrderImpl, rlm realm) { d.RemoveAllowedInterval(0, rlm, 60) }},
-		{name: "withdraw fee", call: func(d *dcaOrderImpl, rlm realm) { d.WithdrawFee(0, rlm, testFooPath, testAdminAddr, 1) }},
+		{name: "withdraw creation fee", call: func(d *dcaOrderImpl, rlm realm) { d.WithdrawCreationFee(0, rlm, testFooPath, testAdminAddr, 1) }},
 	}
 
 	for _, tt := range tests {
