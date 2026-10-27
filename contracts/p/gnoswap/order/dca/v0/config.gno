@@ -1,15 +1,17 @@
 package dca
 
-// BpsDenominator is 100% in basis points.
-const BpsDenominator int64 = 10_000
+// BasisPointDenominator is 100% in basis points, the denominator of every
+// rate in basis points: protocolFeeRate, creationFeeRate, executionFeeRate,
+// and minExecutionGapRate.
+const BasisPointDenominator int64 = 10_000
 
 // MaxProtocolFeeRate is the largest protocol fee rate, in basis points (100%).
-const MaxProtocolFeeRate int64 = 10_000
+const MaxProtocolFeeRate = BasisPointDenominator
 
 // Config holds governance-controlled DCA parameters.
 type Config struct {
-	creationFeeBps        int64 // prepaid at creation, bps of the total input
-	executionFeeBps       int64 // paid to the executor per round, bps of its input
+	creationFeeRate       int64 // prepaid at creation, bps of the order input
+	executionFeeRate      int64 // paid to the executor per round, bps of the round input
 	minAmountPerExecution int64 // minimum input per execution
 	maxExecutionCount     int64 // maximum executions per order
 
@@ -18,9 +20,9 @@ type Config struct {
 	allowedIntervals []int64
 
 	// Execution guards.
-	twapWindow         int64 // TWAP lookback in seconds; 0 disables the price guard
-	maxTickDeviation   int64 // allowed |spot tick - TWAP tick|
-	minExecutionGapBps int64 // min gap between a group's rounds, bps of interval
+	twapWindowSeconds    int64 // TWAP lookback in seconds; 0 disables the price guard
+	maxTwapTickDeviation int64 // allowed |spot tick - TWAP tick|
+	minExecutionGapRate  int64 // min gap between a group's executions, bps of interval
 
 	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
 
@@ -30,17 +32,17 @@ type Config struct {
 }
 
 // NewConfig returns a config that allows allowedIntervals, which must be
-// ascending. The slice is copied.
-func NewConfig(creationFeeBps, minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
+// ascending. The slice is copied. Fees and execution guards start disabled.
+func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
 	return &Config{
-		creationFeeBps:        creationFeeBps,
-		executionFeeBps:       0,
+		creationFeeRate:       0,
+		executionFeeRate:      0,
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
-		twapWindow:            0,
-		maxTickDeviation:      0,
-		minExecutionGapBps:    0,
+		twapWindowSeconds:     0,
+		maxTwapTickDeviation:  0,
+		minExecutionGapRate:   0,
 		maxClaimBatchSize:     0,
 		protocolFeeRate:       0,
 	}
@@ -49,21 +51,21 @@ func NewConfig(creationFeeBps, minAmountPerExecution, maxExecutionCount int64, a
 // Clone returns a deep copy of the config.
 func (c *Config) Clone() *Config {
 	return &Config{
-		creationFeeBps:        c.creationFeeBps,
-		executionFeeBps:       c.executionFeeBps,
+		creationFeeRate:       c.creationFeeRate,
+		executionFeeRate:      c.executionFeeRate,
 		minAmountPerExecution: c.minAmountPerExecution,
 		maxExecutionCount:     c.maxExecutionCount,
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
-		twapWindow:            c.twapWindow,
-		maxTickDeviation:      c.maxTickDeviation,
-		minExecutionGapBps:    c.minExecutionGapBps,
+		twapWindowSeconds:     c.twapWindowSeconds,
+		maxTwapTickDeviation:  c.maxTwapTickDeviation,
+		minExecutionGapRate:   c.minExecutionGapRate,
 		maxClaimBatchSize:     c.maxClaimBatchSize,
 		protocolFeeRate:       c.protocolFeeRate,
 	}
 }
 
-func (c *Config) CreationFeeBps() int64     { return c.creationFeeBps }
-func (c *Config) SetCreationFeeBps(v int64) { c.creationFeeBps = v }
+func (c *Config) CreationFeeRate() int64     { return c.creationFeeRate }
+func (c *Config) SetCreationFeeRate(v int64) { c.creationFeeRate = v }
 
 func (c *Config) MinAmountPerExecution() int64     { return c.minAmountPerExecution }
 func (c *Config) SetMinAmountPerExecution(v int64) { c.minAmountPerExecution = v }
@@ -71,17 +73,17 @@ func (c *Config) SetMinAmountPerExecution(v int64) { c.minAmountPerExecution = v
 func (c *Config) MaxExecutionCount() int64     { return c.maxExecutionCount }
 func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
 
-func (c *Config) ExecutionFeeBps() int64     { return c.executionFeeBps }
-func (c *Config) SetExecutionFeeBps(v int64) { c.executionFeeBps = v }
+func (c *Config) ExecutionFeeRate() int64     { return c.executionFeeRate }
+func (c *Config) SetExecutionFeeRate(v int64) { c.executionFeeRate = v }
 
-func (c *Config) TwapWindow() int64     { return c.twapWindow }
-func (c *Config) SetTwapWindow(v int64) { c.twapWindow = v }
+func (c *Config) TwapWindowSeconds() int64     { return c.twapWindowSeconds }
+func (c *Config) SetTwapWindowSeconds(v int64) { c.twapWindowSeconds = v }
 
-func (c *Config) MaxTickDeviation() int64     { return c.maxTickDeviation }
-func (c *Config) SetMaxTickDeviation(v int64) { c.maxTickDeviation = v }
+func (c *Config) MaxTwapTickDeviation() int64     { return c.maxTwapTickDeviation }
+func (c *Config) SetMaxTwapTickDeviation(v int64) { c.maxTwapTickDeviation = v }
 
-func (c *Config) MinExecutionGapBps() int64     { return c.minExecutionGapBps }
-func (c *Config) SetMinExecutionGapBps(v int64) { c.minExecutionGapBps = v }
+func (c *Config) MinExecutionGapRate() int64     { return c.minExecutionGapRate }
+func (c *Config) SetMinExecutionGapRate(v int64) { c.minExecutionGapRate = v }
 
 func (c *Config) MaxClaimBatchSize() int64     { return c.maxClaimBatchSize }
 func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }

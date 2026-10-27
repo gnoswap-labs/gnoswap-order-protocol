@@ -31,7 +31,7 @@ func (s StoreKey) String() string {
 //	scheduledGroups      ScheduleKey -> groupID, groups with orderAmount > 0 only
 //	nextOrderID          uint64
 //	config               *Config
-//	pendingFees          tokenPath -> int64, unwithdrawn creation fees
+//	pendingCreationFees  tokenPath -> int64, creation fees not yet withdrawn
 //	executing            true while ExecuteGroup is inside its router swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingProtocolFees  tokenPath -> int64, fees not yet sent to protocol_fee
@@ -42,7 +42,7 @@ const (
 	StoreKeyScheduledGroups     StoreKey = "scheduledGroups"
 	StoreKeyNextOrderID         StoreKey = "nextOrderID"
 	StoreKeyConfig              StoreKey = "config"
-	StoreKeyPendingFees         StoreKey = "pendingFees"
+	StoreKeyPendingCreationFees StoreKey = "pendingCreationFees"
 	StoreKeyExecuting           StoreKey = "executing"
 	StoreKeyOrdersByGroup       StoreKey = "ordersByGroup"
 	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
@@ -130,12 +130,16 @@ func (s *dcaOrderStore) SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTr
 	return s.setTree(0, rlm, StoreKeyScheduledGroups, groups)
 }
 
-func (s *dcaOrderStore) HasPendingFees() bool { return s.kvStore.Has(StoreKeyPendingFees.String()) }
+func (s *dcaOrderStore) HasPendingCreationFees() bool {
+	return s.kvStore.Has(StoreKeyPendingCreationFees.String())
+}
 
-func (s *dcaOrderStore) GetPendingFees() *bptree.BPTree { return s.getTree(StoreKeyPendingFees) }
+func (s *dcaOrderStore) GetPendingCreationFees() *bptree.BPTree {
+	return s.getTree(StoreKeyPendingCreationFees)
+}
 
-func (s *dcaOrderStore) SetPendingFees(_ int, rlm realm, fees *bptree.BPTree) error {
-	return s.setTree(0, rlm, StoreKeyPendingFees, fees)
+func (s *dcaOrderStore) SetPendingCreationFees(_ int, rlm realm, pendingCreationFees *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyPendingCreationFees, pendingCreationFees)
 }
 
 func (s *dcaOrderStore) HasNextOrderID() bool { return s.kvStore.Has(StoreKeyNextOrderID.String()) }

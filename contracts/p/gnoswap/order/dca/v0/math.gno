@@ -36,69 +36,73 @@ func CalculateNextExecutionTimestamp(scheduledTimestamp int64, currentTimestamp 
 	return scheduledTimestamp + (missedSlotCount+1)*interval, nil
 }
 
-// ExecutionGap returns gapBps of interval in seconds, rounded up:
-// the minimum time between two rounds of a group.
-func ExecutionGap(interval int64, gapBps int64) (int64, error) {
-	if interval < 0 || gapBps < 0 {
+// CalculateMinExecutionGap returns minExecutionGapRate (basis points) of
+// interval in seconds, rounded up: the minimum time between two executions
+// of a group.
+func CalculateMinExecutionGap(interval int64, minExecutionGapRate int64) (int64, error) {
+	if interval < 0 || minExecutionGapRate < 0 {
 		return 0, ErrInvalidInput
 	}
 
 	return toInt64(u256.MulDivRoundingUp(
 		u256.NewUint(uint64(interval)),
-		u256.NewUint(uint64(gapBps)),
-		u256.NewUint(uint64(BpsDenominator)),
+		u256.NewUint(uint64(minExecutionGapRate)),
+		u256.NewUint(uint64(BasisPointDenominator)),
 	))
 }
 
-// NextExecutionSlot returns the first slot after currentTimestamp
-// that is also at least minGap seconds after currentTimestamp.
+// CalculateNextExecutionTimestampWithGap returns the first slot after
+// currentTimestamp that is also at least minExecutionGap seconds after
+// currentTimestamp.
 // Like CalculateNextExecutionTimestamp, it keeps the cadence anchored at
 // scheduledTimestamp, skipping slots that fall inside the gap.
-func NextExecutionSlot(scheduledTimestamp int64, currentTimestamp int64, interval int64, minGap int64) (int64, error) {
+func CalculateNextExecutionTimestampWithGap(scheduledTimestamp int64, currentTimestamp int64, interval int64, minExecutionGap int64) (int64, error) {
 	after := currentTimestamp
-	if minGap > 1 {
-		after = currentTimestamp + minGap - 1
+	if minExecutionGap > 1 {
+		after = currentTimestamp + minExecutionGap - 1
 	}
 
 	return CalculateNextExecutionTimestamp(scheduledTimestamp, after, interval)
 }
 
-// TickDeviation returns |a - b|.
-func TickDeviation(a int32, b int32) int64 {
-	d := int64(a) - int64(b)
-	if d < 0 {
-		return -d
+// CalculateTickDeviation returns |tickA - tickB|.
+func CalculateTickDeviation(tickA int32, tickB int32) int64 {
+	tickDeviation := int64(tickA) - int64(tickB)
+	if tickDeviation < 0 {
+		return -tickDeviation
 	}
 
-	return d
+	return tickDeviation
 }
 
-// CreationFee returns ceil(totalAmount * feeBps / BpsDenominator),
+// CalculateCreationFeeAmount returns
+// ceil(orderAmount * creationFeeRate / BasisPointDenominator),
 // the fee prepaid at order creation in input-token units.
 // Rounding up favors the protocol.
-func CreationFee(totalAmount int64, feeBps int64) (int64, error) {
-	if totalAmount < 0 || feeBps < 0 {
+func CalculateCreationFeeAmount(orderAmount int64, creationFeeRate int64) (int64, error) {
+	if orderAmount < 0 || creationFeeRate < 0 {
 		return 0, ErrInvalidInput
 	}
 
 	return toInt64(u256.MulDivRoundingUp(
-		u256.NewUint(uint64(totalAmount)),
-		u256.NewUint(uint64(feeBps)),
-		u256.NewUint(uint64(BpsDenominator)),
+		u256.NewUint(uint64(orderAmount)),
+		u256.NewUint(uint64(creationFeeRate)),
+		u256.NewUint(uint64(BasisPointDenominator)),
 	))
 }
 
-// ExecutionFee returns floor(amountIn * feeBps / BpsDenominator),
-// the executor's share of a round's input.
-func ExecutionFee(amountIn int64, feeBps int64) (int64, error) {
-	if amountIn < 0 || feeBps < 0 {
+// CalculateExecutionFeeAmount returns
+// floor(executedAmountIn * executionFeeRate / BasisPointDenominator),
+// the executor's share of an execution's input, in input-token units.
+func CalculateExecutionFeeAmount(executedAmountIn int64, executionFeeRate int64) (int64, error) {
+	if executedAmountIn < 0 || executionFeeRate < 0 {
 		return 0, ErrInvalidInput
 	}
 
 	return toInt64(u256.MulDiv(
-		u256.NewUint(uint64(amountIn)),
-		u256.NewUint(uint64(feeBps)),
-		u256.NewUint(uint64(BpsDenominator)),
+		u256.NewUint(uint64(executedAmountIn)),
+		u256.NewUint(uint64(executionFeeRate)),
+		u256.NewUint(uint64(BasisPointDenominator)),
 	))
 }
 
@@ -122,7 +126,8 @@ func ScaleAmountOutMin(amountOutMin int64, amountIn int64, expectedAmountIn int6
 	))
 }
 
-// CalculateProtocolFeeAmount returns amount * protocolFeeRate / 10000,
+// CalculateProtocolFeeAmount returns
+// amount * protocolFeeRate / BasisPointDenominator,
 // rounded down, so the fee never exceeds the configured share.
 // protocolFeeRate is in basis points, within [0, MaxProtocolFeeRate].
 func CalculateProtocolFeeAmount(amount int64, protocolFeeRate int64) (int64, error) {
@@ -137,7 +142,7 @@ func CalculateProtocolFeeAmount(amount int64, protocolFeeRate int64) (int64, err
 	return toInt64(u256.MulDiv(
 		u256.NewUint(uint64(amount)),
 		u256.NewUint(uint64(protocolFeeRate)),
-		u256.NewUint(uint64(MaxProtocolFeeRate)),
+		u256.NewUint(uint64(BasisPointDenominator)),
 	))
 }
 

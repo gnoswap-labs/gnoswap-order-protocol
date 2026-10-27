@@ -16,7 +16,7 @@ import (
 // A round trades on one direct pool of the pair, chosen at execution time:
 //
 //  1. candidates: existing pools of the pair, one per fee tier, by fee
-//  2. eligibility: the pool's spot tick is within maxTickDeviation of its
+//  2. eligibility: the pool's spot tick is within maxTwapTickDeviation of its
 //     TWAP (skipped when the price guard is off)
 //  3. ranking: the eligible pool whose DrySwap of the full round amount
 //     returns the most output, consuming all input; ties keep the lower fee
@@ -125,7 +125,7 @@ func selectRoundPool(config *pdca.Config, group *pdca.Group, amountIn int64) (*p
 }
 
 // checkPriceWithinTwap returns an error when the pool's spot tick is more
-// than maxTickDeviation away from its TWAP tick.
+// than maxTwapTickDeviation away from its TWAP tick.
 //
 // Oracle observations store the pre-swap tick at the block time,
 // so a price moved within the current block barely moves the TWAP,
@@ -133,14 +133,14 @@ func selectRoundPool(config *pdca.Config, group *pdca.Group, amountIn int64) (*p
 // Missing oracle history is an error too (fail closed):
 // skipping the check there would reopen the manipulation it prevents.
 func checkPriceWithinTwap(config *pdca.Config, poolPath string) error {
-	twapWindow := config.TwapWindow()
-	if twapWindow == 0 {
+	twapWindowSeconds := config.TwapWindowSeconds()
+	if twapWindowSeconds == 0 {
 		return nil
 	}
 
-	twapTick, _, err := pool.OracleConsult(poolPath, uint32(twapWindow))
+	twapTick, _, err := pool.OracleConsult(poolPath, uint32(twapWindowSeconds))
 	if err != nil {
-		return makeErrorWithDetails(errOracleUnavailable, ufmt.Sprintf("window(%d): %s", twapWindow, err.Error()))
+		return makeErrorWithDetails(errOracleUnavailable, ufmt.Sprintf("twapWindowSeconds(%d): %s", twapWindowSeconds, err.Error()))
 	}
 
 	spotTick, err := pool.GetSlot0Tick(poolPath)
@@ -148,10 +148,14 @@ func checkPriceWithinTwap(config *pdca.Config, poolPath string) error {
 		return makeErrorWithDetails(errInvalidPool, err.Error())
 	}
 
-	if deviation := pdca.TickDeviation(spotTick, twapTick); deviation > config.MaxTickDeviation() {
+	tickDeviation := pdca.CalculateTickDeviation(spotTick, twapTick)
+	if tickDeviation > config.MaxTwapTickDeviation() {
 		return makeErrorWithDetails(
 			errPriceDeviation,
-			ufmt.Sprintf("spot tick(%d) twap tick(%d) deviation(%d) > max(%d)", spotTick, twapTick, deviation, config.MaxTickDeviation()),
+			ufmt.Sprintf(
+				"spot tick(%d) twap tick(%d) deviation(%d) > max(%d)",
+				spotTick, twapTick, tickDeviation, config.MaxTwapTickDeviation(),
+			),
 		)
 	}
 

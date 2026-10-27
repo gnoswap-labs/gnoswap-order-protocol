@@ -46,8 +46,8 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
-	if !s.HasPendingFees() {
-		if err := s.SetPendingFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
+	if !s.HasPendingCreationFees() {
+		if err := s.SetPendingCreationFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
@@ -71,11 +71,12 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	}
 
 	if !s.HasConfig() {
-		config := pdca.NewConfig(defaultCreationFeeBps, defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
-		config.SetExecutionFeeBps(defaultExecutionFeeBps)
-		config.SetTwapWindow(defaultTwapWindow)
-		config.SetMaxTickDeviation(defaultMaxTickDeviation)
-		config.SetMinExecutionGapBps(defaultMinExecutionGapBps)
+		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
+		config.SetCreationFeeRate(defaultCreationFeeRate)
+		config.SetExecutionFeeRate(defaultExecutionFeeRate)
+		config.SetTwapWindowSeconds(defaultTwapWindowSeconds)
+		config.SetMaxTwapTickDeviation(defaultMaxTwapTickDeviation)
+		config.SetMinExecutionGapRate(defaultMinExecutionGapRate)
 		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
 		if err := config.SetProtocolFeeRate(defaultProtocolFeeRate); err != nil {
 			return err

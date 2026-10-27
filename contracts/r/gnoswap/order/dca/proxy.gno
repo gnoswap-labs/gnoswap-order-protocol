@@ -52,7 +52,8 @@ func Claim(cur realm, orderID uint64) int64 {
 // Anyone may call it.
 // It returns the round input and the output credited to the orders,
 // after the router fee and the protocol fee.
-// The caller receives executionFeeBps of the round input, in inputToken.
+// The caller receives executionFeeRate of the round input, in inputToken;
+// only the rest is swapped. See GetExecutionQuote for both fees.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
@@ -64,7 +65,7 @@ func Claim(cur realm, orderID uint64) int64 {
 //     0 applies amountOutMin unscaled.
 //
 // Pool selection: among the pair's pools (one per fee tier), a pool is
-// eligible when its spot tick is within maxTickDeviation of its TWAP.
+// eligible when its spot tick is within maxTwapTickDeviation of its TWAP.
 // The eligible pool with the best quote for the full round is used.
 // The round reverts when no pool is eligible.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
@@ -93,19 +94,22 @@ func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {
 	getImplementation().SetProtocolFeeRate(0, cur, protocolFeeRate)
 }
 
-// SetCreationFeeBps sets the prepaid creation fee. Admin or governance only.
-func SetCreationFeeBps(cur realm, feeBps int64) {
-	getImplementation().SetCreationFeeBps(0, cur, feeBps)
+// SetCreationFeeRate sets the creation fee prepaid by later orders,
+// in basis points of an order's total input (0 to 1000).
+// Admin or governance only.
+func SetCreationFeeRate(cur realm, creationFeeRate int64) {
+	getImplementation().SetCreationFeeRate(0, cur, creationFeeRate)
 }
 
-// SetExecutionFeeBps sets the fee paid to the executor of each round,
-// in bps of the round input (max 50). Admin or governance only.
-func SetExecutionFeeBps(cur realm, feeBps int64) {
-	getImplementation().SetExecutionFeeBps(0, cur, feeBps)
+// SetExecutionFeeRate sets the fee paid to the executor of each execution,
+// in basis points of the execution input (0 to 50).
+// Admin or governance only.
+func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
+	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
-// SetOrderLimits sets the minimum input per round
-// and the maximum rounds per order. Admin or governance only.
+// SetOrderLimits sets the minimum input per execution
+// and the maximum executions per order. Admin or governance only.
 func SetOrderLimits(cur realm, minAmountPerExecution int64, maxExecutionCount int64) {
 	getImplementation().SetOrderLimits(0, cur, minAmountPerExecution, maxExecutionCount)
 }
@@ -125,21 +129,21 @@ func RemoveAllowedInterval(cur realm, interval int64) {
 
 // SetPriceGuard configures the TWAP price guard of ExecuteGroup.
 // A round reverts when the pool's spot tick differs from its TWAP
-// over twapWindow seconds by more than maxTickDeviation.
-// twapWindow 0 disables the guard. Admin or governance only.
+// over twapWindowSeconds by more than maxTwapTickDeviation ticks.
+// twapWindowSeconds 0 disables the guard. Admin or governance only.
 //
 // The guard fails closed: without enough oracle history, rounds revert.
-// Raise the pool's observation cardinality so it covers twapWindow
+// Raise the pool's observation cardinality so it covers twapWindowSeconds
 // (pool.IncreaseObservationCardinalityNext).
-func SetPriceGuard(cur realm, twapWindow int64, maxTickDeviation int64) {
-	getImplementation().SetPriceGuard(0, cur, twapWindow, maxTickDeviation)
+func SetPriceGuard(cur realm, twapWindowSeconds int64, maxTwapTickDeviation int64) {
+	getImplementation().SetPriceGuard(0, cur, twapWindowSeconds, maxTwapTickDeviation)
 }
 
-// SetExecutionGap sets the minimum gap between two rounds of a group,
-// in bps of its interval, so a late round is not followed right away
-// by the next one. Admin or governance only.
-func SetExecutionGap(cur realm, minExecutionGapBps int64) {
-	getImplementation().SetExecutionGap(0, cur, minExecutionGapBps)
+// SetMinExecutionGapRate sets the minimum gap between two executions of a
+// group, in basis points of its interval (0 to 10000), so a late execution is
+// not followed right away by the next one. Admin or governance only.
+func SetMinExecutionGapRate(cur realm, minExecutionGapRate int64) {
+	getImplementation().SetMinExecutionGapRate(0, cur, minExecutionGapRate)
 }
 
 // SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines,
@@ -148,7 +152,10 @@ func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
 	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
-// WithdrawFee withdraws prepaid creation fees. Admin or governance only.
-func WithdrawFee(cur realm, tokenPath string, recipient address, amount int64) {
-	getImplementation().WithdrawFee(0, cur, tokenPath, recipient, amount)
+// WithdrawCreationFee transfers prepaid creation fees of tokenPath to
+// recipient (see GetPendingCreationFeeAmount). Protocol fees are not
+// withdrawn here: they are forwarded to the protocol fee realm.
+// Admin or governance only.
+func WithdrawCreationFee(cur realm, tokenPath string, recipient address, amount int64) {
+	getImplementation().WithdrawCreationFee(0, cur, tokenPath, recipient, amount)
 }

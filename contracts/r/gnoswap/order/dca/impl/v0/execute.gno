@@ -66,11 +66,12 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 type groupRoundResult struct {
 	scheduledTimestamp int64
 	executedAmountIn   int64 // input taken from the orders, the group orderAmount
-	executionFee       int64 // paid to the executor from executedAmountIn
-	swapAmountIn       int64 // input sold, executedAmountIn - executionFee
+	executionFeeAmount int64 // paid to the executor from executedAmountIn
+	swapAmountIn       int64 // input sold, executedAmountIn - executionFeeAmount
 	swapAmountOut      int64 // router output, after the router fee
 	protocolFeeAmount  int64 // protocol fee deducted from swapAmountOut
 	executedAmountOut  int64 // output credited to the orders
+	executionFeeRate   int64 // basis points applied to executedAmountIn
 	protocolFeeRate    int64 // basis points applied to swapAmountOut
 	endedOrderAmount   int64 // orderAmount of the orders whose last round this was
 
@@ -83,7 +84,7 @@ type groupRoundResult struct {
 // credits the accumulator, and pays the executor's fee.
 //
 // Fees apply in this order, each on a different token:
-//  1. execution fee: executionFeeBps of the round input (orderAmount),
+//  1. execution fee: executionFeeRate of the round input (orderAmount),
 //     in inputToken, paid to the executor; only the rest is swapped
 //  2. protocol fee: protocolFeeRate of the router output (swapAmountOut),
 //     in outputToken, forwarded to the protocol fee realm
@@ -130,12 +131,13 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	// The executor's fee comes out of the round input;
 	// orders share the fee and the output in proportion to their input.
-	executionFee, err := pdca.ExecutionFee(orderAmount, config.ExecutionFeeBps())
+	executionFeeRate := config.ExecutionFeeRate()
+	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(orderAmount, executionFeeRate)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
 
-	swapAmountIn := gnsmath.SafeSubInt64(orderAmount, executionFee)
+	swapAmountIn := gnsmath.SafeSubInt64(orderAmount, executionFeeAmount)
 
 	selectedPool, err := selectRoundPool(config, group, swapAmountIn)
 	if err != nil {
@@ -165,12 +167,12 @@ func (d *dcaOrderImpl) executeGroupRound(
 	// Move to the next slot without the ended order amount,
 	// at least the execution gap after now.
 	// A group with no order amount left drops out of the schedule index.
-	minGap, err := pdca.ExecutionGap(group.Interval(), config.MinExecutionGapBps())
+	minExecutionGap, err := pdca.CalculateMinExecutionGap(group.Interval(), config.MinExecutionGapRate())
 	if err != nil {
 		return groupRoundResult{}, err
 	}
 
-	nextExecutionTimestamp, err := pdca.NextExecutionSlot(scheduledTimestamp, currentTimestamp, group.Interval(), minGap)
+	nextExecutionTimestamp, err := pdca.CalculateNextExecutionTimestampWithGap(scheduledTimestamp, currentTimestamp, group.Interval(), minExecutionGap)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
@@ -217,14 +219,14 @@ func (d *dcaOrderImpl) executeGroupRound(
 		ExecutionTimestamp: currentTimestamp,
 		PoolFee:            selectedPool.fee,
 		ExecutedAmountIn:   orderAmount,
-		ExecutionFeeAmount: executionFee,
+		ExecutionFeeAmount: executionFeeAmount,
 		SwapAmountOut:      swapAmountOut,
 		ProtocolFeeAmount:  protocolFeeAmount,
 		ExecutedAmountOut:  executedAmountOut,
 	})
 
-	if executionFee > 0 {
-		common.SafeGRC20Transfer(0, rlm, group.InputToken(), executor, executionFee)
+	if executionFeeAmount > 0 {
+		common.SafeGRC20Transfer(0, rlm, group.InputToken(), executor, executionFeeAmount)
 	}
 
 	forwardedProtocolFeeAmount, pendingProtocolFeeAmount := d.collectProtocolFee(0, rlm, group.OutputToken(), protocolFeeAmount)
@@ -236,11 +238,12 @@ func (d *dcaOrderImpl) executeGroupRound(
 	return groupRoundResult{
 		scheduledTimestamp:         scheduledTimestamp,
 		executedAmountIn:           orderAmount,
-		executionFee:               executionFee,
+		executionFeeAmount:         executionFeeAmount,
 		swapAmountIn:               swapAmountIn,
 		swapAmountOut:              swapAmountOut,
 		protocolFeeAmount:          protocolFeeAmount,
 		executedAmountOut:          executedAmountOut,
+		executionFeeRate:           executionFeeRate,
 		protocolFeeRate:            protocolFeeRate,
 		endedOrderAmount:           endedOrderAmount,
 		forwardedProtocolFeeAmount: forwardedProtocolFeeAmount,

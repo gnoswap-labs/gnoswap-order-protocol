@@ -3,79 +3,80 @@ package impl
 import (
 	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
+	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
-	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 )
 
-// SetCreationFeeBps sets the creation fee, in bps of an order's total input.
-// Admin or governance only.
-func (d *dcaOrderImpl) SetCreationFeeBps(_ int, rlm realm, feeBps int64) {
-	access.AssertIsRlmCurrent(0, rlm)
-	common.AssertIsNotHandleNativeCoin()
-	d.assertIsNotExecuting()
-	prev := rlm.Previous()
-	access.AssertIsAdminOrGovernance(prev.Address())
-
-	if feeBps < 0 || feeBps > maxCreationFeeBps {
-		panic(makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("feeBps(%d) must be in [0, %d]", feeBps, maxCreationFeeBps)).Error())
-	}
-
-	config := d.store.GetConfig()
-	prevValue := config.CreationFeeBps()
-	config.SetCreationFeeBps(feeBps)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "creationFeeBps", prevValue, feeBps)
-}
-
-// SetExecutionFeeBps sets the fee paid to the executor of each round,
-// in bps of the round input. Admin or governance only.
-// The fee is global: it applies from the next round to every order,
-// bounded by maxExecutionFeeBps.
-func (d *dcaOrderImpl) SetExecutionFeeBps(_ int, rlm realm, feeBps int64) {
+// SetCreationFeeRate sets the creation fee prepaid by later orders,
+// in basis points of an order's total input. Admin or governance only.
+func (d *dcaOrderImpl) SetCreationFeeRate(_ int, rlm realm, creationFeeRate int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if feeBps < 0 || feeBps > maxExecutionFeeBps {
-		panic(makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("feeBps(%d) must be in [0, %d]", feeBps, maxExecutionFeeBps)).Error())
-	}
-
-	config := d.store.GetConfig()
-	prevValue := config.ExecutionFeeBps()
-	config.SetExecutionFeeBps(feeBps)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "executionFeeBps", prevValue, feeBps)
-}
-
-// SetOrderLimits sets the minimum input per round
-// and the maximum rounds per order.
-// Existing orders are unaffected. Admin or governance only.
-func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64) {
-	access.AssertIsRlmCurrent(0, rlm)
-	common.AssertIsNotHandleNativeCoin()
-	d.assertIsNotExecuting()
-	prev := rlm.Previous()
-	access.AssertIsAdminOrGovernance(prev.Address())
-
-	if minAmountPerExecution <= 0 {
-		panic(makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("minAmountPerExecution(%d) must be positive", minAmountPerExecution)).Error())
-	}
-
-	if maxExecutionCount <= 0 || maxExecutionCount > hardMaxExecutionCount {
+	if creationFeeRate < 0 || creationFeeRate > maxCreationFeeRate {
 		panic(makeErrorWithDetails(
 			errInvalidConfig,
-			ufmt.Sprintf("maxExecutionCount(%d) must be in [1, %d]", maxExecutionCount, hardMaxExecutionCount),
+			ufmt.Sprintf("creationFeeRate(%d) must be in [0, %d]", creationFeeRate, maxCreationFeeRate),
 		).Error())
 	}
 
 	config := d.store.GetConfig()
-	prevMin := config.MinAmountPerExecution()
-	prevMax := config.MaxExecutionCount()
+	previousCreationFeeRate := config.CreationFeeRate()
+	config.SetCreationFeeRate(creationFeeRate)
+
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "creationFeeRate", previousCreationFeeRate, creationFeeRate)
+}
+
+// SetExecutionFeeRate sets the fee paid to the executor of each execution,
+// in basis points of the execution input. Admin or governance only.
+// The fee is global: it applies from the next execution to every order,
+// bounded by maxExecutionFeeRate.
+func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
+	prev := d.assertIsAdminCall(0, rlm)
+
+	if executionFeeRate < 0 || executionFeeRate > maxExecutionFeeRate {
+		panic(makeErrorWithDetails(
+			errInvalidConfig,
+			ufmt.Sprintf("executionFeeRate(%d) must be in [0, %d]", executionFeeRate, maxExecutionFeeRate),
+		).Error())
+	}
+
+	config := d.store.GetConfig()
+	previousExecutionFeeRate := config.ExecutionFeeRate()
+	config.SetExecutionFeeRate(executionFeeRate)
+
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "executionFeeRate", previousExecutionFeeRate, executionFeeRate)
+}
+
+// SetOrderLimits sets the minimum input per execution
+// and the maximum executions per order.
+// Existing orders are unaffected. Admin or governance only.
+func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64) {
+	prev := d.assertIsAdminCall(0, rlm)
+
+	if minAmountPerExecution <= 0 {
+		panic(makeErrorWithDetails(
+			errInvalidConfig,
+			ufmt.Sprintf("minAmountPerExecution(%d) must be positive", minAmountPerExecution),
+		).Error())
+	}
+
+	if maxExecutionCount <= 0 || maxExecutionCount > maxExecutionCountLimit {
+		panic(makeErrorWithDetails(
+			errInvalidConfig,
+			ufmt.Sprintf("maxExecutionCount(%d) must be in [1, %d]", maxExecutionCount, maxExecutionCountLimit),
+		).Error())
+	}
+
+	config := d.store.GetConfig()
+	previousMinAmountPerExecution := config.MinAmountPerExecution()
+	previousMaxExecutionCount := config.MaxExecutionCount()
 	config.SetMinAmountPerExecution(minAmountPerExecution)
 	config.SetMaxExecutionCount(maxExecutionCount)
 
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minAmountPerExecution", prevMin, minAmountPerExecution)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxExecutionCount", prevMax, maxExecutionCount)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minAmountPerExecution", previousMinAmountPerExecution, minAmountPerExecution)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxExecutionCount", previousMaxExecutionCount, maxExecutionCount)
 }
 
 // AddAllowedInterval allows new orders to use interval.
@@ -83,10 +84,10 @@ func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution in
 func (d *dcaOrderImpl) AddAllowedInterval(_ int, rlm realm, interval int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if interval < minIntervalBound || interval > maxIntervalBound {
+	if interval < minAllowedInterval || interval > maxAllowedInterval {
 		panic(makeErrorWithDetails(
 			errInvalidInterval,
-			ufmt.Sprintf("interval(%d) must be in [%d, %d]", interval, minIntervalBound, maxIntervalBound),
+			ufmt.Sprintf("interval(%d) must be in [%d, %d]", interval, minAllowedInterval, maxAllowedInterval),
 		).Error())
 	}
 
@@ -116,47 +117,50 @@ func (d *dcaOrderImpl) RemoveAllowedInterval(_ int, rlm realm, interval int64) {
 }
 
 // SetPriceGuard configures the TWAP price guard. Admin or governance only.
-func (d *dcaOrderImpl) SetPriceGuard(_ int, rlm realm, twapWindow int64, maxTickDeviation int64) {
+func (d *dcaOrderImpl) SetPriceGuard(_ int, rlm realm, twapWindowSeconds int64, maxTwapTickDeviation int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if twapWindow < 0 || twapWindow > maxTwapWindow {
-		panic(makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("twapWindow(%d) must be in [0, %d]", twapWindow, maxTwapWindow)).Error())
-	}
-
-	if maxTickDeviation <= 0 || maxTickDeviation > maxTickDeviationCap {
+	if twapWindowSeconds < 0 || twapWindowSeconds > maxTwapWindowSeconds {
 		panic(makeErrorWithDetails(
 			errInvalidConfig,
-			ufmt.Sprintf("maxTickDeviation(%d) must be in [1, %d]", maxTickDeviation, maxTickDeviationCap),
+			ufmt.Sprintf("twapWindowSeconds(%d) must be in [0, %d]", twapWindowSeconds, maxTwapWindowSeconds),
+		).Error())
+	}
+
+	if maxTwapTickDeviation <= 0 || maxTwapTickDeviation > maxTwapTickDeviationLimit {
+		panic(makeErrorWithDetails(
+			errInvalidConfig,
+			ufmt.Sprintf("maxTwapTickDeviation(%d) must be in [1, %d]", maxTwapTickDeviation, maxTwapTickDeviationLimit),
 		).Error())
 	}
 
 	config := d.store.GetConfig()
-	prevWindow := config.TwapWindow()
-	prevDeviation := config.MaxTickDeviation()
-	config.SetTwapWindow(twapWindow)
-	config.SetMaxTickDeviation(maxTickDeviation)
+	previousTwapWindowSeconds := config.TwapWindowSeconds()
+	previousMaxTwapTickDeviation := config.MaxTwapTickDeviation()
+	config.SetTwapWindowSeconds(twapWindowSeconds)
+	config.SetMaxTwapTickDeviation(maxTwapTickDeviation)
 
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "twapWindow", prevWindow, twapWindow)
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxTickDeviation", prevDeviation, maxTickDeviation)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "twapWindowSeconds", previousTwapWindowSeconds, twapWindowSeconds)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxTwapTickDeviation", previousMaxTwapTickDeviation, maxTwapTickDeviation)
 }
 
-// SetExecutionGap sets the minimum gap between a group's rounds,
-// in bps of its interval. Admin or governance only.
-func (d *dcaOrderImpl) SetExecutionGap(_ int, rlm realm, minExecutionGapBps int64) {
+// SetMinExecutionGapRate sets the minimum gap between a group's executions,
+// in basis points of its interval. Admin or governance only.
+func (d *dcaOrderImpl) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if minExecutionGapBps < 0 || minExecutionGapBps > pdca.BpsDenominator {
+	if minExecutionGapRate < 0 || minExecutionGapRate > pdca.BasisPointDenominator {
 		panic(makeErrorWithDetails(
 			errInvalidConfig,
-			ufmt.Sprintf("minExecutionGapBps(%d) must be in [0, %d]", minExecutionGapBps, pdca.BpsDenominator),
+			ufmt.Sprintf("minExecutionGapRate(%d) must be in [0, %d]", minExecutionGapRate, pdca.BasisPointDenominator),
 		).Error())
 	}
 
 	config := d.store.GetConfig()
-	prevGap := config.MinExecutionGapBps()
-	config.SetMinExecutionGapBps(minExecutionGapBps)
+	previousMinExecutionGapRate := config.MinExecutionGapRate()
+	config.SetMinExecutionGapRate(minExecutionGapRate)
 
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minExecutionGapBps", prevGap, minExecutionGapBps)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minExecutionGapRate", previousMinExecutionGapRate, minExecutionGapRate)
 }
 
 // SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
@@ -164,33 +168,27 @@ func (d *dcaOrderImpl) SetExecutionGap(_ int, rlm realm, minExecutionGapBps int6
 func (d *dcaOrderImpl) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if maxClaimBatchSize <= 0 || maxClaimBatchSize > hardMaxClaimBatchSize {
+	if maxClaimBatchSize <= 0 || maxClaimBatchSize > maxClaimBatchSizeLimit {
 		panic(makeErrorWithDetails(
 			errInvalidConfig,
-			ufmt.Sprintf("maxClaimBatchSize(%d) must be in [1, %d]", maxClaimBatchSize, hardMaxClaimBatchSize),
+			ufmt.Sprintf("maxClaimBatchSize(%d) must be in [1, %d]", maxClaimBatchSize, maxClaimBatchSizeLimit),
 		).Error())
 	}
 
 	config := d.store.GetConfig()
-	prevValue := config.MaxClaimBatchSize()
+	previousMaxClaimBatchSize := config.MaxClaimBatchSize()
 	config.SetMaxClaimBatchSize(maxClaimBatchSize)
 
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxClaimBatchSize", prevValue, maxClaimBatchSize)
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxClaimBatchSize", previousMaxClaimBatchSize, maxClaimBatchSize)
 }
 
-// WithdrawFee transfers prepaid creation fees to recipient.
-// Fees are tracked apart from order escrow,
-// so a withdrawal never touches order funds.
+// WithdrawCreationFee transfers prepaid creation fees to recipient.
+// Creation fees are tracked in pendingCreationFees, apart from order escrow
+// and from pendingProtocolFees, so a withdrawal never touches order funds
+// or protocol fees awaiting forwarding.
 // Admin or governance only.
-//
-// protocol_fee.AddToProtocolFee accepts only pool, position, router,
-// and staker callers, so fees are withdrawn here until this realm is allowed.
-func (d *dcaOrderImpl) WithdrawFee(_ int, rlm realm, tokenPath string, recipient address, amount int64) {
-	access.AssertIsRlmCurrent(0, rlm)
-	common.AssertIsNotHandleNativeCoin()
-	d.assertIsNotExecuting()
-	prev := rlm.Previous()
-	access.AssertIsAdminOrGovernance(prev.Address())
+func (d *dcaOrderImpl) WithdrawCreationFee(_ int, rlm realm, tokenPath string, recipient address, amount int64) {
+	prev := d.assertIsAdminCall(0, rlm)
 
 	if !recipient.IsValid() || recipient == rlm.Address() {
 		// Fees sent to this realm would be tracked by no ledger.
@@ -201,20 +199,34 @@ func (d *dcaOrderImpl) WithdrawFee(_ int, rlm realm, tokenPath string, recipient
 		panic(makeErrorWithDetails(errInvalidAmount, ufmt.Sprintf("amount(%d) must be positive", amount)).Error())
 	}
 
-	pending := d.pendingFee(tokenPath)
-	if amount > pending {
-		panic(makeErrorWithDetails(errInsufficientFee, ufmt.Sprintf("amount(%d) > pending(%d)", amount, pending)).Error())
+	pendingCreationFees := d.store.GetPendingCreationFees()
+	pendingAmount := getPendingCreationFeeAmount(pendingCreationFees, tokenPath)
+	if amount > pendingAmount {
+		panic(makeErrorWithDetails(
+			errInsufficientCreationFee,
+			ufmt.Sprintf("amount(%d) > pendingAmount(%d)", amount, pendingAmount),
+		).Error())
 	}
 
-	remaining := gnsmath.SafeSubInt64(pending, amount)
-	fees := d.store.GetPendingFees()
-	if remaining == 0 {
-		fees.Remove(tokenPath)
+	remainingAmount := gnsmath.SafeSubInt64(pendingAmount, amount)
+	if remainingAmount == 0 {
+		pendingCreationFees.Remove(tokenPath)
 	} else {
-		fees.Set(tokenPath, remaining)
+		pendingCreationFees.Set(tokenPath, remainingAmount)
 	}
 
 	common.SafeGRC20Transfer(0, rlm, tokenPath, recipient, amount)
 
-	emitFeeWithdrawn(prev.Address(), prev.PkgPath(), tokenPath, recipient, amount, remaining)
+	emitCreationFeeWithdrawn(prev.Address(), prev.PkgPath(), tokenPath, recipient, amount, remainingAmount)
+}
+
+// getPendingCreationFeeAmount returns the unwithdrawn creation fee of
+// tokenPath, 0 if none.
+func getPendingCreationFeeAmount(pendingCreationFees *bptree.BPTree, tokenPath string) int64 {
+	value := pendingCreationFees.Get(tokenPath)
+	if value == nil {
+		return 0
+	}
+
+	return value.(int64)
 }

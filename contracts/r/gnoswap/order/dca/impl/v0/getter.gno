@@ -173,9 +173,10 @@ func (d *dcaOrderImpl) GetPendingProtocolFeeAmount(tokenPath string) int64 {
 	return getPendingProtocolFeeAmount(d.store.GetPendingProtocolFees(), tokenPath)
 }
 
-// GetPendingFee returns the unwithdrawn creation fees of a token.
-func (d *dcaOrderImpl) GetPendingFee(tokenPath string) int64 {
-	return d.pendingFee(tokenPath)
+// GetPendingCreationFeeAmount returns the creation fee of tokenPath
+// prepaid by orders and not yet withdrawn.
+func (d *dcaOrderImpl) GetPendingCreationFeeAmount(tokenPath string) int64 {
+	return getPendingCreationFeeAmount(d.store.GetPendingCreationFees(), tokenPath)
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
@@ -189,12 +190,12 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	executionFee, err := pdca.ExecutionFee(amountIn, config.ExecutionFeeBps())
+	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(amountIn, config.ExecutionFeeRate())
 	if err != nil {
 		panic(err.Error())
 	}
 
-	swapAmountIn := amountIn - executionFee
+	swapAmountIn := amountIn - executionFeeAmount
 	protocolFeeRate := config.ProtocolFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
@@ -234,7 +235,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"inputToken":                json.StringNode("", group.InputToken()),
 		"outputToken":               json.StringNode("", group.OutputToken()),
 		"amountIn":                  intNode(amountIn),
-		"executionFee":              intNode(executionFee),
+		"executionFeeAmount":        intNode(executionFeeAmount),
 		"swapAmountIn":              intNode(swapAmountIn),
 		"executable":                json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
 		"selectedPool":              json.StringNode("", selectedPoolPath),
