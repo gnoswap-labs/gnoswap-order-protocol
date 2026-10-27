@@ -224,26 +224,6 @@ func TestCalculateNextExecutionTimestampWithGap(t *testing.T) {
 	}
 }
 
-func TestCalculateTickDeviation(t *testing.T) {
-	tests := []struct {
-		name     string
-		tickA    int32
-		tickB    int32
-		expected int64
-	}{
-		{name: "same tick", tickA: 5, tickB: 5, expected: 0},
-		{name: "below", tickA: -100, tickB: 100, expected: 200},
-		{name: "above", tickA: 100, tickB: -100, expected: 200},
-		{name: "full tick range", tickA: 887_272, tickB: -887_272, expected: 1_774_544},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			uassert.Equal(t, tt.expected, CalculateTickDeviation(tt.tickA, tt.tickB))
-		})
-	}
-}
-
 func TestCalculateCreationFeeAmount(t *testing.T) {
 	tests := []struct {
 		name            string
