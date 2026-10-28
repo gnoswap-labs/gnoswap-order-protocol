@@ -1,0 +1,84 @@
+package impl
+
+import (
+	"testing"
+
+	plimit "gno.land/p/gnoswap/order/limit/v0"
+	"gno.land/p/gnoswap/store/v1"
+	urequire "gno.land/p/nt/urequire/v0"
+
+	lo "gno.land/r/gnoswap/order/limit"
+)
+
+const initTestTokenPath = "gno.land/r/onbloc/foo.FOO"
+
+func newInitializedLimitOrderStore(cur realm) plimit.ILimitOrderStore {
+	orderStore := lo.NewLimitOrderStore(store.NewKVStore(cur.Address()))
+	if err := initStoreData(0, cur, orderStore); err != nil {
+		panic(err.Error())
+	}
+
+	return orderStore
+}
+
+// Crossing helpers mirror the proxy so testing.SetRealm is visible as Previous.
+func setTestExecutionFeeBps(cur realm, implementation plimit.ILimitOrder, bps int64) {
+	implementation.SetExecutionFeeBps(0, cur, bps)
+}
+
+func setTestOrderDeadlines(cur realm, implementation plimit.ILimitOrder, minDuration, maxDuration int64) {
+	implementation.SetOrderDeadlines(0, cur, minDuration, maxDuration)
+}
+
+func setTestMaxCleanupBatch(cur realm, implementation plimit.ILimitOrder, maxOrders int64) {
+	implementation.SetMaxCleanupBatch(0, cur, maxOrders)
+}
+
+func cleanupTestOrders(cur realm, implementation plimit.ILimitOrder, startAfter uint64, maxOrders int) (int, uint64) {
+	return implementation.CleanupExpiredOrders(0, cur, startAfter, maxOrders)
+}
+
+func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+	return implementation.ExecuteOrder(0, cur, orderID, amountIn, routeArr, quoteArr)
+}
+
+func createTestOrder(cur realm, implementation plimit.ILimitOrder, tokenIn, tokenOut string, making, taking, slippage, expiresAt int64) uint64 {
+	return implementation.CreateOrder(0, cur, tokenIn, tokenOut, making, taking, slippage, expiresAt)
+}
+
+func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
+	orderStore := newInitializedLimitOrderStore(cur)
+	order, err := plimit.NewOrder(7, address("g1owner"), initTestTokenPath, "gno.land/r/onbloc/bar.BAR", 20, 3, 0, 0, 100, 0)
+	urequire.NoError(t, err)
+
+	orderStore.GetOrders().Set(plimit.OrderKey(7), order)
+	orderStore.GetOrdersByOwner().Set(plimit.OwnerOrderKey(order.Owner(), 7), uint64(7))
+	orderStore.GetPendingProtocolFees().Set(initTestTokenPath, int64(19))
+	urequire.NoError(t, orderStore.SetNextOrderID(0, cur, 8))
+	orderStore.GetConfig().SetExecutionFeeBps(17)
+
+	urequire.NoError(t, initStoreData(0, cur, orderStore))
+
+	storedOrder, ok := orderStore.GetOrders().Get(plimit.OrderKey(7)).(*plimit.Order)
+	if !ok || storedOrder.ID() != 7 || storedOrder.MakingAmount() != 20 {
+		t.Fatalf("order state changed across initialization")
+	}
+
+	ownerValue := orderStore.GetOrdersByOwner().Get(plimit.OwnerOrderKey(order.Owner(), 7))
+
+	ownerID, ok := ownerValue.(uint64)
+	if !ok || ownerID != 7 {
+		t.Fatalf("owner index value = %v, want order ID 7", ownerValue)
+	}
+
+	feeValue := orderStore.GetPendingProtocolFees().Get(initTestTokenPath)
+
+	pendingFee, ok := feeValue.(int64)
+	if !ok || pendingFee != 19 {
+		t.Fatalf("pending protocol fee = %v, want 19", feeValue)
+	}
+
+	if orderStore.GetNextOrderID() != 8 || orderStore.GetConfig().ExecutionFeeBps() != 17 {
+		t.Fatalf("next ID/config changed across initialization: got (%d, %d), want (8, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ExecutionFeeBps())
+	}
+}
