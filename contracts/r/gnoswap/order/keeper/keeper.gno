@@ -58,6 +58,7 @@ func RevokeRole(cur realm, role manager.RoleId, account address) bool {
 // callerConfirmation must be the caller's address.
 func RenounceRole(cur realm, role manager.RoleId, callerConfirmation address) bool {
 	assertIsRegisteredRole(role)
+
 	account := cur.Previous().Address()
 
 	revoked := accessState.RenounceRole(role, account, callerConfirmation)
@@ -98,6 +99,7 @@ func SetTargetFunctionRoles(cur realm, target string, selectors []manager.Select
 	assertIsAssignableRole(role)
 
 	accessState.SetTargetFunctionRoles(target, selectors, role)
+
 	for _, selector := range selectors {
 		emitTargetFunctionRoleUpdated(target, selector, role)
 	}

@@ -40,6 +40,7 @@ func GetRolesJSON() string {
 	for role := range roleLabels {
 		ids = append(ids, int(role))
 	}
+
 	sort.Ints(ids)
 
 	nodes := make([]*json.Node, 0, len(ids))

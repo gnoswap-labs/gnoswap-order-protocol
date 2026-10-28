@@ -67,6 +67,7 @@ func TestGetRolesJSON(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resetState()
+
 			for _, label := range tt.labels {
 				registerRole(nextCustomRoleId(), label)
 			}
@@ -187,9 +188,11 @@ func TestGrantRole(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			resetState()
+
 			if tt.granted {
 				accessState.GrantRole(tt.role, tt.account)
 			}
+
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 
 			if tt.expectedError != "" {
@@ -222,9 +225,11 @@ func TestRevokeRole(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			resetState()
+
 			if tt.granted {
 				accessState.GrantRole(tt.role, testKeeperAddr)
 			}
+
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 
 			if tt.expectedError != "" {
@@ -323,6 +328,7 @@ func TestSetTargetFunctionRole(cur realm, t *testing.T) {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
 					SetTargetFunctionRole(cross(cur), tt.target, SelectorExecuteGroup, tt.role)
 				})
+
 				return
 			}
 
@@ -355,10 +361,12 @@ func TestSetTargetFunctionRoles(cur realm, t *testing.T) {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
 					SetTargetFunctionRoles(cross(cur), DCATarget, selectors, tt.role)
 				})
+
 				return
 			}
 
 			SetTargetFunctionRoles(cross(cur), DCATarget, selectors, tt.role)
+
 			for _, selector := range selectors {
 				uassert.Equal(t, tt.role.Uint64(), GetTargetFunctionRole(DCATarget, selector).Uint64())
 			}
@@ -389,6 +397,7 @@ func TestSetTargetClosed(cur realm, t *testing.T) {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
 					SetTargetClosed(cross(cur), tt.target, tt.closed)
 				})
+
 				return
 			}
 
