@@ -41,7 +41,6 @@ func main(cur realm) {
 	h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 	h.Aborts(msg, func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
 	testing.SetRealm(h.AdminRealm)
-	h.Aborts(msg, func() { dca.SetProtocolFeeRate(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetExecutionFeeRate(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetOrderLimits(cross(cur), 1, 10) })
 	h.Aborts(msg, func() { dca.AddAllowedInterval(cross(cur), 120) })
@@ -50,7 +49,7 @@ func main(cur realm) {
 	h.Aborts(msg, func() { dca.SetMaxClaimBatchSize(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetSlotStep(cross(cur), h.Day, h.Day) })
 	h.CheckAll()
-	h.Eq(int64(15), h.Config().ProtocolFeeRate()) // the default, unchanged
+	h.Eq(int64(15), h.Config().ExecutionFeeRate()) // the default, unchanged
 
 	println("[SCENARIO] 2. Without the send the same calls go through")
 	testing.SetOriginSend(nil)
@@ -67,7 +66,7 @@ func main(cur realm) {
 // [INFO] keeper granted=keeper
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000 next=1234567920
 // [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=3000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=3000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 1. Every entry point rejects an attached ugnot send
 // [EXPECT] abort contains="handle native coin is not allowed"
 // [EXPECT] abort contains="handle native coin is not allowed"
@@ -81,13 +80,12 @@ func main(cur realm) {
 // [EXPECT] abort contains="handle native coin is not allowed"
 // [EXPECT] abort contains="handle native coin is not allowed"
 // [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
 // [SCENARIO] 2. Without the send the same calls go through
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234567980
-// [INFO] escrow FOO=2000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=alice paid=994 claimedAmount=994 debtX128=338580955086333771146057734394609370398 status=active
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234567980
+// [INFO] escrow FOO=2000 BAR=996 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] claim order=1 owner=alice paid=995 claimedAmount=995 debtX128=338921237453254709609521109002041138610 status=active
 // [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=2000 BAR=1 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=1 owner=alice refund=2000 paid=0 claimedAmount=994
-// [INFO] escrow FOO=0 BAR=1 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=2000 BAR=1 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=1 owner=alice refund=2000 paid=0 claimedAmount=995
+// [INFO] escrow FOO=0 BAR=1 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] done

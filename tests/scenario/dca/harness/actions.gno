@@ -103,9 +103,8 @@ type RoundQuote struct {
 	AmountIn     int64 // the whole round input, all of it swapped
 	SwapOut      int64 // router output, after the router fee
 	RouterFee    int64 // router swap fee, sent to protocol_fee
-	ExecutionFee int64 // floor(SwapOut * executionFeeRate / 10000), to the executor
-	ProtocolFee  int64 // floor(SwapOut * protocolFeeRate / 10000), to protocol_fee
-	OrderOut     int64 // SwapOut - ExecutionFee - ProtocolFee, to the orders
+	ExecutionFee int64 // floor(SwapOut * executionFeeRate / 10000), the round's only fee, to protocol_fee
+	OrderOut     int64 // SwapOut - ExecutionFee, to the orders
 	PoolFee      uint32
 	JSON         string
 }
@@ -120,15 +119,13 @@ func Quote(groupID string) RoundQuote {
 	r.AmountIn = ParseInt(Field(q, "amountIn"))
 	r.SwapOut = ParseInt(Field(q, "expectedAmountOut"))
 	r.ExecutionFee = ParseInt(Field(q, "expectedExecutionFeeAmount"))
-	r.ProtocolFee = ParseInt(Field(q, "expectedProtocolFeeAmount"))
 	r.OrderOut = ParseInt(Field(q, "expectedOrderAmountOut"))
 
 	Eq(g.OrderAmount(), r.AmountIn)
 	Eq(executionRate, ParseInt(Field(q, "executionFeeRate")))
-	Eq(protocolRate, ParseInt(Field(q, "protocolFeeRate")))
 	Eq(r.SwapOut*executionRate/BPS, r.ExecutionFee)
-	Eq(r.SwapOut*protocolRate/BPS, r.ProtocolFee)
-	Eq(r.SwapOut-r.ExecutionFee-r.ProtocolFee, r.OrderOut)
+	Eq(r.SwapOut-r.ExecutionFee, r.OrderOut)
+	Ok(!strings.Contains(q, "protocolFee"), "the quote has no separate protocol fee")
 
 	selected := Field(q, "selectedPool")
 	if selected == "" {
@@ -151,10 +148,10 @@ func Execute(_ int, rlm realm, groupID string) (int64, int64) {
 }
 
 // ExecuteWith, called as the executor, runs the group's next round and
-// checks every transfer: the whole input sold, the execution fee to the
-// caller in the output token, the router and protocol fee to protocol_fee
-// (pending while GnoSwap halts collection), and the output credited to
-// orders.
+// checks every transfer: the whole input sold, the router fee and the
+// round's single execution fee to protocol_fee (pending while GnoSwap halts
+// protocol fee collection), and the output credited to orders. The
+// executor earns no tokens: its balances of both tokens must not move.
 func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	g := ModelGroup(groupID)
 	r := Quote(groupID)
@@ -174,22 +171,22 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	Eq(r.AmountIn, executedIn)
 	Eq(r.OrderOut, executedOut)
 	Eq(executorIn, BalanceOf(in, executor))
-	Eq(executorOut+r.ExecutionFee, BalanceOf(out, executor))
+	Eq(executorOut, BalanceOf(out, executor))
 	Eq(escrowIn-executedIn, Escrow(in))
 
 	if pfHalted {
 		Eq(pfOut, BalanceOf(out, ProtocolFeeAddr))
-		Eq(escrowOut+executedOut+r.ProtocolFee, Escrow(out))
-		pendingPF[out] += r.ProtocolFee
+		Eq(escrowOut+executedOut+r.ExecutionFee, Escrow(out))
+		pendingPF[out] += r.ExecutionFee
 		routerPendPF[out] += r.RouterFee
 	} else {
-		Eq(pfOut+r.RouterFee+routerPendPF[out]+r.ProtocolFee+pendingPF[out], BalanceOf(out, ProtocolFeeAddr))
+		Eq(pfOut+r.RouterFee+routerPendPF[out]+r.ExecutionFee+pendingPF[out], BalanceOf(out, ProtocolFeeAddr))
 		Eq(escrowOut+executedOut-pendingPF[out], Escrow(out))
 		pendingPF[out] = 0
 		routerPendPF[out] = 0
 	}
 
-	Eq(pendingPF[out], dca.GetPendingProtocolFeeAmount(out))
+	Eq(pendingPF[out], dca.GetPendingExecutionFeeAmount(out))
 
 	scheduled := g.Next
 	g.Round++
@@ -208,7 +205,7 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 
 	CheckAll()
 	Info("round", "group", Label(groupID), "round", g.Round, "executor", executor, "amountIn", executedIn,
-		"swapOut", r.SwapOut, "routerFee", r.RouterFee, "executionFee", r.ExecutionFee, "protocolFee", r.ProtocolFee,
+		"swapOut", r.SwapOut, "routerFee", r.RouterFee, "executionFee", r.ExecutionFee,
 		"orderOut", executedOut, "next", g.Next)
 	PrintEscrow()
 

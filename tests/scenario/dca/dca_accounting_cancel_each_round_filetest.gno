@@ -23,8 +23,7 @@ var groupID = h.FooBar(h.Minute)
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetExecutionFeeRate(0, cur, 10)
-	h.SetProtocolFeeRate(0, cur, 150)
+	h.SetExecutionFeeRate(0, cur, 150)
 
 	println("[SCENARIO] 1. Seven 6-round orders; one is cancelled before any round")
 
@@ -118,66 +117,65 @@ func main(cur realm) {
 
 // Output:
 // [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=10
-// [INFO] config protocolFeeRate=150
+// [INFO] config executionFeeRate=150
 // [SCENARIO] 1. Seven 6-round orders; one is cancelled before any round
 // [INFO] create order=1 owner=user0 group=FOO>BAR:60:0 amountPerExecution=1200 rounds=1-6 deposit=7200 next=1234567920
 // [INFO] log order=1 logs=[1-3 4-6]
-// [INFO] escrow FOO=7200 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=7200 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=2 owner=user1 group=FOO>BAR:60:0 amountPerExecution=1511 rounds=1-6 deposit=9066 next=1234567920
 // [INFO] log order=2 logs=[1-3 4-6]
-// [INFO] escrow FOO=16266 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=16266 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=3 owner=user2 group=FOO>BAR:60:0 amountPerExecution=1822 rounds=1-6 deposit=10932 next=1234567920
 // [INFO] log order=3 logs=[1-3 4-6]
-// [INFO] escrow FOO=27198 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=27198 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=4 owner=user3 group=FOO>BAR:60:0 amountPerExecution=2133 rounds=1-6 deposit=12798 next=1234567920
 // [INFO] log order=4 logs=[1-3 4-6]
-// [INFO] escrow FOO=39996 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=39996 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=5 owner=user4 group=FOO>BAR:60:0 amountPerExecution=2444 rounds=1-6 deposit=14664 next=1234567920
 // [INFO] log order=5 logs=[1-3 4-6]
-// [INFO] escrow FOO=54660 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=54660 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=6 owner=user5 group=FOO>BAR:60:0 amountPerExecution=2755 rounds=1-6 deposit=16530 next=1234567920
 // [INFO] log order=6 logs=[1-3 4-6]
-// [INFO] escrow FOO=71190 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=71190 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=7 owner=user6 group=FOO>BAR:60:0 amountPerExecution=3066 rounds=1-6 deposit=18396 next=1234567920
 // [INFO] log order=7 logs=[1-3 4-6]
-// [INFO] escrow FOO=89586 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=89586 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] cancel order=1 owner=user0 refund=7200 paid=0 claimedAmount=0
-// [INFO] escrow FOO=82386 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=82386 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] order 1 refund 7200
 // [SCENARIO] 2. Each round executes, then the next order is cancelled
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=13731 swapOut=13696 routerFee=20 executionFee=13 protocolFee=205 orderOut=13478 next=1234567980
-// [INFO] escrow FOO=68655 BAR=13478 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=2 owner=user1 refund=7555 paid=1483 claimedAmount=1483
-// [INFO] escrow FOO=61100 BAR=11995 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 1 order 2 refund 7555 claimed 1483 group orderAmount 12220
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=12220 swapOut=12175 routerFee=18 executionFee=12 protocolFee=182 orderOut=11981 next=1234568040
-// [INFO] escrow FOO=48880 BAR=23976 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=3 owner=user2 refund=7288 paid=3574 claimedAmount=3574
-// [INFO] escrow FOO=41592 BAR=20402 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 2 order 3 refund 7288 claimed 3574 group orderAmount 10398
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=10398 swapOut=10351 routerFee=15 executionFee=10 protocolFee=155 orderOut=10186 next=1234568100
-// [INFO] escrow FOO=31194 BAR=30588 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=4 owner=user3 refund=6399 paid=6274 claimedAmount=6274
-// [INFO] escrow FOO=24795 BAR=24314 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 3 order 4 refund 6399 claimed 6274 group orderAmount 8265
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=8265 swapOut=8221 routerFee=12 executionFee=8 protocolFee=123 orderOut=8090 next=1234568160
-// [INFO] escrow FOO=16530 BAR=32404 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=5 owner=user4 refund=4888 paid=9581 claimedAmount=9581
-// [INFO] escrow FOO=11642 BAR=22823 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 4 order 5 refund 4888 claimed 9581 group orderAmount 5821
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=5821 swapOut=5788 routerFee=8 executionFee=5 protocolFee=86 orderOut=5697 next=1234568220
-// [INFO] escrow FOO=5821 BAR=28520 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=6 owner=user5 refund=2755 paid=13497 claimedAmount=13497
-// [INFO] escrow FOO=3066 BAR=15023 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 5 order 6 refund 2755 claimed 13497 group orderAmount 3066
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=13731 swapOut=13696 routerFee=20 executionFee=205 orderOut=13491 next=1234567980
+// [INFO] escrow FOO=68655 BAR=13491 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=2 owner=user1 refund=7555 paid=1484 claimedAmount=1484
+// [INFO] escrow FOO=61100 BAR=12007 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 1 order 2 refund 7555 claimed 1484 group orderAmount 12220
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=12220 swapOut=12175 routerFee=18 executionFee=182 orderOut=11993 next=1234568040
+// [INFO] escrow FOO=48880 BAR=24000 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=3 owner=user2 refund=7288 paid=3578 claimedAmount=3578
+// [INFO] escrow FOO=41592 BAR=20422 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 2 order 3 refund 7288 claimed 3578 group orderAmount 10398
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=10398 swapOut=10351 routerFee=15 executionFee=155 orderOut=10196 next=1234568100
+// [INFO] escrow FOO=31194 BAR=30618 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=4 owner=user3 refund=6399 paid=6280 claimedAmount=6280
+// [INFO] escrow FOO=24795 BAR=24338 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 3 order 4 refund 6399 claimed 6280 group orderAmount 8265
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=8265 swapOut=8221 routerFee=12 executionFee=123 orderOut=8098 next=1234568160
+// [INFO] escrow FOO=16530 BAR=32436 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=5 owner=user4 refund=4888 paid=9591 claimedAmount=9591
+// [INFO] escrow FOO=11642 BAR=22845 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 4 order 5 refund 4888 claimed 9591 group orderAmount 5821
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=5821 swapOut=5788 routerFee=8 executionFee=86 orderOut=5702 next=1234568220
+// [INFO] escrow FOO=5821 BAR=28547 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=6 owner=user5 refund=2755 paid=13510 claimedAmount=13510
+// [INFO] escrow FOO=3066 BAR=15037 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 5 order 6 refund 2755 claimed 13510 group orderAmount 3066
 // [SCENARIO] 3. The last order runs to the end; cancelling it completes it with no refund
-// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=3066 swapOut=3047 routerFee=4 executionFee=3 protocolFee=45 orderOut=2999 next=1234568280
-// [INFO] escrow FOO=0 BAR=18022 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=7 owner=user6 refund=0 paid=18019 claimedAmount=18019
-// [INFO] escrow FOO=0 BAR=3 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=3066 swapOut=3047 routerFee=4 executionFee=45 orderOut=3002 next=1234568280
+// [INFO] escrow FOO=0 BAR=18039 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=7 owner=user6 refund=0 paid=18037 claimedAmount=18037
+// [INFO] escrow FOO=0 BAR=2 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-006]"
-// [INFO] order 7 refund 0 claimed 18019 pro-rata floor 18018
+// [INFO] order 7 refund 0 claimed 18037 pro-rata floor 18036
 // [SCENARIO] 4. Escrow: no FOO left, only rounding dust in BAR
-// [INFO] total out 52431 paid 52428 dust 3
+// [INFO] total out 52482 paid 52480 dust 2
 // [SCENARIO] done

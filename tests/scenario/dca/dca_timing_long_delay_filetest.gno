@@ -19,8 +19,7 @@ var groupID = h.FooBar(h.Minute)
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetExecutionFeeRate(0, cur, 30)
-	h.SetProtocolFeeRate(0, cur, 100)
+	h.SetExecutionFeeRate(0, cur, 100)
 
 	alice, bob := h.User("alice"), h.User("bob")
 	testing.SetRealm(alice)
@@ -85,34 +84,33 @@ func main(cur realm) {
 
 // Output:
 // [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=30
-// [INFO] config protocolFeeRate=100
+// [INFO] config executionFeeRate=100
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-5 deposit=5000 next=1234567920
 // [INFO] log order=1 logs=[1-3 4-5]
-// [INFO] escrow FOO=5000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=5000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=500 rounds=1-3 deposit=1500 next=1234567920
 // [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=6500 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=4 protocolFee=14 orderOut=1478 next=1234567980
-// [INFO] escrow FOO=5000 BAR=1478 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=6500 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=14 orderOut=1482 next=1234567980
+// [INFO] escrow FOO=5000 BAR=1482 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 1. 2.5 intervals late: one round of the normal size
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=4 protocolFee=14 orderOut=1478 next=1234568160
-// [INFO] escrow FOO=3500 BAR=2956 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=14 orderOut=1482 next=1234568160
+// [INFO] escrow FOO=3500 BAR=2964 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 // [SCENARIO] 2. Exactly two intervals late, on a slot
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=4 protocolFee=14 orderOut=1478 next=1234568340
-// [INFO] escrow FOO=2000 BAR=4434 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=14 orderOut=1482 next=1234568340
+// [INFO] escrow FOO=2000 BAR=4446 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 3. Ten intervals late
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=2 protocolFee=9 orderOut=986 next=1234569000
-// [INFO] escrow FOO=1000 BAR=5420 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=9 orderOut=988 next=1234569000
+// [INFO] escrow FOO=1000 BAR=5434 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 // [SCENARIO] 4. A day late; the last round still sells only 1000
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=2 protocolFee=9 orderOut=986 next=1234655460
-// [INFO] escrow FOO=0 BAR=6406 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=9 orderOut=988 next=1234655460
+// [INFO] escrow FOO=0 BAR=6422 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 5. Claims: each order was paid for its rounds only
-// [INFO] claim order=1 owner=alice paid=4927 claimedAmount=4927 debtX128=1676911504186384747947510065423753746052 status=completed
-// [INFO] escrow FOO=0 BAR=1479 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] claim order=2 owner=bob paid=1477 claimedAmount=1477 debtX128=1005874676618294097997735339568306833062 status=completed
-// [INFO] escrow FOO=0 BAR=2 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] alice paid 4927 bob paid 1477 dust 2
+// [INFO] claim order=1 owner=alice paid=4939 claimedAmount=4939 debtX128=1680994892589436009509070560712934964590 status=completed
+// [INFO] escrow FOO=0 BAR=1483 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] claim order=2 owner=bob paid=1481 claimedAmount=1481 debtX128=1008596935553661605705442336427760978754 status=completed
+// [INFO] escrow FOO=0 BAR=2 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] alice paid 4939 bob paid 1481 dust 2
 // [SCENARIO] done

@@ -19,11 +19,11 @@ import (
 //
 //	[INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000
 //	[INFO] log order=1 logs=[1-3]
-//	[INFO] round group=FOO>BAR:60:0 round=1 amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568040
+//	[INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568040
 //	[INFO] claim order=1 owner=alice paid=995 claimedAmount=995 debtX128=... status=active
 //	[INFO] cancel order=1 refund=2000 paid=0
 //	[INFO] page group=FOO>BAR:60:0 after=0 max=10 claimed=2 next=0
-//	[INFO] escrow FOO=2000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
+//	[INFO] escrow FOO=2000 BAR=996 pendingExecutionFee=FOO:0,BAR:0
 //	[INFO] config executionFeeRate=30
 //	[EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 //
@@ -95,11 +95,11 @@ func format(v any) string {
 	}
 }
 
-// PrintEscrow prints the DCA realm's balances and pending protocol fees.
+// PrintEscrow prints the DCA realm's balances and pending execution fees.
 func PrintEscrow() {
-	Info("escrow", "FOO", Escrow(FooPath), "BAR", Escrow(BarPath), "pendingProtocolFee",
-		"FOO:"+strconv.FormatInt(dca.GetPendingProtocolFeeAmount(FooPath), 10)+
-			",BAR:"+strconv.FormatInt(dca.GetPendingProtocolFeeAmount(BarPath), 10))
+	Info("escrow", "FOO", Escrow(FooPath), "BAR", Escrow(BarPath), "pendingExecutionFee",
+		"FOO:"+strconv.FormatInt(dca.GetPendingExecutionFeeAmount(FooPath), 10)+
+			",BAR:"+strconv.FormatInt(dca.GetPendingExecutionFeeAmount(BarPath), 10))
 }
 
 // PrintLogs prints an order's unreleased execution logs as round ranges.

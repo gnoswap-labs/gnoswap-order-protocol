@@ -17,13 +17,6 @@ func SetExecutionFeeRate(_ int, rlm realm, rate int64) {
 	Info("config", "executionFeeRate", rate)
 }
 
-func SetProtocolFeeRate(_ int, rlm realm, rate int64) {
-	dca.SetProtocolFeeRate(cross(rlm), rate)
-	protocolRate = rate
-	Eq(rate, Config().ProtocolFeeRate())
-	Info("config", "protocolFeeRate", rate)
-}
-
 func SetMinExecutionGapRate(_ int, rlm realm, rate int64) {
 	dca.SetMinExecutionGapRate(cross(rlm), rate)
 	gapRate = rate
@@ -39,7 +32,7 @@ func SetMaxClaimBatchSize(_ int, rlm realm, size int64) {
 }
 
 // SetProtocolFeeHalted switches GnoSwap's protocol fee collection halt.
-// While it is on, the DCA protocol fee and the router fee stay pending.
+// While it is on, the DCA execution fee and the router fee stay pending.
 func SetProtocolFeeHalted(_ int, rlm realm, halted bool) {
 	gshalt.SetOperationStatus(cross(rlm), gshalt.OpTypeProtocolFee, halted)
 	pfHalted = halted

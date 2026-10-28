@@ -25,7 +25,7 @@ var groupID = h.FooBar(h.Minute)
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetProtocolFeeRate(0, cur, 100)
+	h.SetExecutionFeeRate(0, cur, 100)
 
 	alice, bob, carol := h.User("alice"), h.User("bob"), h.User("carol")
 	testing.SetRealm(alice)
@@ -84,32 +84,32 @@ func main(cur realm) {
 
 // Output:
 // [INFO] keeper granted=keeper
-// [INFO] config protocolFeeRate=100
+// [INFO] config executionFeeRate=100
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=200000 rounds=1-4 deposit=800000 next=1234567920
 // [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=800000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=800000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 1. Negative inputs are rejected before any write
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
 // [SCENARIO] 2. A join between quote and inclusion: the floor scales up
 // [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=100000 rounds=1-3 deposit=300000 next=1234567920
 // [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=1100000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=300000 swapOut=295909 routerFee=444 executionFee=443 protocolFee=2959 orderOut=292507 next=1234567980
-// [INFO] escrow FOO=800000 BAR=292507 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=1100000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=300000 swapOut=295909 routerFee=444 executionFee=2959 orderOut=292950 next=1234567980
+// [INFO] escrow FOO=800000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] quoted 198043 for 200000; floor 196062 scaled 294093 real 295909 for 300000
 // [SCENARIO] 3. A cancel between quote and inclusion: the exact larger-round quote scales down
 // [INFO] create order=3 owner=carol group=FOO>BAR:60:0 amountPerExecution=150000 rounds=2-3 deposit=300000 next=1234567980
 // [INFO] log order=3 logs=[2-3]
-// [INFO] escrow FOO=1100000 BAR=292507 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=1100000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] cancel order=3 owner=carol refund=300000 paid=0 claimedAmount=0
-// [INFO] escrow FOO=800000 BAR=292507 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=300000 swapOut=289088 routerFee=434 executionFee=433 protocolFee=2890 orderOut=285765 next=1234568040
-// [INFO] escrow FOO=500000 BAR=578272 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=800000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=300000 swapOut=289088 routerFee=434 executionFee=2890 orderOut=286198 next=1234568040
+// [INFO] escrow FOO=500000 BAR=579148 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] quoted 431148 for 450000; scaled 287432 real 289088 for 300000
 // [SCENARIO] 4. The exact quote for the same input passes; expectedAmountIn 0 disables scaling
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=300000 swapOut=282500 routerFee=424 executionFee=423 protocolFee=2825 orderOut=279252 next=1234568100
-// [INFO] escrow FOO=200000 BAR=857524 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=200000 swapOut=184784 routerFee=277 executionFee=277 protocolFee=1847 orderOut=182660 next=1234568160
-// [INFO] escrow FOO=0 BAR=1040184 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=300000 swapOut=282500 routerFee=424 executionFee=2825 orderOut=279675 next=1234568100
+// [INFO] escrow FOO=200000 BAR=858823 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=200000 swapOut=184784 routerFee=277 executionFee=1847 orderOut=182937 next=1234568160
+// [INFO] escrow FOO=0 BAR=1041760 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] done

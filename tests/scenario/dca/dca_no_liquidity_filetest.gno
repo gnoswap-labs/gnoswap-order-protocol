@@ -85,16 +85,16 @@ func main(cur realm) {
 // [INFO] config executionFeeRate=30
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=50000 rounds=1-3 deposit=150000 next=1234567920
 // [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=150000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=150000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-026] no eligible pool"
 // [SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-026]"
-// [INFO] thin quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","protocolFeeRate":"15","expectedProtocolFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
+// [INFO] thin quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
 // [SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=50000 swapOut=49664 routerFee=74 executionFee=148 protocolFee=74 orderOut=49442 next=1234567980
-// [INFO] escrow FOO=100000 BAR=49442 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=50000 swapOut=49443 routerFee=74 executionFee=148 protocolFee=74 orderOut=49221 next=1234568040
-// [INFO] escrow FOO=50000 BAR=98663 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=1 owner=alice refund=50000 paid=98662 claimedAmount=98662
-// [INFO] escrow FOO=0 BAR=1 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=50000 swapOut=49664 routerFee=74 executionFee=148 orderOut=49516 next=1234567980
+// [INFO] escrow FOO=100000 BAR=49516 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=50000 swapOut=49443 routerFee=74 executionFee=148 orderOut=49295 next=1234568040
+// [INFO] escrow FOO=50000 BAR=98811 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=1 owner=alice refund=50000 paid=98810 claimedAmount=98810
+// [INFO] escrow FOO=0 BAR=1 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] done

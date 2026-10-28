@@ -47,13 +47,12 @@ var (
 	orders    = map[uint64]*Order{}
 	orderList = []*Order{}
 
-	pendingPF           = map[string]int64{} // DCA pending protocol fee by token
+	pendingPF           = map[string]int64{} // DCA pending execution fee by token
 	routerPendPF        = map[string]int64{} // router pending fee by token
 	paid                = map[string]int64{} // output paid to owners by token
 	pfHalted            = false
 	tokens              = []string{FooPath, BarPath}
-	executionRate int64 = 15 // the deployment defaults
-	protocolRate  int64 = 15
+	executionRate int64 = 15 // the deployment default
 	gapRate       int64 = 5000
 	maxClaimBatch int64 = 50
 	q128                = u256.Zero().Lsh(u256.One(), 128)
@@ -82,8 +81,8 @@ func OrderOf(orderID uint64) *Order {
 	return o
 }
 
-// PendingProtocolFee returns the modeled DCA pending protocol fee of a token.
-func PendingProtocolFee(token string) int64 { return pendingPF[token] }
+// PendingExecutionFee returns the modeled DCA pending execution fee of a token.
+func PendingExecutionFee(token string) int64 { return pendingPF[token] }
 
 // RouterPendingFee returns the modeled router pending fee of a token.
 func RouterPendingFee(token string) int64 { return routerPendPF[token] }

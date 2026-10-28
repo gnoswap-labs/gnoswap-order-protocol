@@ -4,7 +4,7 @@
 // (gno.land/r/gnoswap/order/dca/impl/testonly, delegating to the v0 logic)
 // registers with the proxy. Only admin can switch to it; an unknown path and
 // a switch while the execution lock is held are rejected. After the switch
-// every stored item (orders, execution logs, groups, pending protocol
+// every stored item (orders, execution logs, groups, pending execution
 // fees, config, indexes) reads back unchanged, and orders can be
 // created, executed, claimed, and cancelled with exact amounts; switching
 // back to v0 works the same way.
@@ -38,8 +38,7 @@ func main(cur realm) {
 	h.Eq(v0Path, dca.GetImplementationPackagePath())
 
 	println("[SCENARIO] 1. Build state under v0: config, two groups, logs, pending fees")
-	h.SetExecutionFeeRate(0, cur, 20)
-	h.SetProtocolFeeRate(0, cur, 100)
+	h.SetExecutionFeeRate(0, cur, 100)
 	h.SetMinExecutionGapRate(0, cur, 4000)
 	h.SetMaxClaimBatchSize(0, cur, 20)
 	dca.AddAllowedInterval(cross(cur), 120)
@@ -73,11 +72,11 @@ func main(cur realm) {
 	h.SkipToNext(minuteID)
 	testing.SetRealm(h.KeeperRealm)
 	h.Execute(0, cur, minuteID)
-	h.Ok(dca.GetPendingProtocolFeeAmount(h.BarPath) > 0, "pending protocol fee")
+	h.Ok(dca.GetPendingExecutionFeeAmount(h.BarPath) > 0, "pending execution fee")
 
 	before := snapshot()
 	h.Ok(!strings.Contains(before, "%!"), before)
-	println("[INFO] pending protocol fee", h.PendingProtocolFee(h.BarPath))
+	println("[INFO] pending execution fee", h.PendingExecutionFee(h.BarPath))
 
 	println("[SCENARIO] 2. Only admin upgrades; unknown paths are rejected")
 	testing.SetRealm(alice)
@@ -99,8 +98,8 @@ func main(cur realm) {
 	h.SetProtocolFeeHalted(0, cur, false)
 	testing.SetRealm(h.KeeperRealm)
 	h.SkipToNext(minuteID)
-	h.Execute(0, cur, minuteID) // forwards the pending protocol fee too
-	h.Eq(int64(0), dca.GetPendingProtocolFeeAmount(h.BarPath))
+	h.Execute(0, cur, minuteID) // forwards the pending execution fee too
+	h.Eq(int64(0), dca.GetPendingExecutionFeeAmount(h.BarPath))
 	h.SkipToNext(twoMinID)
 	h.Execute(0, cur, twoMinID)
 
@@ -116,7 +115,7 @@ func main(cur realm) {
 
 	testing.SetRealm(h.AdminRealm)
 	h.SetMaxClaimBatchSize(0, cur, 30)
-	h.SetProtocolFeeRate(0, cur, 250)
+	h.SetExecutionFeeRate(0, cur, 250)
 	testing.SetRealm(h.KeeperRealm)
 	h.SkipToNext(minuteID)
 	h.Execute(0, cur, minuteID)
@@ -126,7 +125,7 @@ func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	dca.SetMaxClaimBatchSize(cross(cur), testonly.LockHook)
 	h.Aborts("[GNOSWAP-ORDER-DCA-021]", func() { dca.UpgradeImpl(cross(cur), v0Path) })
-	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.SetProtocolFeeRate(cross(cur), 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.SetExecutionFeeRate(cross(cur), 0) })
 	testing.SetRealm(dave)
 	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.Claim(cross(cur), daveOrder.ID) })
 	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.CancelOrder(cross(cur), daveOrder.ID) })
@@ -172,10 +171,10 @@ func main(cur realm) {
 // snapshot serializes everything the getters expose.
 func snapshot() string {
 	config := h.Config()
-	s := ufmt.Sprintf("config %d %d %d %d %d %d %s slotStep(day) %d\n", config.ExecutionFeeRate(),
-		config.ProtocolFeeRate(), config.MinAmountPerExecution(), config.MaxExecutionCount(),
+	s := ufmt.Sprintf("config %d %d %d %d %d %s slotStep(day) %d\n", config.ExecutionFeeRate(),
+		config.MinAmountPerExecution(), config.MaxExecutionCount(),
 		config.MinExecutionGapRate(), config.MaxClaimBatchSize(), h.JoinInt64s(config.AllowedIntervals()), config.SlotStep(h.Day))
-	s += ufmt.Sprintf("pending protocol %d\n", dca.GetPendingProtocolFeeAmount(h.BarPath))
+	s += ufmt.Sprintf("pending execution fee %d\n", dca.GetPendingExecutionFeeAmount(h.BarPath))
 	s += "groups " + h.GroupIDs(100) + "\n"
 	s += "due " + h.DueIDs(dca.GetExecutableGroups("", 100)) + "\n"
 
@@ -214,30 +213,29 @@ func snapshot() string {
 // Output:
 // [INFO] keeper granted=keeper
 // [SCENARIO] 1. Build state under v0: config, two groups, logs, pending fees
-// [INFO] config executionFeeRate=20
-// [INFO] config protocolFeeRate=100
+// [INFO] config executionFeeRate=100
 // [INFO] config minExecutionGapRate=4000
 // [INFO] config maxClaimBatchSize=20
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-4 deposit=4000 next=1234567920
 // [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=4000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=4000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=2500 rounds=1-3 deposit=7500 next=1234567920
 // [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=11500 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=11500 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=3 owner=carol group=FOO>BAR:120:0 amountPerExecution=700 rounds=1-3 deposit=2100 next=1234567920
 // [INFO] log order=3 logs=[1-3]
-// [INFO] escrow FOO=13600 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=3500 swapOut=3492 routerFee=5 executionFee=6 protocolFee=34 orderOut=3452 next=1234567980
-// [INFO] escrow FOO=10100 BAR=3452 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:120:0 round=1 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=6 orderOut=690 next=1234568040
-// [INFO] escrow FOO=9400 BAR=4142 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=alice paid=986 claimedAmount=986 debtX128=335615637317451307393019755672703961698 status=active
+// [INFO] escrow FOO=13600 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=3500 swapOut=3492 routerFee=5 executionFee=34 orderOut=3458 next=1234567980
+// [INFO] escrow FOO=10100 BAR=3458 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:120:0 round=1 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=6 orderOut=691 next=1234568040
+// [INFO] escrow FOO=9400 BAR=4149 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] claim order=1 owner=alice paid=987 claimedAmount=987 debtX128=336198978517887201901814112142586992918 status=active
 // [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=9400 BAR=3156 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=9400 BAR=3162 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] halt protocolFee=true
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=3500 swapOut=3491 routerFee=5 executionFee=6 protocolFee=34 orderOut=3451 next=1234568040
-// [INFO] escrow FOO=5900 BAR=6641 pendingProtocolFee=FOO:0,BAR:34
-// [INFO] pending protocol fee 34
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=3500 swapOut=3491 routerFee=5 executionFee=34 orderOut=3457 next=1234568040
+// [INFO] escrow FOO=5900 BAR=6653 pendingExecutionFee=FOO:0,BAR:34
+// [INFO] pending execution fee 34
 // [SCENARIO] 2. Only admin upgrades; unknown paths are rejected
 // [EXPECT] abort contains="unauthorized"
 // [EXPECT] abort contains="initializer not found"
@@ -245,26 +243,26 @@ func snapshot() string {
 // [SCENARIO] 3. Admin upgrades to testonly; all stored data reads back unchanged
 // [SCENARIO] 4. Under testonly: rounds, claims, cancels, new orders, fees all exact
 // [INFO] halt protocolFee=false
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=3500 swapOut=3490 routerFee=5 executionFee=6 protocolFee=34 orderOut=3450 next=1234568100
-// [INFO] escrow FOO=2400 BAR=10057 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:120:0 round=2 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=6 orderOut=690 next=1234568160
-// [INFO] escrow FOO=1700 BAR=10747 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=3500 swapOut=3490 routerFee=5 executionFee=34 orderOut=3456 next=1234568100
+// [INFO] escrow FOO=2400 BAR=10075 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:120:0 round=2 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=6 orderOut=691 next=1234568160
+// [INFO] escrow FOO=1700 BAR=10766 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=4 owner=dave group=FOO>BAR:60:0 amountPerExecution=333 rounds=4-5 deposit=666 next=1234568100
 // [INFO] log order=4 logs=[4-5]
-// [INFO] escrow FOO=2366 BAR=10747 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] claim order=2 owner=bob paid=7394 claimedAmount=7394 debtX128=1006555241352135974924662088783170369485 status=completed
-// [INFO] escrow FOO=2366 BAR=3353 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=3 owner=carol refund=700 paid=1379 claimedAmount=1379
-// [INFO] escrow FOO=1666 BAR=1974 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=2366 BAR=10766 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] claim order=2 owner=bob paid=7407 claimedAmount=7407 debtX128=1008305264953443658451045158192819463144 status=completed
+// [INFO] escrow FOO=2366 BAR=3359 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=3 owner=carol refund=700 paid=1381 claimedAmount=1381
+// [INFO] escrow FOO=1666 BAR=1978 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] config maxClaimBatchSize=30
-// [INFO] config protocolFeeRate=250
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1333 swapOut=1329 routerFee=1 executionFee=2 protocolFee=33 orderOut=1294 next=1234568160
-// [INFO] escrow FOO=333 BAR=3268 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] config executionFeeRate=250
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1333 swapOut=1329 routerFee=1 executionFee=33 orderOut=1296 next=1234568160
+// [INFO] escrow FOO=333 BAR=3274 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
-// [INFO] pay order=1 owner=alice paid=2942 claimedAmount=3928 debtX128=1336881860103594618376730162314084147147 status=completed
-// [INFO] pay order=4 owner=dave paid=323 claimedAmount=323 debtX128=1336881860103594618376730162314084147147 status=active
+// [INFO] pay order=1 owner=alice paid=2947 claimedAmount=3934 debtX128=1339142434893080754211385361667366801513 status=completed
+// [INFO] pay order=4 owner=dave paid=323 claimedAmount=323 debtX128=1339142434893080754211385361667366801513 status=active
 // [INFO] log order=4 logs=[4-5]
-// [INFO] escrow FOO=333 BAR=3 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=333 BAR=4 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 5. The execution lock blocks UpgradeImpl (021) and entry points (017)
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-021]"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
@@ -274,10 +272,10 @@ func snapshot() string {
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
 // [SCENARIO] 6. Roll back to v0: data unchanged, orders keep working
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=333 swapOut=331 routerFee=0 executionFee=0 protocolFee=8 orderOut=323 next=1234568220
-// [INFO] escrow FOO=0 BAR=326 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=333 swapOut=331 routerFee=0 executionFee=8 orderOut=323 next=1234568220
+// [INFO] escrow FOO=0 BAR=327 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=1 claimed=1 next=0
-// [INFO] pay order=4 owner=dave paid=322 claimedAmount=645 debtX128=1666945537327207602456820247000153613514 status=completed
-// [INFO] escrow FOO=0 BAR=4 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] total paid 13346 dust 4
+// [INFO] pay order=4 owner=dave paid=322 claimedAmount=645 debtX128=1669206112116693738291475446353436267880 status=completed
+// [INFO] escrow FOO=0 BAR=5 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] total paid 13367 dust 5
 // [SCENARIO] done

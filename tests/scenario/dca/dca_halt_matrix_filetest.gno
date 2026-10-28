@@ -32,8 +32,7 @@ var (
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetExecutionFeeRate(0, cur, 30)
-	h.SetProtocolFeeRate(0, cur, 100)
+	h.SetExecutionFeeRate(0, cur, 100)
 
 	for i := 0; i < 12; i++ {
 		users = append(users, h.User(ufmt.Sprintf("user%d", i)))
@@ -204,44 +203,43 @@ func runAllowed(cur realm, op string) {
 
 // Output:
 // [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=30
-// [INFO] config protocolFeeRate=100
+// [INFO] config executionFeeRate=100
 // [INFO] create order=1 owner=user0 group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-6 deposit=6000 next=1234567920
 // [INFO] log order=1 logs=[1-3 4-6]
-// [INFO] escrow FOO=6000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=6000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=2 owner=user1 group=FOO>BAR:60:0 amountPerExecution=1101 rounds=1-6 deposit=6606 next=1234567920
 // [INFO] log order=2 logs=[1-3 4-6]
-// [INFO] escrow FOO=12606 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=12606 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=3 owner=user2 group=FOO>BAR:60:0 amountPerExecution=1202 rounds=1-6 deposit=7212 next=1234567920
 // [INFO] log order=3 logs=[1-3 4-6]
-// [INFO] escrow FOO=19818 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=19818 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] create order=4 owner=user3 group=FOO>BAR:60:0 amountPerExecution=1303 rounds=1-6 deposit=7818 next=1234567920
 // [INFO] log order=4 logs=[1-3 4-6]
-// [INFO] escrow FOO=27636 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=4606 swapOut=4596 routerFee=6 executionFee=13 protocolFee=45 orderOut=4538 next=1234567980
-// [INFO] escrow FOO=23030 BAR=4538 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=27636 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=4606 swapOut=4596 routerFee=6 executionFee=45 orderOut=4551 next=1234567980
+// [INFO] escrow FOO=23030 BAR=4551 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 1. halt dca/execute blocks [execute]
 // [INFO] create order=5 owner=user4 group=FOO>BAR:60:0 amountPerExecution=1404 rounds=2-7 deposit=8424 next=1234567980
 // [INFO] log order=5 logs=[2-4 5-7]
-// [INFO] escrow FOO=31454 BAR=4538 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=31454 BAR=4551 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
-// [INFO] claim order=1 owner=user0 paid=985 claimedAmount=985 debtX128=335258658507863384106989571976848489706 status=active
+// [INFO] claim order=1 owner=user0 paid=988 claimedAmount=988 debtX128=336219073351539502219239652284406671805 status=active
 // [INFO] log order=1 logs=[1-3 4-6]
-// [INFO] escrow FOO=31454 BAR=3553 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=1 owner=user0 refund=5000 paid=0 claimedAmount=985
-// [INFO] escrow FOO=26454 BAR=3553 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=31454 BAR=3563 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=1 owner=user0 refund=5000 paid=0 claimedAmount=988
+// [INFO] escrow FOO=26454 BAR=3563 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=50 examined=4 claimed=3 next=0
-// [INFO] pay order=2 owner=user1 paid=1084 claimedAmount=1084 debtX128=335258658507863384106989571976848489706 status=active
+// [INFO] pay order=2 owner=user1 paid=1087 claimedAmount=1087 debtX128=336219073351539502219239652284406671805 status=active
 // [INFO] log order=2 logs=[1-3 4-6]
-// [INFO] pay order=3 owner=user2 paid=1184 claimedAmount=1184 debtX128=335258658507863384106989571976848489706 status=active
+// [INFO] pay order=3 owner=user2 paid=1187 claimedAmount=1187 debtX128=336219073351539502219239652284406671805 status=active
 // [INFO] log order=3 logs=[1-3 4-6]
-// [INFO] pay order=4 owner=user3 paid=1283 claimedAmount=1283 debtX128=335258658507863384106989571976848489706 status=active
+// [INFO] pay order=4 owner=user3 paid=1287 claimedAmount=1287 debtX128=336219073351539502219239652284406671805 status=active
 // [INFO] log order=4 logs=[1-3 4-6]
 // [INFO] log order=5 logs=[2-4 5-7]
-// [INFO] escrow FOO=26454 BAR=2 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=26454 BAR=2 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] round 1 active orders 4 escrow FOO 26454 BAR 2
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=5010 swapOut=4997 routerFee=7 executionFee=14 protocolFee=49 orderOut=4934 next=1234568040
-// [INFO] escrow FOO=21444 BAR=4936 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=5010 swapOut=4997 routerFee=7 executionFee=49 orderOut=4948 next=1234568040
+// [INFO] escrow FOO=21444 BAR=4950 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 // [SCENARIO] 2. halt dca/withdraw blocks [create,execute,claim,cancel,claimGroup]
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
@@ -249,32 +247,32 @@ func runAllowed(cur realm, op string) {
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [INFO] round 2 active orders 4 escrow FOO 21444 BAR 4936
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=5010 swapOut=4995 routerFee=7 executionFee=14 protocolFee=49 orderOut=4932 next=1234568100
-// [INFO] escrow FOO=16434 BAR=9868 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round 2 active orders 4 escrow FOO 21444 BAR 4950
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=5010 swapOut=4995 routerFee=7 executionFee=49 orderOut=4946 next=1234568100
+// [INFO] escrow FOO=16434 BAR=9896 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 // [SCENARIO] 3. halt all/execute blocks [execute]
 // [INFO] create order=6 owner=user5 group=FOO>BAR:60:0 amountPerExecution=1505 rounds=4-9 deposit=9030 next=1234568100
 // [INFO] log order=6 logs=[4-6 7-9]
-// [INFO] escrow FOO=25464 BAR=9868 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=25464 BAR=9896 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
-// [INFO] claim order=2 owner=user1 paid=2168 claimedAmount=3252 debtX128=1005363615003268350280573180144877466596 status=active
+// [INFO] claim order=2 owner=user1 paid=2174 claimedAmount=3261 debtX128=1008225807546303006711580643487982457063 status=active
 // [INFO] log order=2 logs=[4-6]
-// [INFO] escrow FOO=25464 BAR=7700 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=2 owner=user1 refund=3303 paid=0 claimedAmount=3252
-// [INFO] escrow FOO=22161 BAR=7700 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=25464 BAR=7722 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=2 owner=user1 refund=3303 paid=0 claimedAmount=3261
+// [INFO] escrow FOO=22161 BAR=7722 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=50 examined=4 claimed=3 next=0
-// [INFO] pay order=3 owner=user2 paid=2367 claimedAmount=3551 debtX128=1005363615003268350280573180144877466596 status=active
+// [INFO] pay order=3 owner=user2 paid=2373 claimedAmount=3560 debtX128=1008225807546303006711580643487982457063 status=active
 // [INFO] log order=3 logs=[4-6]
-// [INFO] pay order=4 owner=user3 paid=2565 claimedAmount=3848 debtX128=1005363615003268350280573180144877466596 status=active
+// [INFO] pay order=4 owner=user3 paid=2573 claimedAmount=3860 debtX128=1008225807546303006711580643487982457063 status=active
 // [INFO] log order=4 logs=[4-6]
-// [INFO] pay order=5 owner=user4 paid=2764 claimedAmount=2764 debtX128=1005363615003268350280573180144877466596 status=active
+// [INFO] pay order=5 owner=user4 paid=2772 claimedAmount=2772 debtX128=1008225807546303006711580643487982457063 status=active
 // [INFO] log order=5 logs=[2-4 5-7]
 // [INFO] log order=6 logs=[4-6 7-9]
-// [INFO] escrow FOO=22161 BAR=4 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=22161 BAR=4 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] round 3 active orders 4 escrow FOO 22161 BAR 4
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=5414 swapOut=5395 routerFee=8 executionFee=16 protocolFee=53 orderOut=5326 next=1234568160
-// [INFO] escrow FOO=16747 BAR=5330 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=5414 swapOut=5395 routerFee=8 executionFee=53 orderOut=5342 next=1234568160
+// [INFO] escrow FOO=16747 BAR=5346 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 // [SCENARIO] 4. halt all/withdraw blocks [create,execute,claim,cancel,claimGroup]
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
@@ -282,60 +280,60 @@ func runAllowed(cur realm, op string) {
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [INFO] round 4 active orders 4 escrow FOO 16747 BAR 5330
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=5414 swapOut=5393 routerFee=8 executionFee=16 protocolFee=53 orderOut=5324 next=1234568220
-// [INFO] escrow FOO=11333 BAR=10654 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round 4 active orders 4 escrow FOO 16747 BAR 5346
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=5414 swapOut=5393 routerFee=8 executionFee=53 orderOut=5340 next=1234568220
+// [INFO] escrow FOO=11333 BAR=10686 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 // [SCENARIO] 5. halt limit/execute blocks []
 // [INFO] create order=7 owner=user6 group=FOO>BAR:60:0 amountPerExecution=1606 rounds=6-11 deposit=9636 next=1234568220
 // [INFO] log order=7 logs=[6-8 9-11]
-// [INFO] escrow FOO=20969 BAR=10654 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=7020 swapOut=6990 routerFee=10 executionFee=20 protocolFee=69 orderOut=6901 next=1234568280
-// [INFO] escrow FOO=13949 BAR=17555 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] claim order=3 owner=user2 paid=3546 claimedAmount=7097 debtX128=2009254686556794822983751874443070153547 status=completed
-// [INFO] escrow FOO=13949 BAR=14009 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=4 owner=user3 refund=0 paid=3844 claimedAmount=7692
-// [INFO] escrow FOO=13949 BAR=10165 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=20969 BAR=10686 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=7020 swapOut=6990 routerFee=10 executionFee=69 orderOut=6921 next=1234568280
+// [INFO] escrow FOO=13949 BAR=17607 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] claim order=3 owner=user2 paid=3556 claimedAmount=7116 debtX128=2015097618219662276343483397975864434125 status=completed
+// [INFO] escrow FOO=13949 BAR=14051 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=4 owner=user3 refund=0 paid=3855 claimedAmount=7715
+// [INFO] escrow FOO=13949 BAR=10196 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=50 examined=3 claimed=3 next=0
-// [INFO] pay order=5 owner=user4 paid=4142 claimedAmount=6906 debtX128=2009254686556794822983751874443070153547 status=active
+// [INFO] pay order=5 owner=user4 paid=4154 claimedAmount=6926 debtX128=2015097618219662276343483397975864434125 status=active
 // [INFO] log order=5 logs=[5-7]
-// [INFO] pay order=6 owner=user5 paid=4440 claimedAmount=4440 debtX128=2009254686556794822983751874443070153547 status=active
+// [INFO] pay order=6 owner=user5 paid=4453 claimedAmount=4453 debtX128=2015097618219662276343483397975864434125 status=active
 // [INFO] log order=6 logs=[7-9]
-// [INFO] pay order=7 owner=user6 paid=1578 claimedAmount=1578 debtX128=2009254686556794822983751874443070153547 status=active
+// [INFO] pay order=7 owner=user6 paid=1583 claimedAmount=1583 debtX128=2015097618219662276343483397975864434125 status=active
 // [INFO] log order=7 logs=[6-8 9-11]
-// [INFO] escrow FOO=13949 BAR=5 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 6 active orders 3 escrow FOO 13949 BAR 5
+// [INFO] escrow FOO=13949 BAR=6 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 6 active orders 3 escrow FOO 13949 BAR 6
 // [SCENARIO] 6. halt limit/withdraw blocks []
 // [INFO] create order=8 owner=user7 group=FOO>BAR:60:0 amountPerExecution=1707 rounds=7-12 deposit=10242 next=1234568280
 // [INFO] log order=8 logs=[7-9 10-12]
-// [INFO] escrow FOO=24191 BAR=5 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=7 executor=keeper amountIn=6222 swapOut=6191 routerFee=9 executionFee=18 protocolFee=61 orderOut=6112 next=1234568340
-// [INFO] escrow FOO=17969 BAR=6117 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] claim order=5 owner=user4 paid=1379 claimedAmount=8285 debtX128=2343521132493917273753302758503334908998 status=completed
-// [INFO] escrow FOO=17969 BAR=4738 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] cancel order=6 owner=user5 refund=3010 paid=1478 claimedAmount=5918
-// [INFO] escrow FOO=14959 BAR=3260 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=24191 BAR=6 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=7 executor=keeper amountIn=6222 swapOut=6191 routerFee=9 executionFee=61 orderOut=6130 next=1234568340
+// [INFO] escrow FOO=17969 BAR=6136 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] claim order=5 owner=user4 paid=1383 claimedAmount=8309 debtX128=2350348487590500074644750891315102482377 status=completed
+// [INFO] escrow FOO=17969 BAR=4753 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] cancel order=6 owner=user5 refund=3010 paid=1482 claimedAmount=5935
+// [INFO] escrow FOO=14959 BAR=3271 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=50 examined=2 claimed=2 next=0
-// [INFO] pay order=7 owner=user6 paid=1577 claimedAmount=3155 debtX128=2343521132493917273753302758503334908998 status=active
+// [INFO] pay order=7 owner=user6 paid=1582 claimedAmount=3165 debtX128=2350348487590500074644750891315102482377 status=active
 // [INFO] log order=7 logs=[6-8 9-11]
-// [INFO] pay order=8 owner=user7 paid=1676 claimedAmount=1676 debtX128=2343521132493917273753302758503334908998 status=active
+// [INFO] pay order=8 owner=user7 paid=1681 claimedAmount=1681 debtX128=2350348487590500074644750891315102482377 status=active
 // [INFO] log order=8 logs=[7-9 10-12]
-// [INFO] escrow FOO=14959 BAR=7 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round 7 active orders 2 escrow FOO 14959 BAR 7
+// [INFO] escrow FOO=14959 BAR=8 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round 7 active orders 2 escrow FOO 14959 BAR 8
 // [SCENARIO] 7. Settle everything after the halts
-// [INFO] round group=FOO>BAR:60:0 round=8 executor=keeper amountIn=3313 swapOut=3296 routerFee=4 executionFee=9 protocolFee=32 orderOut=3255 next=1234568400
-// [INFO] escrow FOO=11646 BAR=3262 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=9 executor=keeper amountIn=3313 swapOut=3295 routerFee=4 executionFee=9 protocolFee=32 orderOut=3254 next=1234568460
-// [INFO] escrow FOO=8333 BAR=6516 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=10 executor=keeper amountIn=3313 swapOut=3294 routerFee=4 executionFee=9 protocolFee=32 orderOut=3253 next=1234568520
-// [INFO] escrow FOO=5020 BAR=9769 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=11 executor=keeper amountIn=3313 swapOut=3293 routerFee=4 executionFee=9 protocolFee=32 orderOut=3252 next=1234568580
-// [INFO] escrow FOO=1707 BAR=13021 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=12 executor=keeper amountIn=1707 swapOut=1696 routerFee=2 executionFee=5 protocolFee=16 orderOut=1675 next=1234568640
-// [INFO] escrow FOO=0 BAR=14696 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=8 executor=keeper amountIn=3313 swapOut=3296 routerFee=4 executionFee=32 orderOut=3264 next=1234568400
+// [INFO] escrow FOO=11646 BAR=3272 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=9 executor=keeper amountIn=3313 swapOut=3295 routerFee=4 executionFee=32 orderOut=3263 next=1234568460
+// [INFO] escrow FOO=8333 BAR=6535 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=10 executor=keeper amountIn=3313 swapOut=3294 routerFee=4 executionFee=32 orderOut=3262 next=1234568520
+// [INFO] escrow FOO=5020 BAR=9797 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=11 executor=keeper amountIn=3313 swapOut=3293 routerFee=4 executionFee=32 orderOut=3261 next=1234568580
+// [INFO] escrow FOO=1707 BAR=13058 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=12 executor=keeper amountIn=1707 swapOut=1696 routerFee=2 executionFee=16 orderOut=1680 next=1234568640
+// [INFO] escrow FOO=0 BAR=14738 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] page group=FOO>BAR:60:0 after=0 max=50 examined=2 claimed=2 next=0
-// [INFO] pay order=7 owner=user6 paid=6308 claimedAmount=9463 debtX128=3680205322988663172791140712356951420885 status=completed
-// [INFO] pay order=8 owner=user7 paid=8380 claimedAmount=10056 debtX128=4014108641437738700794159146714427551048 status=completed
-// [INFO] escrow FOO=0 BAR=8 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] total out 52756 paid 52748 dust 8
+// [INFO] pay order=7 owner=user6 paid=6326 claimedAmount=9491 debtX128=3690730283038205160125293791099157767464 status=completed
+// [INFO] pay order=8 owner=user7 paid=8403 claimedAmount=10084 debtX128=4025630327811009271793992877499492035329 status=completed
+// [INFO] escrow FOO=0 BAR=9 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] total out 52908 paid 52899 dust 9
 // [SCENARIO] done

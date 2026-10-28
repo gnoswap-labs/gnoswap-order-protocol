@@ -19,7 +19,7 @@ var groupID = h.FooBar(h.Minute)
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetProtocolFeeRate(0, cur, 100)
+	h.SetExecutionFeeRate(0, cur, 100)
 
 	alice := h.User("alice")
 	testing.SetRealm(alice)
@@ -88,39 +88,39 @@ func main(cur realm) {
 
 // Output:
 // [INFO] keeper granted=keeper
-// [INFO] config protocolFeeRate=100
+// [INFO] config executionFeeRate=100
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=2000 rounds=1-10 deposit=20000 next=1234567920
 // [INFO] log order=1 logs=[1-3 4-6 7-9 10]
-// [INFO] escrow FOO=20000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=2 protocolFee=19 orderOut=1975 next=1234567980
-// [INFO] escrow FOO=18000 BAR=1975 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=20000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=19 orderOut=1977 next=1234567980
+// [INFO] escrow FOO=18000 BAR=1977 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 1. 30s late: the next slot is exactly half an interval away and runs
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=2 protocolFee=19 orderOut=1975 next=1234568040
-// [INFO] escrow FOO=16000 BAR=3950 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=19 orderOut=1977 next=1234568040
+// [INFO] escrow FOO=16000 BAR=3954 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=2 protocolFee=19 orderOut=1975 next=1234568100
-// [INFO] escrow FOO=14000 BAR=5925 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=19 orderOut=1977 next=1234568100
+// [INFO] escrow FOO=14000 BAR=5931 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 2. 25s late: the next slot is 35s away and runs
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=2 protocolFee=19 orderOut=1974 next=1234568160
-// [INFO] escrow FOO=12000 BAR=7899 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=2 protocolFee=19 orderOut=1974 next=1234568220
-// [INFO] escrow FOO=10000 BAR=9873 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=19 orderOut=1976 next=1234568160
+// [INFO] escrow FOO=12000 BAR=7907 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=19 orderOut=1976 next=1234568220
+// [INFO] escrow FOO=10000 BAR=9883 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 3. Gap rate 0: a round 55s late is followed 5s later
 // [INFO] config minExecutionGapRate=0
-// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=2 protocolFee=19 orderOut=1974 next=1234568280
-// [INFO] escrow FOO=8000 BAR=11847 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=7 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=2 protocolFee=19 orderOut=1973 next=1234568340
-// [INFO] escrow FOO=6000 BAR=13820 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=19 orderOut=1976 next=1234568280
+// [INFO] escrow FOO=8000 BAR=11859 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=7 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=19 orderOut=1975 next=1234568340
+// [INFO] escrow FOO=6000 BAR=13834 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 4. Gap rate 2500 (15s): 45s late runs again 15s later, 50s late skips a slot
 // [INFO] config minExecutionGapRate=2500
-// [INFO] round group=FOO>BAR:60:0 round=8 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=2 protocolFee=19 orderOut=1973 next=1234568400
-// [INFO] escrow FOO=4000 BAR=15793 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=9 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=2 protocolFee=19 orderOut=1973 next=1234568460
-// [INFO] escrow FOO=2000 BAR=17766 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=10 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=2 protocolFee=19 orderOut=1973 next=1234568580
-// [INFO] escrow FOO=0 BAR=19739 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=8 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=19 orderOut=1975 next=1234568400
+// [INFO] escrow FOO=4000 BAR=15809 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=9 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=19 orderOut=1975 next=1234568460
+// [INFO] escrow FOO=2000 BAR=17784 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=10 executor=keeper amountIn=2000 swapOut=1994 routerFee=2 executionFee=19 orderOut=1975 next=1234568580
+// [INFO] escrow FOO=0 BAR=19759 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 5. Every round sold exactly the order amount
-// [INFO] claim order=1 owner=alice paid=19738 claimedAmount=19738 debtX128=3358416820326202165151775688047836362961 status=completed
-// [INFO] escrow FOO=0 BAR=1 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] alice paid 19738 over 10 rounds; pro-rata floor 19739
+// [INFO] claim order=1 owner=alice paid=19758 claimedAmount=19758 debtX128=3361819643995411549786409434122154045074 status=completed
+// [INFO] escrow FOO=0 BAR=1 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] alice paid 19758 over 10 rounds; pro-rata floor 19759
 // [SCENARIO] done

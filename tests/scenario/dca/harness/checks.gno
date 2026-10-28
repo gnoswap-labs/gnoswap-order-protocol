@@ -10,7 +10,7 @@ import (
 
 // CheckAll checks the realm against the model:
 //   - per token: escrow == input of the unexecuted rounds of active orders
-//   - output credited - output paid + pending protocol fees
+//   - output credited - output paid + pending execution fees
 //   - every group's round, orderAmount, active count, accumulator, and
 //     next execution time
 //   - every active order's debt, claimed amount, claimable output, and
@@ -63,7 +63,7 @@ func CheckAll() {
 	}
 
 	for _, token := range tokens {
-		Eq(pendingPF[token], dca.GetPendingProtocolFeeAmount(token))
+		Eq(pendingPF[token], dca.GetPendingExecutionFeeAmount(token))
 		Eq(unexecuted[token]+credited[token]-paid[token]+pendingPF[token], Escrow(token))
 
 		Ok(paid[token] <= credited[token], "paid more than the rounds received in "+token)

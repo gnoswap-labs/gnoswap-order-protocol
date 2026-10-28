@@ -94,15 +94,15 @@ func main(cur realm) {
 // [INFO] config executionFeeRate=20
 // [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-10 deposit=10000 next=1234567920
 // [INFO] log order=1 logs=[1-3 4-6 7-9 10]
-// [INFO] escrow FOO=10000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] escrow FOO=10000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 1. Rounds 1-2 on the cadence
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234567980
-// [INFO] escrow FOO=9000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568040
-// [INFO] escrow FOO=8000 BAR=1990 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234567980
+// [INFO] escrow FOO=9000 BAR=996 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568040
+// [INFO] escrow FOO=8000 BAR=1992 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 2. Round 3 runs 35s late; the slot 25s later is skipped
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568160
-// [INFO] escrow FOO=7000 BAR=2985 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568160
+// [INFO] escrow FOO=7000 BAR=2988 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
 // [INFO] t0 + 180 ( 25 s after round 3): rejected with 010
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
@@ -110,16 +110,16 @@ func main(cur realm) {
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
 // [INFO] t0 + 235 ( 80 s after round 3): rejected with 010
 // [SCENARIO] 3. At the next slot the round executes
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568220
-// [INFO] escrow FOO=6000 BAR=3980 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568220
+// [INFO] escrow FOO=6000 BAR=3984 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 4. A full-interval gap (10000) skips the slot after any late round
 // [INFO] config minExecutionGapRate=10000
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568340
-// [INFO] escrow FOO=5000 BAR=4975 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568340
+// [INFO] escrow FOO=5000 BAR=4980 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
-// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568400
-// [INFO] escrow FOO=4000 BAR=5970 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568400
+// [INFO] escrow FOO=4000 BAR=5976 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] 5. The order kept its 10 rounds; a skipped slot is not a lost round
-// [INFO] cancel order=1 owner=alice refund=4000 paid=5969 claimedAmount=5969
-// [INFO] escrow FOO=0 BAR=1 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] cancel order=1 owner=alice refund=4000 paid=5975 claimedAmount=5975
+// [INFO] escrow FOO=0 BAR=1 pendingExecutionFee=FOO:0,BAR:0
 // [SCENARIO] done
