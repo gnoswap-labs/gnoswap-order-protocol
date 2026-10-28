@@ -6,7 +6,7 @@ package dca
 //
 // The caller must first approve Address()
 // for amountPerExecution*executionCount.
-// The protocol fee is global and admin-set (see GetConfig): the rate in
+// The execution fee is global and admin-set (see GetConfig): the rate in
 // effect applies to every round's swap output.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
 // share one group and execute together. Each round trades on the pair's best pool,
@@ -57,7 +57,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // ExecuteGroup runs the next round of a group once it is due.
 // Anyone may call it.
 // It returns the round input and the output credited to the orders,
-// after the router fee and the protocol fee.
+// after the router fee and the execution fee.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
@@ -98,19 +98,6 @@ func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
 	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
-// SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
-// may use at interval: slotStep must divide the interval, and the interval
-// then has interval/slotStep slots. slotStep == interval allows offset 0 only.
-//
-// Existing groups keep their slot, even one the new step no longer allows;
-// only new orders are checked. Finer steps split each pair's orders into
-// more groups, so each round sells less in more swaps.
-//
-// Admin or governance only.
-func SetSlotStep(cur realm, interval int64, slotStep int64) {
-	getImplementation().SetSlotStep(0, cur, interval, slotStep)
-}
-
 // SetOrderLimits sets the minimum input per execution
 // and the maximum executions per order. Admin or governance only.
 func SetOrderLimits(cur realm, minAmountPerExecution int64, maxExecutionCount int64) {
@@ -118,13 +105,15 @@ func SetOrderLimits(cur realm, minAmountPerExecution int64, maxExecutionCount in
 }
 
 // AddAllowedInterval allows new orders to use interval, in seconds
-// (one minute to one year). Admin or governance only.
+// (one minute to one year). The interval starts with a single slot,
+// offset 0 (see SetSlotStep). Admin or governance only.
 func AddAllowedInterval(cur realm, interval int64) {
 	getImplementation().AddAllowedInterval(0, cur, interval)
 }
 
 // RemoveAllowedInterval stops new orders from using interval.
-// Existing orders and groups of that interval keep running until they finish.
+// Existing orders and groups of that interval keep running until they finish;
+// its slot step is dropped, and re-adding it starts from a single slot.
 // At least one interval must stay allowed. Admin or governance only.
 func RemoveAllowedInterval(cur realm, interval int64) {
 	getImplementation().RemoveAllowedInterval(0, cur, interval)
@@ -137,10 +126,10 @@ func SetMinExecutionGapRate(cur realm, minExecutionGapRate int64) {
 	getImplementation().SetMinExecutionGapRate(0, cur, minExecutionGapRate)
 }
 
-// SetMaxSettleBatch caps the orders one SettleGroup call examines,
+// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines,
 // bounding its gas. Admin or governance only.
-func SetMaxSettleBatch(cur realm, maxSettleBatch int64) {
-	getImplementation().SetMaxSettleBatch(0, cur, maxSettleBatch)
+func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
+	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders

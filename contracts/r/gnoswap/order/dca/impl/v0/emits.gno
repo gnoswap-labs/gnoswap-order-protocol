@@ -63,14 +63,14 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"round", utils.FormatUint(group.Round()),
 		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
 		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
-		"protocolFeeAmount", utils.FormatInt(result.protocolFeeAmount),
+		"executionFeeAmount", utils.FormatInt(result.executionFeeAmount),
 		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
-		"protocolFeeRate", utils.FormatInt(result.protocolFeeRate),
+		"executionFeeRate", utils.FormatInt(result.executionFeeRate),
 		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
 		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
 		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"scheduledTimestamp", utils.FormatInt(result.scheduledTimestamp),
-		"executionTimestamp", utils.FormatInt(group.LastExecutionTimestamp()),
+		"executionTimestamp", utils.FormatInt(result.executionTimestamp),
 		"nextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
 }

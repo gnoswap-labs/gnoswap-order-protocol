@@ -1,11 +1,12 @@
 package dca
 
 // BasisPointDenominator is 100% in basis points, the denominator of every
-// rate in basis points: protocolFeeRate and minExecutionGapRate.
+// rate in basis points: executionFeeRate and minExecutionGapRate.
 const BasisPointDenominator int64 = 10_000
 
-// MaxProtocolFeeRate is the largest protocol fee rate, in basis points (100%).
-const MaxProtocolFeeRate = BasisPointDenominator
+// MaxExecutionFeeRate is the largest execution fee rate, in basis points (10%),
+// the same bound as the router's swap fee.
+const MaxExecutionFeeRate int64 = 1_000
 
 // Config holds governance-controlled DCA parameters.
 type Config struct {
@@ -18,18 +19,28 @@ type Config struct {
 
 	// Execution guard.
 	minExecutionGapRate int64 // min gap between a group's executions, bps of interval
+	// slotSteps[i] is the spacing of the slot offsets
+	// allowed for allowedIntervals[i]; it divides the interval.
+	// A step equal to the interval allows offset 0 only.
+	slotSteps []int64
 
-	maxSettleBatch int64 // most orders one SettleGroup call examines
+	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
+
+	// executionFeeRate is the share of each execution's output,
+	// in basis points, sent to the protocol fee realm.
+	executionFeeRate int64
 }
 
 // NewConfig returns a config that allows allowedIntervals, which must be
 // ascending. The slice is copied. Fees and the execution gap start disabled.
+// Each interval starts with a single slot, offset 0; see SetSlotStep.
 func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
 	return &Config{
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
 		minExecutionGapRate:   0,
+		slotSteps:             cloneInt64s(allowedIntervals),
 		maxClaimBatchSize:     0,
 		executionFeeRate:      0,
 	}
@@ -42,6 +53,7 @@ func (c *Config) Clone() *Config {
 		maxExecutionCount:     c.maxExecutionCount,
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
 		minExecutionGapRate:   c.minExecutionGapRate,
+		slotSteps:             cloneInt64s(c.slotSteps),
 		maxClaimBatchSize:     c.maxClaimBatchSize,
 		executionFeeRate:      c.executionFeeRate,
 	}
@@ -56,8 +68,22 @@ func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
 func (c *Config) MinExecutionGapRate() int64     { return c.minExecutionGapRate }
 func (c *Config) SetMinExecutionGapRate(v int64) { c.minExecutionGapRate = v }
 
-func (c *Config) MaxSettleBatch() int64     { return c.maxSettleBatch }
-func (c *Config) SetMaxSettleBatch(v int64) { c.maxSettleBatch = v }
+func (c *Config) MaxClaimBatchSize() int64     { return c.maxClaimBatchSize }
+func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }
+
+func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
+
+// SetExecutionFeeRate sets the execution fee rate in basis points.
+// It returns ErrInvalidInput outside [0, MaxExecutionFeeRate].
+func (c *Config) SetExecutionFeeRate(v int64) error {
+	if v < 0 || v > MaxExecutionFeeRate {
+		return ErrInvalidInput
+	}
+
+	c.executionFeeRate = v
+
+	return nil
+}
 
 // AllowedIntervals returns a copy of the allowed intervals, ascending.
 func (c *Config) AllowedIntervals() []int64 {
@@ -70,6 +96,7 @@ func (c *Config) IsAllowedInterval(interval int64) bool {
 }
 
 // AddAllowedInterval allows interval, keeping the list ascending.
+// The interval starts with a single slot, offset 0; see SetSlotStep.
 func (c *Config) AddAllowedInterval(interval int64) error {
 	if c.IsAllowedInterval(interval) {
 		return ErrIntervalExists
@@ -80,28 +107,60 @@ func (c *Config) AddAllowedInterval(interval int64) error {
 		i++
 	}
 
-	next := make([]int64, 0, len(c.allowedIntervals)+1)
-	next = append(next, c.allowedIntervals[:i]...)
-	next = append(next, interval)
-	next = append(next, c.allowedIntervals[i:]...)
-	c.allowedIntervals = next
+	c.allowedIntervals = insertInt64(c.allowedIntervals, i, interval)
+	c.slotSteps = insertInt64(c.slotSteps, i, interval)
 
 	return nil
 }
 
-// RemoveAllowedInterval disallows interval for new orders.
+// RemoveAllowedInterval disallows interval for new orders,
+// dropping its slot step with it.
 func (c *Config) RemoveAllowedInterval(interval int64) error {
 	i := c.intervalIndex(interval)
 	if i < 0 {
 		return ErrIntervalNotFound
 	}
 
-	next := make([]int64, 0, len(c.allowedIntervals)-1)
-	next = append(next, c.allowedIntervals[:i]...)
-	next = append(next, c.allowedIntervals[i+1:]...)
-	c.allowedIntervals = next
+	c.allowedIntervals = removeInt64(c.allowedIntervals, i)
+	c.slotSteps = removeInt64(c.slotSteps, i)
 
 	return nil
+}
+
+// SlotStep returns the spacing of the slot offsets allowed for interval,
+// or 0 if the interval is not allowed.
+func (c *Config) SlotStep(interval int64) int64 {
+	i := c.intervalIndex(interval)
+	if i < 0 {
+		return 0
+	}
+
+	return c.slotSteps[i]
+}
+
+// SetSlotStep sets the spacing of the slot offsets allowed for interval.
+// It returns ErrInvalidInput if the interval is not allowed,
+// or if step is not a positive divisor of the interval.
+func (c *Config) SetSlotStep(interval int64, step int64) error {
+	i := c.intervalIndex(interval)
+	if i < 0 || step <= 0 || interval%step != 0 {
+		return ErrInvalidInput
+	}
+
+	c.slotSteps[i] = step
+
+	return nil
+}
+
+// IsAllowedSlot reports whether new orders may use slotOffset at interval:
+// a multiple of the interval's slot step in [0, interval).
+func (c *Config) IsAllowedSlot(interval int64, slotOffset int64) bool {
+	step := c.SlotStep(interval)
+	if step <= 0 {
+		return false
+	}
+
+	return slotOffset >= 0 && slotOffset < interval && slotOffset%step == 0
 }
 
 func (c *Config) intervalIndex(interval int64) int {
@@ -112,6 +171,23 @@ func (c *Config) intervalIndex(interval int64) int {
 	}
 
 	return -1
+}
+
+// insertInt64 returns a copy of values with v inserted at index i.
+func insertInt64(values []int64, i int, v int64) []int64 {
+	out := make([]int64, 0, len(values)+1)
+	out = append(out, values[:i]...)
+	out = append(out, v)
+
+	return append(out, values[i:]...)
+}
+
+// removeInt64 returns a copy of values without the element at index i.
+func removeInt64(values []int64, i int) []int64 {
+	out := make([]int64, 0, len(values)-1)
+	out = append(out, values[:i]...)
+
+	return append(out, values[i+1:]...)
 }
 
 func cloneInt64s(values []int64) []int64 {

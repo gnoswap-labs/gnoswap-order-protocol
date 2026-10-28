@@ -191,24 +191,27 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 func TestConfigClone(t *testing.T) {
 	config := newTestConfig(testIntervals())
 	config.SetMaxClaimBatchSize(30)
-	config.SetProtocolFeeRate(30)
+	config.SetExecutionFeeRate(30)
 	config.SetMinExecutionGapRate(35)
+
+	config.SetSlotStep(testDay, testHour)
 
 	clone := config.Clone()
 	uassert.Equal(t, testHour, clone.SlotStep(testDay))
 	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
-	uassert.Equal(t, int64(30), clone.ProtocolFeeRate())
+	uassert.Equal(t, int64(30), clone.ExecutionFeeRate())
 	uassert.Equal(t, int64(35), clone.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), clone)
 
 	clone.SetMaxClaimBatchSize(1)
-	clone.SetProtocolFeeRate(1)
+	clone.SetExecutionFeeRate(1)
 	clone.SetMinExecutionGapRate(1)
 	clone.AddAllowedInterval(120)
+	clone.SetSlotStep(testDay, testDay)
 
 	uassert.Equal(t, testHour, config.SlotStep(testDay))
 	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
-	uassert.Equal(t, int64(30), config.ProtocolFeeRate())
+	uassert.Equal(t, int64(30), config.ExecutionFeeRate())
 	uassert.Equal(t, int64(35), config.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), config)
 }
@@ -216,13 +219,15 @@ func TestConfigClone(t *testing.T) {
 func TestNewConfigDisablesFeesAndGap(t *testing.T) {
 	config := newTestConfig(testIntervals())
 
-	uassert.Equal(t, int64(0), config.ProtocolFeeRate())
+	uassert.Equal(t, int64(0), config.ExecutionFeeRate())
 	uassert.Equal(t, int64(0), config.MinExecutionGapRate())
 }
 
-func TestMaxProtocolFeeRateIsBasisPointDenominator(t *testing.T) {
+func TestFeeBounds(t *testing.T) {
+	// Fee rates divide by 100% in basis points; the execution fee is capped
+	// at the router's maximum swap fee, 10%.
 	uassert.Equal(t, int64(10_000), BasisPointDenominator)
-	uassert.Equal(t, BasisPointDenominator, MaxProtocolFeeRate)
+	uassert.Equal(t, int64(1_000), MaxExecutionFeeRate)
 }
 
 func TestConfigIsAllowedInterval(t *testing.T) {
@@ -456,6 +461,7 @@ func TestConfigAddAllowedInterval(t *testing.T) {
 				uassert.NoError(t, err)
 				uassert.True(t, config.IsAllowedSlot(tt.interval, 0))
 			}
+
 			assertIntervals(t, tt.expected, config)
 			assertSlotSteps(t, tt.expectedSteps, config)
 		})
@@ -524,6 +530,7 @@ func TestConfigRemoveAllowedInterval(t *testing.T) {
 				uassert.Equal(t, int64(0), config.SlotStep(tt.interval))
 				uassert.False(t, config.IsAllowedSlot(tt.interval, 0))
 			}
+
 			assertIntervals(t, tt.expected, config)
 			assertSlotSteps(t, tt.expectedSteps, config)
 		})

@@ -149,11 +149,9 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 		{name: "largest amount at the maximum rate", amount: math.MaxInt64, executionFeeRate: MaxExecutionFeeRate, expected: math.MaxInt64 / 10},
 		{name: "fee below one unit rounds to zero", amount: 3, executionFeeRate: 1, expected: 0},
 		{name: "zero amount and rate", amount: 0, executionFeeRate: 0, expected: 0},
-		{name: "rate above maximum is bounded by the config, not here", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 10, expected: 101},
-		{name: "fee past the largest int64 overflows", amount: math.MaxInt64, executionFeeRate: 2 * BasisPointDenominator, expectedError: ErrOverflow},
-		{name: "negative amount and rate", amount: -1, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "rate above maximum", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidInput},
 		{name: "negative rate", amount: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
-		{name: "negative rate with a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "invalid input is checked before a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {

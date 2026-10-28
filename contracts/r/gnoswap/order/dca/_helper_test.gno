@@ -98,8 +98,8 @@ func (m *mockDCAOrder) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 	return 17, 18
 }
 
-func (m *mockDCAOrder) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {
-	m.record("SetProtocolFeeRate(%d)", protocolFeeRate)
+func (m *mockDCAOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
+	m.record("SetExecutionFeeRate(%d)", executionFeeRate)
 }
 
 func (m *mockDCAOrder) SetSlotStep(_ int, rlm realm, interval int64, slotStep int64) {

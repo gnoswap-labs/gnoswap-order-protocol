@@ -320,24 +320,24 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 		halted           bool
 		expectPending    bool
 	}{
-		{name: "no fee", protocolFeeRate: 0},
-		{name: "router default fee", protocolFeeRate: 15},
-		{name: "fee forwarded", protocolFeeRate: 100},
-		{name: "router maximum fee", protocolFeeRate: 1_000},
-		{name: "fee held while halted", protocolFeeRate: 100, halted: true, expectPending: true},
+		{name: "no fee", executionFeeRate: 0},
+		{name: "router default fee", executionFeeRate: 15},
+		{name: "fee forwarded", executionFeeRate: 100},
+		{name: "router maximum fee", executionFeeRate: 1_000},
+		{name: "fee held while halted", executionFeeRate: 100, halted: true, expectPending: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
+			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
 			createFundedOrder(cur, d, testAliceAddr, 1000, 1)
 			skipToDue(d, testGroupID)
 
 			quote := d.GetExecutionQuote(testGroupID)
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
-			protocolFeeAmount := quoteInt(quote, "expectedProtocolFeeAmount")
-			uassert.Equal(t, swapAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, protocolFeeAmount)
+			executionFeeAmount := quoteInt(quote, "expectedExecutionFeeAmount")
+			uassert.Equal(t, swapAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, executionFeeAmount)
 
 			setHalted(cur, tt.halted)
 			defer setHalted(cur, false)
@@ -401,35 +401,35 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 	markClock()
 }
 
-func TestExecuteGroupChargesOnlyTheProtocolFee(cur realm, t *testing.T) {
+func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
-	// The protocol fee, taken from the swap output like the router's swap
+	// The execution fee, taken from the swap output like the router's swap
 	// fee, is the only fee a round charges: the whole round input is swapped,
 	// the executor is paid nothing, and the orders keep the rest.
 	tests := []struct {
-		name            string
-		protocolFeeRate int64
-		executor        address
+		name             string
+		executionFeeRate int64
+		executor         address
 	}{
-		{name: "router default fee", protocolFeeRate: defaultProtocolFeeRate, executor: testKeeperAddr},
-		{name: "router maximum fee", protocolFeeRate: 1_000, executor: testKeeperAddr},
-		{name: "no fee", protocolFeeRate: 0, executor: testKeeperAddr},
-		{name: "another caller", protocolFeeRate: 100, executor: testBobAddr},
+		{name: "router default fee", executionFeeRate: defaultExecutionFeeRate, executor: testKeeperAddr},
+		{name: "router maximum fee", executionFeeRate: 1_000, executor: testKeeperAddr},
+		{name: "no fee", executionFeeRate: 0, executor: testKeeperAddr},
+		{name: "another caller", executionFeeRate: 100, executor: testBobAddr},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
+			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
 			createFundedOrder(cur, d, testAliceAddr, 10_000, 1)
 			skipToDue(d, testGroupID)
 
 			quote := d.GetExecutionQuote(testGroupID)
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
-			protocolFee := swapAmountOut * tt.protocolFeeRate / pdca.BasisPointDenominator
-			uassert.Equal(t, protocolFee, quoteInt(quote, "expectedProtocolFeeAmount"))
-			uassert.Equal(t, swapAmountOut-protocolFee, quoteInt(quote, "expectedOrderAmountOut"))
+			executionFee := swapAmountOut * tt.executionFeeRate / pdca.BasisPointDenominator
+			uassert.Equal(t, executionFee, quoteInt(quote, "expectedExecutionFeeAmount"))
+			uassert.Equal(t, swapAmountOut-executionFee, quoteInt(quote, "expectedOrderAmountOut"))
 
 			executorInputBefore := foo.BalanceOf(tt.executor)
 			executorOutputBefore := bar.BalanceOf(tt.executor)
@@ -446,7 +446,7 @@ func TestExecuteGroupChargesOnlyTheProtocolFee(cur realm, t *testing.T) {
 			uassert.Equal(t, int64(10_000), escrowInputBefore-foo.BalanceOf(testImplAddr))
 			uassert.Equal(t, executorInputBefore, foo.BalanceOf(tt.executor))
 			uassert.Equal(t, executorOutputBefore, bar.BalanceOf(tt.executor))
-			uassert.Equal(t, swapAmountOut-protocolFee, executedAmountOut)
+			uassert.Equal(t, swapAmountOut-executionFee, executedAmountOut)
 			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowOutputBefore)
 		})
 	}

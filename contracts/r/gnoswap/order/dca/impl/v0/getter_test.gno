@@ -20,16 +20,15 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		expected any
 	}{
 		{name: "claimable amount", actual: func(d *dcaOrderImpl) any { return d.GetClaimableAmount(1) }, expected: int64(0)},
-		{name: "group ids", actual: func(d *dcaOrderImpl) any { values, _ := d.GetGroupIDs(0, 10); return len(values) }, expected: 0},
-		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { values, _ := d.GetGroupIDs(-1, 10); return len(values) }, expected: 0},
+		{name: "group ids", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(0, 10)) }, expected: 0},
+		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(-1, 10)) }, expected: 0},
 		{name: "executable groups", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 10); return len(values) }, expected: 0},
 		{name: "executable groups with zero count", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 0); return len(values) }, expected: 0},
 		{name: "order ids by owner", actual: func(d *dcaOrderImpl) any {
-			values, _ := d.GetOrderIDsByOwner(testMalloryAddr, 0, 10)
-			return len(values)
+			return len(d.GetOrderIDsByOwner(testMalloryAddr, 0, 10))
 		}, expected: 0},
-		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { values, _ := d.GetOrderIDsByGroup("missing", 0, 10); return len(values) }, expected: 0},
-		{name: "pending protocol fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingProtocolFeeAmount(testBarPath) }, expected: int64(0)},
+		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { return len(d.GetOrderIDsByGroup("missing", 0, 10)) }, expected: 0},
+		{name: "pending execution fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingExecutionFeeAmount(testBarPath) }, expected: int64(0)},
 		{name: "execution quote", actual: func(d *dcaOrderImpl) any { return d.GetExecutionQuote("missing") }, expected: ""},
 	}
 
@@ -464,13 +463,13 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectIneligible, strings.Contains(quote, `"eligible":false`), quote)
 
 			expectedAmountOut := quoteInt(quote, "expectedAmountOut")
-			expectedProtocolFee := quoteInt(quote, "expectedProtocolFeeAmount")
+			expectedExecutionFee := quoteInt(quote, "expectedExecutionFeeAmount")
 
-			// The protocol fee, the only fee, is taken from the expected swap output.
+			// The execution fee, the only fee, is taken from the expected swap output.
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, expectedProtocolFee)
-			uassert.Equal(t, expectedAmountOut-expectedProtocolFee, quoteInt(quote, "expectedOrderAmountOut"))
-			uassert.Equal(t, utils.FormatInt(tt.protocolFeeRate), quoteField(quote, "protocolFeeRate"))
+			uassert.Equal(t, expectedAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, expectedExecutionFee)
+			uassert.Equal(t, expectedAmountOut-expectedExecutionFee, quoteInt(quote, "expectedOrderAmountOut"))
+			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "executionFeeRate"))
 		})
 	}
 }
@@ -538,7 +537,7 @@ func TestGetExecutionQuoteOfIdleGroupWithMaxFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	d := newTestDCAOrder(cur)
-	d.store.GetConfig().SetProtocolFeeRate(1_000)
+	d.store.GetConfig().SetExecutionFeeRate(1_000)
 	groupID := seedGroup(d, testFooPath, testBarPath, 0, 0)
 
 	quote := d.GetExecutionQuote(groupID)
@@ -549,8 +548,8 @@ func TestGetExecutionQuoteOfIdleGroupWithMaxFee(cur realm, t *testing.T) {
 		expected string
 	}{
 		{name: "no input", key: "amountIn", expected: "0"},
-		{name: "the rate is still reported", key: "protocolFeeRate", expected: "1000"},
-		{name: "no protocol fee", key: "expectedProtocolFeeAmount", expected: "0"},
+		{name: "the rate is still reported", key: "executionFeeRate", expected: "1000"},
+		{name: "no execution fee", key: "expectedExecutionFeeAmount", expected: "0"},
 		{name: "nothing for the orders", key: "expectedOrderAmountOut", expected: "0"},
 		{name: "no pool selected", key: "selectedPool", expected: ""},
 		{name: "not executable", key: "expectedAmountOut", expected: "0"},

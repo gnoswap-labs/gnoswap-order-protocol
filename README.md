@@ -4,10 +4,11 @@ Dollar-cost averaging (DCA) orders for [GnoSwap](https://github.com/gnoswap-labs
 
 A user escrows `amountPerExecution * executionCount` of a token and the realm sells
 `amountPerExecution` of it for another token through the GnoSwap router every
-`interval` seconds. The pool is not fixed by the order: each round trades on the
+`interval` seconds, at a chosen slot of the interval (e.g. 09:00 UTC daily).
+The pool is not fixed by the order: each round trades on the
 pair's best pool at execution time.
 Rounds are executed by permissionless keepers; like the router's swap fee, the
-protocol fee is deducted from each round's swap output, and the rest of the
+execution fee is deducted from each round's swap output, and the rest of the
 bought token accrues to the order and can be claimed at any time.
 
 ## Contents
@@ -74,18 +75,20 @@ so finished orders are paid without per-round history.
 
 1. **CreateOrder** – pulls exactly `amountPerExecution * executionCount`
    from the caller (approve `Address()` first) and joins the group. The caller
-   also pays for the order's execution logs, one per round (see Execution logs).
+   also pays for the order's execution logs, one per three rounds (see Execution logs).
    A new or idle group runs its next round at the first slot from now
    (see Execution slots), not at creation.
 2. **ExecuteGroup** – anyone may run a group once
    `nextExecutionTimestamp` has passed. The whole round input trades on the best
-   pool (see Pool selection); the protocol fee is deducted from the swap
+   pool (see Pool selection); the execution fee is deducted from the swap
    output (see Fees). Late execution skips missed slots and keeps the cadence,
    and the next round waits at least the execution gap. The keeper can pass an
-   `amountOutMin` quoted for `expectedAmountIn`; it is rescaled if the group rate
-   changed before inclusion.
-3. **Claim** – anyone may trigger; output always goes to the owner. The order
-   completes once every round has executed and everything is paid.
+   `amountOutMin` quoted for `expectedAmountIn`; it is rescaled if the group
+   `orderAmount` changed before inclusion.
+3. **Claim** – anyone may trigger; output always goes to the owner, and the
+   order's logs of executed rounds are released to the caller. A claim pays
+   all accrued output in one transfer (a GRC20 total supply fits in int64), and
+   the first claim after the last round executes completes the order.
 4. **CancelOrder** – owner only. Pays accrued output and refunds the input of
    unexecuted rounds.
 5. **ClaimGroupOrders** – keepers deliver output to owners without a `Claim`,
@@ -111,7 +114,7 @@ string with an error code such as `[GNOSWAP-ORDER-DCA-006]`.
   entry point (and `UpgradeImpl`) during the swap and the execution and protocol
   fee transfers.
 - Swap results are verified against the realm's actual balance deltas.
-- No standing router or protocol fee allowance is left on escrowed funds.
+- No standing router or execution fee allowance is left on escrowed funds.
 - Getters return deep copies (`Order.Clone`, `Group.Clone`, `Config.Clone`).
   A stored pointer must never leave the realm: methods of `p/` types run with the
   storing realm's authority, so a caller holding one could mutate state through
@@ -119,13 +122,13 @@ string with an error code such as `[GNOSWAP-ORDER-DCA-006]`.
 
 ### Fees
 
-The protocol fee is the only fee a round charges. It is a global admin/governance
+The execution fee is the only fee a round charges. It is a global admin/governance
 config value in basis points of `BasisPointDenominator` (`10000`), not a
 per-order rate:
 
 | Fee | Taken from | Token | Rounding | Goes to | Pending ledger | Setter (default, cap) |
 | --- | --- | --- | --- | --- | --- | --- |
-| Protocol fee `protocolFeeRate` | each round's router output (`swapAmountOut`) | output | down | `protocol_fee.AddToProtocolFee` | `pendingProtocolFees` (`GetPendingProtocolFeeAmount`) | `SetProtocolFeeRate` (15, 1000) |
+| Execution fee `executionFeeRate` | each round's router output (`swapAmountOut`) | output | down | `protocol_fee.AddToProtocolFee` | `pendingExecutionFees` (`GetPendingExecutionFeeAmount`) | `SetExecutionFeeRate` (15, 1000) |
 
 It follows the router's swap fee: it is taken from the swap output, after the
 swap, never from the order input. There is no creation fee: `CreateOrder`
@@ -134,24 +137,24 @@ escrows exactly the order input. At each `ExecuteGroup`:
 ```
 executedAmountIn   = group orderAmount                                   -> router
 swapAmountOut      = router output, after the router fee
-protocolFeeAmount  = floor(swapAmountOut * protocolFeeRate / 10000)      -> protocol_fee
-executedAmountOut  = swapAmountOut - protocolFeeAmount                   -> orders
+executionFeeAmount  = floor(swapAmountOut * executionFeeRate / 10000)      -> protocol_fee
+executedAmountOut  = swapAmountOut - executionFeeAmount                   -> orders
 ```
 
 The accumulator divides `executedAmountOut` by the full `executedAmountIn`, so
 orders bear the fee in proportion to their input. The rate in effect at the round
 applies to every order of the group, including existing ones. `GetExecutionQuote`
-reports `expectedAmountOut`, `protocolFeeRate`, `expectedProtocolFeeAmount`, and
+reports `expectedAmountOut`, `executionFeeRate`, `expectedExecutionFeeAmount`, and
 `expectedOrderAmountOut`; the round's `DCAGroupExecuted` event records
-`protocolFeeAmount`.
+`executionFeeAmount`.
 
-#### Protocol fee
+#### Execution fee
 
 `ExecuteGroup` deducts `floor(swapAmountOut * executionFeeRate / 10000)` from each
 round's router output (already net of the router fee) and credits only the rest
-to the group accumulator. `protocolFeeRate` is a global config value in basis
-points (default `15`, the router's default swap fee; at most `10000`), set by
-admin or governance with `SetProtocolFeeRate`.
+to the group accumulator. `executionFeeRate` is a global config value in basis
+points with the router swap fee's bounds: default `15` (0.15%), at most `1000`
+(10%). Admin or governance sets it with `SetExecutionFeeRate`.
 
 The fee is taken at execution, not when orders are paid:
 
@@ -205,20 +208,17 @@ Gas measured on the txtar node before execution logs were added:
 | 10 | 59.2M |
 | 20 | 91.7M |
 
-That is about 26.7M fixed plus 3.25M per order. The default `maxSettleBatch` of
+That is about 26.7M fixed plus 3.25M per order. The default `maxClaimBatchSize` of
 50 keeps a page near 190M gas; it is admin-adjustable up to 500.
 `ExecuteGroup` gas does not grow with orders (109.5M with 1 order, 112.9M with 30).
 
 ### Execution logs
 
-Each group keeps one `ExecutionLog` per round with the swap result: the pool fee
-tier, the input taken from the orders, the execution fee paid, the router output,
-the protocol fee paid, and the output credited to the orders. They are read through `GetExecutionLogs(groupID, count)`
-only; accounting uses the group accumulator.
-
-The logs belong to the group, not to orders. A round's result is the same for
-every order in it, and one log per order would make `ExecuteGroup` cost grow
-with the number of orders.
+Each order has one `ExecutionLog` per three consecutive rounds
+(`pdca.ExecutionLogRoundCount`): its rounds `[firstRound, lastRound]` and the
+input the order sells in each (`amountIn`, its `amountPerExecution`). The logs
+live outside the order, in the realm's `executionLogs` tree, which stores only
+the last round inline in its leaf:
 
 ```
 executionLogs: ExecutionLogKey(orderID, firstRound) -> lastRound
@@ -268,14 +268,14 @@ Measured on the txtar node (100 ugnot/byte storage price, 1 ugnot/1000 gas floor
 | `ExecuteGroup` (first round of the pair) | 114M | +7.3 KB, mostly first-touch token and protocol-fee ledgers | cost |
 | `ClaimGroupOrders` finishing 10 orders (`dca_claim_group_orders_refund.txtar`) | 69M | −62.1 KB, refund 6,210,100 ugnot | +3,210,100 ugnot after paying 3,000,000 ugnot for the full 3B gas-wanted |
 
-Logs make `CreateOrder` cost grow with the order's rounds, about 1.1 KB each
-(measured on release): an order of the default maximum of 1,000 rounds stores
-about 1.1 MB of logs, and one of the configurable limit of 10,000 rounds about
-11 MB. Every order pays for its own logs, even when it shares
-rounds with others.
-Releasing removes one tree entry per log, so a `ClaimGroupOrders` page costs
-more gas the longer its orders went unclaimed; claiming after each round keeps
-it to one log per order.
+Logs make `CreateOrder` cost grow with the order's rounds. Measured in a filetest
+(100 ugnot/byte): about 214 B (0.021 GNOT) and 55k gas per round for a
+1,000-round order, which stores 334 logs (~0.21 MB) and costs about 84M gas to
+cancel; an order of 1 to 3 rounds stores one log of about 640 B (0.064 GNOT).
+At the default maximum of 1,000 rounds every path stays far below the 3B block
+gas limit. Every order pays for its own logs, even when it shares rounds with
+others. Releasing removes one tree entry per log, so a `ClaimGroupOrders` page
+costs more gas the longer its orders went unclaimed.
 Refunds go to the signer only while `ugnot` is not a restricted denom; with
 `bank.restricted_denoms=["ugnot"]` the chain sends them to the storage fee collector.
 
@@ -287,11 +287,10 @@ Each round picks one direct pool of the pair at execution time:
 2. **Ranking**: the pool whose `DrySwap` of the full round amount
    returns the most output, consuming all input. Ties keep the lower fee tier.
 
-The TWAP only filters; the quote ranks, because it already reflects fee,
-depth, and the round's price impact. Lowest fee or deepest liquidity alone
-can pick a worse execution.
-If no pool is eligible, the round reverts with `026` and each pool's reason.
-The pool used is recorded as the group's `lastPoolPath` and in `DCAGroupExecuted`.
+The quote ranks because it already reflects fee, depth, and the round's price
+impact. Lowest fee or deepest liquidity alone can pick a worse execution.
+If no pool can fill the round, it reverts with `026` and each pool's reason.
+The pool used is recorded in `DCAGroupExecuted` (`poolPath`).
 
 Keepers call `GetExecutionQuote(groupID)`, which evaluates every candidate the
 same way, to get the selected pool and `expectedAmountOut` for the whole round
@@ -318,7 +317,8 @@ A round trades on a single pool; it is not split across pools.
 A group's next round is at least `minExecutionGapRate` (basis points of the
 interval, default `5000`, half an interval) after the previous one, keeping the
 slot cadence: a late round skips the slots that fall inside the gap, so it is not
-followed right away by the next one. Admin or governance sets it with
+followed right away by the next one. The next round still lands on the group's
+execution slot (see Execution slots). Admin or governance sets it with
 `SetMinExecutionGapRate` (`0` keeps the plain cadence).
 
 ### No TWAP price guard
@@ -337,32 +337,33 @@ All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
 | --- | --- | --- |
 | `CreateOrder(inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount) uint64` | anyone | Create an order; escrows exactly its input. |
 | `ExecuteGroup(groupID, expectedAmountIn, amountOutMin) (int64, int64)` | anyone | Run the next round of a due group; returns the input and the output credited to orders. |
-| `Claim(orderID) int64` | anyone | Pay accrued output to the order owner and release executed logs. |
+| `Claim(orderID) int64` | anyone | Pay accrued output to the order owner and release the order's executed logs. |
 | `CancelOrder(orderID) (int64, int64)` | owner | Pay accrued output, refund unsold input, close. |
 | `ClaimGroupOrders(groupID, startAfterOrderID, maxOrderCount) (int, uint64)` | anyone | Pay a page of a group's orders; returns the claimed order count and next cursor. |
-| `SetProtocolFeeRate(protocolFeeRate)` | admin / governance | Set the protocol fee rate in basis points (default 15, max 1000). |
+| `SetExecutionFeeRate(executionFeeRate)` | admin / governance | Set the execution fee rate in basis points (default 15, max 1000). |
 | `AddAllowedInterval(interval)` / `RemoveAllowedInterval(interval)` | admin / governance | Manage the intervals new orders may use. |
 | `SetOrderLimits(minAmountPerExecution, maxExecutionCount)` | admin / governance | Order size limits (default 1 and 1,000 rounds; at most 10,000 rounds, so a cancel fits in one block). |
 | `SetMinExecutionGapRate(minExecutionGapRate)` | admin / governance | Minimum gap between a group's rounds, in bps of its interval (max 10000). |
 | `SetMaxClaimBatchSize(maxClaimBatchSize)` | admin / governance | Cap the orders one `ClaimGroupOrders` call examines (default 50, max 500). |
+| `SetSlotStep(interval, slotStep)` | admin / governance | Set the spacing of the slot offsets new orders may use at an interval. |
 | `UpgradeImpl(packagePath)` | admin / governance | Switch implementation version. |
 
 Read-only getters return copies of stored state:
 `GetOrder(orderID) (*Order, error)`, `GetGroup(groupID) (*Group, error)`,
-`GetConfig() (*Config, error)`, `GetClaimableAmount(orderID) int64`,
-`GetGroupIDs(offset, count) ([]string, error)`,
+`GetConfig() *Config`, `GetClaimableAmount(orderID) int64`,
+`GetGroupIDs(offset, count) []string`,
 `GetExecutableGroups(cursor, count) ([]*Group, error)`,
-`GetOrderIDsByOwner(owner, startAfterID, count) ([]uint64, error)`,
-`GetOrderIDsByGroup(groupID, startAfterID, count) ([]uint64, error)`,
+`GetOrderIDsByOwner(owner, startAfterID, count) []uint64`,
+`GetOrderIDsByGroup(groupID, startAfterID, count) []uint64`,
 `GetExecutionLogs(orderID, count) ([]*ExecutionLog, error)`,
-`GetPendingProtocolFeeAmount(tokenPath) int64`,
+`GetPendingExecutionFeeAmount(tokenPath) int64`,
 `GetExecutionQuote(groupID) string` (JSON, 64-bit integers as strings),
 `GetImplementationPackagePath`, `Address`.
 `GetExecutableGroups` pages with the cursor
 `pdca.FormatScheduleCursor(group.NextExecutionTimestamp(), group.ID())` of the
 last returned group.
 The settings are read from the `GetConfig()` copy:
-`ProtocolFeeRate()`, `MinAmountPerExecution()`,
+`ExecutionFeeRate()`, `MinAmountPerExecution()`,
 `MaxExecutionCount()`, `AllowedIntervals()`, `MinExecutionGapRate()`, and
 `MaxClaimBatchSize()`.
 The admin entry points form `pdca.IDCAOrderAdmin`.
@@ -395,8 +396,8 @@ divide the interval. Only new orders are checked: existing groups keep their slo
 even when the new step no longer allows it.
 
 Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaimed`,
-`DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAProtocolFeeCollected`,
-`DCAProtocolFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
+`DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAExecutionFeeCollected`,
+`DCAExecutionFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
 `DCAAllowedIntervalUpdated`. Events carry the accumulator
 state so indexers can compute claimable amounts without state queries.
 
@@ -416,9 +417,10 @@ state so indexers can compute claimable amounts without state queries.
 | `015` / `016`           | invalid accounting state / overflow                          |
 | `017` / `021`           | re-entrant call / upgrade during execution                   |
 | `020`                   | invalid cursor                                               |
-| `022`                   | accrued output exceeds one transfer; claim before cancelling |
 | `026`                   | no pool can fill the round                                   |
-| `027`                   | protocol fee rate outside [0, 10000]                         |
+| `027`                   | execution fee rate outside [0, 1000]                          |
+| `029`                   | slot step is not a positive divisor of the interval          |
+| `030`                   | nil initializer passed to `RegisterInitializer`              |
 
 </details>
 
@@ -617,12 +619,12 @@ make clean-logs
 
 ### Unit tests
 
-- `contracts/p/gnoswap/order/dca/v0`: domain types, scheduling, fee, accumulator,
-  settlement, and key encoding math.
+- `contracts/p/gnoswap/order/dca/v0`: domain types, order execution logs, scheduling,
+  accumulator, fee, payout, and key encoding math.
 - `contracts/r/gnoswap/order/dca`: the store (including spoofed-realm rejection)
   and the uninitialized-proxy guard.
 - `contracts/r/gnoswap/order/dca/impl/v0`: implementation logic over an in-memory mock
-  store (`_mock_test.gno`), admin guards, and settlement helpers. Admin-guarded
+  store (`_mock_test.gno`), admin guards, and payout helpers. Admin-guarded
   methods are called through small crossing helpers so `testing.SetRealm` controls
   the caller exactly as the proxy would.
 
@@ -630,7 +632,7 @@ make clean-logs
 
 `tests/scenario/dca/*_filetest.gno` run the full GnoSwap stack in the GnoVM test
 runner: pool creation, liquidity, orders, keeper execution, fees, and
-multi-user settlement. Assertions panic on failure and the `// Output:` block pins
+multi-user claims. Assertions panic on failure and the `// Output:` block pins
 the printed scenario.
 
 | File                                     | Covers                                               |
@@ -638,8 +640,8 @@ the printed scenario.
 | `dca_basic_lifecycle_filetest.gno`       | create, scheduled execution, partial and final claim |
 | `dca_cancel_fee_validation_filetest.gno` | cancel/refund, exact escrow of the order input, admin-only limits, validation errors |
 | `dca_allowed_interval_filetest.gno` | removing an interval blocks new orders but keeps existing ones running; added intervals open new groups |
-| `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, bulk execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
-| `dca_protocol_fee_filetest.gno` | `SetProtocolFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
+| `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, per-order execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
+| `dca_protocol_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
 | `dca_multi_user_filetest.gno`            | multiple orders sharing a group, pro-rata output     |
@@ -656,6 +658,23 @@ GnoSwap stack and the DCA packages loaded at genesis, then drive it with real
 finished orders refunds more storage deposit than the keeper pays in fees.
 `dca_lifecycle.txtar` checks that a claim one round into a three-round log pays
 the owner but releases no log, and the admin-only execution gap guard.
+
+`make test-integration` runs every selected txtar in a single `go test`
+invocation. The gno testscript harness starts one node per txtar and runs them in
+parallel, so the total time is about that of the slowest txtar rather than the
+sum. Node block time follows the wall clock, so a txtar that waits for an
+execution slot (`exec sleep 61`) takes at least that long. Environment overrides
+of `misc/integration/run.sh`:
+
+| Variable     | Effect                                                              |
+| ------------ | ------------------------------------------------------------------- |
+| `PARALLEL=N` | run at most N txtars at once (`go test -parallel`, default GOMAXPROCS) |
+| `SEQ=1`      | run them one after another (`SEQ_TS`)                               |
+| `TIMEOUT=D`  | overall `go test -timeout` shared by all txtars (default `60m`)     |
+| `UPDATE=1`   | rewrite expected output in the txtar files (`UPDATE_SCRIPTS`)       |
+
+The runner prints a per-test summary and fails if any selected test fails or
+does not run.
 
 In the harness `test1` (`g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5`) is the GnoSwap
 admin and the owner of the `foo`/`bar` test tokens. The DCA escrow address is
@@ -675,7 +694,7 @@ Deploy in dependency order; the GnoSwap stack must already exist on the target c
 After deployment, confirm with
 `GetImplementationPackagePath()` → `gno.land/r/gnoswap/order/dca/impl/v0`, then
 optionally configure fees, order limits, allowed intervals, slot steps, and the
-execution gap with the admin key. Defaults: protocol fee 15 bps (the router's
+execution gap with the admin key. Defaults: execution fee 15 bps (the router's
 default swap fee), minimum 1 unit per round, at most 1,000 rounds, the
 five default intervals
 with hourly slots for daily and daily slots for weekly and 30-day orders, and at

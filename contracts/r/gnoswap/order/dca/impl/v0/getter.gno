@@ -17,23 +17,9 @@ import (
 // with the storing realm's authority, so a caller holding the pointer
 // could mutate state through its setters.
 
-	allowedIntervals := config.AllowedIntervals()
-	intervals := make([]*json.Node, 0, len(allowedIntervals))
-	for _, interval := range allowedIntervals {
-		intervals = append(intervals, intNode(interval))
-	}
-
-	return marshal(map[string]*json.Node{
-		"creationFeeBps":        intNode(config.CreationFeeBps()),
-		"executionFeeBps":       intNode(config.ExecutionFeeBps()),
-		"minAmountPerExecution": intNode(config.MinAmountPerExecution()),
-		"maxTotalExecutions":    intNode(config.MaxTotalExecutions()),
-		"twapWindow":            intNode(config.TwapWindow()),
-		"maxTickDeviation":      intNode(config.MaxTickDeviation()),
-		"minExecutionGapBps":    intNode(config.MinExecutionGapBps()),
-		"maxSettleBatch":        intNode(config.MaxSettleBatch()),
-		"allowedIntervals":      json.ArrayNode("", intervals),
-	})
+// GetConfig returns a copy of the configuration.
+func (d *dcaOrderImpl) GetConfig() *pdca.Config {
+	return d.store.GetConfig().Clone()
 }
 
 // GetOrder returns a copy of an active order.
@@ -43,39 +29,7 @@ func (d *dcaOrderImpl) GetOrder(orderID uint64) (*pdca.Order, error) {
 		return nil, err
 	}
 
-	group, err := d.getGroup(order.GroupID())
-	if err != nil {
-		panic(err.Error())
-	}
-
-	claimable, err := owedOutput(order, group)
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return marshal(map[string]*json.Node{
-		"id":                 uintNode(order.ID()),
-		"owner":              json.StringNode("", order.Owner().String()),
-		"groupId":            json.StringNode("", order.GroupID()),
-		"tokenIn":            json.StringNode("", group.TokenIn()),
-		"tokenOut":           json.StringNode("", group.TokenOut()),
-		"interval":           intNode(group.Interval()),
-		"amountPerExecution": intNode(order.AmountPerExecution()),
-		"totalExecutions":    intNode(order.TotalExecutions()),
-		"executedRounds":     uintNode(executedRounds(order, group)),
-		"startRound":         uintNode(order.StartRound()),
-		"endRound":           uintNode(order.EndRound()),
-		"cancelRound":        uintNode(order.CancelRound()),
-		"accDebtX128":        json.StringNode("", order.AccDebtX128().ToString()),
-		"claimedOut":         json.StringNode("", order.ClaimedOut().ToString()),
-		"claimable":          json.StringNode("", claimable.ToString()),
-		"refundedIn":         intNode(order.RefundedIn()),
-		"feePaid":            intNode(order.FeePaid()),
-		"status":             json.StringNode("", order.Status().String()),
-		"createdAt":          intNode(order.CreatedAt()),
-		"createdAtHeight":    intNode(order.CreatedAtHeight()),
-		"finalizedAt":        intNode(order.FinalizedAt()),
-	})
+	return order.Clone(), nil
 }
 
 // GetClaimableAmount returns what the next Claim of an active order pays.
@@ -213,8 +167,8 @@ func (d *dcaOrderImpl) GetExecutionLogs(orderID uint64, count int) ([]*pdca.Exec
 
 // GetPendingExecutionFeeAmount returns the execution fee of tokenPath
 // held by this realm until the protocol fee realm accepts it.
-func (d *dcaOrderImpl) GetPendingProtocolFeeAmount(tokenPath string) int64 {
-	return getPendingProtocolFeeAmount(d.store.GetPendingProtocolFees(), tokenPath)
+func (d *dcaOrderImpl) GetPendingExecutionFeeAmount(tokenPath string) int64 {
+	return getPendingExecutionFeeAmount(d.store.GetPendingExecutionFees(), tokenPath)
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
@@ -228,10 +182,10 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	protocolFeeRate := config.ProtocolFeeRate()
+	executionFeeRate := config.ExecutionFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
-	expectedProtocolFeeAmount := int64(0)
+	expectedExecutionFeeAmount := int64(0)
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
@@ -242,9 +196,9 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
 			selectedPoolPath = selectedPool.poolPath
 
-			expectedProtocolFeeAmount, err = pdca.CalculateProtocolFeeAmount(expectedAmountOut, protocolFeeRate)
+			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
 			if err != nil {
-				panic(makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error()).Error())
+				panic(err.Error())
 			}
 		}
 
@@ -264,43 +218,23 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                   json.StringNode("", group.ID()),
-		"inputToken":                json.StringNode("", group.InputToken()),
-		"outputToken":               json.StringNode("", group.OutputToken()),
-		"amountIn":                  intNode(amountIn),
-		"executable":                json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":              json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":         intNode(expectedAmountOut),
-		"protocolFeeRate":           intNode(protocolFeeRate),
-		"expectedProtocolFeeAmount": intNode(expectedProtocolFeeAmount),
-		"expectedOrderAmountOut":    intNode(expectedAmountOut - expectedProtocolFeeAmount),
-		"candidates":                json.ArrayNode("", candidateNodes),
+		"groupId":                    json.StringNode("", group.ID()),
+		"inputToken":                 json.StringNode("", group.InputToken()),
+		"outputToken":                json.StringNode("", group.OutputToken()),
+		"amountIn":                   intNode(amountIn),
+		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
+		"selectedPool":               json.StringNode("", selectedPoolPath),
+		"expectedAmountOut":          intNode(expectedAmountOut),
+		"executionFeeRate":           intNode(executionFeeRate),
+		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
+		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
+		"candidates":                 json.ArrayNode("", candidateNodes),
 	})
 }
 
-// GetPendingFee returns the unwithdrawn creation fees of a token.
-func (d *dcaOrderImpl) GetPendingFee(tokenPath string) int64 {
-	return d.pendingFee(tokenPath)
-}
-
-// owedOutput returns all output an order has accrued and not been paid.
-func owedOutput(order *pdca.Order, group *pdca.Group) (*u256.Uint, error) {
-	endAcc, _, err := settlementAcc(order, group)
-	if err != nil {
-		return nil, err
-	}
-
-	owed, err := pdca.OwedOutput(order.AmountPerExecution(), endAcc, order.AccDebtX128())
-	if err != nil {
-		return nil, makeErrorWithDetails(errInvalidState, err.Error())
-	}
-
-	return owed, nil
-}
-
-// claimable returns what the next Claim pays, at most one int64 transfer.
-func claimable(order *pdca.Order, group *pdca.Group) (int64, error) {
-	endAcc, _, err := settlementAcc(order, group)
+// calculateClaimableAmount returns what the next Claim pays.
+func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {
+	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
 		return 0, err
 	}

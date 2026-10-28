@@ -33,17 +33,19 @@ func (s StoreKey) String() string {
 //	config               *Config
 //	executing            true while ExecuteGroup is inside its router swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
-//	pendingProtocolFees  tokenPath -> int64, fees not yet sent to protocol_fee
+//	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
+//	executionLogs        ExecutionLogKey -> *ExecutionLog, unreleased logs of active orders
 const (
-	StoreKeyOrders              StoreKey = "orders"
-	StoreKeyOrdersByOwner       StoreKey = "ordersByOwner"
-	StoreKeyGroups              StoreKey = "groups"
-	StoreKeyScheduledGroups     StoreKey = "scheduledGroups"
-	StoreKeyNextOrderID         StoreKey = "nextOrderID"
-	StoreKeyConfig              StoreKey = "config"
-	StoreKeyExecuting           StoreKey = "executing"
-	StoreKeyOrdersByGroup       StoreKey = "ordersByGroup"
-	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
+	StoreKeyOrders               StoreKey = "orders"
+	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
+	StoreKeyGroups               StoreKey = "groups"
+	StoreKeyScheduledGroups      StoreKey = "scheduledGroups"
+	StoreKeyNextOrderID          StoreKey = "nextOrderID"
+	StoreKeyConfig               StoreKey = "config"
+	StoreKeyExecuting            StoreKey = "executing"
+	StoreKeyOrdersByGroup        StoreKey = "ordersByGroup"
+	StoreKeyPendingExecutionFees StoreKey = "pendingExecutionFees"
+	StoreKeyExecutionLogs        StoreKey = "executionLogs"
 )
 
 type dcaOrderStore struct {

@@ -43,7 +43,7 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote, and deducts the protocol fee
+	// on the pool with the best quote, and deducts the execution fee
 	// from the output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
@@ -64,7 +64,7 @@ type IDCAOrderExecutor interface {
 type IDCAOrderAdmin interface {
 	// SetExecutionFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
-	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
+	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
 
 	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
 	// orders may use; existing orders keep their interval.
@@ -78,8 +78,12 @@ type IDCAOrderAdmin interface {
 	// executions, in basis points of its interval.
 	SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64)
 
-	// SetMaxSettleBatch caps the orders one SettleGroup call examines.
-	SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
+	// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
+	SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64)
+
+	// SetSlotStep sets the spacing of the slot offsets
+	// new orders may use at interval.
+	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
 }
 
 // IDCAOrderGetter covers read-only queries.
@@ -87,14 +91,14 @@ type IDCAOrderAdmin interface {
 type IDCAOrderGetter interface {
 	GetOrder(orderID uint64) (*Order, error)
 	GetGroup(groupID string) (*Group, error)
-	GetConfig() (*Config, error)
+	GetConfig() *Config
 	GetClaimableAmount(orderID uint64) int64
-	GetGroupIDs(offset int, count int) ([]string, error)
+	GetGroupIDs(offset int, count int) []string
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
-	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
-	GetExecutionLogs(groupID string, count int) ([]*ExecutionLog, error)
-	GetPendingProtocolFeeAmount(tokenPath string) int64
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
+	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
+	GetPendingExecutionFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }
 
