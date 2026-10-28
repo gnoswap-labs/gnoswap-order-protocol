@@ -102,8 +102,3 @@ This validates the contracts with the real keeper binary on a local chain. It
 does not validate production RPC, key management, multiple keeper replicas
 beyond the race covered here, or deployment authorization.
 
-## Limit harness
-
-`limit_order/` is the Limit Order harness from the Limit stack. It needs the
-Limit realms, which this DCA branch does not contain, so the Docker entry point
-runs the DCA suite only.
