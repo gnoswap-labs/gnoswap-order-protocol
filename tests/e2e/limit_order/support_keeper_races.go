@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -22,13 +21,9 @@ const (
 	keeperRaceMarketInput = int64(10_000_000)
 )
 
-type keeperRaceSnapshot struct {
-	Order        *Order              `json:"order"`
-	Balances     map[string]Balances `json:"balances"`
-	FooAllowance int64               `json:"fooRouterAllowance"`
-	BarAllowance int64               `json:"barRouterAllowance"`
-}
+type keeperRaceInterleave func(*scenarioHarness, Order, Quote, *keeperRaceEvidence) error
 
+// keeperRaceRPC observes real requests and broadcasts; it never supplies fake RPC responses.
 type keeperRaceRPC struct {
 	rpcclient.Client
 	targetOrderID   uint64
@@ -81,177 +76,20 @@ func (r *keeperRaceRPC) BroadcastTxCommit(ctx context.Context, tx types.Tx) (*ct
 	return result, err
 }
 
-func runKeeperRacesScenario(h *scenarioHarness) (map[string]any, error) {
-	cases := []struct {
-		name         string
-		targetTaking int64
-		expectedCode string
-		interleave   func(*scenarioHarness, Order, Quote, *keeperRaceEvidence) error
-	}{
-		{
-			name:         "cancel-after-quote",
-			targetTaking: 200_000,
-			expectedCode: "[GNOSWAP-ORDER-LIMIT-010]",
-			interleave:   keeperRaceCancel,
-		},
-		{
-			name:         "competing-partial-fill-after-quote",
-			targetTaking: 200_000,
-			expectedCode: "[GNOSWAP-ORDER-LIMIT-014]",
-			interleave:   keeperRacePartialFill,
-		},
-		{
-			name:         "competing-full-fill-after-quote",
-			targetTaking: 200_000,
-			expectedCode: "[GNOSWAP-ORDER-LIMIT-010]",
-			interleave:   keeperRaceFullFill,
-		},
-		{
-			name:         "price-move-after-quote",
-			targetTaking: 700_000,
-			expectedCode: "[GNOSWAP-ROUTER-001]",
-			interleave:   keeperRaceMovePrice,
-		},
-	}
-
-	caseReports := make([]map[string]any, 0, len(cases))
-	for _, testCase := range cases {
-		report, err := runKeeperRaceCase(h, testCase.name, testCase.targetTaking, testCase.expectedCode, testCase.interleave)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", testCase.name, err)
-		}
-		caseReports = append(caseReports, report)
-	}
-
-	unexpected, err := runKeeperRaceUnauthorized(h)
-	if err != nil {
-		return nil, fmt.Errorf("unexpected-error propagation: %w", err)
-	}
-	return map[string]any{
-		"raceCases":           caseReports,
-		"unexpectedErrorCase": unexpected,
-	}, nil
-}
-
-type keeperRaceEvidence struct {
-	beforeInterleave *keeperRaceSnapshot
-	afterInterleave  *keeperRaceSnapshot
-	beforeAttempt    *keeperRaceSnapshot
-	afterFailure     *keeperRaceSnapshot
-	interleaveTx     []TxResult
-	rollbackExact    bool
-}
-
-func runKeeperRaceCase(
-	h *scenarioHarness,
-	name string,
-	targetTaking int64,
-	expectedCode string,
-	interleave func(*scenarioHarness, Order, Quote, *keeperRaceEvidence) error,
-) (map[string]any, error) {
-	target, healthy, err := createKeeperRaceOrders(h, targetTaking)
-	if err != nil {
-		return nil, err
-	}
-	if err := keeperRaceAssertTargetFirst(target, healthy); err != nil {
-		return nil, err
-	}
-	quote, userNet, err := h.quote(target, target.MakingAmount)
-	if err != nil {
-		return nil, fmt.Errorf("quote target order: %w", err)
-	}
-	minimum, err := keeperMinimumNet(target, target.MakingAmount)
-	if err != nil {
-		return nil, err
-	}
-	if userNet < minimum {
-		return nil, fmt.Errorf("target order is not executable before race: net=%d minimum=%d", userNet, minimum)
-	}
-
-	evidence := &keeperRaceEvidence{}
-	fills, raceRPC, keeperErr := runKeeperRacePass(h, target.ID, func() error {
-		if err := interleave(h, target, quote, evidence); err != nil {
-			return err
-		}
-		evidence.afterInterleave, err = keeperRaceSnapshotFor(h, target.ID)
-		if err != nil {
-			return fmt.Errorf("snapshot state immediately before stale keeper broadcast: %w", err)
-		}
-		evidence.beforeAttempt = evidence.afterInterleave
-		return nil
-	}, func(receipt TxResult) error {
-		state, err := keeperRaceSnapshotFor(h, target.ID)
-		if err != nil {
-			return fmt.Errorf("snapshot state immediately after failed keeper broadcast: %w", err)
-		}
-		evidence.afterFailure = state
-		evidence.rollbackExact = reflect.DeepEqual(evidence.beforeAttempt, evidence.afterFailure)
-		if !evidence.rollbackExact {
-			return fmt.Errorf("failed keeper transaction changed order, balances, or Router allowances: before=%+v after=%+v", evidence.beforeAttempt, evidence.afterFailure)
-		}
-		if receipt.Success || receipt.TxHash == "" || receipt.Height <= 0 {
-			return fmt.Errorf("race failure lacks a committed failed receipt: %+v", receipt)
-		}
-		return nil
-	})
-	if keeperErr != nil {
-		return nil, fmt.Errorf("run keeper pass: %w", keeperErr)
-	}
-	if raceRPC.hookErr != nil {
-		return nil, fmt.Errorf("race observation: %w", raceRPC.hookErr)
-	}
-	if !raceRPC.triggered || !raceRPC.targetQuoteSeen {
-		return nil, errors.New("keeper did not quote the target before its interleaving broadcast")
-	}
-	if len(raceRPC.failedReceipts) != 1 {
-		return nil, fmt.Errorf("got %d failed committed keeper receipts, want exactly one", len(raceRPC.failedReceipts))
-	}
-	failed := raceRPC.failedReceipts[0]
-	if !strings.Contains(failed.Log, expectedCode) {
-		return nil, fmt.Errorf("stale keeper transaction returned log %q, want code %s", failed.Log, expectedCode)
-	}
-	if !evidence.rollbackExact {
-		return nil, errors.New("failed keeper transaction did not preserve exact post-interleave balances and allowances")
-	}
-	if len(fills) != 1 || fills[0].OrderID != healthy.ID {
-		return nil, fmt.Errorf("race did not skip only the changed order and process its healthy peer in the same pass: %+v", fills)
-	}
-	if err := validFillReceipt(fills[0], true); err != nil {
-		return nil, err
-	}
-	if err := keeperRaceCancelRemainder(h, target); err != nil {
-		return nil, err
-	}
-	pending, err := h.pendingOrders()
-	if err != nil {
-		return nil, err
-	}
-	if len(pending) != 0 {
-		return nil, fmt.Errorf("race subcase left pending orders: %+v", pending)
-	}
-	return map[string]any{
-		"name":                 name,
-		"targetOrder":          target,
-		"healthyOrder":         healthy,
-		"targetQuote":          quote,
-		"expectedRaceCode":     expectedCode,
-		"failedKeeperReceipt":  failed,
-		"fillsInPass":          fills,
-		"interleaveReceipts":   evidence.interleaveTx,
-		"beforeInterleave":     evidence.beforeInterleave,
-		"afterInterleave":      evidence.afterInterleave,
-		"afterFailedBroadcast": evidence.afterFailure,
-		"exactRollback":        evidence.rollbackExact,
-	}, nil
-}
-
 func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (Order, Order, error) {
 	aliceApproval, err := h.alice.Call(barPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceInput, 10))
 	if err != nil {
 		return Order{}, Order{}, fmt.Errorf("approve Alice target order input: %w", err)
 	}
 	h.transactions = append(h.transactions, aliceApproval)
-	target, _, err := h.createOrder(h.alice, h.info.BarPath, h.info.FooPath, keeperRaceInput, targetTaking, 0, 0)
+	target, _, err := h.createOrder(h.alice, orderTerms{
+		tokenIn:      h.info.BarPath,
+		tokenOut:     h.info.FooPath,
+		makingAmount: keeperRaceInput,
+		takingAmount: targetTaking,
+		slippageBps:  0,
+		expiresAt:    0,
+	})
 	if err != nil {
 		return Order{}, Order{}, err
 	}
@@ -260,26 +98,18 @@ func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (Order, Orde
 		return Order{}, Order{}, fmt.Errorf("approve healthy order input: %w", err)
 	}
 	h.transactions = append(h.transactions, adminApproval)
-	healthy, _, err := h.createOrder(h.admin, h.info.FooPath, h.info.BarPath, keeperRaceHealthyIn, keeperRaceHealthyOut, 0, 0)
+	healthy, _, err := h.createOrder(h.admin, orderTerms{
+		tokenIn:      h.info.FooPath,
+		tokenOut:     h.info.BarPath,
+		makingAmount: keeperRaceHealthyIn,
+		takingAmount: keeperRaceHealthyOut,
+		slippageBps:  0,
+		expiresAt:    0,
+	})
 	if err != nil {
 		return Order{}, Order{}, err
 	}
 	return target, healthy, nil
-}
-
-func keeperRaceAssertTargetFirst(target, healthy Order) error {
-	targetPriority, err := newPriorityOrder(target)
-	if err != nil {
-		return err
-	}
-	healthyPriority, err := newPriorityOrder(healthy)
-	if err != nil {
-		return err
-	}
-	if comparePriorityOrder(targetPriority, healthyPriority) >= 0 {
-		return errors.New("race target must be ordered before the healthy peer")
-	}
-	return nil
 }
 
 func keeperRaceCancel(h *scenarioHarness, target Order, _ Quote, evidence *keeperRaceEvidence) error {
@@ -396,87 +226,6 @@ func keeperRaceMovePrice(h *scenarioHarness, target Order, _ Quote, evidence *ke
 		return fmt.Errorf("market move did not make the old fill quote fail the limit: quote=%+v minimumNet=%d executionFee=%d", movedQuote, minimum, executionFee)
 	}
 	return nil
-}
-
-func runKeeperRaceUnauthorized(h *scenarioHarness) (map[string]any, error) {
-	approval, err := h.alice.Call(barPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceInput, 10))
-	if err != nil {
-		return nil, fmt.Errorf("approve unauthorized-case target input: %w", err)
-	}
-	h.transactions = append(h.transactions, approval)
-	order, _, err := h.createOrder(h.alice, h.info.BarPath, h.info.FooPath, keeperRaceInput, 200_000, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	quote, userNet, err := h.quote(order, order.MakingAmount)
-	if err != nil {
-		return nil, err
-	}
-	minimum, err := keeperMinimumNet(order, order.MakingAmount)
-	if err != nil {
-		return nil, err
-	}
-	if userNet < minimum {
-		return nil, fmt.Errorf("unauthorized-case order is not executable: net=%d minimum=%d", userNet, minimum)
-	}
-
-	var before, after *keeperRaceSnapshot
-	fills, raceRPC, keeperErr := runKeeperRacePass(h, order.ID, func() error {
-		var err error
-		before, err = keeperRaceSnapshotFor(h, order.ID)
-		if err != nil {
-			return err
-		}
-		revoked, err := h.admin.Call(keeperPath, "RevokeRole", "2", h.info.AdapterAddress)
-		if err != nil {
-			return fmt.Errorf("revoke adapter keeper role after quote: %w", err)
-		}
-		h.transactions = append(h.transactions, revoked)
-		return nil
-	}, func(receipt TxResult) error {
-		var err error
-		after, err = keeperRaceSnapshotFor(h, order.ID)
-		if err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(before, after) {
-			return fmt.Errorf("unauthorized committed failure changed state: before=%+v after=%+v", before, after)
-		}
-		if receipt.Success || receipt.TxHash == "" || receipt.Height <= 0 {
-			return fmt.Errorf("unauthorized attempt lacks committed failed receipt: %+v", receipt)
-		}
-		return nil
-	})
-	if keeperErr == nil || !strings.Contains(keeperErr.Error(), "[GNOSWAP-ORDER-LIMIT-026]") {
-		return nil, fmt.Errorf("keeper did not propagate the committed unauthorized failure: err=%v fills=%+v", keeperErr, fills)
-	}
-	if raceRPC.hookErr != nil {
-		return nil, fmt.Errorf("observe unauthorized failure rollback: %w", raceRPC.hookErr)
-	}
-	if !raceRPC.triggered || len(raceRPC.failedReceipts) != 1 || !strings.Contains(raceRPC.failedReceipts[0].Log, "[GNOSWAP-ORDER-LIMIT-026]") {
-		return nil, fmt.Errorf("unauthorized attempt lacks a committed access-control failure receipt: %+v", raceRPC.failedReceipts)
-	}
-	if len(fills) != 0 {
-		return nil, fmt.Errorf("keeper returned fills after an unexpected unauthorized error: %+v", fills)
-	}
-
-	granted, err := h.admin.Call(keeperPath, "GrantRole", "2", h.info.AdapterAddress)
-	if err != nil {
-		return nil, fmt.Errorf("restore adapter keeper role: %w", err)
-	}
-	h.transactions = append(h.transactions, granted)
-	if err := keeperRaceCancelRemainder(h, order); err != nil {
-		return nil, err
-	}
-	return map[string]any{
-		"order":                 order,
-		"quote":                 quote,
-		"unexpectedKeeperError": keeperErr.Error(),
-		"failedKeeperReceipt":   raceRPC.failedReceipts[0],
-		"beforeAttempt":         before,
-		"afterFailure":          after,
-		"exactRollback":         reflect.DeepEqual(before, after),
-	}, nil
 }
 
 func runKeeperRacePass(
