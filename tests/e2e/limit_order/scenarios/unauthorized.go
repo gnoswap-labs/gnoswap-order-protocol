@@ -1,4 +1,4 @@
-package main
+package scenarios
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
 )
 
 // Unauthorized: with an empty book, expect owner execution to roll back untouched before keeper completion.
@@ -40,14 +42,14 @@ func runUnauthorizedScenario(_ context.Context, h *scenarioHarness) (map[string]
 	}
 
 	// 2. Attempt direct execution as Alice and require the committed access-control rejection.
-	failed, err := h.alice.CallReceipt(orderPath, "ExecuteOrder", strconv.FormatUint(order.ID, 10), strconv.FormatInt(order.MakingAmount, 10), quote.RouteArr, quote.QuoteArr)
+	failed, err := h.alice.CallReceipt(chainclient.OrderPath, "ExecuteOrder", strconv.FormatUint(order.ID, 10), strconv.FormatInt(order.MakingAmount, 10), quote.RouteArr, quote.QuoteArr)
 	if err != nil {
 		return nil, err
 	}
 	if failed.Success || failed.TxHash == "" || failed.Height <= 0 {
 		return nil, fmt.Errorf("unauthorized execution did not produce a failed committed receipt: %+v", failed)
 	}
-	if !strings.Contains(failed.Log, "GNOSWAP-ORDER-LIMIT-026") || failed.hasEvent("LimitOrderFilled") {
+	if !strings.Contains(failed.Log, "GNOSWAP-ORDER-LIMIT-026") || failed.HasEvent("LimitOrderFilled") {
 		return nil, fmt.Errorf("unauthorized receipt lacks the expected access-control rejection: %+v", failed)
 	}
 	h.transactions = append(h.transactions, failed)

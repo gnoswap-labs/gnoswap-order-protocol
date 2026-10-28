@@ -1,9 +1,13 @@
-package main
+package scenarios
 
 import (
 	"context"
 	"fmt"
 	"path/filepath"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/environment"
 )
 
 type scenarioDefinition struct {
@@ -31,7 +35,7 @@ var scenarioNames = func() []string {
 	return names
 }()
 
-func runScenario(ctx context.Context, name, remote, state string) (map[string]any, error) {
+func Run(ctx context.Context, name, remote, state string) (map[string]any, error) {
 	state, err := filepath.Abs(state)
 	if err != nil {
 		return nil, fmt.Errorf("resolve scenario state: %w", err)
@@ -55,19 +59,22 @@ func runScenario(ctx context.Context, name, remote, state string) (map[string]an
 
 	report, err := run(ctx, h)
 	if err != nil {
-		_ = saveTransactions(filepath.Join(state, "transactions.json"), h.transactions)
+		_ = environment.SaveTransactions(filepath.Join(state, "transactions.json"), h.transactions)
 		return nil, fmt.Errorf("scenario %s: %w", name, err)
 	}
 	report["scenario"] = name
 	report["passed"] = true
-	report["chainId"] = chainID
+	report["chainId"] = chainclient.ChainID
 	report["accounts"] = map[string]string{"alice": h.accounts.Alice, "bob": h.accounts.Bob, "keeper": h.accounts.Keeper, "admin": h.admin.Address.String()}
 	report["transactions"] = h.transactions
 	if err := saveJSON(filepath.Join(state, "report.json"), report); err != nil {
 		return nil, err
 	}
-	if err := saveTransactions(filepath.Join(state, "transactions.json"), h.transactions); err != nil {
+	if err := environment.SaveTransactions(filepath.Join(state, "transactions.json"), h.transactions); err != nil {
 		return nil, err
 	}
 	return report, nil
 }
+
+// Names returns the registered scenario names in execution order.
+func Names() []string { return scenarioNames }

@@ -1,20 +1,22 @@
-package main
+package environment
 
 import (
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
 )
 
-func ensurePrivateDir(path string) error {
+func EnsurePrivateDir(path string) error {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return err
 	}
 	return os.Chmod(path, 0o700)
 }
 
-func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
+func WriteAtomicFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -42,10 +44,10 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(tmpName, path)
 }
 
-func saveTransactions(path string, transactions []TxResult) error {
+func SaveTransactions(path string, transactions []chainclient.TxResult) error {
 	data, err := json.MarshalIndent(transactions, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode transaction receipts: %w", err)
 	}
-	return writeAtomicFile(path, append(data, '\n'), 0o600)
+	return WriteAtomicFile(path, append(data, '\n'), 0o600)
 }

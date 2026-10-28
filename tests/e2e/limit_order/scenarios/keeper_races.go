@@ -1,9 +1,13 @@
-package main
+package scenarios
 
 import (
 	"context"
 	"fmt"
 	"strconv"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 func runKeeperRacesScenario(_ context.Context, h *scenarioHarness) (map[string]any, error) {
@@ -79,7 +83,7 @@ func runKeeperRaceCase(
 	if err != nil {
 		return nil, fmt.Errorf("quote target order: %w", err)
 	}
-	minimum, err := keeperMinimumNet(target, target.MakingAmount)
+	minimum, err := keeperrun.MinimumNet(target, target.MakingAmount)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +103,7 @@ func runKeeperRaceCase(
 		}
 		evidence.beforeAttempt = evidence.afterInterleave
 		return nil
-	}, func(receipt TxResult) error {
+	}, func(receipt chainclient.TxResult) error {
 		state, err := keeperRaceSnapshotFor(h, target.ID)
 		if err != nil {
 			return fmt.Errorf("snapshot state immediately after failed keeper broadcast: %w", err)
@@ -148,7 +152,7 @@ func runKeeperRaceCase(
 
 func runKeeperRaceUnauthorized(h *scenarioHarness) (map[string]any, error) {
 	// Given an executable Alice order that the Keeper is authorized to execute.
-	approval, err := h.alice.Call(barPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceInput, 10))
+	approval, err := h.alice.Call(chainclient.BarPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceInput, 10))
 	if err != nil {
 		return nil, fmt.Errorf("approve unauthorized-case target input: %w", err)
 	}
@@ -168,7 +172,7 @@ func runKeeperRaceUnauthorized(h *scenarioHarness) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	minimum, err := keeperMinimumNet(order, order.MakingAmount)
+	minimum, err := keeperrun.MinimumNet(order, order.MakingAmount)
 	if err != nil {
 		return nil, err
 	}
@@ -184,13 +188,13 @@ func runKeeperRaceUnauthorized(h *scenarioHarness) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		revoked, err := h.admin.Call(keeperPath, "RevokeRole", "2", h.info.AdapterAddress)
+		revoked, err := h.admin.Call(chainclient.KeeperPath, "RevokeRole", "2", h.info.AdapterAddress)
 		if err != nil {
 			return fmt.Errorf("revoke adapter keeper role after quote: %w", err)
 		}
 		h.transactions = append(h.transactions, revoked)
 		return nil
-	}, func(receipt TxResult) error {
+	}, func(receipt chainclient.TxResult) error {
 		var err error
 		after, err = keeperRaceSnapshotFor(h, order.ID)
 		if err != nil {
@@ -209,7 +213,7 @@ func runKeeperRaceUnauthorized(h *scenarioHarness) (map[string]any, error) {
 	if err := keeperRaceAssertUnauthorizedResult(keeperErr, raceRPC, fills); err != nil {
 		return nil, err
 	}
-	granted, err := h.admin.Call(keeperPath, "GrantRole", "2", h.info.AdapterAddress)
+	granted, err := h.admin.Call(chainclient.KeeperPath, "GrantRole", "2", h.info.AdapterAddress)
 	if err != nil {
 		return nil, fmt.Errorf("restore adapter keeper role: %w", err)
 	}

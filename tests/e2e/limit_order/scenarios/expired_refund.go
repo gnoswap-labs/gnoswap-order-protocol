@@ -1,10 +1,14 @@
-package main
+package scenarios
 
 import (
 	"context"
 	"fmt"
 	"strconv"
 	"time"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 // Expired refund: with an empty book, partially fill an expiring order and expect its remainder returned.
@@ -14,7 +18,7 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	var current Info
+	var current chainclient.Info
 	if err := h.admin.Query("info", &current); err != nil {
 		return nil, err
 	}
@@ -32,7 +36,7 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	}
 
 	// 2. Partially fill twice and require the order to retain exactly 400000 input.
-	fills := make([]Fill, 0, 2)
+	fills := make([]keeperrun.Fill, 0, 2)
 	for range 2 {
 		pass, err := h.keeperPass(300_000)
 		if err != nil {
@@ -73,18 +77,18 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	}
 
 	// 4. Claim the expired refund and require both refund event attributes for the remaining input.
-	tx, err := h.alice.Call(orderPath, "CancelOrder", strconv.FormatUint(order.ID, 10))
+	tx, err := h.alice.Call(chainclient.OrderPath, "CancelOrder", strconv.FormatUint(order.ID, 10))
 	if err != nil {
 		return nil, err
 	}
 	if err := validReceipt(tx); err != nil {
 		return nil, err
 	}
-	if !tx.hasEvent("LimitOrderExpired",
-		eventAttribute{Key: "refundIn", Value: "400000"},
-		eventAttribute{Key: "refundedInput", Value: "400000"},
-		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(partial.ExecutionFee, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ExecutionFee, 10)}) {
+	if !tx.HasEvent("LimitOrderExpired",
+		chainclient.EventAttribute{Key: "refundIn", Value: "400000"},
+		chainclient.EventAttribute{Key: "refundedInput", Value: "400000"},
+		chainclient.EventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(partial.ExecutionFee, 10)},
+		chainclient.EventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ExecutionFee, 10)}) {
 	}
 	h.transactions = append(h.transactions, tx)
 
@@ -119,19 +123,19 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	}, nil
 }
 
-func waitForChainExpiry(ctx context.Context, admin *Chain, expiresAt int64) (OrderPage, error) {
+func waitForChainExpiry(ctx context.Context, admin *chainclient.Chain, expiresAt int64) (chainclient.OrderPage, error) {
 	waitFor := time.Until(time.Unix(expiresAt+1, 0))
 	if waitFor > 0 {
 		timer := time.NewTimer(waitFor)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			return OrderPage{}, ctx.Err()
+			return chainclient.OrderPage{}, ctx.Err()
 		case <-timer.C:
 		}
 	}
 
-	var page OrderPage
+	var page chainclient.OrderPage
 	// Consensus block time can lag wall time; expiry is an on-chain condition.
 	clockDeadline := time.NewTimer(30 * time.Second)
 	defer clockDeadline.Stop()
@@ -139,16 +143,16 @@ func waitForChainExpiry(ctx context.Context, admin *Chain, expiresAt int64) (Ord
 	defer clockTick.Stop()
 	for {
 		if err := admin.Query("orders/0/100", &page); err != nil {
-			return OrderPage{}, err
+			return chainclient.OrderPage{}, err
 		}
 		if page.Now >= expiresAt {
 			break
 		}
 		select {
 		case <-ctx.Done():
-			return OrderPage{}, ctx.Err()
+			return chainclient.OrderPage{}, ctx.Err()
 		case <-clockDeadline.C:
-			return OrderPage{}, fmt.Errorf("chain time did not reach expiry: now=%d expiresAt=%d", page.Now, expiresAt)
+			return chainclient.OrderPage{}, fmt.Errorf("chain time did not reach expiry: now=%d expiresAt=%d", page.Now, expiresAt)
 		case <-clockTick.C:
 		}
 	}

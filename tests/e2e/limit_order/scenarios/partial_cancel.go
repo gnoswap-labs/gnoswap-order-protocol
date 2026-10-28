@@ -1,9 +1,13 @@
-package main
+package scenarios
 
 import (
 	"context"
 	"fmt"
 	"strconv"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 // Partial cancel: with an empty book, partially fill an order then cancel it and expect only its remainder refunded.
@@ -26,7 +30,7 @@ func runPartialCancelScenario(_ context.Context, h *scenarioHarness) (map[string
 	}
 
 	// 2. Execute two 300000-input keeper passes and require each partial-fill receipt.
-	fills := make([]Fill, 0, 2)
+	fills := make([]keeperrun.Fill, 0, 2)
 	for range 2 {
 		pass, err := h.keeperPass(300_000)
 		if err != nil {
@@ -55,17 +59,17 @@ func runPartialCancelScenario(_ context.Context, h *scenarioHarness) (map[string
 	}
 
 	// 4. Cancel as the owner and require the receipt to report a 400000 refund.
-	cancel, err := h.alice.Call(orderPath, "CancelOrder", strconv.FormatUint(order.ID, 10))
+	cancel, err := h.alice.Call(chainclient.OrderPath, "CancelOrder", strconv.FormatUint(order.ID, 10))
 	if err != nil {
 		return nil, err
 	}
 	if err := validReceipt(cancel); err != nil {
 		return nil, err
 	}
-	if !cancel.hasEvent("LimitOrderCancelled",
-		eventAttribute{Key: "refundIn", Value: "400000"},
-		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(partial.ExecutionFee, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ExecutionFee, 10)}) {
+	if !cancel.HasEvent("LimitOrderCancelled",
+		chainclient.EventAttribute{Key: "refundIn", Value: "400000"},
+		chainclient.EventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(partial.ExecutionFee, 10)},
+		chainclient.EventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ExecutionFee, 10)}) {
 		return nil, fmt.Errorf("cancel receipt lacks the expected refund and cumulative execution-fee events: %s", cancel.Events)
 	}
 	h.transactions = append(h.transactions, cancel)

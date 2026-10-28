@@ -1,4 +1,4 @@
-package main
+package scenarios
 
 import (
 	"context"
@@ -12,6 +12,12 @@ import (
 	rpcclient "github.com/gnolang/gno/tm2/pkg/bft/rpc/client"
 	ctypes "github.com/gnolang/gno/tm2/pkg/bft/rpc/core/types"
 	"github.com/gnolang/gno/tm2/pkg/bft/types"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
+
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/environment"
 )
 
 const (
@@ -21,7 +27,7 @@ const (
 	keeperRaceMarketInput = int64(10_000_000)
 )
 
-type keeperRaceInterleave func(*scenarioHarness, Order, Quote, *keeperRaceEvidence) error
+type keeperRaceInterleave func(*scenarioHarness, chainclient.Order, chainclient.Quote, *keeperRaceEvidence) error
 
 // keeperRaceRPC observes real requests and broadcasts; it never supplies fake RPC responses.
 type keeperRaceRPC struct {
@@ -31,13 +37,13 @@ type keeperRaceRPC struct {
 	broadcasts      int
 	triggered       bool
 	beforeBroadcast func() error
-	afterFailure    func(TxResult) error
-	failedReceipts  []TxResult
+	afterFailure    func(chainclient.TxResult) error
+	failedReceipts  []chainclient.TxResult
 	hookErr         error
 }
 
 func (r *keeperRaceRPC) ABCIQuery(ctx context.Context, path string, data []byte) (*ctypes.ResultABCIQuery, error) {
-	if path == "vm/qrender" && strings.HasPrefix(string(data), adapterPath+":quote/"+strconv.FormatUint(r.targetOrderID, 10)+"/") {
+	if path == "vm/qrender" && strings.HasPrefix(string(data), chainclient.AdapterPath+":quote/"+strconv.FormatUint(r.targetOrderID, 10)+"/") {
 		r.targetQuoteSeen = true
 	}
 	return r.Client.ABCIQuery(ctx, path, data)
@@ -76,10 +82,10 @@ func (r *keeperRaceRPC) BroadcastTxCommit(ctx context.Context, tx types.Tx) (*ct
 	return result, err
 }
 
-func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (Order, Order, error) {
-	aliceApproval, err := h.alice.Call(barPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceInput, 10))
+func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (chainclient.Order, chainclient.Order, error) {
+	aliceApproval, err := h.alice.Call(chainclient.BarPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceInput, 10))
 	if err != nil {
-		return Order{}, Order{}, fmt.Errorf("approve Alice target order input: %w", err)
+		return chainclient.Order{}, chainclient.Order{}, fmt.Errorf("approve Alice target order input: %w", err)
 	}
 	h.transactions = append(h.transactions, aliceApproval)
 	target, _, err := h.createOrder(h.alice, orderTerms{
@@ -91,11 +97,11 @@ func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (Order, Orde
 		expiresAt:    0,
 	})
 	if err != nil {
-		return Order{}, Order{}, err
+		return chainclient.Order{}, chainclient.Order{}, err
 	}
-	adminApproval, err := h.admin.Call(fooPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceHealthyIn, 10))
+	adminApproval, err := h.admin.Call(chainclient.FooPath, "Approve", h.info.LimitAddress, strconv.FormatInt(keeperRaceHealthyIn, 10))
 	if err != nil {
-		return Order{}, Order{}, fmt.Errorf("approve healthy order input: %w", err)
+		return chainclient.Order{}, chainclient.Order{}, fmt.Errorf("approve healthy order input: %w", err)
 	}
 	h.transactions = append(h.transactions, adminApproval)
 	healthy, _, err := h.createOrder(h.admin, orderTerms{
@@ -107,22 +113,22 @@ func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (Order, Orde
 		expiresAt:    0,
 	})
 	if err != nil {
-		return Order{}, Order{}, err
+		return chainclient.Order{}, chainclient.Order{}, err
 	}
 	return target, healthy, nil
 }
 
-func keeperRaceCancel(h *scenarioHarness, target Order, _ Quote, evidence *keeperRaceEvidence) error {
+func keeperRaceCancel(h *scenarioHarness, target chainclient.Order, _ chainclient.Quote, evidence *keeperRaceEvidence) error {
 	var err error
 	evidence.beforeInterleave, err = keeperRaceSnapshotFor(h, target.ID)
 	if err != nil {
 		return err
 	}
-	tx, err := h.alice.Call(orderPath, "CancelOrder", strconv.FormatUint(target.ID, 10))
+	tx, err := h.alice.Call(chainclient.OrderPath, "CancelOrder", strconv.FormatUint(target.ID, 10))
 	if err != nil {
 		return fmt.Errorf("cancel target after keeper quote: %w", err)
 	}
-	if !tx.hasEvent("LimitOrderCancelled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(target.ID, 10)}, eventAttribute{Key: "refundIn", Value: strconv.FormatInt(target.MakingAmount, 10)}) {
+	if !tx.HasEvent("LimitOrderCancelled", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(target.ID, 10)}, chainclient.EventAttribute{Key: "refundIn", Value: strconv.FormatInt(target.MakingAmount, 10)}) {
 		return fmt.Errorf("cancel receipt lacks exact input refund: %+v", tx)
 	}
 	h.transactions = append(h.transactions, tx)
@@ -138,26 +144,26 @@ func keeperRaceCancel(h *scenarioHarness, target Order, _ Quote, evidence *keepe
 	return nil
 }
 
-func keeperRacePartialFill(h *scenarioHarness, target Order, quote Quote, evidence *keeperRaceEvidence) error {
+func keeperRacePartialFill(h *scenarioHarness, target chainclient.Order, quote chainclient.Quote, evidence *keeperRaceEvidence) error {
 	amount := target.MakingAmount / 2
 	return keeperRaceCompetingFill(h, target, quote, amount, evidence)
 }
 
-func keeperRaceFullFill(h *scenarioHarness, target Order, quote Quote, evidence *keeperRaceEvidence) error {
+func keeperRaceFullFill(h *scenarioHarness, target chainclient.Order, quote chainclient.Quote, evidence *keeperRaceEvidence) error {
 	return keeperRaceCompetingFill(h, target, quote, target.MakingAmount, evidence)
 }
 
-func keeperRaceCompetingFill(h *scenarioHarness, target Order, quote Quote, amount int64, evidence *keeperRaceEvidence) error {
+func keeperRaceCompetingFill(h *scenarioHarness, target chainclient.Order, quote chainclient.Quote, amount int64, evidence *keeperRaceEvidence) error {
 	var err error
 	evidence.beforeInterleave, err = keeperRaceSnapshotFor(h, target.ID)
 	if err != nil {
 		return err
 	}
-	tx, err := h.admin.Call(adapterPath, "ExecuteOrder", strconv.FormatUint(target.ID, 10), strconv.FormatInt(amount, 10), quote.RouteArr, quote.QuoteArr)
+	tx, err := h.admin.Call(chainclient.AdapterPath, "ExecuteOrder", strconv.FormatUint(target.ID, 10), strconv.FormatInt(amount, 10), quote.RouteArr, quote.QuoteArr)
 	if err != nil {
 		return fmt.Errorf("competing keeper fill: %w", err)
 	}
-	if !tx.hasEvent("LimitOrderFilled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(target.ID, 10)}, eventAttribute{Key: "amountIn", Value: strconv.FormatInt(amount, 10)}) {
+	if !tx.HasEvent("LimitOrderFilled", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(target.ID, 10)}, chainclient.EventAttribute{Key: "amountIn", Value: strconv.FormatInt(amount, 10)}) {
 		return fmt.Errorf("competing fill receipt does not prove the expected input was consumed: %+v", tx)
 	}
 	userOutputText, ok := keeperRaceEventValue(tx, "LimitOrderFilled", "userOutput")
@@ -187,24 +193,24 @@ func keeperRaceCompetingFill(h *scenarioHarness, target Order, quote Quote, amou
 	return nil
 }
 
-func keeperRaceMovePrice(h *scenarioHarness, target Order, _ Quote, evidence *keeperRaceEvidence) error {
+func keeperRaceMovePrice(h *scenarioHarness, target chainclient.Order, _ chainclient.Quote, evidence *keeperRaceEvidence) error {
 	var err error
 	evidence.beforeInterleave, err = keeperRaceSnapshotFor(h, target.ID)
 	if err != nil {
 		return err
 	}
-	approval, err := h.admin.Call(barPath, "Approve", h.info.RouterAddress, strconv.FormatInt(keeperRaceMarketInput, 10))
+	approval, err := h.admin.Call(chainclient.BarPath, "Approve", h.info.RouterAddress, strconv.FormatInt(keeperRaceMarketInput, 10))
 	if err != nil {
 		return fmt.Errorf("approve independent market trade: %w", err)
 	}
 	route := h.info.BarPath + ":" + h.info.FooPath + ":500"
 	market, err := h.admin.Call("gno.land/r/gnoswap/router", "ExactInSwapRoute",
 		h.info.BarPath, h.info.FooPath, strconv.FormatInt(keeperRaceMarketInput, 10), route, "100", "1",
-		strconv.FormatInt(time.Now().Unix()+pocLifetime, 10), "")
+		strconv.FormatInt(time.Now().Unix()+environment.OrderLifetime, 10), "")
 	if err != nil {
 		return fmt.Errorf("move market after keeper quote: %w", err)
 	}
-	if !market.hasEvent("ExactInSwap") {
+	if !market.HasEvent("ExactInSwap") {
 		return fmt.Errorf("market-move receipt lacks ExactInSwap: %+v", market)
 	}
 	h.transactions = append(h.transactions, approval, market)
@@ -214,11 +220,11 @@ func keeperRaceMovePrice(h *scenarioHarness, target Order, _ Quote, evidence *ke
 	if err != nil {
 		return fmt.Errorf("quote after market move: %w", err)
 	}
-	minimum, err := keeperMinimumNet(target, target.MakingAmount)
+	minimum, err := keeperrun.MinimumNet(target, target.MakingAmount)
 	if err != nil {
 		return err
 	}
-	executionFee, _, err := keeperExpectedExecutionFee(target, movedQuote.RouterNetOutput)
+	executionFee, _, err := keeperrun.ExpectedExecutionFee(target, movedQuote.RouterNetOutput)
 	if err != nil {
 		return err
 	}
@@ -232,8 +238,8 @@ func runKeeperRacePass(
 	h *scenarioHarness,
 	targetOrderID uint64,
 	beforeBroadcast func() error,
-	afterFailure func(TxResult) error,
-) ([]Fill, *keeperRaceRPC, error) {
+	afterFailure func(chainclient.TxResult) error,
+) ([]keeperrun.Fill, *keeperRaceRPC, error) {
 	originalRPC := h.keeper.Client.RPCClient
 	rpc := &keeperRaceRPC{
 		Client:          originalRPC,
@@ -242,7 +248,7 @@ func runKeeperRacePass(
 		afterFailure:    afterFailure,
 	}
 	h.keeper.Client.RPCClient = rpc
-	fills, err := runKeeperOnce(h.keeper, 0)
+	fills, err := keeperrun.RunOnce(h.keeper, 0)
 	h.keeper.Client.RPCClient = originalRPC
 	for _, receipt := range rpc.failedReceipts {
 		h.transactions = append(h.transactions, receipt)
@@ -287,7 +293,7 @@ func keeperRaceQueryAllowance(h *scenarioHarness, token, owner, spender string) 
 	return result.Allowance, nil
 }
 
-func keeperRaceCancelRemainder(h *scenarioHarness, target Order) error {
+func keeperRaceCancelRemainder(h *scenarioHarness, target chainclient.Order) error {
 	remaining, err := h.admin.QueryOrder(target.ID)
 	if err != nil {
 		return err
@@ -296,19 +302,19 @@ func keeperRaceCancelRemainder(h *scenarioHarness, target Order) error {
 		return nil
 	}
 	refund := remaining.RemainingInput
-	tx, err := h.alice.Call(orderPath, "CancelOrder", strconv.FormatUint(target.ID, 10))
+	tx, err := h.alice.Call(chainclient.OrderPath, "CancelOrder", strconv.FormatUint(target.ID, 10))
 	if err != nil {
 		return fmt.Errorf("cancel target remainder after race case: %w", err)
 	}
-	if !tx.hasEvent("LimitOrderCancelled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(target.ID, 10)}, eventAttribute{Key: "refundIn", Value: strconv.FormatInt(refund, 10)}) {
+	if !tx.HasEvent("LimitOrderCancelled", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(target.ID, 10)}, chainclient.EventAttribute{Key: "refundIn", Value: strconv.FormatInt(refund, 10)}) {
 		return fmt.Errorf("race cleanup did not refund exact remaining input: %+v", tx)
 	}
 	h.transactions = append(h.transactions, tx)
 	return nil
 }
 
-func keeperRaceEventValue(tx TxResult, eventType, key string) (string, bool) {
-	var events []receiptEvent
+func keeperRaceEventValue(tx chainclient.TxResult, eventType, key string) (string, bool) {
+	var events []chainclient.ReceiptEvent
 	if err := json.Unmarshal(tx.Events, &events); err != nil {
 		return "", false
 	}
@@ -325,12 +331,12 @@ func keeperRaceEventValue(tx TxResult, eventType, key string) (string, bool) {
 	return "", false
 }
 
-func keeperRaceReceipt(result *ctypes.ResultBroadcastTxCommit) (TxResult, error) {
+func keeperRaceReceipt(result *ctypes.ResultBroadcastTxCommit) (chainclient.TxResult, error) {
 	events, err := json.Marshal(result.DeliverTx.Events)
 	if err != nil {
-		return TxResult{}, fmt.Errorf("encode committed keeper receipt events: %w", err)
+		return chainclient.TxResult{}, fmt.Errorf("encode committed keeper receipt events: %w", err)
 	}
-	return TxResult{
+	return chainclient.TxResult{
 		TxHash:  fmt.Sprintf("%X", result.Hash),
 		Height:  result.Height,
 		Success: result.DeliverTx.IsOK(),
