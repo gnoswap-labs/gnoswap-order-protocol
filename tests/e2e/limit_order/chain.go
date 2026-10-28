@@ -35,14 +35,14 @@ type Order struct {
 	MakingAmount    int64  `json:"makingAmount"`
 	TakingAmount    int64  `json:"takingAmount"`
 	SlippageBps     int64  `json:"slippageBps"`
-	ExecutionFeeBps int64  `json:"executionFeeBps"`
+	ProtocolFeeRate int64  `json:"protocolFeeRate"`
 	CreatedAt       int64  `json:"createdAt"`
 	ExpiresAt       int64  `json:"expiresAt"`
 	FilledInput     int64  `json:"filledInput"`
 	RefundedInput   int64  `json:"refundedInput"`
 	RemainingInput  int64  `json:"remainingInput"`
 	GrossOutput     int64  `json:"grossOutput"`
-	ExecutionFee    int64  `json:"executionFee"`
+	ProtocolFee     int64  `json:"protocolFee"`
 	Status          string `json:"status"`
 }
 
@@ -75,7 +75,7 @@ type Info struct {
 	RouterAddress   string `json:"routerAddress"`
 	AdapterAddress  string `json:"adapterAddress"`
 	PoolCreationFee int64  `json:"poolCreationFee"`
-	ExecutionFeeBps int64  `json:"executionFeeBps"`
+	ProtocolFeeRate int64  `json:"protocolFeeRate"`
 	Now             int64  `json:"now"`
 }
 
