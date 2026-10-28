@@ -17,6 +17,13 @@ E2E_GNO_COMMIT     := 07e44776c26187830b7dcbd2454991b5a1960378
 E2E_GNOSWAP_COMMIT := 0a19202f0293cb8470a6d996fbf1b13df29d7227
 E2E_LOG_DIR       ?= $(ROOT)/logs/e2e
 
+# DCA keeper (gnoswap-order-service) built inside the E2E image. No image is
+# published, so the E2E checks out this source; KEEPER_VERSION also accepts a
+# branch or tag, e.g. KEEPER_VERSION=feat/implements-dca-keeper.
+KEEPER_REPO       ?= https://github.com/gnoswap-labs/gnoswap-order-service.git
+E2E_KEEPER_COMMIT := 4af3ce6c7e4a5fede48f3cf0adfd49608f936939
+KEEPER_VERSION    ?= $(E2E_KEEPER_COMMIT)
+
 SHELL_GNOROOT := $(GNOROOT)
 export GNOROOT := $(GNO_DIR)
 
@@ -97,9 +104,17 @@ update-scenario: check-env setup ## Rewrite scenario filetest golden output (rev
 test-integration: check-env setup ## Run txtar integration tests in parallel with full node logs (TEST=<name> for one, PARALLEL=N, SEQ=1, TIMEOUT=D)
 	@$(LOGRUN) integration bash misc/integration/run.sh $(TEST)
 
+.PHONY: init-keeper
+init-keeper: ## Check out the DCA keeper source at KEEPER_VERSION into tmp/order-service
+	@TMP_DIR=$(TMP_DIR) GNO_REPO=$(GNO_REPO) GNO_VERSION=$(GNO_VERSION) \
+		GNOSWAP_REPO=$(GNOSWAP_REPO) GNOSWAP_VERSION=$(GNOSWAP_VERSION) \
+		KEEPER_REPO=$(KEEPER_REPO) KEEPER_VERSION=$(KEEPER_VERSION) \
+		bash misc/bootstrap/bootstrap.sh
+
 .PHONY: test-e2e
-test-e2e: ## Run the Limit Order E2E suite and actual-node rollback fixtures in Docker (SCENARIO=<name>, TEST=<fixture>)
+test-e2e: init-keeper ## Run the DCA E2E suite with the live keeper and the DCA node fixtures in Docker (SCENARIO=<a,b>, TEST=<fixture>)
 	@E2E_GNO_COMMIT='$(E2E_GNO_COMMIT)' E2E_GNOSWAP_COMMIT='$(E2E_GNOSWAP_COMMIT)' \
+		E2E_KEEPER_REPO='$(KEEPER_REPO)' E2E_KEEPER_VERSION='$(KEEPER_VERSION)' \
 		E2E_LOG_DIR='$(E2E_LOG_DIR)' E2E_SCENARIO='$(SCENARIO)' E2E_TEST='$(TEST)' \
 		bash $(ROOT)/tests/e2e/run.sh
 

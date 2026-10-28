@@ -1,4 +1,4 @@
-# Limit Order Docker E2E
+# DCA Order Docker E2E
 
 Run from the repository root with Docker running, Git, Python 3, Go and Make available:
 
@@ -7,77 +7,80 @@ make init
 make test-e2e
 ```
 
-`make init` prepares independent toolchain sources under this checkout's `tmp/`.
-The Makefile pins Gno to `07e44776c26187830b7dcbd2454991b5a1960378` and
-GnoSwap to `0a19202f0293cb8470a6d996fbf1b13df29d7227`.
-The latter is the existing `test/allow-protocol-fee` test dependency, not proof
-that a production ProtocolFee deployment accepts Limit deposits.
-Read-only mainnet inspection found the active ProtocolFee `/v1` implementation
-still restricts `AddToProtocolFee` to pool, position, router and staker roles.
-The prospective Limit proxy address is not one of those callers. A compatible
-ProtocolFee authorization change is a deployment prerequisite; do not reassign
-an unrelated protocol role to bypass that restriction.
-Do not point setup at another development worktree: setup resets and cleans
-its bootstrap dependency checkouts before linking packages.
+`make init` prepares the pinned toolchain sources under this checkout's `tmp/`.
+`make test-e2e` first runs `make init-keeper`, which checks out the DCA keeper
+([gnoswap-order-service](https://github.com/gnoswap-labs/gnoswap-order-service))
+into `tmp/order-service`. No keeper image is published, so the E2E image builds
+the keeper from that source with the keeper's own module pins.
+
+| Source | Pin |
+| --- | --- |
+| Gno | `07e44776c26187830b7dcbd2454991b5a1960378` |
+| GnoSwap | `0a19202f0293cb8470a6d996fbf1b13df29d7227` (`test/allow-protocol-fee`) |
+| DCA keeper | `4af3ce6c7e4a5fede48f3cf0adfd49608f936939` (`feat/implements-dca-keeper`) |
+
+Test another keeper revision with a branch, tag or commit; the run records the
+resolved commit in `result.json`:
+
+```sh
+make test-e2e KEEPER_VERSION=feat/implements-dca-keeper
+```
+
+The GnoSwap pin is the `test/allow-protocol-fee` test dependency. It lets the
+DCA realm forward execution fees to ProtocolFee; it is not proof that a
+production ProtocolFee deployment accepts them.
 
 The image builds Linux tools from these sources. It never reuses host binaries
 or mounts the user's keybase. Runtime networking is disabled except container
-loopback; no RPC port is published. Each live scenario starts a fresh Gno node,
-loads real contracts and tokens, creates a pool and liquidity, deploys the E2E
-query/consumer realm, and executes signed transactions with isolated test keys.
-The consumer realm is a test adapter authorized by the shared Keeper policy;
-it is not a production Keeper gateway or an access-control recommendation.
+loopback; no RPC port is published.
 
-## Scenarios
+## What runs
 
-The Go suite runs these cases:
+Each live scenario starts its own gnodev chain with the order realms, creates a
+funded BAR/FOO pool and an empty BAZ/FOO pool, deploys a read-only query realm
+(`realm/`), and grants the DCA keeper role to a fresh keeper key. The
+scenarios run concurrently, so the suite takes as long as its longest one
+(about three and a half minutes). The `order_dca_*` actual-node txtar
+fixtures run alongside it.
 
-| Scenario | Assertions |
-| --- | --- |
-| `conditional-book` | A live polling Keeper leaves an unmarketable order pending, then fills after a real market swap changes its quote. |
-| `full-fill` | Escrow deposit, complete fill, immediate owner output and fee events, terminal order removal. |
-| `multi-fill` | Repeated partial fills, cumulative fee rounding, exact owner payouts and completion. |
-| `partial-cancel` | Two partial fills followed by owner cancellation and exact remaining-input refund. |
-| `expired-refund` | Two partial fills, actual wall-clock expiry, expired refund event and exact remaining-input refund. |
-| `minimum-net` | A committed failed execution leaves order and token balances unchanged; cancellation still refunds. |
-| `unauthorized` | Unauthorized execution fails without changing order or balances; an authorized retry settles. |
-| `keeper-races` | Real transactions cancel, partially fill, fully fill or move the price after a Keeper quote; the stale attempt rolls back and the same pass processes a healthy peer. Unexpected authorization failures remain fatal. |
-| `shared-custody` | Two owners and opposite token directions share custody with deferred fees; mixed Keeper fills, one owner's refund and resumed fee forwarding preserve exact per-owner/per-token accounting. |
+DCA orders use the one-minute interval. `keeper-lifecycle` also allows a
+two-minute interval split into one-minute slots, to cover a non-zero slot
+offset and groups of different intervals under one keeper.
 
-Expiry deliberately waits for the contract's minimum duration rather than
-shortening the production policy or injecting expired storage. Allow at least
-six minutes for the complete suite after building the image.
+| Scenario | Keeper | Assertions |
+| --- | --- | --- |
+| `keeper-lifecycle` | polling | Two directions of one pair run on the same slot in separate transactions. After round 1 an owner cancels (exact refund of unsold rounds), another order joins the group mid-way, and an owner claims directly. The keeper claims after every third round and after any round that ends orders, so every order is paid and deleted without owner claims. The two-minute group runs only on its odd-minute slot. |
+| `halt` | polling | A DCA `execute` halt rejects new orders but not claims; the keeper sends nothing through a due slot. A `withdraw` halt on `all` rejects claims, cancels, `ClaimGroupOrders` and an authorized direct round, while a new order is still accepted. Halting only `limit` leaves DCA running: the keeper runs the missed round late and the order created during the halt executes. |
+| `keeper-guards` | `-once` scans | A keeper key without the role fails preflight. A direct round without the role, below the minimum output, or on an unfilled pool reverts with no custody change. Without quotes a batch with an unfillable round falls back to one round per transaction; with quotes the keeper sends nothing for it, then runs it with a 3% quoted minimum once liquidity appears. A keeper scan racing a second keeper runs a round exactly once. |
 
-The container also runs the repository's `order_limit_*` actual-node txtar
-fixtures, including real token-pull balance/allowance failures, Router/minimum
-rollback, cancellation rollback, fee snapshots, pending fees, Keeper/halt
-boundaries and implementation upgrades. These execute real node transactions;
-filetest `revive` is not used as evidence of transaction rollback.
+Every scenario replays its rounds and payouts from committed receipts,
+including the keeper's transactions, with the contract's arithmetic:
 
-`limit_refund_transfer_failure` first commits a partial fill, then uses
-the real token issuer's `Burn` to leave escrow one unit short. The canonical
-token rejects the refund transfer; order state, both indexes, balances and
-allowances must match the post-burn snapshot. Restoring that unit with real
-`Mint` permits exactly one remainder refund. This is a real transfer rejection,
-not a panic inserted after a successful transfer.
+- consecutive rounds on slot-aligned schedules, and the next slot after the minimum execution gap;
+- the execution fee taken from the swap output and forwarded in full to ProtocolFee;
+- the X128 accumulator growing by the net output per unit of input;
+- each payout as `floor(amountPerExecution * (accumulator - debt) / 2^128)`.
 
-An independent owner-payout rejection is not fabricated: with the pinned
-canonical tokens, a valid distinct owner and a supply-consistent ledger,
-Router credits the gross output before Limit transfers the smaller net
-amount. Those tokens have no recipient rejection hook. Existing settlement
-abort fixtures separately cover transaction rollback after successful payout.
-Tokens with additional transfer restrictions require their own integration
-validation.
+Owner balances must then change by exactly the replayed payouts and refunds,
+the DCA realm by exactly the unpaid remainder (rounding dust only), with no
+router or ProtocolFee allowance and no pending fee left behind. Closed orders
+must leave the order, owner and group indexes.
 
-Select a live scenario or an integration fixture:
+Select scenarios or one fixture:
 
 ```sh
-make test-e2e SCENARIO=minimum-net
-make test-e2e SCENARIO=full-fill TEST=order_limit_wallet_creation
+make test-e2e SCENARIO=halt
+make test-e2e SCENARIO=keeper-guards,halt TEST=order_dca_lifecycle
 ```
 
-`SCENARIO` narrows only the live suite. `TEST` narrows only the txtar fixtures;
-without it, all Limit fixtures run. An unknown fixture fails the command.
+Run the suite on the host against a locally built keeper:
+
+```sh
+make init init-keeper
+(cd tmp/gno/contribs/gnodev && go build -o ../../../bin/gnodev .)
+(cd tmp/order-service && go build -o ../bin/dca-keeper ./apps/dca-keeper/cmd/dca-keeper)
+(cd tests/e2e/dca_order && go run . suite -scenario all)
+```
 
 ## Results
 
@@ -85,21 +88,22 @@ Every invocation prints a unique directory under `logs/e2e/`:
 
 - `docker-build.log`: source build output.
 - `setup.log`: container-only dependency reset and package linking.
-- `suite.log`: live suite output.
-- `suite-state/suite.json`: per-case verdicts and reports.
-- `suite-state/run-001/<scenario>/report.json` and `transactions.json`: chain state,
-  token balances, transaction hashes, heights, success flags and emitted events.
-- Per-case `node.log`, and live Keeper logs for `conditional-book`.
+- `suite.log`: live suite output; `suite-state/suite.json`: per-scenario verdicts and reports.
+- `suite-state/<scenario>/report.json`: replayed rounds, order outcomes and balance snapshots.
+- `suite-state/<scenario>/transactions.json`: every receipt (setup, owners, admin, keeper) with height, success, log and events.
+- `suite-state/<scenario>/keeper*.log`: the keeper's JSON logs; `node.log`: the chain.
 - `integration.log`: actual-node fixture output and final pass/fail count.
-- `result.json`: dependency pins and live-suite/integration exit codes.
+- `result.json`: source pins, the keeper commit, exit codes and durations.
 
-Any suite or integration failure returns a nonzero exit code. Inspect individual
-case errors in `suite.json` and their node logs. Private random account keys stay
-inside the disposable container; the artifact export excludes key directories.
-The upstream integration output may contain Gno's publicly known development
-genesis seed. Do not use development identities or this fixture environment on
-public networks.
+Keys and keeper mnemonics are random per run and stay in the disposable
+container. Do not use these development identities on public networks.
 
-This is Contract E2E plus a local Keeper execution harness. It does not validate
-external Keeper service deployment, production RPC/indexer integration,
-performance, availability or production signing/key management.
+This validates the contracts with the real keeper binary on a local chain. It
+does not validate production RPC, key management, multiple keeper replicas
+beyond the race covered here, or deployment authorization.
+
+## Limit harness
+
+`limit_order/` is the Limit Order harness from the Limit stack. It needs the
+Limit realms, which this DCA branch does not contain, so the Docker entry point
+runs the DCA suite only.

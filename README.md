@@ -673,6 +673,7 @@ Every test target runs `make setup` first, so edits are picked up without extra 
 | `make test-integration TEST=dca_order_lifecycle`                                | one txtar test                                               |
 | `make test-integration TEST=order_limit_lifecycle` | limit-order lifecycle on an in-process node |
 | `make list-integration`                                                         | txtar test names                                             |
+| `make test-e2e`                                                                 | DCA E2E in Docker: live chains, the real DCA keeper, and the `order_dca_*` txtar tests ([tests/e2e](tests/e2e/README.md)) |
 | `make test` / `make test-all`                                                   | unit + scenario / everything                                 |
 | `make lint`, `make fmt`, `make fmt-check`                                       | static checks and formatting                                 |
 

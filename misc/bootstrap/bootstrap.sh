@@ -13,6 +13,8 @@
 #   GNOSWAP_REPO     GnoSwap repository URL
 #   GNOSWAP_VERSION  GnoSwap commit, tag, or branch
 #   TMP_DIR          working directory (<repo>/tmp)
+#   KEEPER_REPO      gnoswap-order-service repository URL (E2E only)
+#   KEEPER_VERSION   its commit, tag, or branch; empty skips the checkout
 #   FORCE=1          re-fetch and rebuild even if versions already match
 #
 # Each checkout's git data lives outside its work tree, in
@@ -104,6 +106,10 @@ mkdir -p "$STATE_DIR"
 
 checkout gno "$GNO_REPO" "$GNO_VERSION"
 checkout gnoswap "$GNOSWAP_REPO" "$GNOSWAP_VERSION"
+# The DCA keeper is checked out only for the Docker E2E, which builds it.
+if [[ -n "${KEEPER_VERSION:-}" ]]; then
+  checkout order-service "${KEEPER_REPO:?KEEPER_REPO is required with KEEPER_VERSION}" "$KEEPER_VERSION"
+fi
 build_gno
 
 log "bootstrap done"
