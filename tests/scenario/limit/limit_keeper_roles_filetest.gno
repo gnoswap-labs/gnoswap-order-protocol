@@ -3,14 +3,13 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
-	uassert "gno.land/p/nt/uassert/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
@@ -28,8 +27,6 @@ import (
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
-
-var t = &testing.T{}
 
 func main(cur realm) {
 	admin := access.MustGetAddress(prbac.ROLE_ADMIN.String())
@@ -60,15 +57,15 @@ func main(cur realm) {
 
 	// Neither an arbitrary account nor a DCA-only keeper may execute the order.
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
-	eq(int64(1000), foo.BalanceOf(lo.Address()))
-	eq(int64(0), lo.GetOrder(id).FilledInput())
-	eq(ownerInputBefore-1000, foo.BalanceOf(alice))
-	eq(ownerOutputBefore, bar.BalanceOf(alice))
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
+	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetOrder(id).FilledInput())
+	h.Eq(ownerInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(ownerOutputBefore, bar.BalanceOf(alice))
 	println("[EXPECTED] ungranted and DCA-only callers preserved input:", lo.GetOrder(id).FilledInput(), "input escrow", foo.BalanceOf(lo.Address()), "owner output delta", bar.BalanceOf(alice)-ownerOutputBefore)
 
 	// Granting the Limit role permits execution; revoking it blocks later fills.
@@ -77,31 +74,19 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 
 	in, out := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
-	eq(int64(200), in)
-	eq(ownerOutputBefore+out-out*50/10000, bar.BalanceOf(alice))
+	h.Eq(int64(200), in)
+	h.Eq(ownerOutputBefore+out-out*50/10000, bar.BalanceOf(alice))
 	println("[INFO] granted Limit keeper fill: input", in, "router output", out, "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore, "filled", lo.GetOrder(id).FilledInput())
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
-	eq(int64(200), lo.GetOrder(id).FilledInput())
-	eq(int64(800), lo.GetOrder(id).RemainingInput())
-	eq(int64(800), foo.BalanceOf(lo.Address()))
-	eq(ownerOutputBefore+out-out*50/10000, bar.BalanceOf(alice))
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
+	h.Eq(int64(200), lo.GetOrder(id).FilledInput())
+	h.Eq(int64(800), lo.GetOrder(id).RemainingInput())
+	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
+	h.Eq(ownerOutputBefore+out-out*50/10000, bar.BalanceOf(alice))
 	println("[RESULT] revoked keeper was rejected; filled input remains", lo.GetOrder(id).FilledInput(), "remaining", lo.GetOrder(id).RemainingInput(), "input escrow", foo.BalanceOf(lo.Address()))
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func aborts(cur realm, fn func()) {
-	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-026]", fn) {
-		panic("expected unauthorized keeper rejection")
-	}
 }
 
 // Output:

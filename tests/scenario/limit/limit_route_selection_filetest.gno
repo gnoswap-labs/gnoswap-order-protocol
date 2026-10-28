@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,24 +85,24 @@ func main(cur realm) {
 		cross(cur), barPath, fooPath, fee10000,
 		gnsmath.TickMathGetSqrtRatioAtTick(0).ToString(),
 	)
-	eq(uint64(1), orderID)
-	eq(aliceBarBeforeOrder-20_000, bar.BalanceOf(aliceAddr))
-	eq(barEscrowBefore+20_000, bar.BalanceOf(lo.Address()))
+	h.Eq(uint64(1), orderID)
+	h.Eq(aliceBarBeforeOrder-20_000, bar.BalanceOf(aliceAddr))
+	h.Eq(barEscrowBefore+20_000, bar.BalanceOf(lo.Address()))
 	order := lo.GetOrder(orderID)
-	eq(barPath, order.TokenIn())
-	eq(fooPath, order.TokenOut())
+	h.Eq(barPath, order.TokenIn())
+	h.Eq(fooPath, order.TokenOut())
 
 	shallowPath := setupPool(cur, fee500, "100000")
 	deepPath := setupPool(cur, fee3000, "10000000")
 	shallowRouteArr := barPath + ":" + fooPath + ":500"
 	shallowOutput := dryOutput(barPath, fooPath, 10000, shallowPath)
 	deepOutput := dryOutput(barPath, fooPath, 10000, deepPath)
-	ok(deepOutput > shallowOutput, "deep fee-3000 pool must quote more than shallow fee-500")
+	h.Ok(deepOutput > shallowOutput, "deep fee-3000 pool must quote more than shallow fee-500")
 	println("[INFO] initial available route quotes: shallow", shallowOutput, "deep", deepOutput)
 
 	testing.SetRealm(keeperRealm)
 	// The keeper explicitly selects the lower-output pool despite the better alternative.
-	ok(shallowOutput < deepOutput, "the selected route is the supplied lower-output pool")
+	h.Ok(shallowOutput < deepOutput, "the selected route is the supplied lower-output pool")
 
 	aliceBarBeforeFill1 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill1 := foo.BalanceOf(aliceAddr)
@@ -110,24 +111,22 @@ func main(cur realm) {
 	protocolFeeFooBefore := foo.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingFooBefore := feeAccruedByProtocolFee(fooPath)
 	actualInput1, routerOutput1 := lo.ExecuteOrder(cross(cur), orderID, 10000, shallowRouteArr, "100")
-	eq(int64(10000), actualInput1)
-	eq(shallowOutput, routerOutput1)
-	fee1 := feeFor(routerOutput1, 50)
+	h.Eq(int64(10000), actualInput1)
+	h.Eq(shallowOutput, routerOutput1)
+	fee1 := h.FeeFor(routerOutput1, 50)
 
-	eq(aliceBarBeforeFill1, bar.BalanceOf(aliceAddr))
-	eq(aliceFooBeforeFill1+routerOutput1-fee1, foo.BalanceOf(aliceAddr))
-	eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
-	eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
-	ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= fee1,
-		"protocol_fee must receive the Limit execution fee")
-	ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= fee1,
-		"protocol_fee must account for the Limit execution fee")
-	eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
-	eq(barEscrowBefore+10000, bar.BalanceOf(lo.Address()))
-	eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
-	eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(orderID).Status(time.Now().Unix()))
+	h.Eq(aliceBarBeforeFill1, bar.BalanceOf(aliceAddr))
+	h.Eq(aliceFooBeforeFill1+routerOutput1-fee1, foo.BalanceOf(aliceAddr))
+	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
+	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
+	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= fee1, "protocol_fee must receive the Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= fee1, "protocol_fee must account for the Limit execution fee")
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(barEscrowBefore+10000, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(orderID).Status(time.Now().Unix()))
 	println("[INFO] first partial fill: input 10000 gross", routerOutput1, "fee", fee1, "owner net delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "remaining", lo.GetOrder(orderID).RemainingInput())
 
 	// A new pool appears after the first partial fill. The next keeper call
@@ -137,16 +136,15 @@ func main(cur realm) {
 	newBestOutput := dryOutput(barPath, fooPath, 10000, newBestPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
-	ok(newBestOutput > deepOutput && newBestOutput > shallowOutput,
-		"new fee-100 pool must quote more than the previously available pools")
+	h.Ok(newBestOutput > deepOutput && newBestOutput > shallowOutput, "new fee-100 pool must quote more than the previously available pools")
 	println("[EXPECTED] newly added pool quote exceeds both prior choices:", newBestOutput, deepOutput, shallowOutput)
 
 	orderSnapshot := *lo.GetOrder(orderID)
-	eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
-	eq(int64(10000), orderSnapshot.FilledInput())
-	eq(int64(10000), orderSnapshot.RemainingInput())
-	eq(routerOutput1, orderSnapshot.GrossOutput())
-	eq(fee1, orderSnapshot.ExecutionFee())
+	h.Eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
+	h.Eq(int64(10000), orderSnapshot.FilledInput())
+	h.Eq(int64(10000), orderSnapshot.RemainingInput())
+	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
+	h.Eq(fee1, orderSnapshot.ExecutionFee())
 
 	aliceBarBeforeFill2 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill2 := foo.BalanceOf(aliceAddr)
@@ -154,35 +152,33 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	actualInput2, routerOutput2 := lo.ExecuteOrder(cross(cur), orderID, 10000, newBestRouteArr, "100")
-	eq(int64(10000), actualInput2)
+	h.Eq(int64(10000), actualInput2)
 
 	totalOutput := routerOutput1 + routerOutput2
-	totalFee := feeFor(totalOutput, 50)
+	totalFee := h.FeeFor(totalOutput, 50)
 	fee2 := totalFee - fee1
 
-	eq(aliceBarBeforeFill2, bar.BalanceOf(aliceAddr))
-	eq(aliceFooBeforeFill2+routerOutput2-fee2, foo.BalanceOf(aliceAddr))
-	ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee,
-		"protocol_fee must receive the cumulative Limit execution fee")
-	ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee,
-		"protocol_fee must account for the cumulative Limit execution fee")
-	eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
-	eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
-	eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
-	eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
-	eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
-	eq(true, lo.GetOrder(orderID) == nil)
+	h.Eq(aliceBarBeforeFill2, bar.BalanceOf(aliceAddr))
+	h.Eq(aliceFooBeforeFill2+routerOutput2-fee2, foo.BalanceOf(aliceAddr))
+	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee, "protocol_fee must receive the cumulative Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee, "protocol_fee must account for the cumulative Limit execution fee")
+	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
+	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(true, lo.GetOrder(orderID) == nil)
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
-	eq(false, orders.Has(plimit.OrderKey(orderID)))
-	eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	eq(int64(10000), orderSnapshot.FilledInput())
-	eq(int64(10000), orderSnapshot.RemainingInput())
-	eq(routerOutput1, orderSnapshot.GrossOutput())
-	eq(fee1, orderSnapshot.ExecutionFee())
+	h.Eq(false, orders.Has(plimit.OrderKey(orderID)))
+	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
+	h.Eq(int64(10000), orderSnapshot.FilledInput())
+	h.Eq(int64(10000), orderSnapshot.RemainingInput())
+	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
+	h.Eq(fee1, orderSnapshot.ExecutionFee())
 	println("[INFO] second fill selected the newly added pool: gross", routerOutput2, "cumulative gross", totalOutput, "cumulative fee", totalFee, "owner net delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
@@ -229,14 +225,11 @@ func dryOutput(input, output string, amount int64, route string) int64 {
 		panic(err.Error())
 	}
 
-	eq(intToString(amount), amountIn)
+	h.Eq(intToString(amount), amountIn)
 
 	return parseInt(amountOut)
 }
 
-func feeFor(cumulativeOutput int64, executionFeeBps int64) int64 {
-	return cumulativeOutput * executionFeeBps / 10000
-}
 func feeAccruedByProtocolFee(tokenPath string) int64 {
 	return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
 		pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
@@ -253,18 +246,6 @@ func parseInt(value string) int64 {
 
 func intToString(value int64) string {
 	return ufmt.Sprintf("%d", value)
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func ok(condition bool, message string) {
-	if !condition {
-		panic("assertion failed: " + message)
-	}
 }
 
 // Output:

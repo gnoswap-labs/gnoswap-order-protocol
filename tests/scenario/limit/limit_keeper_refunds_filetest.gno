@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
@@ -10,7 +11,6 @@ import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
@@ -65,59 +65,53 @@ func main(cur realm) {
 	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	in3, out3 := lo.ExecuteOrder(cross(cur), id, 100, routePath, "100")
 
-	eq(int64(200), in1)
-	eq(int64(200), in2)
-	eq(int64(100), in3)
+	h.Eq(int64(200), in1)
+	h.Eq(int64(200), in2)
+	h.Eq(int64(100), in3)
 
 	gross := out1 + out2 + out3
-	eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
 
 	orderSnapshot := *lo.GetOrder(id)
-	eq(int64(500), orderSnapshot.FilledInput())
-	eq(int64(500), orderSnapshot.RemainingInput())
+	h.Eq(int64(500), orderSnapshot.FilledInput())
+	h.Eq(int64(500), orderSnapshot.RemainingInput())
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	testing.SetRealm(testing.NewUserRealm(alice))
-	eq(int64(500), lo.CancelOrder(cross(cur), id))
-	eq(ownerInputBefore-500, foo.BalanceOf(alice))
-	eq(true, lo.GetOrder(id) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(id)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, id)))
-	eq(int64(500), orderSnapshot.FilledInput())
-	eq(int64(0), orderSnapshot.RefundedInput())
-	eq(int64(500), orderSnapshot.RemainingInput())
+	h.Eq(int64(500), lo.CancelOrder(cross(cur), id))
+	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
+	h.Eq(true, lo.GetOrder(id) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(id)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, id)))
+	h.Eq(int64(500), orderSnapshot.FilledInput())
+	h.Eq(int64(0), orderSnapshot.RefundedInput())
+	h.Eq(int64(500), orderSnapshot.RemainingInput())
 	println("[INFO] owner cancellation remained available: refund", int64(500), "owner input delta", foo.BalanceOf(alice)-ownerInputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 
 	expiredID := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+300)
-	eq(int64(1000), foo.BalanceOf(lo.Address()))
+	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	testing.SkipHeights(61)
 
 	expiredSnapshot := *lo.GetOrder(expiredID)
-	eq(plimit.OrderStatusExpired, expiredSnapshot.Status(time.Now().Unix()))
-	eq(int64(0), expiredSnapshot.RefundedInput())
-	eq(int64(1000), expiredSnapshot.RemainingInput())
-	eq(true, lo.GetOrders().Has(plimit.OrderKey(expiredID)))
-	eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
+	h.Eq(plimit.OrderStatusExpired, expiredSnapshot.Status(time.Now().Unix()))
+	h.Eq(int64(0), expiredSnapshot.RefundedInput())
+	h.Eq(int64(1000), expiredSnapshot.RemainingInput())
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiredID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
-	eq(1, expired)
-	eq(uint64(0), cursor)
-	eq(int64(1000), expiredSnapshot.RemainingInput())
-	eq(int64(0), expiredSnapshot.RefundedInput())
-	eq(true, lo.GetOrder(expiredID) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(expiredID)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
-	eq(ownerInputBefore-500, foo.BalanceOf(alice))
-	eq(int64(0), foo.BalanceOf(lo.Address()))
+	h.Eq(1, expired)
+	h.Eq(uint64(0), cursor)
+	h.Eq(int64(1000), expiredSnapshot.RemainingInput())
+	h.Eq(int64(0), expiredSnapshot.RefundedInput())
+	h.Eq(true, lo.GetOrder(expiredID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(expiredID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
+	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
+	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
 	println("[RESULT] owner refund after execution closure:", orderSnapshot.RemainingInput(), "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow:", foo.BalanceOf(lo.Address()), "filled:", orderSnapshot.FilledInput())
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
 }
 
 // Output:

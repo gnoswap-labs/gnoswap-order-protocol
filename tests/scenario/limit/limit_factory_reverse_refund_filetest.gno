@@ -3,13 +3,13 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/p/nt/grc20/v0"
 	testutils "gno.land/p/nt/testutils/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
 	prbac "gno.land/p/gnoswap/rbac/v1"
@@ -57,9 +57,9 @@ func main(cur realm) {
 	outputToken, outputLedger := grc20.NewToken("Limit Order Beta", "LOBETA", 6, 1, cur)
 	outputKey := grc20reg.Register(cross(cur), outputToken, "")
 
-	eq("gno.land/r/demo/main.LOALPHA", inputKey)
-	eq("gno.land/r/demo/main.LOBETA", outputKey)
-	eq(false, inputKey == outputKey)
+	h.Eq("gno.land/r/demo/main.LOALPHA", inputKey)
+	h.Eq("gno.land/r/demo/main.LOBETA", outputKey)
+	h.Eq(false, inputKey == outputKey)
 	factoryReverseMustMint(inputLedger, ownerAddr, 30_000_000)
 	factoryReverseMustMint(outputLedger, ownerAddr, 30_000_000)
 
@@ -88,15 +88,15 @@ func main(cur realm) {
 		cross(cur), outputKey, inputKey,
 		factoryReverseInput, 900, 0, time.Now().Unix()+86400,
 	)
-	eq(uint64(1), reverseOrderID)
-	eq(outputBalanceBefore-factoryReverseInput, outputToken.BalanceOf(ownerAddr))
-	eq(inputBalanceBefore, inputToken.BalanceOf(ownerAddr))
-	eq(outputEscrowBefore+factoryReverseInput, outputToken.BalanceOf(lo.Address()))
-	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
-	eq(int64(0), outputToken.Allowance(ownerAddr, lo.Address()))
-	eq(factoryReverseInput, inputToken.Allowance(ownerAddr, lo.Address()))
-	eq(outputKey, lo.GetOrder(reverseOrderID).TokenIn())
-	eq(inputKey, lo.GetOrder(reverseOrderID).TokenOut())
+	h.Eq(uint64(1), reverseOrderID)
+	h.Eq(outputBalanceBefore-factoryReverseInput, outputToken.BalanceOf(ownerAddr))
+	h.Eq(inputBalanceBefore, inputToken.BalanceOf(ownerAddr))
+	h.Eq(outputEscrowBefore+factoryReverseInput, outputToken.BalanceOf(lo.Address()))
+	h.Eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
+	h.Eq(int64(0), outputToken.Allowance(ownerAddr, lo.Address()))
+	h.Eq(factoryReverseInput, inputToken.Allowance(ownerAddr, lo.Address()))
+	h.Eq(outputKey, lo.GetOrder(reverseOrderID).TokenIn())
+	h.Eq(inputKey, lo.GetOrder(reverseOrderID).TokenOut())
 	println("[INFO] factory-token reverse order:", reverseOrderID, "input debit", outputBalanceBefore-outputToken.BalanceOf(ownerAddr), "input escrow", outputToken.BalanceOf(lo.Address())-outputEscrowBefore)
 
 	ownerOutputBeforeFill := inputToken.BalanceOf(ownerAddr)
@@ -109,56 +109,54 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, factoryReverseFill, reverseRouteArr, "100")
-	eq(factoryReverseFill, actualInput)
+	h.Eq(factoryReverseFill, actualInput)
 
-	fee := factoryReverseFeeFor(routerOutput, factoryReverseFeeBps)
-	eq(ownerOutputBeforeFill+routerOutput-fee, inputToken.BalanceOf(ownerAddr))
-	eq(devopsOutputBeforeFill, inputToken.BalanceOf(devopsAddr))
-	eq(keeperOutputBeforeFill, inputToken.BalanceOf(keeperAddr))
-	factoryReverseOK(inputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee,
-		"protocol_fee must receive the reverse Limit execution fee")
-	factoryReverseOK(factoryReverseFeeAccrued(inputKey)-protocolFeeAccountingBeforeFill >= fee,
-		"protocol_fee must account for the reverse Limit execution fee")
-	eq(int64(0), inputToken.Allowance(lo.Address(), protocolFeeAddr))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(inputKey))
+	fee := h.FeeFor(routerOutput, factoryReverseFeeBps)
+	h.Eq(ownerOutputBeforeFill+routerOutput-fee, inputToken.BalanceOf(ownerAddr))
+	h.Eq(devopsOutputBeforeFill, inputToken.BalanceOf(devopsAddr))
+	h.Eq(keeperOutputBeforeFill, inputToken.BalanceOf(keeperAddr))
+	h.Ok(inputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee, "protocol_fee must receive the reverse Limit execution fee")
+	h.Ok(factoryReverseFeeAccrued(inputKey)-protocolFeeAccountingBeforeFill >= fee, "protocol_fee must account for the reverse Limit execution fee")
+	h.Eq(int64(0), inputToken.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(inputKey))
 
 	protocolFeeOutputAfterFill := inputToken.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingAfterFill := factoryReverseFeeAccrued(inputKey)
 
-	eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
-	eq(int64(0), outputToken.Allowance(lo.Address(), routerAddr))
-	eq(outputEscrowBefore+factoryReverseInput-factoryReverseFill, outputToken.BalanceOf(lo.Address()))
-	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
-	eq(outputBalanceBefore-factoryReverseInput, outputToken.BalanceOf(ownerAddr))
+	h.Eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), outputToken.Allowance(lo.Address(), routerAddr))
+	h.Eq(outputEscrowBefore+factoryReverseInput-factoryReverseFill, outputToken.BalanceOf(lo.Address()))
+	h.Eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
+	h.Eq(outputBalanceBefore-factoryReverseInput, outputToken.BalanceOf(ownerAddr))
 
 	order := lo.GetOrder(reverseOrderID)
-	eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
-	eq(factoryReverseFill, order.FilledInput())
-	eq(factoryReverseInput-factoryReverseFill, order.RemainingInput())
-	eq(routerOutput, order.GrossOutput())
-	eq(fee, order.ExecutionFee())
+	h.Eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
+	h.Eq(factoryReverseFill, order.FilledInput())
+	h.Eq(factoryReverseInput-factoryReverseFill, order.RemainingInput())
+	h.Eq(routerOutput, order.GrossOutput())
+	h.Eq(fee, order.ExecutionFee())
 	orderSnapshot := *order
 	println("[INFO] reverse fill: input", actualInput, "gross output", routerOutput, "execution fee", fee, "owner net", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill, "remaining", order.RemainingInput())
 
 	testing.SetRealm(ownerRealm)
 
 	refundIn := lo.CancelOrder(cross(cur), reverseOrderID)
-	eq(factoryReverseInput-factoryReverseFill, refundIn)
-	eq(outputBalanceBefore-factoryReverseFill, outputToken.BalanceOf(ownerAddr))
-	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
-	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
-	eq(ownerOutputBeforeFill+routerOutput-fee, inputToken.BalanceOf(ownerAddr))
-	eq(devopsOutputBeforeFill, inputToken.BalanceOf(devopsAddr))
-	eq(protocolFeeOutputAfterFill, inputToken.BalanceOf(protocolFeeAddr))
-	eq(protocolFeeAccountingAfterFill, factoryReverseFeeAccrued(inputKey))
-	eq(factoryReverseFill, orderSnapshot.FilledInput())
-	eq(int64(0), orderSnapshot.RefundedInput())
-	eq(factoryReverseInput-factoryReverseFill, orderSnapshot.RemainingInput())
-	eq(routerOutput, orderSnapshot.GrossOutput())
-	eq(fee, orderSnapshot.ExecutionFee())
-	eq(true, lo.GetOrder(reverseOrderID) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, reverseOrderID)))
+	h.Eq(factoryReverseInput-factoryReverseFill, refundIn)
+	h.Eq(outputBalanceBefore-factoryReverseFill, outputToken.BalanceOf(ownerAddr))
+	h.Eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
+	h.Eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
+	h.Eq(ownerOutputBeforeFill+routerOutput-fee, inputToken.BalanceOf(ownerAddr))
+	h.Eq(devopsOutputBeforeFill, inputToken.BalanceOf(devopsAddr))
+	h.Eq(protocolFeeOutputAfterFill, inputToken.BalanceOf(protocolFeeAddr))
+	h.Eq(protocolFeeAccountingAfterFill, factoryReverseFeeAccrued(inputKey))
+	h.Eq(factoryReverseFill, orderSnapshot.FilledInput())
+	h.Eq(int64(0), orderSnapshot.RefundedInput())
+	h.Eq(factoryReverseInput-factoryReverseFill, orderSnapshot.RemainingInput())
+	h.Eq(routerOutput, orderSnapshot.GrossOutput())
+	h.Eq(fee, orderSnapshot.ExecutionFee())
+	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, reverseOrderID)))
 	println("[RESULT] reverse partial-fill refund:", refundIn, "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input/output escrow:", inputToken.BalanceOf(lo.Address()), outputToken.BalanceOf(lo.Address()), "owner output net:", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill)
 }
 
@@ -174,25 +172,9 @@ func factoryReverseApprove(cur realm, ledger *grc20.PrivateLedger, spender addre
 	}
 }
 
-func factoryReverseFeeFor(output int64, executionFeeBps int64) int64 {
-	return output * executionFeeBps / 10000
-}
-
 func factoryReverseFeeAccrued(tokenPath string) int64 {
 	return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
 		pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func factoryReverseOK(condition bool, message string) {
-	if !condition {
-		panic("assertion failed: " + message)
-	}
 }
 
 // Output:

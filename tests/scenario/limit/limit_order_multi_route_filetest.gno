@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"strconv"
 	"strings"
 	"testing"
@@ -95,8 +96,7 @@ func main(cur realm) {
 	_, _, directErr := router.DrySwapRoute(
 		alphaPath, deltaPath, "1000", "EXACT_IN", alphaDeltaDirectRoute, "100", "1",
 	)
-	multiRouteOK(directErr != nil && strings.Contains(directErr.Error(), "pool does not exist"),
-		"fixture must have no direct Alpha/Delta pool before order creation")
+	h.Ok(directErr != nil && strings.Contains(directErr.Error(), "pool does not exist"), "fixture must have no direct Alpha/Delta pool before order creation")
 
 	testing.SetRealm(multiRouteOwnerRealm)
 	multiRouteApprove(cross(cur), alphaLedger, lo.Address(), multiRouteAmount)
@@ -106,15 +106,15 @@ func main(cur realm) {
 	orderID := lo.CreateOrder(
 		cross(cur), alphaPath, deltaPath, multiRouteAmount, 1, 0, time.Now().Unix()+86400,
 	)
-	multiRouteEq(uint64(1), orderID)
+	h.Eq(uint64(1), orderID)
 	order := lo.GetOrder(orderID)
-	multiRouteEq(multiRouteFeeBps, order.ExecutionFeeBps())
-	multiRouteEq(ownerAlphaBeforeOrder-multiRouteAmount, alpha.BalanceOf(multiRouteOwnerAddr))
-	multiRouteEq(ownerDeltaBeforeOrder, delta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteEq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
-	multiRouteEq(alphaPath, order.TokenIn())
-	multiRouteEq(deltaPath, order.TokenOut())
-	multiRouteEq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
+	h.Eq(multiRouteFeeBps, order.ExecutionFeeBps())
+	h.Eq(ownerAlphaBeforeOrder-multiRouteAmount, alpha.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(ownerDeltaBeforeOrder, delta.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
+	h.Eq(alphaPath, order.TokenIn())
+	h.Eq(deltaPath, order.TokenOut())
+	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
 
 	println("[INFO] order created:", orderID, "input escrow:", alpha.BalanceOf(lo.Address()), "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 	// First fill is an explicit two-hop route even though no direct Alpha/Delta
@@ -142,27 +142,25 @@ func main(cur realm) {
 	actualFirstInput, actualFirstOutput := lo.ExecuteOrder(
 		cross(cur), orderID, firstInput, alphaBetaDeltaRoute, "100",
 	)
-	multiRouteEq(firstInput, actualFirstInput)
-	multiRouteEq(firstRouterOutput, actualFirstOutput)
-	firstFee := multiRouteFeeFor(firstRouterOutput, multiRouteFeeBps)
-	multiRouteOK(firstFee > 0, "first multi-hop fill must charge an execution fee")
-	multiRouteEq(ownerOutputBefore+firstRouterOutput-firstFee, delta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteOK(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= firstFee,
-		"protocol_fee must receive the Limit execution fee")
-	multiRouteOK(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= firstFee,
-		"protocol_fee must account for the Limit execution fee")
-	multiRouteEq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
-	multiRouteEq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
-	multiRouteEq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
-	multiRouteEq(int64(0), lo.GetPendingProtocolFeeAmount(deltaPath))
-	multiRouteEq(int64(7000), alpha.BalanceOf(lo.Address()))
-	multiRouteEq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
-	multiRouteEq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteEq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(firstInput, actualFirstInput)
+	h.Eq(firstRouterOutput, actualFirstOutput)
+	firstFee := h.FeeFor(firstRouterOutput, multiRouteFeeBps)
+	h.Ok(firstFee > 0, "first multi-hop fill must charge an execution fee")
+	h.Eq(ownerOutputBefore+firstRouterOutput-firstFee, delta.BalanceOf(multiRouteOwnerAddr))
+	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= firstFee, "protocol_fee must receive the Limit execution fee")
+	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= firstFee, "protocol_fee must account for the Limit execution fee")
+	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
+	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
+	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(deltaPath))
+	h.Eq(int64(7000), alpha.BalanceOf(lo.Address()))
+	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
+	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
 	multiRouteAssertEqualIntSlices(routerCustodyBefore, multiRouteBalances(allTokens, []address{multiRouteRouterAddr}))
-	multiRouteEq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
-	multiRouteEq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
-	multiRouteEq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
 	println("[INFO] two-hop fill: input", actualFirstInput, "gross output", actualFirstOutput, "fee", firstFee, "owner net delta", delta.BalanceOf(multiRouteOwnerAddr)-ownerOutputBefore, "remaining", lo.GetOrder(orderID).RemainingInput())
 
 	// The next keeper call uses a different route plan; all incremental fees
@@ -176,38 +174,34 @@ func main(cur realm) {
 	actualSecondInput, actualSecondOutput := lo.ExecuteOrder(
 		cross(cur), orderID, secondInput, alphaBetaGammaDeltaRoute, "100",
 	)
-	multiRouteEq(secondInput, actualSecondInput)
-	multiRouteEq(secondRouterOutput, actualSecondOutput)
+	h.Eq(secondInput, actualSecondInput)
+	h.Eq(secondRouterOutput, actualSecondOutput)
 	cumulativeOutputAfterSecond := firstRouterOutput + secondRouterOutput
-	cumulativeFeeAfterSecond := multiRouteFeeFor(cumulativeOutputAfterSecond, multiRouteFeeBps)
+	cumulativeFeeAfterSecond := h.FeeFor(cumulativeOutputAfterSecond, multiRouteFeeBps)
 	secondFee := cumulativeFeeAfterSecond - firstFee
-	multiRouteOK(secondFee > 0, "second multi-hop fill must charge its cumulative fee delta")
-	multiRouteOK(secondFee != multiRouteFeeFor(secondRouterOutput, multiRouteFeeBps),
-		"second incremental fee must include the cumulative rounding carry")
-	multiRouteEq(ownerOutputBefore+cumulativeOutputAfterSecond-cumulativeFeeAfterSecond,
-		delta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteOK(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFeeAfterSecond,
-		"protocol_fee must receive the cumulative Limit execution fees")
-	multiRouteOK(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= cumulativeFeeAfterSecond,
-		"protocol_fee must account for the cumulative Limit execution fees")
-	multiRouteEq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
-	multiRouteEq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
-	multiRouteEq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
-	multiRouteEq(int64(0), lo.GetPendingProtocolFeeAmount(deltaPath))
-	multiRouteEq(int64(3999), alpha.BalanceOf(lo.Address()))
-	multiRouteEq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteEq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
-	println("[INFO] three-hop fill: input", actualSecondInput, "gross output", actualSecondOutput, "incremental fee", secondFee, "cumulative gross", cumulativeOutputAfterSecond, "cumulative fee", cumulativeFeeAfterSecond, "rounding carry:", secondFee-multiRouteFeeFor(secondRouterOutput, multiRouteFeeBps))
+	h.Ok(secondFee > 0, "second multi-hop fill must charge its cumulative fee delta")
+	h.Ok(secondFee != h.FeeFor(secondRouterOutput, multiRouteFeeBps), "second incremental fee must include the cumulative rounding carry")
+	h.Eq(ownerOutputBefore+cumulativeOutputAfterSecond-cumulativeFeeAfterSecond, delta.BalanceOf(multiRouteOwnerAddr))
+	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFeeAfterSecond, "protocol_fee must receive the cumulative Limit execution fees")
+	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= cumulativeFeeAfterSecond, "protocol_fee must account for the cumulative Limit execution fees")
+	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
+	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
+	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(deltaPath))
+	h.Eq(int64(3999), alpha.BalanceOf(lo.Address()))
+	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
+	println("[INFO] three-hop fill: input", actualSecondInput, "gross output", actualSecondOutput, "incremental fee", secondFee, "cumulative gross", cumulativeOutputAfterSecond, "cumulative fee", cumulativeFeeAfterSecond, "rounding carry:", secondFee-h.FeeFor(secondRouterOutput, multiRouteFeeBps))
 
 	// Add the direct pool only after the multi-hop fills. The final 3999 input
 	// is split 70/30; 70% rounds down to 2799 and the Router assigns the 1200
 	// remainder to route two. The direct and multi-hop routes use disjoint pools.
 	partialSnapshot := *lo.GetOrder(orderID)
-	multiRouteEq(plimit.OrderStatusPartiallyFilled, partialSnapshot.Status(time.Now().Unix()))
-	multiRouteEq(int64(6002), partialSnapshot.FilledInput())
-	multiRouteEq(int64(3999), partialSnapshot.RemainingInput())
-	multiRouteEq(cumulativeOutputAfterSecond, partialSnapshot.GrossOutput())
-	multiRouteEq(cumulativeFeeAfterSecond, partialSnapshot.ExecutionFee())
+	h.Eq(plimit.OrderStatusPartiallyFilled, partialSnapshot.Status(time.Now().Unix()))
+	h.Eq(int64(6002), partialSnapshot.FilledInput())
+	h.Eq(int64(3999), partialSnapshot.RemainingInput())
+	h.Eq(cumulativeOutputAfterSecond, partialSnapshot.GrossOutput())
+	h.Eq(cumulativeFeeAfterSecond, partialSnapshot.ExecutionFee())
 	multiRouteAddPool(cur, alphaPath, deltaPath, alphaLedger, deltaLedger)
 	testing.SetRealm(multiRouteKeeperRealm)
 
@@ -220,49 +214,47 @@ func main(cur realm) {
 	actualThirdInput, actualThirdOutput := lo.ExecuteOrder(
 		cross(cur), orderID, thirdInput, splitRoutes, splitQuotes,
 	)
-	multiRouteEq(thirdInput, actualThirdInput)
-	multiRouteEq(thirdRouterOutput, actualThirdOutput)
-	multiRouteEq(int64(0), alpha.BalanceOf(lo.Address()))
-	multiRouteEq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
-	multiRouteEq(int64(0), delta.Allowance(lo.Address(), multiRouteRouterAddr))
+	h.Eq(thirdInput, actualThirdInput)
+	h.Eq(thirdRouterOutput, actualThirdOutput)
+	h.Eq(int64(0), alpha.BalanceOf(lo.Address()))
+	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
+	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteRouterAddr))
 
 	cumulativeOutput := cumulativeOutputAfterSecond + thirdRouterOutput
-	cumulativeFee := multiRouteFeeFor(cumulativeOutput, multiRouteFeeBps)
+	cumulativeFee := h.FeeFor(cumulativeOutput, multiRouteFeeBps)
 	thirdFee := cumulativeFee - cumulativeFeeAfterSecond
-	multiRouteOK(thirdFee > 0, "split fill must charge its cumulative fee delta")
-	multiRouteEq(ownerOutputBefore+cumulativeOutput-cumulativeFee, delta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteOK(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFee,
-		"protocol_fee must receive the total Limit execution fees")
-	multiRouteOK(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= cumulativeFee,
-		"protocol_fee must account for the total Limit execution fees")
-	multiRouteEq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
-	multiRouteEq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
-	multiRouteEq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
-	multiRouteEq(int64(0), lo.GetPendingProtocolFeeAmount(deltaPath))
-	multiRouteEq(ownerAlphaBeforeOrder-multiRouteAmount, alpha.BalanceOf(multiRouteOwnerAddr))
-	multiRouteEq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
-	multiRouteEq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
+	h.Ok(thirdFee > 0, "split fill must charge its cumulative fee delta")
+	h.Eq(ownerOutputBefore+cumulativeOutput-cumulativeFee, delta.BalanceOf(multiRouteOwnerAddr))
+	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFee, "protocol_fee must receive the total Limit execution fees")
+	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= cumulativeFee, "protocol_fee must account for the total Limit execution fees")
+	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
+	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
+	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(deltaPath))
+	h.Eq(ownerAlphaBeforeOrder-multiRouteAmount, alpha.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
 	multiRouteAssertEqualIntSlices(routerCustodyBefore, multiRouteBalances(allTokens, []address{multiRouteRouterAddr}))
-	multiRouteEq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
-	multiRouteEq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
-	multiRouteEq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
-	multiRouteEq(int64(6002), partialSnapshot.FilledInput())
-	multiRouteEq(int64(3999), partialSnapshot.RemainingInput())
-	multiRouteEq(cumulativeOutputAfterSecond, partialSnapshot.GrossOutput())
-	multiRouteEq(cumulativeFeeAfterSecond, partialSnapshot.ExecutionFee())
-	multiRouteOK(lo.GetOrder(orderID) == nil, "completed order must be absent")
+	h.Eq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
+	h.Eq(int64(6002), partialSnapshot.FilledInput())
+	h.Eq(int64(3999), partialSnapshot.RemainingInput())
+	h.Eq(cumulativeOutputAfterSecond, partialSnapshot.GrossOutput())
+	h.Eq(cumulativeFeeAfterSecond, partialSnapshot.ExecutionFee())
+	h.Ok(lo.GetOrder(orderID) == nil, "completed order must be absent")
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
-	multiRouteEq(false, orders.Has(plimit.OrderKey(orderID)))
-	multiRouteEq(false, ownerOrders.Has(plimit.OwnerOrderKey(multiRouteOwnerAddr, orderID)))
+	h.Eq(false, orders.Has(plimit.OrderKey(orderID)))
+	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(multiRouteOwnerAddr, orderID)))
 	println("[RESULT] split-route completion: cumulative gross", cumulativeOutput, "cumulative fee", cumulativeFee, "owner net delta", delta.BalanceOf(multiRouteOwnerAddr)-ownerOutputBefore, "protocol-fee delta", delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 	println("[EXPECTED] split route consumed final input; completed order indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "owner net", delta.BalanceOf(multiRouteOwnerAddr)-ownerOutputBefore, "cumulative execution fee", cumulativeFee)
 
-	multiRouteEq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
+	h.Eq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
 
 	for _, token := range allTokens {
-		multiRouteEq(int64(0), token.Allowance(lo.Address(), multiRouteRouterAddr))
+		h.Eq(int64(0), token.Allowance(lo.Address(), multiRouteRouterAddr))
 	}
 }
 
@@ -321,14 +313,14 @@ func multiRouteExpectedOutput(
 		panic(err.Error())
 	}
 
-	multiRouteEq(multiRouteIntString(amountIn), amountInString)
+	h.Eq(multiRouteIntString(amountIn), amountInString)
 
 	amountOut, err := strconv.ParseInt(amountOutString, 10, 64)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	multiRouteOK(amountOut > 0, "Router quote must produce positive output")
+	h.Ok(amountOut > 0, "Router quote must produce positive output")
 
 	return amountOut
 }
@@ -345,16 +337,13 @@ func multiRouteBalances(tokens []*grc20.Token, accounts []address) []int64 {
 }
 
 func multiRouteAssertEqualIntSlices(want, got []int64) {
-	multiRouteEq(len(want), len(got))
+	h.Eq(len(want), len(got))
 
 	for i := range want {
-		multiRouteEq(want[i], got[i])
+		h.Eq(want[i], got[i])
 	}
 }
 
-func multiRouteFeeFor(cumulativeOutput int64, executionFeeBps int64) int64 {
-	return cumulativeOutput * executionFeeBps / 10000
-}
 func multiRouteFeeAccrued(tokenPath string) int64 {
 	return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
 		pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
@@ -362,18 +351,6 @@ func multiRouteFeeAccrued(tokenPath string) int64 {
 
 func multiRouteIntString(value int64) string {
 	return ufmt.Sprintf("%d", value)
-}
-
-func multiRouteEq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func multiRouteOK(condition bool, message string) {
-	if !condition {
-		panic("assertion failed: " + message)
-	}
 }
 
 // Output:

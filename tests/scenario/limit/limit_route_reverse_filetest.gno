@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"strconv"
 	"strings"
 	"testing"
@@ -70,7 +71,7 @@ func main(cur realm) {
 
 	reverseRouteArr := reverseRouteFooPath + ":" + reverseRouteBarPath + ":100"
 	canonicalPoolPath := pool.GetPoolPath(reverseRouteFooPath, reverseRouteBarPath, reverseRouteFeeTier)
-	reverseRouteOK(reverseRouteArr != canonicalPoolPath, "reverse route must not use the canonical sorted pool path")
+	h.Ok(reverseRouteArr != canonicalPoolPath, "reverse route must not use the canonical sorted pool path")
 
 	testing.SetRealm(reverseRouteOwnerRealm)
 	foo.Approve(cross(cur), lo.Address(), reverseRouteAmount)
@@ -82,16 +83,16 @@ func main(cur realm) {
 		cross(cur), reverseRouteFooPath, reverseRouteBarPath,
 		reverseRouteAmount, 1, 0, time.Now().Unix()+3600,
 	)
-	eq(uint64(1), orderID)
-	eq(ownerFooBeforeOrder-reverseRouteAmount, foo.BalanceOf(reverseRouteOwnerAddr))
-	eq(ownerBarBeforeOrder, bar.BalanceOf(reverseRouteOwnerAddr))
-	eq(fooEscrowBefore+reverseRouteAmount, foo.BalanceOf(lo.Address()))
-	eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
-	eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
-	eq(reverseRouteFooPath, lo.GetOrder(orderID).TokenIn())
-	eq(reverseRouteBarPath, lo.GetOrder(orderID).TokenOut())
+	h.Eq(uint64(1), orderID)
+	h.Eq(ownerFooBeforeOrder-reverseRouteAmount, foo.BalanceOf(reverseRouteOwnerAddr))
+	h.Eq(ownerBarBeforeOrder, bar.BalanceOf(reverseRouteOwnerAddr))
+	h.Eq(fooEscrowBefore+reverseRouteAmount, foo.BalanceOf(lo.Address()))
+	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
+	h.Eq(reverseRouteFooPath, lo.GetOrder(orderID).TokenIn())
+	h.Eq(reverseRouteBarPath, lo.GetOrder(orderID).TokenOut())
 	orderSnapshot := *lo.GetOrder(orderID)
-	eq(plimit.OrderStatusOpen, orderSnapshot.Status(time.Now().Unix()))
+	h.Eq(plimit.OrderStatusOpen, orderSnapshot.Status(time.Now().Unix()))
 
 	testing.SetRealm(reverseRouteKeeperRealm)
 
@@ -102,29 +103,27 @@ func main(cur realm) {
 	protocolFeeOutputBefore := bar.BalanceOf(reverseRouteFeeAddr)
 	protocolFeeAccountingBefore := reverseRouteFeeAccrued(reverseRouteBarPath)
 	actualInput, actualOutput := lo.ExecuteOrder(cross(cur), orderID, reverseRouteAmount, reverseRouteArr, "100")
-	eq(reverseRouteAmount, actualInput)
-	eq(routerOutput, actualOutput)
-	fee := reverseRouteFeeFor(routerOutput, reverseRouteFeeBps)
-	eq(ownerOutputBefore+routerOutput-fee, bar.BalanceOf(reverseRouteOwnerAddr))
-	eq(ownerFooBeforeOrder-reverseRouteAmount, foo.BalanceOf(reverseRouteOwnerAddr))
-	eq(devopsOutputBefore, bar.BalanceOf(reverseRouteDevopsAddr))
-	eq(keeperOutputBefore, bar.BalanceOf(reverseRouteKeeperAddr))
-	reverseRouteOK(bar.BalanceOf(reverseRouteFeeAddr)-protocolFeeOutputBefore >= fee,
-		"protocol_fee must receive the reverse Limit execution fee")
-	reverseRouteOK(reverseRouteFeeAccrued(reverseRouteBarPath)-protocolFeeAccountingBefore >= fee,
-		"protocol_fee must account for the reverse Limit execution fee")
-	eq(int64(0), bar.Allowance(lo.Address(), reverseRouteFeeAddr))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(reverseRouteBarPath))
-	eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
-	eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
-	eq(int64(0), foo.Allowance(lo.Address(), reverseRouteRouterAddr))
-	eq(int64(0), bar.Allowance(lo.Address(), reverseRouteRouterAddr))
-	eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
-	eq(true, lo.GetOrder(orderID) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(reverseRouteOwnerAddr, orderID)))
-	eq(int64(0), orderSnapshot.FilledInput())
-	eq(reverseRouteAmount, orderSnapshot.RemainingInput())
+	h.Eq(reverseRouteAmount, actualInput)
+	h.Eq(routerOutput, actualOutput)
+	fee := h.FeeFor(routerOutput, reverseRouteFeeBps)
+	h.Eq(ownerOutputBefore+routerOutput-fee, bar.BalanceOf(reverseRouteOwnerAddr))
+	h.Eq(ownerFooBeforeOrder-reverseRouteAmount, foo.BalanceOf(reverseRouteOwnerAddr))
+	h.Eq(devopsOutputBefore, bar.BalanceOf(reverseRouteDevopsAddr))
+	h.Eq(keeperOutputBefore, bar.BalanceOf(reverseRouteKeeperAddr))
+	h.Ok(bar.BalanceOf(reverseRouteFeeAddr)-protocolFeeOutputBefore >= fee, "protocol_fee must receive the reverse Limit execution fee")
+	h.Ok(reverseRouteFeeAccrued(reverseRouteBarPath)-protocolFeeAccountingBefore >= fee, "protocol_fee must account for the reverse Limit execution fee")
+	h.Eq(int64(0), bar.Allowance(lo.Address(), reverseRouteFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(reverseRouteBarPath))
+	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), reverseRouteRouterAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), reverseRouteRouterAddr))
+	h.Eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
+	h.Eq(true, lo.GetOrder(orderID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(reverseRouteOwnerAddr, orderID)))
+	h.Eq(int64(0), orderSnapshot.FilledInput())
+	h.Eq(reverseRouteAmount, orderSnapshot.RemainingInput())
 	println("[RESULT] reverse route input", actualInput, "gross output", actualOutput, "execution fee", fee, "owner net", bar.BalanceOf(reverseRouteOwnerAddr)-ownerOutputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
@@ -158,13 +157,9 @@ func reverseRouteDryOutput(input, output string, amount int64, route string) int
 		panic(err.Error())
 	}
 
-	eq(reverseRouteIntString(amount), amountIn)
+	h.Eq(reverseRouteIntString(amount), amountIn)
 
 	return reverseRouteParseInt(amountOut)
-}
-
-func reverseRouteFeeFor(output, executionFeeBps int64) int64 {
-	return output * executionFeeBps / 10000
 }
 
 func reverseRouteFeeAccrued(tokenPath string) int64 {
@@ -183,18 +178,6 @@ func reverseRouteParseInt(value string) int64 {
 
 func reverseRouteIntString(value int64) string {
 	return ufmt.Sprintf("%d", value)
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func reverseRouteOK(condition bool, message string) {
-	if !condition {
-		panic("assertion failed: " + message)
-	}
 }
 
 // Output:

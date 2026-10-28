@@ -3,13 +3,12 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
 	"gno.land/p/nt/grc20/v0"
 	testutils "gno.land/p/nt/testutils/v0"
-	uassert "gno.land/p/nt/uassert/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	_ "gno.land/r/gnoswap/common/v1"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
@@ -22,8 +21,6 @@ import (
 const (
 	registryTestAmount int64 = 1000
 )
-
-var registryTest = &testing.T{}
 
 func main(cur realm) {
 	owner := testutils.TestAddress("registry-owner")
@@ -73,8 +70,8 @@ func main(cur realm) {
 		inputEscrowBefore, outputEscrowBefore, inputAllowanceBefore,
 		outputAllowanceBefore, expiresAt,
 	)
-	eq(0, lo.GetOrders().Size())
-	eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
 	println("[RESULT] registry rejection kept owner input debit", inputBalanceBefore-inputToken.BalanceOf(owner), "input escrow delta", inputToken.BalanceOf(lo.Address())-inputEscrowBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
@@ -87,18 +84,18 @@ func assertInvalidRegistryOrderNoEffects(
 	inputAllowance, outputAllowance int64,
 	expiresAt int64,
 ) {
-	registryAborts(cur, code, func() {
+	h.Aborts(0, cur, code, func() {
 		lo.CreateOrder(cross(cur), inputKey, outputKey, registryTestAmount, 900, 0, expiresAt)
 	})
-	eq(inputBalance, inputToken.BalanceOf(owner))
-	eq(outputBalance, outputToken.BalanceOf(owner))
-	eq(inputEscrow, inputToken.BalanceOf(lo.Address()))
-	eq(outputEscrow, outputToken.BalanceOf(lo.Address()))
-	eq(inputAllowance, inputToken.Allowance(owner, lo.Address()))
-	eq(outputAllowance, outputToken.Allowance(owner, lo.Address()))
-	eq(true, lo.GetOrder(1) == nil)
-	eq(0, lo.GetOrders().Size())
-	eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(inputBalance, inputToken.BalanceOf(owner))
+	h.Eq(outputBalance, outputToken.BalanceOf(owner))
+	h.Eq(inputEscrow, inputToken.BalanceOf(lo.Address()))
+	h.Eq(outputEscrow, outputToken.BalanceOf(lo.Address()))
+	h.Eq(inputAllowance, inputToken.Allowance(owner, lo.Address()))
+	h.Eq(outputAllowance, outputToken.Allowance(owner, lo.Address()))
+	h.Eq(true, lo.GetOrder(1) == nil)
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
 }
 
 func registryMustMint(ledger *grc20.PrivateLedger, owner address, amount int64) {
@@ -110,18 +107,6 @@ func registryMustMint(ledger *grc20.PrivateLedger, owner address, amount int64) 
 func registryApprove(cur realm, ledger *grc20.PrivateLedger, spender address, amount int64) {
 	if err := ledger.CallerTeller().Approve(0, cur, spender, amount); err != nil {
 		panic(err.Error())
-	}
-}
-
-func registryAborts(cur realm, code string, fn func()) {
-	if !uassert.AbortsContains(registryTest, cur, code, fn) {
-		panic("expected abort " + code)
-	}
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
 	}
 }
 

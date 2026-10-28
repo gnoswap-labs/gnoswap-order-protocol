@@ -3,19 +3,17 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
-	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
 	"gno.land/r/gnoswap/gns"
-	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
@@ -43,49 +41,52 @@ func main(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, alice)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), tokenIn, tokenOut, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	foo.Transfer(cross(cur), alice, 10000000)
 	bar.Transfer(cross(cur), alice, 10000000)
-	lo.SetExecutionFeeBps(cross(cur), 20)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	foo.Approve(cross(cur), poolAddr, approve)
 	bar.Approve(cross(cur), poolAddr, approve)
 	position.Mint(cross(cur), tokenIn, tokenOut, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, alice, "")
 	foo.Approve(cross(cur), lo.Address(), approve)
-	ownerInputBefore := foo.BalanceOf(alice)
+
 	ownerOutputBefore := bar.BalanceOf(alice)
-
-	testing.SetRealm(testing.NewUserRealm(admin))
-	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationExecute, true)
-	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationWithdraw, true)
-	eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
-	eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
-	println("[SCENARIO] DCA-specific halts do not block Limit order creation, execution, or owner output")
-
-	testing.SetRealm(testing.NewUserRealm(alice))
-
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
-	eq(int64(20), lo.GetOrder(id).ExecutionFeeBps())
+
+	println("[SCENARIO] Limit execution follows the selector's remapped keeper role on an existing order")
+
+	// A fill under the original selector role remains part of the same order.
 	testing.SetRealm(testing.NewUserRealm(bob))
 
-	in, out := lo.ExecuteOrder(cross(cur), id, 1000, routePath, "100")
-	eq(int64(1000), in)
-	eq(ownerOutputBefore+out-out*20/10000, bar.BalanceOf(alice))
-	eq(true, lo.GetOrder(id) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(id)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, id)))
-	eq(ownerInputBefore-1000, foo.BalanceOf(alice))
-	eq(int64(0), foo.BalanceOf(lo.Address()))
-	println("[RESULT] Limit trade completed during DCA halts: input", in, "router output", out, "fee", out*20/10000, "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow", foo.BalanceOf(lo.Address()))
-}
+	in1, out1 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
+	h.Eq(int64(200), in1)
+	h.Eq(ownerOutputBefore+out1-out1*50/10000, bar.BalanceOf(alice))
 
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
+	// Remapping the selector makes the old Limit role insufficient while the
+	// backup role can continue execution without changing order terms.
+	testing.SetRealm(testing.NewUserRealm(admin))
+
+	backup := keeper.AddRole(cross(cur), "LIMIT_BACKUP_KEEPER")
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, backup)
+	keeper.GrantRole(cross(cur), backup, bob)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
+	h.Eq(int64(200), lo.GetOrder(id).FilledInput())
+	h.Eq(ownerOutputBefore+out1-out1*50/10000, bar.BalanceOf(alice))
+	testing.SetRealm(testing.NewUserRealm(bob))
+
+	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
+	h.Eq(int64(200), in2)
+
+	gross := out1 + out2
+
+	h.Eq(int64(400), lo.GetOrder(id).FilledInput())
+	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	println("[RESULT] backup-role repeated fill: cumulative input", lo.GetOrder(id).FilledInput(), "gross output", gross, "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore)
 }
 
 // Output:
-// [SCENARIO] DCA-specific halts do not block Limit order creation, execution, or owner output
-// [RESULT] Limit trade completed during DCA halts: input 1000 router output 997 fee 1 owner net delta 996 live indexes 0 0 input escrow 0
+// [SCENARIO] Limit execution follows the selector's remapped keeper role on an existing order
+// [RESULT] backup-role repeated fill: cumulative input 400 gross output 396 owner net delta 395

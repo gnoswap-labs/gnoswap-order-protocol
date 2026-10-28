@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
@@ -10,7 +11,6 @@ import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	_ "gno.land/r/gnoswap/common/v1"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
@@ -93,7 +93,7 @@ func main(cur realm) {
 
 		making := int64(1000 + i*7)
 		id := lo.CreateOrder(cross(cur), fooPath, barPath, making, making*9/10, 0, expires)
-		eq(uint64(i+1), id)
+		h.Eq(uint64(i+1), id)
 		cases[i] = cleanupCase{id: id, owner: owner, making: making, expires: expires}
 	}
 
@@ -101,7 +101,7 @@ func main(cur realm) {
 
 	// One future order has already been cancelled before the keeper scans.
 	testing.SetRealm(testing.NewUserRealm(owners[cases[2].owner]))
-	eq(cases[2].making, lo.CancelOrder(cross(cur), cases[2].id))
+	h.Eq(cases[2].making, lo.CancelOrder(cross(cur), cases[2].id))
 	cases[2].removed = true
 
 	// The expired set includes a partial order with an unforwarded BAR fee.
@@ -110,7 +110,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	input, output := lo.ExecuteOrder(cross(cur), cases[3].id, 400, fooPath+":"+barPath+":500", "100")
-	eq(int64(400), input)
+	h.Eq(int64(400), input)
 	cases[3].filled = input
 	cases[3].output = output
 
@@ -144,16 +144,16 @@ func main(cur realm) {
 			testing.SetRealm(testing.NewUserRealm(cleaner))
 
 			actualRefunds, actualCursor := lo.CleanupExpiredOrders(cross(cur), cursor, requested)
-			eq(expectedRefunds, actualRefunds)
-			eq(expectedCursor, actualCursor)
+			h.Eq(expectedRefunds, actualRefunds)
+			h.Eq(expectedCursor, actualCursor)
 
 			if actualCursor != 0 && actualCursor <= cursor {
 				panic("cleanup cursor must advance even on a page without refunds")
 			}
 
 			assertCleanupState(cases, pending, protocolBefore, protocol, routerAddr)
-			eq(int64(0), foo.BalanceOf(cleaner))
-			eq(int64(0), bar.BalanceOf(cleaner))
+			h.Eq(int64(0), foo.BalanceOf(cleaner))
+			h.Eq(int64(0), bar.BalanceOf(cleaner))
 			println("[INFO] pass/page", pass+1, pages+1, "requested", requested, "refunded", actualRefunds, "cursor", actualCursor, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "pending BAR", lo.GetPendingProtocolFeeAmount(barPath))
 			pages++
 			refunds += actualRefunds
@@ -169,15 +169,15 @@ func main(cur realm) {
 		}
 
 		if pass == 0 {
-			eq(9, refunds)
+			h.Eq(9, refunds)
 		} else {
-			eq(0, refunds)
+			h.Eq(0, refunds)
 		}
 
 		println("[EXPECTED] completed scan pass", pass+1, "pages", pages, "refunded orders", refunds)
 	}
 
-	eq(8, lo.GetOrders().Size())
+	h.Eq(8, lo.GetOrders().Size())
 	println("[RESULT] surviving future/no-expiry orders", lo.GetOrders().Size(), "expired partial fill", cases[3].filled, "remaining FOO custody", foo.BalanceOf(lo.Address()), "pending BAR preserved", pending, "ProtocolFee balance unchanged", bar.BalanceOf(protocol)-protocolBefore)
 }
 
@@ -218,9 +218,9 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 
 		order := lo.GetOrder(expected.id)
 		if expected.removed {
-			eq(true, order == nil)
-			eq(false, lo.GetOrders().Has(plimit.OrderKey(expected.id)))
-			eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[expected.owner], expected.id)))
+			h.Eq(true, order == nil)
+			h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(expected.id)))
+			h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[expected.owner], expected.id)))
 
 			continue
 		}
@@ -234,40 +234,34 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 		held[expected.owner] += remaining
 		totalHeld += remaining
 
-		eq(owners[expected.owner], order.Owner())
-		eq(expected.making, order.MakingAmount())
-		eq(expected.expires, order.ExpiresAt())
-		eq(expected.filled, order.FilledInput())
-		eq(remaining, order.RemainingInput())
-		eq(expected.output, order.GrossOutput())
-		eq(expected.fee, order.ExecutionFee())
-		eq(int64(0), order.RefundedInput())
-		eq(true, lo.GetOrders().Has(plimit.OrderKey(expected.id)))
-		eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[expected.owner], expected.id)))
+		h.Eq(owners[expected.owner], order.Owner())
+		h.Eq(expected.making, order.MakingAmount())
+		h.Eq(expected.expires, order.ExpiresAt())
+		h.Eq(expected.filled, order.FilledInput())
+		h.Eq(remaining, order.RemainingInput())
+		h.Eq(expected.output, order.GrossOutput())
+		h.Eq(expected.fee, order.ExecutionFee())
+		h.Eq(int64(0), order.RefundedInput())
+		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expected.id)))
+		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[expected.owner], expected.id)))
 	}
 
 	for i, owner := range owners {
-		eq(ownerFunds-held[i]-spent[i], foo.BalanceOf(owner))
-		eq(paid[i], bar.BalanceOf(owner))
+		h.Eq(ownerFunds-held[i]-spent[i], foo.BalanceOf(owner))
+		h.Eq(paid[i], bar.BalanceOf(owner))
 	}
 
-	eq(live, lo.GetOrders().Size())
-	eq(live, lo.GetOrdersByOwner().Size())
-	eq(totalHeld, foo.BalanceOf(lo.Address()))
-	eq(pending, bar.BalanceOf(lo.Address()))
-	eq(pending, lo.GetPendingProtocolFeeAmount(barPath))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
-	eq(protocolBefore, bar.BalanceOf(protocol))
-	eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
-	eq(int64(0), foo.Allowance(lo.Address(), protocol))
-	eq(int64(0), bar.Allowance(lo.Address(), protocol))
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
+	h.Eq(live, lo.GetOrders().Size())
+	h.Eq(live, lo.GetOrdersByOwner().Size())
+	h.Eq(totalHeld, foo.BalanceOf(lo.Address()))
+	h.Eq(pending, bar.BalanceOf(lo.Address()))
+	h.Eq(pending, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(protocolBefore, bar.BalanceOf(protocol))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocol))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocol))
 }
 
 // Output:

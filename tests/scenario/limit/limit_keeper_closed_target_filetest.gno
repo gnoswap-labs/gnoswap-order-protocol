@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
@@ -11,8 +12,6 @@ import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
-	uassert "gno.land/p/nt/uassert/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
@@ -30,8 +29,6 @@ import (
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
-
-var t = &testing.T{}
 
 func main(cur realm) {
 	admin := access.MustGetAddress(prbac.ROLE_ADMIN.String())
@@ -68,21 +65,21 @@ func main(cur realm) {
 	in1, out1 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 
-	eq(int64(200), in1)
-	eq(int64(200), in2)
+	h.Eq(int64(200), in1)
+	h.Eq(int64(200), in2)
 
 	gross := out1 + out2
-	eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, manager.PublicRole)
 	testing.SetRealm(testing.NewUserRealm(outsider))
-	aborts(cur, func() { lo.ExecuteOrder(cross(cur), id, 100, routePath, "100") })
-	eq(int64(400), lo.GetOrder(id).FilledInput())
-	eq(int64(600), lo.GetOrder(id).RemainingInput())
-	eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
-	eq(int64(600), foo.BalanceOf(lo.Address()))
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 100, routePath, "100") })
+	h.Eq(int64(400), lo.GetOrder(id).FilledInput())
+	h.Eq(int64(600), lo.GetOrder(id).RemainingInput())
+	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
 	println("[EXPECTED] closed target rejected public execution: filled", lo.GetOrder(id).FilledInput(), "remaining", lo.GetOrder(id).RemainingInput(), "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore)
 
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -90,28 +87,16 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
 	in3, out3 := lo.ExecuteOrder(cross(cur), id, 100, routePath, "100")
-	eq(int64(100), in3)
+	h.Eq(int64(100), in3)
 
 	gross += out3
-	eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
 
 	orderSnapshot := *lo.GetOrder(id)
-	eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
-	eq(int64(500), orderSnapshot.FilledInput())
-	eq(int64(50), orderSnapshot.ExecutionFeeBps())
+	h.Eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
+	h.Eq(int64(500), orderSnapshot.FilledInput())
+	h.Eq(int64(50), orderSnapshot.ExecutionFeeBps())
 	println("[RESULT] public execution after reopening: input", in3, "router output", out3, "status", orderSnapshot.Status(time.Now().Unix()), "filled", orderSnapshot.FilledInput(), "remaining", orderSnapshot.RemainingInput())
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func aborts(cur realm, fn func()) {
-	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-026]", fn) {
-		panic("expected closed-target rejection")
-	}
 }
 
 // Output:

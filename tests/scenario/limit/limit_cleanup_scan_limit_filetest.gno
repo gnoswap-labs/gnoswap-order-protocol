@@ -3,13 +3,13 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	_ "gno.land/r/gnoswap/common/v1"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
@@ -61,11 +61,11 @@ func main(cur realm) {
 		}
 
 		id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expires)
-		eq(uint64(i+1), id)
+		h.Eq(uint64(i+1), id)
 	}
 
 	testing.SetRealm(testing.NewUserRealm(owners[(int(deletedID)-1)%len(owners)]))
-	eq(principal, lo.CancelOrder(cross(cur), deletedID))
+	h.Eq(principal, lo.CancelOrder(cross(cur), deletedID))
 	testing.SkipHeights(121)
 	println("[SCENARIO] Bounded cleanup advances through a large live prefix to an expired suffix without skipping owners or deleted IDs")
 	println("[INFO] submitted", prefixSize+expiredSize, "pre-cancelled ID", deletedID, "live prefix", prefixSize-1, "expired suffix", expiredSize, "configured scan batch", lo.GetConfig().MaxCleanupBatch())
@@ -99,12 +99,12 @@ func main(cur realm) {
 		testing.SetRealm(testing.NewUserRealm(cleaner))
 
 		count, actualCursor := lo.CleanupExpiredOrders(cross(cur), cursor, 999)
-		eq(expectedRefunds, count)
-		eq(next, actualCursor)
+		h.Eq(expectedRefunds, count)
+		h.Eq(next, actualCursor)
 
 		refunded += count
 		if page <= 7 {
-			eq(0, count)
+			h.Eq(0, count)
 
 			if actualCursor == 0 || actualCursor <= cursor {
 				panic("an all-live page must still advance rather than terminate the cleanup scan")
@@ -116,7 +116,7 @@ func main(cur realm) {
 
 		cursor = actualCursor
 		if cursor == 0 {
-			eq(9, page)
+			h.Eq(9, page)
 			break
 		}
 
@@ -125,10 +125,10 @@ func main(cur realm) {
 		}
 	}
 
-	eq(expiredSize, refunded)
-	eq(prefixSize-1, lo.GetOrders().Size())
-	eq(int64(0), foo.BalanceOf(cleaner))
-	eq(int64(0), bar.BalanceOf(cleaner))
+	h.Eq(expiredSize, refunded)
+	h.Eq(prefixSize-1, lo.GetOrders().Size())
+	h.Eq(int64(0), foo.BalanceOf(cleaner))
+	h.Eq(int64(0), bar.BalanceOf(cleaner))
 	println("[RESULT] expired suffix refunded exactly once", refunded, "surviving future/no-expiry orders", lo.GetOrders().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "owner balances", foo.BalanceOf(owners[0]), foo.BalanceOf(owners[1]), foo.BalanceOf(owners[2]))
 }
 
@@ -143,9 +143,9 @@ func assertPrefixState(lastExamined uint64) {
 
 		order := lo.GetOrder(id)
 		if removed {
-			eq(true, order == nil)
-			eq(false, lo.GetOrders().Has(plimit.OrderKey(id)))
-			eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[owner], id)))
+			h.Eq(true, order == nil)
+			h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(id)))
+			h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[owner], id)))
 
 			continue
 		}
@@ -156,37 +156,31 @@ func assertPrefixState(lastExamined uint64) {
 
 		live++
 		held[owner] += principal
-		eq(owners[owner], order.Owner())
-		eq(principal, order.RemainingInput())
-		eq(int64(0), order.FilledInput())
-		eq(int64(0), order.RefundedInput())
-		eq(true, lo.GetOrders().Has(plimit.OrderKey(id)))
-		eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[owner], id)))
+		h.Eq(owners[owner], order.Owner())
+		h.Eq(principal, order.RemainingInput())
+		h.Eq(int64(0), order.FilledInput())
+		h.Eq(int64(0), order.RefundedInput())
+		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(id)))
+		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[owner], id)))
 
 		if id > uint64(prefixSize) {
-			eq(plimit.OrderStatusExpired, order.Status(time.Now().Unix()))
+			h.Eq(plimit.OrderStatusExpired, order.Status(time.Now().Unix()))
 		} else {
-			eq(plimit.OrderStatusOpen, order.Status(time.Now().Unix()))
+			h.Eq(plimit.OrderStatusOpen, order.Status(time.Now().Unix()))
 		}
 	}
 
 	for i, owner := range owners {
-		eq(initialFunds-held[i], foo.BalanceOf(owner))
-		eq(int64(0), bar.BalanceOf(owner))
+		h.Eq(initialFunds-held[i], foo.BalanceOf(owner))
+		h.Eq(int64(0), bar.BalanceOf(owner))
 	}
 
-	eq(live, lo.GetOrders().Size())
-	eq(live, lo.GetOrdersByOwner().Size())
-	eq(int64(live)*principal, foo.BalanceOf(lo.Address()))
-	eq(int64(0), bar.BalanceOf(lo.Address()))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
+	h.Eq(live, lo.GetOrders().Size())
+	h.Eq(live, lo.GetOrdersByOwner().Size())
+	h.Eq(int64(live)*principal, foo.BalanceOf(lo.Address()))
+	h.Eq(int64(0), bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
 }
 
 // Output:

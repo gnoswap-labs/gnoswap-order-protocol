@@ -3,13 +3,13 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/p/nt/grc20/v0"
 	testutils "gno.land/p/nt/testutils/v0"
-	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
 	prbac "gno.land/p/gnoswap/rbac/v1"
@@ -56,9 +56,9 @@ func main(cur realm) {
 	outputToken, outputLedger := grc20.NewToken("Limit Order Beta", "LOBETA", 6, 1, cur)
 	outputTokenKey := grc20reg.Register(cross(cur), outputToken, "")
 
-	eq("gno.land/r/demo/main.LOALPHA", inputTokenKey)
-	eq("gno.land/r/demo/main.LOBETA", outputTokenKey)
-	ok(inputTokenKey != outputTokenKey, "factory tokens must have distinct registered paths")
+	h.Eq("gno.land/r/demo/main.LOALPHA", inputTokenKey)
+	h.Eq("gno.land/r/demo/main.LOBETA", outputTokenKey)
+	h.Ok(inputTokenKey != outputTokenKey, "factory tokens must have distinct registered paths")
 	mustMint(inputLedger, aliceAddr, 30_000_000)
 	mustMint(outputLedger, aliceAddr, 30_000_000)
 
@@ -101,15 +101,15 @@ func main(cur realm) {
 		cross(cur), inputTokenKey, outputTokenKey,
 		1000, 900, 0, orderExpiry,
 	)
-	eq(uint64(1), forwardOrderID)
-	eq(inputBalanceBefore-1000, inputToken.BalanceOf(aliceAddr))
-	eq(outputBalanceBefore, outputToken.BalanceOf(aliceAddr))
-	eq(inputEscrowBefore+1000, inputToken.BalanceOf(lo.Address()))
-	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
-	eq(int64(0), inputToken.Allowance(aliceAddr, lo.Address()))
-	eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
-	eq(inputTokenKey, lo.GetOrder(forwardOrderID).TokenIn())
-	eq(outputTokenKey, lo.GetOrder(forwardOrderID).TokenOut())
+	h.Eq(uint64(1), forwardOrderID)
+	h.Eq(inputBalanceBefore-1000, inputToken.BalanceOf(aliceAddr))
+	h.Eq(outputBalanceBefore, outputToken.BalanceOf(aliceAddr))
+	h.Eq(inputEscrowBefore+1000, inputToken.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
+	h.Eq(int64(0), inputToken.Allowance(aliceAddr, lo.Address()))
+	h.Eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
+	h.Eq(inputTokenKey, lo.GetOrder(forwardOrderID).TokenIn())
+	h.Eq(outputTokenKey, lo.GetOrder(forwardOrderID).TokenOut())
 	println("[INFO] factory-token forward order:", forwardOrderID, "input debit", inputBalanceBefore-inputToken.BalanceOf(aliceAddr), "input escrow", inputToken.BalanceOf(lo.Address())-inputEscrowBefore)
 
 	aliceOutputBeforeFill := outputToken.BalanceOf(aliceAddr)
@@ -122,56 +122,54 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRouteArr, "100")
-	eq(int64(400), actualInput)
+	h.Eq(int64(400), actualInput)
 
-	fee := feeFor(routerOutput, 50)
-	eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
-	eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
-	eq(keeperOutputBeforeFill, outputToken.BalanceOf(keeperAddr))
-	ok(outputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee,
-		"protocol_fee must receive the Limit execution fee")
-	ok(feeAccruedByProtocolFee(outputTokenKey)-protocolFeeAccountingBeforeFill >= fee,
-		"protocol_fee must account for the Limit execution fee")
-	eq(int64(0), outputToken.Allowance(lo.Address(), protocolFeeAddr))
-	eq(int64(0), lo.GetPendingProtocolFeeAmount(outputTokenKey))
+	fee := h.FeeFor(routerOutput, 50)
+	h.Eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
+	h.Eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
+	h.Eq(keeperOutputBeforeFill, outputToken.BalanceOf(keeperAddr))
+	h.Ok(outputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee, "protocol_fee must receive the Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(outputTokenKey)-protocolFeeAccountingBeforeFill >= fee, "protocol_fee must account for the Limit execution fee")
+	h.Eq(int64(0), outputToken.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(outputTokenKey))
 
 	protocolFeeOutputAfterFill := outputToken.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingAfterFill := feeAccruedByProtocolFee(outputTokenKey)
 
-	eq(inputEscrowBefore+600, inputToken.BalanceOf(lo.Address()))
-	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
-	eq(inputBalanceBefore-1000, inputToken.BalanceOf(aliceAddr))
-	eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
-	eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
+	h.Eq(inputEscrowBefore+600, inputToken.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
+	h.Eq(inputBalanceBefore-1000, inputToken.BalanceOf(aliceAddr))
+	h.Eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
 
 	order := lo.GetOrder(forwardOrderID)
-	eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
-	eq(int64(400), order.FilledInput())
-	eq(int64(600), order.RemainingInput())
-	eq(routerOutput, order.GrossOutput())
-	eq(fee, order.ExecutionFee())
+	h.Eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
+	h.Eq(int64(400), order.FilledInput())
+	h.Eq(int64(600), order.RemainingInput())
+	h.Eq(routerOutput, order.GrossOutput())
+	h.Eq(fee, order.ExecutionFee())
 	forwardSnapshot := *order
 	println("[INFO] forward fill: input", actualInput, "gross output", routerOutput, "execution fee", fee, "owner net", outputToken.BalanceOf(aliceAddr)-aliceOutputBeforeFill, "remaining", order.RemainingInput())
 	testing.SetRealm(aliceRealm)
 
 	refundIn := lo.CancelOrder(cross(cur), forwardOrderID)
-	eq(int64(600), refundIn)
-	eq(inputBalanceBefore-400, inputToken.BalanceOf(aliceAddr))
-	eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
-	eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
-	eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
-	eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
-	eq(protocolFeeOutputAfterFill, outputToken.BalanceOf(protocolFeeAddr))
-	eq(protocolFeeAccountingAfterFill, feeAccruedByProtocolFee(outputTokenKey))
-	eq(int64(400), forwardSnapshot.FilledInput())
-	eq(int64(0), forwardSnapshot.RefundedInput())
-	eq(int64(600), forwardSnapshot.RemainingInput())
-	eq(true, lo.GetOrder(forwardOrderID) == nil)
+	h.Eq(int64(600), refundIn)
+	h.Eq(inputBalanceBefore-400, inputToken.BalanceOf(aliceAddr))
+	h.Eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
+	h.Eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
+	h.Eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
+	h.Eq(protocolFeeOutputAfterFill, outputToken.BalanceOf(protocolFeeAddr))
+	h.Eq(protocolFeeAccountingAfterFill, feeAccruedByProtocolFee(outputTokenKey))
+	h.Eq(int64(400), forwardSnapshot.FilledInput())
+	h.Eq(int64(0), forwardSnapshot.RefundedInput())
+	h.Eq(int64(600), forwardSnapshot.RemainingInput())
+	h.Eq(true, lo.GetOrder(forwardOrderID) == nil)
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
-	eq(false, orders.Has(plimit.OrderKey(forwardOrderID)))
-	eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, forwardOrderID)))
+	h.Eq(false, orders.Has(plimit.OrderKey(forwardOrderID)))
+	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, forwardOrderID)))
 	println("[INFO] forward cancellation refund:", refundIn, "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow delta:", inputToken.BalanceOf(lo.Address())-inputEscrowBefore)
 }
 
@@ -187,24 +185,9 @@ func approveFactoryToken(cur realm, ledger *grc20.PrivateLedger, spender address
 	}
 }
 
-func feeFor(cumulativeOutput int64, executionFeeBps int64) int64 {
-	return cumulativeOutput * executionFeeBps / 10000
-}
 func feeAccruedByProtocolFee(tokenPath string) int64 {
 	return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
 		pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
-	}
-}
-
-func ok(condition bool, message string) {
-	if !condition {
-		panic("assertion failed: " + message)
-	}
 }
 
 // Output:

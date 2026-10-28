@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
@@ -81,26 +82,26 @@ func main(cur realm) {
 
 	id7 := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, expiry)
 
-	eq(uint64(1), id1)
-	eq(uint64(2), id2)
-	eq(uint64(3), id3)
-	eq(uint64(4), id4)
-	eq(uint64(5), id5)
-	eq(uint64(6), id6)
-	eq(uint64(7), id7)
+	h.Eq(uint64(1), id1)
+	h.Eq(uint64(2), id2)
+	h.Eq(uint64(3), id3)
+	h.Eq(uint64(4), id4)
+	h.Eq(uint64(5), id5)
+	h.Eq(uint64(6), id6)
+	h.Eq(uint64(7), id7)
 	println("[SCENARIO] Global and owner Limit order pages skip deleted order IDs")
 
-	eq(int64(1000), lo.CancelOrder(cross(cur), id3))
-	eq(true, lo.GetOrder(id3) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(id3)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, id3)))
+	h.Eq(int64(1000), lo.CancelOrder(cross(cur), id3))
+	h.Eq(true, lo.GetOrder(id3) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(id3)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, id3)))
 	testing.SetRealm(bobRealm)
-	eq(int64(1000), lo.CancelOrder(cross(cur), id4))
-	eq(true, lo.GetOrder(id4) == nil)
-	eq(false, lo.GetOrders().Has(plimit.OrderKey(id4)))
-	eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(bobAddr, id4)))
-	eq(aliceFooBefore-3000, foo.BalanceOf(aliceAddr))
-	eq(bobFooBefore-2000, foo.BalanceOf(bobAddr))
+	h.Eq(int64(1000), lo.CancelOrder(cross(cur), id4))
+	h.Eq(true, lo.GetOrder(id4) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(id4)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(bobAddr, id4)))
+	h.Eq(aliceFooBefore-3000, foo.BalanceOf(aliceAddr))
+	h.Eq(bobFooBefore-2000, foo.BalanceOf(bobAddr))
 	println("[INFO] after cancellation: global index", lo.GetOrders().Size(), "owner index", lo.GetOrdersByOwner().Size(), "Alice live orders", len(ownerOrderPage(aliceAddr, 0, 10)), "Bob live orders", len(ownerOrderPage(bobAddr, 0, 10)), "input debited", aliceFooBefore-foo.BalanceOf(aliceAddr)+bobFooBefore-foo.BalanceOf(bobAddr))
 	println("[EXPECTED] cancelled IDs omitted from global and owner pages:", id3, id4, "global live count", len(globalOrderPage(0, 10)), "Alice", len(ownerOrderPage(aliceAddr, 0, 10)), "Bob", len(ownerOrderPage(bobAddr, 0, 10)))
 
@@ -123,17 +124,17 @@ func main(cur realm) {
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
-	eq(5, orders.Size())
-	eq(5, ownerOrders.Size())
-	eq(false, orders.Has(plimit.OrderKey(id3)))
-	eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, id3)))
-	eq(false, orders.Has(plimit.OrderKey(id4)))
-	eq(false, ownerOrders.Has(plimit.OwnerOrderKey(bobAddr, id4)))
-	eq(true, orders.Has(plimit.OrderKey(id5)))
-	eq(true, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, id5)))
-	eq(true, lo.GetOrder(id3) == nil)
-	eq(true, lo.GetOrder(id4) == nil)
-	eq(plimit.OrderStatusOpen, lo.GetOrder(id5).Status(time.Now().Unix()))
+	h.Eq(5, orders.Size())
+	h.Eq(5, ownerOrders.Size())
+	h.Eq(false, orders.Has(plimit.OrderKey(id3)))
+	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, id3)))
+	h.Eq(false, orders.Has(plimit.OrderKey(id4)))
+	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(bobAddr, id4)))
+	h.Eq(true, orders.Has(plimit.OrderKey(id5)))
+	h.Eq(true, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, id5)))
+	h.Eq(true, lo.GetOrder(id3) == nil)
+	h.Eq(true, lo.GetOrder(id4) == nil)
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(id5).Status(time.Now().Unix()))
 }
 
 func globalOrderPage(startAfterID uint64, count int) []uint64 {
@@ -141,7 +142,7 @@ func globalOrderPage(startAfterID uint64, count int) []uint64 {
 
 	lo.GetOrders().Iterate(plimit.OrderKey(startAfterID), "", func(key string, value any) bool {
 		order := value.(*plimit.Order)
-		eq(plimit.OrderKey(order.ID()), key)
+		h.Eq(plimit.OrderKey(order.ID()), key)
 
 		if order.ID() <= startAfterID {
 			return false
@@ -164,7 +165,7 @@ func ownerOrderPage(owner address, startAfterID uint64, count int) []uint64 {
 		plimit.PrefixEnd(prefix),
 		func(key string, value any) bool {
 			orderID := value.(uint64)
-			eq(plimit.OwnerOrderKey(owner, orderID), key)
+			h.Eq(plimit.OwnerOrderKey(owner, orderID), key)
 
 			if orderID <= startAfterID {
 				return false
@@ -185,13 +186,7 @@ func assertIDs(want []uint64, got []uint64) {
 	}
 
 	for i, id := range want {
-		eq(id, got[i])
-	}
-}
-
-func eq(want, got any) {
-	if want != got {
-		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
+		h.Eq(id, got[i])
 	}
 }
 
