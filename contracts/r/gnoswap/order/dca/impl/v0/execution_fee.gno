@@ -18,7 +18,12 @@ import (
 // applied to the output of later executions.
 // Admin or governance only.
 func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
-	prev := d.assertIsAdminCall(0, rlm)
+	access.AssertIsRlmCurrent(0, rlm)
+	common.AssertIsNotHandleNativeCoin()
+	d.assertIsNotExecuting()
+
+	prev := rlm.Previous()
+	access.AssertIsAdminOrGovernance(prev.Address())
 
 	config := d.store.GetConfig()
 	previousExecutionFeeRate := config.ExecutionFeeRate()

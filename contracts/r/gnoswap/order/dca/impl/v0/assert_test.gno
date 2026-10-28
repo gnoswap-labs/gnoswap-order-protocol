@@ -1,7 +1,6 @@
 package impl
 
 import (
-	"chain"
 	"testing"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
@@ -210,55 +209,6 @@ func TestAssertIsOrderOwner(cur realm, t *testing.T) {
 			}
 
 			uassert.NotPanics(t, cur, call)
-		})
-	}
-}
-
-func TestAssertIsAdminCall(cur realm, t *testing.T) {
-	tests := []struct {
-		name          string
-		caller        address
-		spoofRealm    bool
-		sendCoins     bool
-		executing     bool
-		expectedError string
-	}{
-		{name: "admin", caller: testAdminAddr},
-		{name: "spoofed realm", caller: testAdminAddr, spoofRealm: true, expectedError: "rlm does not match the current crossing frame"},
-		{name: "native coin sent", caller: testAdminAddr, sendCoins: true, expectedError: "handle native coin is not allowed"},
-		{name: "group execution in progress", caller: testAdminAddr, executing: true, expectedError: errReentrant},
-		{name: "not admin or governance", caller: testAliceAddr, expectedError: "unauthorized"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			d.store.SetExecuting(0, cur, tt.executing)
-
-			if tt.sendCoins {
-				testing.SetOriginSend(chain.Coins{{"ugnot", 1}})
-				defer testing.SetOriginSend(chain.Coins{})
-			}
-
-			var prevAddr address
-
-			call := func() {
-				callAs(cur, tt.caller, func(_ int, rlm realm) {
-					if tt.spoofRealm {
-						rlm = cur
-					}
-
-					prevAddr = d.assertIsAdminCall(0, rlm).Address()
-				})
-			}
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, call)
-				return
-			}
-
-			call()
-			uassert.Equal(t, tt.caller, prevAddr)
 		})
 	}
 }

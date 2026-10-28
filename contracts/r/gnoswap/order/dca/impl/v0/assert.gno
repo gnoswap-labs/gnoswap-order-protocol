@@ -3,23 +3,7 @@ package impl
 import (
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
-
-	"gno.land/r/gnoswap/access/v1"
-	"gno.land/r/gnoswap/common"
 )
-
-// assertIsAdminCall runs the checks shared by admin entry points
-// and returns the calling realm.
-func (d *dcaOrderImpl) assertIsAdminCall(_ int, rlm realm) realm {
-	access.AssertIsRlmCurrent(0, rlm)
-	common.AssertIsNotHandleNativeCoin()
-	d.assertIsNotExecuting()
-
-	prev := rlm.Previous()
-	access.AssertIsAdminOrGovernance(prev.Address())
-
-	return prev
-}
 
 // assertIsNotExecuting rejects re-entry from the swap
 // into any state-changing entry point.
