@@ -23,6 +23,7 @@ func newIndexedDCAOrder(cur realm) *dcaOrderImpl {
 	for _, id := range []uint64{1, 2, 3, 5, 8} {
 		index.Set(pdca.GroupOrderKey(testGroupID, id), id)
 	}
+
 	index.Set(pdca.GroupOrderKey(testOtherID, 4), uint64(4))
 
 	return d

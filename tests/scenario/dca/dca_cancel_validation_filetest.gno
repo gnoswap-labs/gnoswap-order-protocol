@@ -61,6 +61,7 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
+
 	groupID := fooPath + ":" + barPath + ":60:0"
 
 	println("[SCENARIO] 1. Input validation")
@@ -85,12 +86,15 @@ func main(cur realm) {
 	eq(0, len(mustGroupIDs(dca.GetGroupIDs(0, 10))))
 
 	println("[SCENARIO] 2. Orders escrow exactly their input")
+
 	aliceBefore := foo.BalanceOf(aliceAddr)
 	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 5)
+
 	eq(aliceBefore-5000, foo.BalanceOf(aliceAddr))
 
 	fund(cur, bobRealm, bobAddr, 1_000_000)
 	testing.SetRealm(bobRealm)
+
 	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 2000, 5)
 	eq(int64(5000+10000), foo.BalanceOf(dca.Address()))
 	eq("1", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
@@ -109,12 +113,14 @@ func main(cur realm) {
 	ok(out1 >= 2910, "scaled floor must hold")
 	eq(int64(3000), in1)
 	testing.SkipHeights(minute / 5)
+
 	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
 	testing.SetRealm(bobRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-008]", func() { dca.CancelOrder(cross(cur), aliceID) })
 
 	testing.SetRealm(aliceRealm)
+
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	expectedAliceOut := dca.GetClaimableAmount(aliceID)
 	refund, claimed := dca.CancelOrder(cross(cur), aliceID)
@@ -130,17 +136,21 @@ func main(cur realm) {
 
 	println("[SCENARIO] 4. Bob's remaining rounds sell only his input")
 	testing.SetRealm(keeperRealm)
+
 	for i := 0; i < 3; i++ {
 		testing.SkipHeights(minute / 5)
+
 		in, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 		eq(int64(2000), in)
 		// A second executor learns the round already ran.
 		aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1) })
 	}
+
 	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
 
 	println("[SCENARIO] 5. Cancelling a fully executed order completes it with no refund")
 	testing.SetRealm(bobRealm)
+
 	bobRefund, bobClaimed := dca.CancelOrder(cross(cur), bobID)
 	eq(int64(0), bobRefund)
 	ok(bobClaimed > 0, "bob receives output")

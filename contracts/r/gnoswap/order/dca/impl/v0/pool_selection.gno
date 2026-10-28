@@ -52,6 +52,7 @@ func getCandidatePools(inputToken string, outputToken string) []*poolCandidate {
 	sort.Ints(fees)
 
 	candidates := []*poolCandidate{}
+
 	for _, fee := range fees {
 		poolPath := pool.GetPoolPath(inputToken, outputToken, uint32(fee))
 		if pool.ExistsPoolPath(poolPath) {
@@ -117,6 +118,7 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn in
 	zeroForOne := inputToken < outputToken
 	token0, token1 := inputToken, outputToken
 	priceLimit := minSqrtRatioPlusOne
+
 	if !zeroForOne {
 		token0, token1 = outputToken, inputToken
 		priceLimit = maxSqrtRatioMinusOne
@@ -136,6 +138,7 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn in
 	if err != nil {
 		return 0, err
 	}
+
 	if consumedAmountIn != amountIn {
 		return 0, ufmt.Errorf("quote consumed %d of %d input", consumedAmountIn, amountIn)
 	}
@@ -144,6 +147,7 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn in
 	if err != nil {
 		return 0, err
 	}
+
 	if amountOut >= 0 {
 		return 0, errors.New("quote returned no output")
 	}

@@ -71,6 +71,7 @@ func main(cur realm) {
 	setupPoolAndLiquidity(cur)
 
 	println("[SCENARIO] 1. Daily orders pick an hour, weekly and 30-day orders a day; minute and hourly orders have one slot")
+
 	config := mustConfig(dca.GetConfig())
 	eq(minute, config.SlotStep(minute))
 	eq(hour, config.SlotStep(hour))
@@ -88,6 +89,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, month, month, 1000, 2) })
 
 	println("[SCENARIO] 2. Each slot is its own group")
+
 	morningID := fooPath + ":" + barPath + ":86400:32400" // 09:00 UTC
 	eveningID := fooPath + ":" + barPath + ":86400:75600" // 21:00 UTC
 
@@ -100,11 +102,13 @@ func main(cur realm) {
 	eq(morningID+","+eveningID, strings.Join(mustGroupIDs(dca.GetGroupIDs(0, 10)), ","))
 	morning := mustGroup(dca.GetGroup(morningID))
 	evening := mustGroup(dca.GetGroup(eveningID))
+
 	eq(9*hour, morning.SlotOffset())
 	eq(int64(1500), morning.OrderAmount()) // alice and carol
 	eq(int64(2000), evening.OrderAmount()) // bob
 
 	println("[SCENARIO] 3. The first round waits for the slot instead of running at creation")
+
 	now := time.Now().Unix()
 	ok(morning.NextExecutionTimestamp() > now, "a new group must wait for its slot")
 	ok(morning.NextExecutionTimestamp()-now < day, "the first slot must be within one interval")
@@ -117,6 +121,7 @@ func main(cur realm) {
 	skipTo(morning.NextExecutionTimestamp())
 	eq(morningID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
+
 	in1, _ := dca.ExecuteGroup(cross(cur), morningID, 0, 0)
 	eq(int64(1500), in1)
 	eq(morning.NextExecutionTimestamp()+day, mustGroup(dca.GetGroup(morningID)).NextExecutionTimestamp())
@@ -129,6 +134,7 @@ func main(cur realm) {
 
 	println("[SCENARIO] 6. A late keeper does not shift the slot")
 	skipTo(morning.NextExecutionTimestamp() + day + 2*hour) // 11:00 the next day
+
 	in3, _ := dca.ExecuteGroup(cross(cur), morningID, 0, 0)
 	eq(int64(1500), in3)
 	eq(int64(0), mustGroup(dca.GetGroup(morningID)).OrderAmount()) // both orders finished
@@ -142,6 +148,7 @@ func main(cur realm) {
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
 
 	println("[SCENARIO] 8. Weekly slots count days from Thursday, the weekday of the unix epoch")
+
 	mondayID := fooPath + ":" + barPath + ":604800:345600"
 	dca.CreateOrder(cross(cur), fooPath, barPath, week, 4*day, 1000, 1) // Monday 00:00 UTC
 	monday := mustGroup(dca.GetGroup(mondayID)).NextExecutionTimestamp()
@@ -150,6 +157,7 @@ func main(cur realm) {
 	println("[INFO] weekly Monday slot", monday)
 
 	println("[SCENARIO] 8-1. 30-day slots are days of the 30-day cycle from the unix epoch")
+
 	cycleDayID := fooPath + ":" + barPath + ":2592000:1209600"
 	dca.CreateOrder(cross(cur), fooPath, barPath, month, 14*day, 1000, 1) // day 14 of the cycle
 	cycleDay := mustGroup(dca.GetGroup(cycleDayID)).NextExecutionTimestamp()
@@ -178,10 +186,12 @@ func main(cur realm) {
 	dca.SetSlotStep(cross(cur), day, 12*hour)
 	testing.SetRealm(bobRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, day, 21*hour, 1000, 1) })
+
 	evening = mustGroup(dca.GetGroup(eveningID))
 	eq(int64(2000), evening.OrderAmount()) // bob's last round
 	skipTo(evening.NextExecutionTimestamp())
 	testing.SetRealm(keeperRealm)
+
 	in4, _ := dca.ExecuteGroup(cross(cur), eveningID, 0, 0)
 	eq(int64(2000), in4)
 

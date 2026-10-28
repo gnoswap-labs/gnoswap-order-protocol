@@ -47,9 +47,11 @@ func ReleaseExecutionLogs(executionLogs *bptree.BPTree, order *Order, executedRo
 	}
 
 	releasedCount := int64(0)
+
 	for order.releasedRound < executedRound {
 		order.releasedRound++
 		executionLogs.Remove(ExecutionLogKey(order.id, order.releasedRound))
+
 		releasedCount++
 	}
 

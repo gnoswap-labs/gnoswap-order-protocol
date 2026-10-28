@@ -136,6 +136,7 @@ func TestParseScheduleCursor(t *testing.T) {
 
 			uassert.NoError(t, err)
 			uassert.Equal(t, tt.expected, key)
+
 			if key != "" {
 				uassert.Equal(t, tt.expectedTime, ScheduleKeyTimestamp(key))
 			}

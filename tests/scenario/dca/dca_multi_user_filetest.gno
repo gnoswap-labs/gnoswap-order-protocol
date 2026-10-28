@@ -66,6 +66,7 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
+
 	groupID := fooPath + ":" + barPath + ":60:0"
 
 	fund(cur, aliceRealm, aliceAddr, 1000*3)
@@ -74,17 +75,22 @@ func main(cur realm) {
 
 	println("[SCENARIO] 1. Alice: 1000 x 3 rounds; round 1 runs with Alice alone")
 	testing.SetRealm(aliceRealm)
+
 	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 3)
 
 	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
+
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	acc1 := accAdd(u256.Zero(), out1, 1000)
 
 	println("[SCENARIO] 2. Bob (3000 x 2) and Carol (500 x 4) join after round 1")
 	testing.SetRealm(bobRealm)
+
 	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 3000, 2)
+
 	testing.SetRealm(carolRealm)
+
 	carolID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 500, 4)
 
 	// Joiners must not share round-1 output.
@@ -103,29 +109,37 @@ func main(cur realm) {
 	println("[SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3")
 	testing.SetRealm(keeperRealm)
 	testing.SkipHeights(minute / 5)
+
 	in2, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(4500), in2)
 	testing.SkipHeights(minute / 5)
+
 	in3, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(4500), in3)
+
 	acc3 := accAdd(accAdd(acc1, out2, 4500), out3, 4500)
 
 	println("[SCENARIO] 4. Late keeper: one round per call, fixed cadence keeps")
 	testing.SkipHeights(3*minute/5 + 6) // 3.5 minutes late
+
 	in4, out4 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(500), in4)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	})
 	testing.SkipHeights(6) // reach the next aligned slot
+
 	in5, out5 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(500), in5)
+
 	acc5 := accAdd(accAdd(acc3, out4, 500), out5, 500)
 
 	println("[SCENARIO] 5. Claims match the per-round pro-rata split exactly")
+
 	expectAlice := owed(1000, acc3, u256.Zero())
 	expectBob := owed(3000, acc3, acc1)
 	expectCarol := owed(500, acc5, acc1)
+
 	eq(expectAlice, dca.GetClaimableAmount(aliceID))
 	eq(expectBob, dca.GetClaimableAmount(bobID))
 	eq(expectCarol, dca.GetClaimableAmount(carolID))
@@ -176,6 +190,7 @@ func main(cur realm) {
 	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
+
 	in6, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), in6)
 
@@ -292,6 +307,7 @@ func nextCursor(groups []*pdca.Group, err error) string {
 	}
 
 	last := groups[len(groups)-1]
+
 	return pdca.FormatScheduleCursor(last.NextExecutionTimestamp(), last.ID())
 }
 

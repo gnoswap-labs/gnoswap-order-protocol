@@ -16,6 +16,7 @@ func AssertIsAuthorizedCaller(_ int, rlm realm, selector manager.Selector) {
 	}
 
 	caller := rlm.Previous().Address()
+
 	target := rlm.PkgPath()
 	if !accessState.IsAuthorized(caller, target, selector) {
 		panic(makeErrorWithDetails(

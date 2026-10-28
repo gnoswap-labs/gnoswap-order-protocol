@@ -45,6 +45,7 @@ func (d *dcaOrderImpl) collectProtocolFee(_ int, rlm realm, tokenPath string, pr
 	pendingProtocolFees := d.store.GetPendingProtocolFees()
 
 	pendingAmount := getPendingProtocolFeeAmount(pendingProtocolFees, tokenPath)
+
 	totalAmount := gnsmath.SafeAddInt64(pendingAmount, protocolFeeAmount)
 	if totalAmount <= 0 {
 		return 0, 0
@@ -63,6 +64,7 @@ func (d *dcaOrderImpl) collectProtocolFee(_ int, rlm realm, tokenPath string, pr
 	if err := pf.AddToProtocolFee(cross(rlm), tokenPath, totalAmount); err != nil {
 		common.SafeGRC20Approve(0, rlm, tokenPath, protocolFeeAddress, 0)
 		pendingProtocolFees.Set(tokenPath, totalAmount)
+
 		return 0, totalAmount
 	}
 

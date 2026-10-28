@@ -37,6 +37,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	access.AssertIsValidAddress(caller)
 
 	config := d.store.GetConfig()
+
 	assertIsValidPair(inputToken, outputToken)
 	assertIsAllowedInterval(config, interval)
 	assertIsAllowedSlot(config, interval, slotOffset)
@@ -52,6 +53,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	if isNewGroup {
 		emitGroupCreated(caller, prev.PkgPath(), group)
 	}
+
 	emitOrderCreated(caller, prev.PkgPath(), order, group, depositAmount)
 
 	return order.ID()
@@ -84,12 +86,15 @@ func (d *dcaOrderImpl) createOrder(
 	}
 
 	var group *pdca.Group
+
 	isNewGroup := false
+
 	if value := groups.Get(groupID); value != nil {
 		group = value.(*pdca.Group)
 	} else {
 		group = pdca.NewGroup(groupID, inputToken, outputToken, interval, slotOffset, firstSlotTimestamp)
 		groups.Set(groupID, group)
+
 		isNewGroup = true
 	}
 
@@ -117,6 +122,7 @@ func (d *dcaOrderImpl) createOrder(
 	if err := d.rescheduleGroup(group, groupOrderAmount, nextExecutionTimestamp); err != nil {
 		return nil, nil, false, 0, err
 	}
+
 	group.SetActiveOrderCount(group.ActiveOrderCount() + 1)
 
 	d.store.GetOrders().Set(pdca.OrderKey(orderID), order)
@@ -145,6 +151,7 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 	if err != nil {
 		panic(err.Error())
 	}
+
 	assertIsOrderOwner(order, caller)
 
 	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
@@ -182,12 +189,14 @@ func (d *dcaOrderImpl) cancelOrder(
 	if err != nil {
 		return 0, 0, false, err
 	}
+
 	if !isFullyPaid {
 		// Closing the order must pay everything accrued in one transfer.
 		return 0, 0, false, makeErrorWithDetails(errClaimFirst, ufmt.Sprintf("orderId(%d)", order.ID()))
 	}
 
 	refundedAmount := int64(0)
+
 	if !isLastRoundExecuted {
 		remainingRoundCount := order.EndRound() - group.Round()
 		refundedAmount = gnsmath.SafeMulInt64(order.AmountPerExecution(), int64(remainingRoundCount))
@@ -201,6 +210,7 @@ func (d *dcaOrderImpl) cancelOrder(
 		if roundMark == nil {
 			return 0, 0, false, makeErrorWithDetails(errInvalidState, ufmt.Sprintf("missing mark for round %d", order.EndRound()))
 		}
+
 		roundMark.SetOrderAmount(gnsmath.SafeSubInt64(roundMark.OrderAmount(), order.AmountPerExecution()))
 	}
 
@@ -208,6 +218,7 @@ func (d *dcaOrderImpl) cancelOrder(
 	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
 
 	d.releaseExecutionLogs(prevAddr, prevRealm, order, group, true)
+
 	if err := d.finalizeOrder(order, group); err != nil {
 		return 0, 0, false, err
 	}
@@ -288,6 +299,7 @@ func (d *dcaOrderImpl) claimOrder(
 	status := pdca.OrderStatusActive
 	if isCompleted {
 		status = pdca.OrderStatusCompleted
+
 		if err := d.finalizeOrder(order, group); err != nil {
 			return 0, 0, false, err
 		}
@@ -334,6 +346,7 @@ func (d *dcaOrderImpl) finalizeOrder(order *pdca.Order, group *pdca.Group) error
 	if err := releaseRoundMark(group, order.EndRound()); err != nil {
 		return err
 	}
+
 	group.SetActiveOrderCount(group.ActiveOrderCount() - 1)
 
 	d.store.GetOrders().Remove(pdca.OrderKey(order.ID()))

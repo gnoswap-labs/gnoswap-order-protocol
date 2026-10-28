@@ -139,6 +139,7 @@ func TestRoundMark(t *testing.T) {
 			mark := group.GetRoundMark(3)
 			uassert.Equal(t, tt.expectedExists, mark != nil)
 			uassert.Equal(t, tt.expectedCount, group.RoundMarkCount())
+
 			if mark == nil {
 				return
 			}

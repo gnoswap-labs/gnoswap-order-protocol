@@ -47,6 +47,7 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 	}
 
 	emitGroupExecuted(prev.Address(), prev.PkgPath(), group, result)
+
 	if result.protocolFeeAmount > 0 || result.forwardedProtocolFeeAmount > 0 || result.pendingProtocolFeeAmount > 0 {
 		emitProtocolFeeCollected(
 			prev.Address(),
@@ -133,6 +134,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	// Orders ending at this round stop selling from the next round.
 	roundMark := group.GetRoundMark(round)
+
 	endedOrderAmount := int64(0)
 	if roundMark != nil {
 		endedOrderAmount = roundMark.OrderAmount()
@@ -160,6 +162,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	}
 
 	protocolFeeRate := d.store.GetConfig().ProtocolFeeRate()
+
 	protocolFeeAmount, err := pdca.CalculateProtocolFeeAmount(swapAmountOut, protocolFeeRate)
 	if err != nil {
 		return groupRoundResult{}, makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error())
@@ -178,6 +181,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	}
 
 	group.SetAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
+
 	if roundMark != nil {
 		roundMark.SnapshotAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
 	}

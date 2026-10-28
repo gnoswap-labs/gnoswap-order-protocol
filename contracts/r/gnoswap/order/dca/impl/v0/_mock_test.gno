@@ -69,6 +69,7 @@ func (s *mockDCAOrderStore) SetScheduledGroups(_ int, _ realm, v *bptree.BPTree)
 func (s *mockDCAOrderStore) SetNextOrderID(_ int, _ realm, id uint64) error {
 	s.nextOrderID = id
 	s.hasNextOrderID = true
+
 	return nil
 }
 

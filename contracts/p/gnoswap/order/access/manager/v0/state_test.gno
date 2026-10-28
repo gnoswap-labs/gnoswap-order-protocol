@@ -398,6 +398,7 @@ func panicMessage(fn func()) (message string) {
 	}()
 
 	fn()
+
 	return ""
 }
 

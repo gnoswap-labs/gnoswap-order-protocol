@@ -79,6 +79,7 @@ func main(cur realm) {
 
 	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
+
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
 	println("[SCENARIO] 1. Page 1 claims the first two orders and releases their logs of round 1")
@@ -86,6 +87,7 @@ func main(cur realm) {
 	eq(int64(2), logCount(id2))
 	expectOwed(id1, owners)
 	expectOwed(id2, owners)
+
 	claimedOrderCount, cursor := claimPage(cur, 0, 2)
 	eq(2, claimedOrderCount)
 	eq(id2, cursor)
@@ -97,15 +99,18 @@ func main(cur realm) {
 
 	println("[SCENARIO] 2. Between pages: carol cancels, dave joins")
 	testing.SetRealm(carolRealm)
+
 	_, carolOut := dca.CancelOrder(cross(cur), id3)
 	paid[carolAddr] += carolOut
 	id6 := createOrder(cur, daveRealm, 1000)
 	owners[id6] = daveAddr
+
 	eq("1,2,4,5,6", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating")
 	expectOwed(id4, owners)
 	expectOwed(id5, owners)
+
 	claimedOrderCount, cursor = claimPage(cur, cursor, 2)
 	eq(2, claimedOrderCount)
 	eq(id5, cursor)
@@ -113,6 +118,7 @@ func main(cur realm) {
 	eq(int64(1), logCount(id5))
 
 	println("[SCENARIO] 4. Dave joined after round 1, so the last page pays and releases nothing")
+
 	claimedOrderCount, cursor = claimPage(cur, cursor, 2)
 	eq(0, claimedOrderCount)
 	eq(uint64(0), cursor)
@@ -126,6 +132,7 @@ func main(cur realm) {
 	println("[SCENARIO] 6. Finished orders are completed and leave the index")
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
+
 	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
 	for _, id := range []uint64{id1, id2, id4, id5, id6} {
@@ -134,14 +141,18 @@ func main(cur realm) {
 
 	cursor = 0
 	pages := 0
+
 	for {
 		claimedOrderCount, cursor = claimPage(cur, cursor, 2)
 		pages++
+
 		if cursor == 0 {
 			break
 		}
+
 		eq(2, claimedOrderCount)
 	}
+
 	eq(3, pages)
 	assertBalances()
 
@@ -149,15 +160,18 @@ func main(cur realm) {
 	for _, id := range []uint64{id1, id2, id3, id4, id5} {
 		ok(!orderExists(id), "finished orders are deleted")
 	}
+
 	ok(orderExists(id6), "dave's order is still running")
 	eq(int64(1), logCount(id6)) // round 2 log released, round 3 left
 	eq("6", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 7. Paid output never exceeds what the rounds received")
+
 	totalPaid := int64(0)
 	for _, amount := range paid {
 		totalPaid += amount
 	}
+
 	ok(totalPaid <= out1+out2, "paid more than received")
 	eq(out1+out2-totalPaid, bar.BalanceOf(dca.Address()))
 	println("[INFO] rounds out:", out1, out2, "paid:", totalPaid, "left in escrow:", bar.BalanceOf(dca.Address()))

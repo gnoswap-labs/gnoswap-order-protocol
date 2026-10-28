@@ -29,10 +29,12 @@ func ExecuteGroup(cur realm) {
 // call runs ExecuteGroup as caller and reports the authorization outcome.
 func call(cur realm, name string, caller address) {
 	testing.SetRealm(testing.NewUserRealm(caller))
+
 	if r := revive(func() { ExecuteGroup(cross(cur)) }); r != nil {
 		println(name + ": rejected")
 		return
 	}
+
 	println(name + ": authorized")
 }
 

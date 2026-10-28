@@ -69,6 +69,7 @@ func main(cur realm) {
 	skipToSlot(groupID)
 
 	println("[SCENARIO] 1. The quote ranks pools by output, not by fee tier")
+
 	quote := dca.GetExecutionQuote(groupID)
 	eq(deepPool, field(quote, "selectedPool"))
 	ok(strings.Contains(quote, `"poolPath":"`+shallowPool+`"`), quote)
@@ -78,6 +79,7 @@ func main(cur realm) {
 
 	println("[SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output")
 	testing.SetRealm(keeperRealm)
+
 	expected, _ := strconv.ParseInt(field(quote, "expectedAmountOut"), 10, 64)
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
@@ -90,10 +92,12 @@ func main(cur realm) {
 // field extracts a string field from a flat JSON object.
 func field(jsonText string, key string) string {
 	marker := `"` + key + `":"`
+
 	start := strings.Index(jsonText, marker)
 	if start < 0 {
 		panic("missing field " + key + " in " + jsonText)
 	}
+
 	start += len(marker)
 
 	return jsonText[start : start+strings.Index(jsonText[start:], `"`)]

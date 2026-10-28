@@ -131,5 +131,6 @@ func (c *Config) intervalIndex(interval int64) int {
 func cloneInt64s(values []int64) []int64 {
 	out := make([]int64, len(values))
 	copy(out, values)
+
 	return out
 }

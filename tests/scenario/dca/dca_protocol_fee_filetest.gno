@@ -81,6 +81,7 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 30_000)
 	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 3)
+
 	skipToSlot(groupID)
 
 	quote := dca.GetExecutionQuote(groupID)
@@ -95,6 +96,7 @@ func main(cur realm) {
 	eq(swapOut1-fee1, parseInt(field(quote, "expectedOrderAmountOut")))
 
 	testing.SetRealm(keeperRealm)
+
 	feeBefore := bar.BalanceOf(protocolFeeAddr)
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, swapOut1)
 	eq(int64(10_000), in1)
@@ -107,6 +109,7 @@ func main(cur realm) {
 	println("[INFO] round 1 swap out:", swapOut1, "fee:", fee1, "orders:", out1)
 
 	println("[SCENARIO] 4. The order is paid only the output after the fee")
+
 	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be the net output minus dust")
 
@@ -115,6 +118,7 @@ func main(cur realm) {
 	halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, true)
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
+
 	feeBefore = bar.BalanceOf(protocolFeeAddr)
 	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	pending := dca.GetPendingProtocolFeeAmount(barPath)
@@ -127,7 +131,9 @@ func main(cur realm) {
 	halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, false)
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
+
 	_, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+
 	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore > pending, "round 3 must forward the pending fee and its own")
 	eq(int64(0), dca.GetPendingProtocolFeeAmount(barPath))
 	eq(out1+out2+out3, bar.BalanceOf(dca.Address()))
@@ -136,6 +142,7 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	dca.SetProtocolFeeRate(cross(cur), 0)
 	testing.SetRealm(aliceRealm)
+
 	claimed := dca.Claim(cross(cur), orderID)
 	ok(claimed <= out1+out2+out3 && out1+out2+out3-claimed <= 3, "claim pays the net output of all rounds")
 	ok(!orderExists(orderID), "completed order is deleted")
@@ -146,10 +153,12 @@ func main(cur realm) {
 // field extracts a string field from a flat JSON object.
 func field(jsonText string, key string) string {
 	marker := `"` + key + `":"`
+
 	start := strings.Index(jsonText, marker)
 	if start < 0 {
 		panic("missing field " + key + " in " + jsonText)
 	}
+
 	start += len(marker)
 
 	return jsonText[start : start+strings.Index(jsonText[start:], `"`)]

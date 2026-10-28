@@ -54,14 +54,17 @@ func (d *dcaOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, co
 
 	prefix := pdca.OwnerOrderPrefix(owner)
 	start := prefix
+
 	if startAfterID > 0 {
 		if startAfterID == ^uint64(0) {
 			return []uint64{}, nil
 		}
+
 		start = pdca.OwnerOrderKey(owner, startAfterID+1)
 	}
 
 	orderIDs := []uint64{}
+
 	d.store.GetOrdersByOwner().Iterate(start, pdca.PrefixEnd(prefix), func(_ string, value any) bool {
 		orderIDs = append(orderIDs, value.(uint64))
 
@@ -185,6 +188,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	if amountIn > 0 {
 		routerFeeRate := router.GetSwapFee()
+
 		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
@@ -235,6 +239,7 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 	}
 
 	payoutAmount, _, _, err := calculatePayoutAndDebt(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+
 	return payoutAmount, err
 }
 

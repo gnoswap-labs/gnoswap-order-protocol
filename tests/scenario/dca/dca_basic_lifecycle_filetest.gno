@@ -84,6 +84,7 @@ func main(cur realm) {
 	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
+
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), in1)
 	ok(out1 > 0, "round 1 must produce output")
@@ -101,6 +102,7 @@ func main(cur realm) {
 	// Payouts round down; at most 1 unit per claim stays as dust.
 	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be out1 minus at most 1 dust")
+
 	claimed1 := dca.Claim(cross(cur), orderID)
 	eq(claimable1, claimed1)
 	eq(claimed1, bar.BalanceOf(aliceAddr))
@@ -116,8 +118,11 @@ func main(cur realm) {
 
 	println("[SCENARIO] 5. Rounds 2 and 3 run on schedule")
 	testing.SkipHeights(minute / 5)
+
 	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+
 	testing.SkipHeights(minute / 5)
+
 	_, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(0), foo.BalanceOf(dca.Address()))
 
@@ -132,6 +137,7 @@ func main(cur realm) {
 	})
 
 	println("[SCENARIO] 7. Final claim completes the order and deletes it")
+
 	order := mustOrder(dca.GetOrder(orderID))
 	eq(int64(2), logCount(orderID))
 	println("[INFO] order:", order.ID(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
@@ -139,6 +145,7 @@ func main(cur realm) {
 	claimable2 := dca.GetClaimableAmount(orderID)
 	ok(claimable2 <= out1+out2+out3-claimed1 && out1+out2+out3-claimed1-claimable2 <= 2, "claimable must cover rounds 2-3 (<= 1 dust per claim)")
 	testing.SetRealm(aliceRealm)
+
 	claimed2 := dca.Claim(cross(cur), orderID)
 	eq(claimable2, claimed2)
 	eq(claimed1+claimed2, bar.BalanceOf(aliceAddr))
@@ -169,6 +176,7 @@ func main(cur realm) {
 	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
+
 	in4, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), in4)
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))

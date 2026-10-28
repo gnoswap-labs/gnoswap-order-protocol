@@ -251,9 +251,11 @@ func TestCalculateOwedAmountProRata(t *testing.T) {
 			// Shares never exceed the round output and lose at most
 			// one unit each to rounding.
 			total := uint64(0)
+
 			for _, rate := range tt.rates {
 				owed, err := CalculateOwedAmount(rate, acc, u256.Zero())
 				urequire.NoError(t, err)
+
 				total += owed.Uint64()
 			}
 
@@ -345,11 +347,14 @@ func TestCalculatePayoutAndDebtUntilFullyPaid(t *testing.T) {
 
 			paid := u256.Zero()
 			debt := u256.Zero()
+
 			isFullyPaid := false
 			for i := 0; i < tt.maxCalls && !isFullyPaid; i++ {
 				var payout int64
+
 				payout, debt, isFullyPaid, err = CalculatePayoutAndDebt(tt.rate, acc, debt)
 				urequire.NoError(t, err)
+
 				paid = u256.Zero().Add(paid, u256.NewUint(uint64(payout)))
 			}
 

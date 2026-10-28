@@ -27,6 +27,7 @@ func assertIntervals(t *testing.T, expected []int64, config *Config) {
 
 	actual := config.AllowedIntervals()
 	uassert.Equal(t, len(expected), len(actual))
+
 	for i := range expected {
 		uassert.Equal(t, expected[i], actual[i])
 	}

@@ -155,6 +155,7 @@ func TestReleaseRoundMark(t *testing.T) {
 			for _, orderAmount := range tt.orderAmounts {
 				newTestOrder(group, orderAmount, 2)
 			}
+
 			if tt.executed {
 				group.GetRoundMark(2).SnapshotAccumulatedOutputPerAmountX128(u256.One())
 			}
@@ -166,8 +167,10 @@ func TestReleaseRoundMark(t *testing.T) {
 			}
 
 			uassert.NoError(t, err)
+
 			mark := group.GetRoundMark(2)
 			uassert.Equal(t, tt.expectedRemoved, mark == nil)
+
 			if mark != nil {
 				uassert.Equal(t, tt.expectedOrderCount, mark.OrderCount())
 			}

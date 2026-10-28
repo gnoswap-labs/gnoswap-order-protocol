@@ -36,6 +36,7 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 	}
 
 	prev := rlm.Previous()
+
 	result, err := d.claimGroupOrders(0, rlm, prev.Address(), prev.PkgPath(), group, startAfterOrderID, maxOrderCount)
 	if err != nil {
 		panic(err.Error())
@@ -118,6 +119,7 @@ func (d *dcaOrderImpl) getGroupOrderIDs(groupID string, startAfterID uint64, cou
 
 	orderIDs := []uint64{}
 	hasMore := false
+
 	d.store.GetOrdersByGroup().Iterate(start, pdca.PrefixEnd(prefix), func(_ string, value any) bool {
 		if len(orderIDs) == count {
 			hasMore = true
@@ -125,6 +127,7 @@ func (d *dcaOrderImpl) getGroupOrderIDs(groupID string, startAfterID uint64, cou
 		}
 
 		orderIDs = append(orderIDs, value.(uint64))
+
 		return false
 	})
 

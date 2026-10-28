@@ -137,6 +137,7 @@ func TestStoreValues(cur realm, t *testing.T) {
 				if err := s.SetExecuting(0, rlm, true); err != nil {
 					return err
 				}
+
 				return s.SetExecuting(0, rlm, false)
 			},
 			actual:   func(s pdca.IDCAOrderStore) any { return s.IsExecuting() },
