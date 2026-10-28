@@ -1,7 +1,7 @@
 package impl
 
 const (
-	defaultProtocolFeeRate     int64 = 15
+	defaultExecutionFeeRate    int64 = 15
 	defaultMinOrderDuration    int64 = 300
 	defaultMaxOrderDuration    int64 = 2592000
 	defaultMaxCleanupBatchSize int64 = 100

@@ -3,7 +3,6 @@ package impl
 import (
 	"testing"
 
-	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
@@ -14,47 +13,6 @@ import (
 
 var limitConfigAdminAddr = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 var limitConfigGovernanceAddr, _ = access.GetAddress(prbac.ROLE_GOVERNANCE.String())
-
-func TestSetProtocolFeeRateBoundariesAndAtomicRejection(cur realm, t *testing.T) {
-	uassert.True(t, limitConfigGovernanceAddr.IsValid(), "the governance role must be set")
-	uassert.NotEqual(t, limitConfigAdminAddr, limitConfigGovernanceAddr)
-
-	tests := []struct {
-		name                string
-		caller              address
-		protocolFeeRate     int64
-		wantProtocolFeeRate int64
-		expectedError       string
-	}{
-		{name: "zero fee", caller: limitConfigAdminAddr, protocolFeeRate: 0, wantProtocolFeeRate: 0},
-		{name: "maximum fee by governance", caller: limitConfigGovernanceAddr, protocolFeeRate: plimit.MaxProtocolFeeRate, wantProtocolFeeRate: plimit.MaxProtocolFeeRate},
-		{name: "negative fee preserves policy", caller: limitConfigAdminAddr, protocolFeeRate: -1, wantProtocolFeeRate: 17, expectedError: errInvalidProtocolFeeRate},
-		{name: "fee above limit preserves policy", caller: limitConfigGovernanceAddr, protocolFeeRate: plimit.MaxProtocolFeeRate + 1, wantProtocolFeeRate: 17, expectedError: errInvalidProtocolFeeRate},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			orderStore := newInitializedLimitOrderStore(cur)
-			implementation := NewLimitOrderImpl(orderStore).(*limitOrderImpl)
-
-			testing.SetRealm(testing.NewUserRealm(limitConfigAdminAddr))
-			setTestProtocolFeeRate(cross(cur), implementation, 17)
-			testing.SetRealm(testing.NewUserRealm(tt.caller))
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setTestProtocolFeeRate(cross(cur), implementation, tt.protocolFeeRate)
-				})
-			} else {
-				setTestProtocolFeeRate(cross(cur), implementation, tt.protocolFeeRate)
-			}
-
-			if got := orderStore.GetConfig().ProtocolFeeRate(); got != tt.wantProtocolFeeRate {
-				t.Fatalf("protocol fee rate after %s = %d, want %d", tt.name, got, tt.wantProtocolFeeRate)
-			}
-		})
-	}
-}
 
 func TestSetOrderDeadlinesBoundariesAndAtomicRejection(cur realm, t *testing.T) {
 	tests := []struct {
@@ -139,8 +97,8 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 		name  string
 		apply func(implementation *limitOrderImpl, rlm realm)
 	}{
-		{name: "protocol fee rate", apply: func(implementation *limitOrderImpl, rlm realm) {
-			setTestProtocolFeeRate(cross(rlm), implementation, 18)
+		{name: "execution fee rate", apply: func(implementation *limitOrderImpl, rlm realm) {
+			setTestExecutionFeeRate(cross(rlm), implementation, 18)
 		}},
 		{name: "deadlines", apply: func(implementation *limitOrderImpl, rlm realm) {
 			setTestOrderDeadlines(cross(rlm), implementation, 700, 86_400)
@@ -156,7 +114,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			implementation := NewLimitOrderImpl(orderStore).(*limitOrderImpl)
 
 			testing.SetRealm(testing.NewUserRealm(limitConfigAdminAddr))
-			setTestProtocolFeeRate(cross(cur), implementation, 17)
+			setTestExecutionFeeRate(cross(cur), implementation, 17)
 			setTestOrderDeadlines(cross(cur), implementation, 600, 86_400)
 			setTestMaxCleanupBatchSize(cross(cur), implementation, 17)
 
@@ -166,7 +124,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			})
 
 			config := orderStore.GetConfig()
-			if config.ProtocolFeeRate() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 {
+			if config.ExecutionFeeRate() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 {
 				t.Fatalf("non-admin config mutation changed policy")
 			}
 		})

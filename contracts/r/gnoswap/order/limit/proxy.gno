@@ -3,7 +3,7 @@ package limit
 // CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 // Each fill supplies its own routing plan.
 // slippageBps=0 enforces the making/taking ratio or better; expiresAt=0 means no expiry.
-// The protocol fee rate is snapshotted into each new order.
+// The execution fee rate is snapshotted into each new order.
 // The caller must first approve Address() for makingAmount.
 func CreateOrder(
 	cur realm,
@@ -28,7 +28,7 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 
 // ExecuteOrder partially or fully fills a pending, unexpired order with exactly amountIn.
 // Anyone may call it; output is paid to the owner immediately,
-// net of the order's protocol fee.
+// net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
 // routeArr and quoteArr are passed to the Router unchanged, supporting
 // multi-hop paths and input splits. No route is selected, stored, or substituted.
@@ -46,11 +46,11 @@ func CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (i
 	return getImplementation().CleanupExpiredOrders(0, cur, startAfterOrderID, maxOrders)
 }
 
-// SetProtocolFeeRate sets the protocol fee rate snapshotted into new orders,
-// in basis points of gross output (0 to 1000, the router's swap fee bound).
+// SetExecutionFeeRate sets the execution fee rate snapshotted into new orders,
+// in basis points of gross output.
 // Admin or governance only.
-func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {
-	getImplementation().SetProtocolFeeRate(0, cur, protocolFeeRate)
+func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
+	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
 // SetOrderDeadlines sets the allowed order duration range for new orders,

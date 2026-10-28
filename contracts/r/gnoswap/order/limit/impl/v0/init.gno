@@ -29,8 +29,8 @@ func initStoreData(_ int, rlm realm, s plimit.ILimitOrderStore) error {
 		}
 	}
 
-	if !s.HasPendingProtocolFees() {
-		if err := s.SetPendingProtocolFees(0, rlm, lo.NewBPTreeN(plimit.DefaultBPTreeFanout)); err != nil {
+	if !s.HasPendingExecutionFees() {
+		if err := s.SetPendingExecutionFees(0, rlm, lo.NewBPTreeN(plimit.DefaultBPTreeFanout)); err != nil {
 			return err
 		}
 	}
@@ -43,7 +43,7 @@ func initStoreData(_ int, rlm realm, s plimit.ILimitOrderStore) error {
 
 	if !s.HasConfig() {
 		config := plimit.NewConfig(
-			defaultProtocolFeeRate,
+			defaultExecutionFeeRate,
 			defaultMinOrderDuration,
 			defaultMaxOrderDuration,
 			defaultMaxCleanupBatchSize,

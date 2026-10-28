@@ -4,21 +4,6 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
-// SetProtocolFeeRate changes the rate snapshotted by future orders only.
-// Admin or governance only.
-func (l *limitOrderImpl) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {
-	prev := l.assertIsAdminCall(0, rlm)
-
-	config := l.store.GetConfig()
-
-	previousProtocolFeeRate := config.ProtocolFeeRate()
-	if err := config.SetProtocolFeeRate(protocolFeeRate); err != nil {
-		panic(makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error()).Error())
-	}
-
-	emitProtocolFeeRateChanged(prev.Address(), prev.PkgPath(), previousProtocolFeeRate, protocolFeeRate)
-}
-
 // SetOrderDeadlines sets the positive duration range accepted for new orders.
 func (l *limitOrderImpl) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {
 	prev := l.assertIsAdminCall(0, rlm)

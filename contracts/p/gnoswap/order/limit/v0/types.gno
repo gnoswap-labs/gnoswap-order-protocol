@@ -22,7 +22,7 @@ type ILimitOrder interface {
 type ILimitOrderManager interface {
 	// CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 	// slippageBps=0 enforces the making/taking ratio or better; expiresAt=0 means no expiry.
-	// The protocol fee rate is snapshotted from configuration.
+	// The execution fee rate is snapshotted from configuration.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -42,7 +42,7 @@ type ILimitOrderManager interface {
 // ILimitOrderExecutor covers permissionless execution and cleanup.
 type ILimitOrderExecutor interface {
 	// ExecuteOrder fills amountIn using caller-supplied Router routes and input
-	// allocation percentages. It pays the owner and collects the fee via ProtocolFee.
+	// allocation percentages. It pays the owner and collects the execution fee.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatchSize)
@@ -55,9 +55,9 @@ type ILimitOrderExecutor interface {
 // ILimitOrderAdmin covers admin/governance configuration.
 // Changes apply to subsequent orders or cleanups.
 type ILimitOrderAdmin interface {
-	// SetProtocolFeeRate sets the protocol fee rate snapshotted into new orders,
+	// SetExecutionFeeRate sets the execution fee rate snapshotted into new orders,
 	// in basis points of gross output.
-	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
+	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
 	// SetOrderDeadlines sets the allowed order duration range, in seconds.
 	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
 	// SetMaxCleanupBatchSize caps the orders one CleanupExpiredOrders call examines.
@@ -71,7 +71,7 @@ type ILimitOrderGetter interface {
 	GetConfig() *Config
 	GetOrders() *rotree.ReadOnlyTree
 	GetOrdersByOwner() *rotree.ReadOnlyTree
-	GetPendingProtocolFeeAmount(tokenPath string) int64
+	GetPendingExecutionFeeAmount(tokenPath string) int64
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.
@@ -86,9 +86,9 @@ type ILimitOrderStore interface {
 	GetOrdersByOwner() *bptree.BPTree
 	SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptree.BPTree) error
 
-	HasPendingProtocolFees() bool
-	GetPendingProtocolFees() *bptree.BPTree
-	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
+	HasPendingExecutionFees() bool
+	GetPendingExecutionFees() *bptree.BPTree
+	SetPendingExecutionFees(_ int, rlm realm, pendingExecutionFees *bptree.BPTree) error
 
 	HasNextOrderID() bool
 	GetNextOrderID() uint64

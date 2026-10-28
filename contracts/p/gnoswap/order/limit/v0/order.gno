@@ -22,9 +22,9 @@ func (s OrderStatus) String() string {
 	return string(s)
 }
 
-// Order keeps the original net exchange ratio and protocol fee rate
+// Order keeps the original net exchange ratio and execution fee rate
 // snapshotted at creation. grossOutput is already net of the Router fee.
-// Protocol fees are paid at each fill, but rounded on cumulative gross output
+// Execution fees are paid at each fill, but rounded on cumulative gross output
 // so splitting cannot evade them. Every amount, including cumulative gross
 // output, stays within MaxInt64.
 type Order struct {
@@ -33,10 +33,10 @@ type Order struct {
 	tokenIn  string
 	tokenOut string
 
-	makingAmount    int64
-	takingAmount    int64
-	slippageBps     int64
-	protocolFeeRate int64
+	makingAmount     int64
+	takingAmount     int64
+	slippageBps      int64
+	executionFeeRate int64
 
 	createdAt int64
 	expiresAt int64
@@ -44,10 +44,10 @@ type Order struct {
 	filledInput   int64
 	refundedInput int64
 	grossOutput   int64
-	protocolFee   int64
+	executionFee  int64
 }
 
-// NewOrder creates an order with protocolFeeRate snapshotted for its lifetime.
+// NewOrder creates an order with executionFeeRate snapshotted for its lifetime.
 // Token and deadline policy are validated by the implementation.
 func NewOrder(
 	id uint64,
@@ -57,7 +57,7 @@ func NewOrder(
 	makingAmount int64,
 	takingAmount int64,
 	slippageBps int64,
-	protocolFeeRate int64,
+	executionFeeRate int64,
 	createdAt int64,
 	expiresAt int64,
 ) (*Order, error) {
@@ -73,8 +73,8 @@ func NewOrder(
 		return nil, ErrInvalidSlippage
 	}
 
-	if !isValidProtocolFeeRate(protocolFeeRate) {
-		return nil, ErrInvalidProtocolFeeRate
+	if !isValidExecutionFeeRate(executionFeeRate) {
+		return nil, ErrInvalidExecutionFeeRate
 	}
 
 	if expiresAt < 0 {
@@ -82,27 +82,27 @@ func NewOrder(
 	}
 
 	return &Order{
-		id:              id,
-		owner:           owner,
-		tokenIn:         tokenIn,
-		tokenOut:        tokenOut,
-		makingAmount:    makingAmount,
-		takingAmount:    takingAmount,
-		slippageBps:     slippageBps,
-		protocolFeeRate: protocolFeeRate,
-		createdAt:       createdAt,
-		expiresAt:       expiresAt,
+		id:               id,
+		owner:            owner,
+		tokenIn:          tokenIn,
+		tokenOut:         tokenOut,
+		makingAmount:     makingAmount,
+		takingAmount:     takingAmount,
+		slippageBps:      slippageBps,
+		executionFeeRate: executionFeeRate,
+		createdAt:        createdAt,
+		expiresAt:        expiresAt,
 	}, nil
 }
 
-func (o *Order) ID() uint64             { return o.id }
-func (o *Order) Owner() address         { return o.owner }
-func (o *Order) TokenIn() string        { return o.tokenIn }
-func (o *Order) TokenOut() string       { return o.tokenOut }
-func (o *Order) MakingAmount() int64    { return o.makingAmount }
-func (o *Order) TakingAmount() int64    { return o.takingAmount }
-func (o *Order) SlippageBps() int64     { return o.slippageBps }
-func (o *Order) ProtocolFeeRate() int64 { return o.protocolFeeRate }
+func (o *Order) ID() uint64              { return o.id }
+func (o *Order) Owner() address          { return o.owner }
+func (o *Order) TokenIn() string         { return o.tokenIn }
+func (o *Order) TokenOut() string        { return o.tokenOut }
+func (o *Order) MakingAmount() int64     { return o.makingAmount }
+func (o *Order) TakingAmount() int64     { return o.takingAmount }
+func (o *Order) SlippageBps() int64      { return o.slippageBps }
+func (o *Order) ExecutionFeeRate() int64 { return o.executionFeeRate }
 
 // Status derives the order lifecycle state at the supplied Unix timestamp.
 func (o *Order) Status(now int64) OrderStatus {
@@ -121,7 +121,7 @@ func (o *Order) ExpiresAt() int64     { return o.expiresAt }
 func (o *Order) FilledInput() int64   { return o.filledInput }
 func (o *Order) RefundedInput() int64 { return o.refundedInput }
 func (o *Order) GrossOutput() int64   { return o.grossOutput }
-func (o *Order) ProtocolFee() int64   { return o.protocolFee }
+func (o *Order) ExecutionFee() int64  { return o.executionFee }
 
 // Clone returns a detached copy. Every field is a value, so the copy shares
 // no mutable state with o.
@@ -156,7 +156,7 @@ func (o *Order) MinimumUserOutput(fillInput int64) (int64, error) {
 }
 
 // GetMinimumOutput returns the exact minimum Router-net output needed by a
-// fillInput, including the next cumulative protocol-fee rounding
+// fillInput, including the next cumulative execution-fee rounding
 // boundary. It returns ErrAmountOverflow when no fill could satisfy the
 // minimum without cumulative gross output exceeding MaxInt64.
 func (o *Order) GetMinimumOutput(fillInput int64) (int64, error) {
@@ -165,10 +165,10 @@ func (o *Order) GetMinimumOutput(fillInput int64) (int64, error) {
 		return 0, err
 	}
 
-	requiredNet := u256.NewUint(uint64(o.grossOutput - o.protocolFee))
+	requiredNet := u256.NewUint(uint64(o.grossOutput - o.executionFee))
 	requiredNet.Add(requiredNet, u256.NewUint(uint64(minimum)))
 
-	requiredGross, err := requiredGrossOutput(requiredNet, o.protocolFeeRate)
+	requiredGross, err := requiredGrossOutput(requiredNet, o.executionFeeRate)
 	if err != nil {
 		return 0, err
 	}
@@ -203,18 +203,18 @@ func (o *Order) ApplyFill(fillInput, routerNetOutput, now int64) error {
 
 	gross := o.grossOutput + routerNetOutput
 
-	protocolFee, err := CumulativeProtocolFee(gross, o.protocolFeeRate)
+	executionFee, err := CumulativeExecutionFee(gross, o.executionFeeRate)
 	if err != nil {
 		return err
 	}
 
-	if routerNetOutput-(protocolFee-o.protocolFee) < minimum {
+	if routerNetOutput-(executionFee-o.executionFee) < minimum {
 		return ErrSlippageExceeded
 	}
 
 	o.filledInput += fillInput
 	o.grossOutput = gross
-	o.protocolFee = protocolFee
+	o.executionFee = executionFee
 
 	return nil
 }

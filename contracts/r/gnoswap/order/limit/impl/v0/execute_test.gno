@@ -53,7 +53,7 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 			})
 
 			storedOrder, ok := orderStore.GetOrders().Get(plimit.OrderKey(4)).(*plimit.Order)
-			if !ok || storedOrder.FilledInput() != 0 || storedOrder.RefundedInput() != 0 || storedOrder.RemainingInput() != 20 || storedOrder.GrossOutput() != 0 || storedOrder.ProtocolFee() != 0 {
+			if !ok || storedOrder.FilledInput() != 0 || storedOrder.RefundedInput() != 0 || storedOrder.RemainingInput() != 20 || storedOrder.GrossOutput() != 0 || storedOrder.ExecutionFee() != 0 {
 				t.Fatalf("rejected execution changed stored order accounting")
 			}
 

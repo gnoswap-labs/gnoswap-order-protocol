@@ -27,15 +27,15 @@ func (s StoreKey) String() string {
 //
 //	orders         OrderKey -> *Order, pending orders only
 //	ordersByOwner  OwnerOrderKey -> orderID, pending orders only
-//	pendingProtocolFees  tokenPath -> int64, held until ProtocolFee accepts them
+//	pendingExecutionFees tokenPath -> int64, held until the protocol fee collector accepts them
 //	nextOrderID    uint64
 //	config         *Config
 const (
-	StoreKeyOrders              StoreKey = "orders"
-	StoreKeyOrdersByOwner       StoreKey = "ordersByOwner"
-	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
-	StoreKeyNextOrderID         StoreKey = "nextOrderID"
-	StoreKeyConfig              StoreKey = "config"
+	StoreKeyOrders               StoreKey = "orders"
+	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
+	StoreKeyPendingExecutionFees StoreKey = "pendingExecutionFees"
+	StoreKeyNextOrderID          StoreKey = "nextOrderID"
+	StoreKeyConfig               StoreKey = "config"
 
 	// extKeyPrefix namespaces state added by later implementations.
 	// The proxy cannot change after deployment,
@@ -107,16 +107,16 @@ func (s *limitOrderStore) SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptr
 	return s.setTree(0, rlm, StoreKeyOrdersByOwner, ordersByOwner)
 }
 
-func (s *limitOrderStore) HasPendingProtocolFees() bool {
-	return s.kvStore.Has(StoreKeyPendingProtocolFees.String())
+func (s *limitOrderStore) HasPendingExecutionFees() bool {
+	return s.kvStore.Has(StoreKeyPendingExecutionFees.String())
 }
 
-func (s *limitOrderStore) GetPendingProtocolFees() *bptree.BPTree {
-	return s.getTree(StoreKeyPendingProtocolFees)
+func (s *limitOrderStore) GetPendingExecutionFees() *bptree.BPTree {
+	return s.getTree(StoreKeyPendingExecutionFees)
 }
 
-func (s *limitOrderStore) SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error {
-	return s.setTree(0, rlm, StoreKeyPendingProtocolFees, pendingProtocolFees)
+func (s *limitOrderStore) SetPendingExecutionFees(_ int, rlm realm, pendingExecutionFees *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyPendingExecutionFees, pendingExecutionFees)
 }
 
 func (s *limitOrderStore) HasNextOrderID() bool {

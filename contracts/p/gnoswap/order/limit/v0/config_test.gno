@@ -5,35 +5,35 @@ import (
 	"testing"
 )
 
-func TestConfigSetProtocolFeeRate(t *testing.T) {
+func TestConfigSetExecutionFeeRate(t *testing.T) {
 	tests := []struct {
-		name                string
-		protocolFeeRate     int64
-		wantProtocolFeeRate int64
-		wantError           error
+		name                 string
+		executionFeeRate     int64
+		wantExecutionFeeRate int64
+		wantError            error
 	}{
-		{name: "zero", protocolFeeRate: 0, wantProtocolFeeRate: 0},
-		{name: "typical", protocolFeeRate: 30, wantProtocolFeeRate: 30},
-		{name: "maximum", protocolFeeRate: MaxProtocolFeeRate, wantProtocolFeeRate: MaxProtocolFeeRate},
-		{name: "negative preserves previous rate", protocolFeeRate: -1, wantProtocolFeeRate: 15, wantError: ErrInvalidProtocolFeeRate},
-		{name: "above maximum preserves previous rate", protocolFeeRate: MaxProtocolFeeRate + 1, wantProtocolFeeRate: 15, wantError: ErrInvalidProtocolFeeRate},
+		{name: "zero", executionFeeRate: 0, wantExecutionFeeRate: 0},
+		{name: "typical", executionFeeRate: 30, wantExecutionFeeRate: 30},
+		{name: "maximum", executionFeeRate: MaxExecutionFeeRate, wantExecutionFeeRate: MaxExecutionFeeRate},
+		{name: "negative preserves previous rate", executionFeeRate: -1, wantExecutionFeeRate: 15, wantError: ErrInvalidExecutionFeeRate},
+		{name: "above maximum preserves previous rate", executionFeeRate: MaxExecutionFeeRate + 1, wantExecutionFeeRate: 15, wantError: ErrInvalidExecutionFeeRate},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			config := NewConfig(15, 1, 2, 3)
 
-			err := config.SetProtocolFeeRate(tt.protocolFeeRate)
+			err := config.SetExecutionFeeRate(tt.executionFeeRate)
 			if tt.wantError != nil {
 				if !errors.Is(err, tt.wantError) {
-					t.Fatalf("SetProtocolFeeRate(%d) error = %v, want %v", tt.protocolFeeRate, err, tt.wantError)
+					t.Fatalf("SetExecutionFeeRate(%d) error = %v, want %v", tt.executionFeeRate, err, tt.wantError)
 				}
 			} else if err != nil {
-				t.Fatalf("SetProtocolFeeRate(%d) error = %v", tt.protocolFeeRate, err)
+				t.Fatalf("SetExecutionFeeRate(%d) error = %v", tt.executionFeeRate, err)
 			}
 
-			if config.ProtocolFeeRate() != tt.wantProtocolFeeRate {
-				t.Fatalf("ProtocolFeeRate() = %d, want %d", config.ProtocolFeeRate(), tt.wantProtocolFeeRate)
+			if config.ExecutionFeeRate() != tt.wantExecutionFeeRate {
+				t.Fatalf("ExecutionFeeRate() = %d, want %d", config.ExecutionFeeRate(), tt.wantExecutionFeeRate)
 			}
 		})
 	}

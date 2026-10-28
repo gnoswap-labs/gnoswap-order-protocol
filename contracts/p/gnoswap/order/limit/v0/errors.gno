@@ -37,7 +37,7 @@ var (
 	// the order's proportional minimum.
 	ErrSlippageExceeded = errors.New("slippage exceeded, output less than minimum")
 
-	// ErrInvalidProtocolFeeRate is returned when a protocol fee rate is outside
-	// [0, MaxProtocolFeeRate].
-	ErrInvalidProtocolFeeRate = errors.New("invalid protocol fee rate")
+	// ErrInvalidExecutionFeeRate is returned when an execution fee rate is outside
+	// [0, MaxExecutionFeeRate].
+	ErrInvalidExecutionFeeRate = errors.New("invalid execution fee rate")
 )

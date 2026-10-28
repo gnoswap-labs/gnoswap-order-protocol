@@ -1,9 +1,9 @@
 package limit
 
 // Config holds governance-controlled limit-order parameters.
-// Protocol fee rates are snapshotted by each order.
+// Execution fee rates are snapshotted by each order.
 type Config struct {
-	protocolFeeRate     int64 // snapshotted into each new order, bps of gross output
+	executionFeeRate    int64 // snapshotted into each new order, bps of gross output
 	minOrderDuration    int64 // shortest allowed expiresAt - createdAt, in seconds
 	maxOrderDuration    int64 // longest allowed expiresAt - createdAt, in seconds
 	maxCleanupBatchSize int64 // most orders one CleanupExpiredOrders call examines
@@ -12,29 +12,29 @@ type Config struct {
 // NewConfig returns a config with the given parameters.
 // Bounds are enforced by the implementation that stores it.
 func NewConfig(
-	protocolFeeRate int64,
+	executionFeeRate int64,
 	minOrderDuration int64,
 	maxOrderDuration int64,
 	maxCleanupBatchSize int64,
 ) *Config {
 	return &Config{
-		protocolFeeRate:     protocolFeeRate,
+		executionFeeRate:    executionFeeRate,
 		minOrderDuration:    minOrderDuration,
 		maxOrderDuration:    maxOrderDuration,
 		maxCleanupBatchSize: maxCleanupBatchSize,
 	}
 }
 
-func (c *Config) ProtocolFeeRate() int64 { return c.protocolFeeRate }
+func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
 
-// SetProtocolFeeRate sets the protocol fee rate in basis points.
-// It returns ErrInvalidProtocolFeeRate outside [0, MaxProtocolFeeRate].
-func (c *Config) SetProtocolFeeRate(protocolFeeRate int64) error {
-	if !isValidProtocolFeeRate(protocolFeeRate) {
-		return ErrInvalidProtocolFeeRate
+// SetExecutionFeeRate sets the execution fee rate in basis points.
+// It returns ErrInvalidExecutionFeeRate outside [0, MaxExecutionFeeRate].
+func (c *Config) SetExecutionFeeRate(executionFeeRate int64) error {
+	if !isValidExecutionFeeRate(executionFeeRate) {
+		return ErrInvalidExecutionFeeRate
 	}
 
-	c.protocolFeeRate = protocolFeeRate
+	c.executionFeeRate = executionFeeRate
 
 	return nil
 }

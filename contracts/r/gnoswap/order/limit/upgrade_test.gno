@@ -85,16 +85,16 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 	ordersByOwner := newTree()
 	ordersByOwner.Set(plimit.OwnerOrderKey(owner, 7), uint64(7))
 
-	pendingFees := newTree()
-	pendingFees.Set("out", int64(29))
+	pendingExecutionFees := newTree()
+	pendingExecutionFees.Set("out", int64(29))
 
 	config := newTestConfig()
-	urequire.NoError(t, config.SetProtocolFeeRate(17))
+	urequire.NoError(t, config.SetExecutionFeeRate(17))
 
 	testing.SetRealm(testing.NewCodeRealm(proxyPath))
 	urequire.NoError(t, orderStore.SetOrders(0, cur, orders))
 	urequire.NoError(t, orderStore.SetOrdersByOwner(0, cur, ordersByOwner))
-	urequire.NoError(t, orderStore.SetPendingProtocolFees(0, cur, pendingFees))
+	urequire.NoError(t, orderStore.SetPendingExecutionFees(0, cur, pendingExecutionFees))
 	urequire.NoError(t, orderStore.SetNextOrderID(0, cur, 9))
 	urequire.NoError(t, orderStore.SetConfig(0, cur, config))
 
@@ -113,13 +113,13 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 		t.Fatalf("owner index = %v, want order ID 7", ownerID)
 	}
 
-	feeAmount, ok := orderStore.GetPendingProtocolFees().Get("out").(int64)
-	if !ok || feeAmount != 29 {
-		t.Fatalf("pending protocol fee = %d, want 29", feeAmount)
+	executionFeeAmount, ok := orderStore.GetPendingExecutionFees().Get("out").(int64)
+	if !ok || executionFeeAmount != 29 {
+		t.Fatalf("pending execution fee = %d, want 29", executionFeeAmount)
 	}
 
-	if orderStore.GetNextOrderID() != 9 || orderStore.GetConfig().ProtocolFeeRate() != 17 {
-		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d), want (9, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ProtocolFeeRate())
+	if orderStore.GetNextOrderID() != 9 || orderStore.GetConfig().ExecutionFeeRate() != 17 {
+		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d), want (9, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ExecutionFeeRate())
 	}
 }
 
@@ -141,7 +141,7 @@ func (*stubLimitOrder) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID 
 	return 0, 0
 }
 
-func (*stubLimitOrder) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {}
+func (*stubLimitOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {}
 
 func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {}
 
@@ -155,4 +155,4 @@ func (*stubLimitOrder) GetOrders() *rotree.ReadOnlyTree { return nil }
 
 func (*stubLimitOrder) GetOrdersByOwner() *rotree.ReadOnlyTree { return nil }
 
-func (*stubLimitOrder) GetPendingProtocolFeeAmount(tokenPath string) int64 { return 0 }
+func (*stubLimitOrder) GetPendingExecutionFeeAmount(tokenPath string) int64 { return 0 }

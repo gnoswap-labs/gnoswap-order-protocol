@@ -27,8 +27,8 @@ func GetOrdersByOwner() *rotree.ReadOnlyTree {
 	return getImplementation().GetOrdersByOwner()
 }
 
-// GetPendingProtocolFeeAmount returns fees held for tokenPath until ProtocolFee
-// accepts them. A later fill with the same output token retries collection.
-func GetPendingProtocolFeeAmount(tokenPath string) int64 {
-	return getImplementation().GetPendingProtocolFeeAmount(tokenPath)
+// GetPendingExecutionFeeAmount returns execution fees held for tokenPath until the
+// protocol fee realm accepts them. A later fill with the same output token retries collection.
+func GetPendingExecutionFeeAmount(tokenPath string) int64 {
+	return getImplementation().GetPendingExecutionFeeAmount(tokenPath)
 }

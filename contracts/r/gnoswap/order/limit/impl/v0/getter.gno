@@ -28,8 +28,8 @@ func (l *limitOrderImpl) GetOrdersByOwner() *rotree.ReadOnlyTree {
 	return rotree.Wrap(l.store.GetOrdersByOwner(), nil)
 }
 
-func (l *limitOrderImpl) GetPendingProtocolFeeAmount(tokenPath string) int64 {
-	return getPendingProtocolFeeAmount(l.store.GetPendingProtocolFees(), tokenPath)
+func (l *limitOrderImpl) GetPendingExecutionFeeAmount(tokenPath string) int64 {
+	return getPendingExecutionFeeAmount(l.store.GetPendingExecutionFees(), tokenPath)
 }
 
 func cloneOrderEntry(value any) any {

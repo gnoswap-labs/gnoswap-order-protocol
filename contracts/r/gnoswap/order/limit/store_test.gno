@@ -48,10 +48,10 @@ func TestStoreRejectsNilValues(cur realm, t *testing.T) {
 			expectedError: "ordersByOwner is nil",
 		},
 		{
-			name:          "nil pending protocol fee tree",
-			set:           func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, nil) },
-			has:           func(s plimit.ILimitOrderStore) bool { return s.HasPendingProtocolFees() },
-			expectedError: "pendingProtocolFees is nil",
+			name:          "nil pending execution fee tree",
+			set:           func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingExecutionFees(0, rlm, nil) },
+			has:           func(s plimit.ILimitOrderStore) bool { return s.HasPendingExecutionFees() },
+			expectedError: "pendingExecutionFees is nil",
 		},
 		{
 			name:          "nil config",
@@ -88,9 +88,9 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasOrdersByOwner() },
 		},
 		{
-			name: "pending protocol fee tree",
-			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
-			has:  func(s plimit.ILimitOrderStore) bool { return s.HasPendingProtocolFees() },
+			name: "pending execution fee tree",
+			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingExecutionFees(0, rlm, newTree()) },
+			has:  func(s plimit.ILimitOrderStore) bool { return s.HasPendingExecutionFees() },
 		},
 		{
 			name: "next order id",
@@ -153,9 +153,9 @@ func TestStoreRejectsUnauthorizedRealm(cur realm, t *testing.T) {
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasNextOrderID() },
 		},
 		{
-			name: "pending protocol fee tree",
-			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
-			has:  func(s plimit.ILimitOrderStore) bool { return s.HasPendingProtocolFees() },
+			name: "pending execution fee tree",
+			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetPendingExecutionFees(0, rlm, newTree()) },
+			has:  func(s plimit.ILimitOrderStore) bool { return s.HasPendingExecutionFees() },
 		},
 		{
 			name: "config",

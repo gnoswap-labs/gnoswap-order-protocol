@@ -26,16 +26,16 @@ func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn
 		panic(realmError(err).Error())
 	}
 
-	emitOrderFilled(prev.Address(), prev.PkgPath(), order, routeArr, quoteArr, result.actualInput, result.routerOutput, result.protocolFee)
+	emitOrderFilled(prev.Address(), prev.PkgPath(), order, routeArr, quoteArr, result.actualInput, result.routerOutput, result.executionFeeAmount)
 
-	if result.protocolFee > 0 || result.forwardedProtocolFeeAmount > 0 || result.pendingProtocolFeeAmount > 0 {
-		emitProtocolFeeCollected(
+	if result.executionFeeAmount > 0 || result.forwardedExecutionFeeAmount > 0 || result.pendingExecutionFeeAmount > 0 {
+		emitExecutionFeeCollected(
 			prev.Address(),
 			prev.PkgPath(),
 			order,
-			result.protocolFee,
-			result.forwardedProtocolFeeAmount,
-			result.pendingProtocolFeeAmount,
+			result.executionFeeAmount,
+			result.forwardedExecutionFeeAmount,
+			result.pendingExecutionFeeAmount,
 		)
 	}
 
@@ -47,11 +47,11 @@ func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn
 }
 
 type orderExecutionResult struct {
-	actualInput                int64
-	routerOutput               int64
-	protocolFee                int64
-	forwardedProtocolFeeAmount int64
-	pendingProtocolFeeAmount   int64
+	actualInput                 int64
+	routerOutput                int64
+	executionFeeAmount          int64
+	forwardedExecutionFeeAmount int64
+	pendingExecutionFeeAmount   int64
 }
 
 func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amountIn int64, routeArr, quoteArr string) (orderExecutionResult, error) {
@@ -97,30 +97,30 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 		return orderExecutionResult{}, plimit.ErrInsufficientOutput
 	}
 
-	protocolFeeBefore := order.ProtocolFee()
+	executionFeeBefore := order.ExecutionFee()
 	if err := order.ApplyFill(amountIn, routerOutput, now); err != nil {
 		return orderExecutionResult{}, err
 	}
 
-	protocolFee := order.ProtocolFee() - protocolFeeBefore
-	userOutput := routerOutput - protocolFee
+	executionFeeAmount := order.ExecutionFee() - executionFeeBefore
+	userOutput := routerOutput - executionFeeAmount
 
 	if order.RemainingInput() == 0 {
 		l.removeOrder(order)
 	}
 
-	// Finalize order state before paying the owner or collecting protocol fees.
+	// Finalize order state before paying the owner or collecting the execution fee.
 	if userOutput > 0 {
 		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), order.Owner(), userOutput)
 	}
 
-	forwardedProtocolFeeAmount, pendingProtocolFeeAmount := l.collectProtocolFee(0, rlm, order.TokenOut(), protocolFee)
+	forwardedExecutionFeeAmount, pendingExecutionFeeAmount := l.collectExecutionFee(0, rlm, order.TokenOut(), executionFeeAmount)
 
 	return orderExecutionResult{
-		actualInput:                actualInput,
-		routerOutput:               routerOutput,
-		protocolFee:                protocolFee,
-		forwardedProtocolFeeAmount: forwardedProtocolFeeAmount,
-		pendingProtocolFeeAmount:   pendingProtocolFeeAmount,
+		actualInput:                 actualInput,
+		routerOutput:                routerOutput,
+		executionFeeAmount:          executionFeeAmount,
+		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
+		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
 	}, nil
 }
