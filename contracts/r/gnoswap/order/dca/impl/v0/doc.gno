@@ -12,7 +12,7 @@
 //   - assert.gno, utils.gno: shared checks and helpers
 //
 // Keepers earn storage deposits: each order stores one execution log per
-// round at creation, paid by its owner. Claim and ClaimGroupOrders release
-// the order's logs of executed rounds and delete finished orders,
-// which refunds the freed deposit to the transaction signer.
+// three rounds at creation, paid by its owner. Claim and ClaimGroupOrders
+// release the order's logs whose rounds all executed and delete finished
+// orders, which refunds the freed deposit to the transaction signer.
 package impl

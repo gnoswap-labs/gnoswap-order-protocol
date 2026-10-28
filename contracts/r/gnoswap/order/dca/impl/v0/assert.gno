@@ -66,7 +66,8 @@ func assertIsOrderOwner(order *pdca.Order, caller address) {
 	}
 }
 
-// assertIsValidProtocolFeeRate checks that the rate is within [0, 10000] basis points.
+// assertIsValidProtocolFeeRate checks that the rate is within
+// [0, pdca.MaxProtocolFeeRate] basis points.
 func assertIsValidProtocolFeeRate(protocolFeeRate int64) {
 	if protocolFeeRate < 0 || protocolFeeRate > pdca.MaxProtocolFeeRate {
 		panic(makeErrorWithDetails(

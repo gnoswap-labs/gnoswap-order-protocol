@@ -56,9 +56,10 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 }
 
 // GetExecutionLogs returns copies of up to count of an active order's
-// unreleased execution logs, oldest first: the round and the input the order
-// sells in it. A log is released once its round executed and the order is
-// claimed; the round's swap result is in the DCAGroupExecuted event.
+// unreleased execution logs, oldest first: each covers up to three rounds,
+// [FirstRound, LastRound], and the input the order sells in each. A log is
+// released once all of its rounds executed and the order is claimed;
+// the rounds' swap results are in the DCAGroupExecuted events.
 func GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
 	return getImplementation().GetExecutionLogs(orderID, count)
 }

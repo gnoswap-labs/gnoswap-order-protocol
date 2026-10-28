@@ -11,8 +11,8 @@ package dca
 // chosen at execution time (see GetExecutionQuote).
 //
 // The caller also pays the storage deposit of the order's execution logs,
-// one per round; each is refunded to whoever releases it after its round
-// executes (see ClaimGroupOrders).
+// one per three rounds; each is refunded to whoever releases it after all of
+// its rounds execute (see ClaimGroupOrders).
 //
 // Parameters:
 //   - inputToken, outputToken: at least one direct pool must connect them.
@@ -46,7 +46,7 @@ func CancelOrder(cur realm, orderID uint64) (int64, int64) {
 // Claim pays accrued output to the order owner and returns the amount.
 // Anyone may call it, e.g. a keeper delivering output;
 // proceeds always go to the owner.
-// The order's execution logs of executed rounds are released,
+// The order's execution logs whose rounds all executed are released,
 // and their storage deposit is refunded to the caller.
 func Claim(cur realm, orderID uint64) int64 {
 	return getImplementation().Claim(0, cur, orderID)
@@ -81,7 +81,7 @@ func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMi
 // after startAfterOrderID, in ID order. It returns the number of orders paid
 // or completed and the cursor for the next call; repeat until the cursor is 0.
 //
-// Each order's execution logs of executed rounds are released and finished
+// Each order's execution logs whose rounds all executed are released and finished
 // orders are deleted; the freed storage deposit is refunded to the caller,
 // so the reward grows with the orders and rounds claimed.
 func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64) {
@@ -89,7 +89,8 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 }
 
 // SetProtocolFeeRate sets the share of each execution's output,
-// in basis points (0 to 10000), sent to the protocol fee realm.
+// in basis points (0 to 1000, the router's swap fee bound),
+// sent to the protocol fee realm.
 //
 // Admin or governance only.
 func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {

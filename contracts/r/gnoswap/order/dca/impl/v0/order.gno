@@ -17,7 +17,7 @@ import (
 // and adds the order's per-round amount to its group.
 // The group runs at the slotOffset of each interval, see pdca.Group.
 // The order takes part in the group's next executionCount rounds only;
-// the caller pays for the order's execution log of each round.
+// the caller pays for the order's execution logs, one per three rounds.
 func (d *dcaOrderImpl) CreateOrder(
 	_ int,
 	rlm realm,
@@ -238,7 +238,7 @@ func (d *dcaOrderImpl) cancelOrder(
 }
 
 // Claim pays the order's accrued output to its owner,
-// and releases the order's execution logs of executed rounds.
+// and releases the order's execution logs whose rounds all executed.
 // Anyone may call it; the freed storage deposit goes to the caller.
 // The order completes once every round executed and all output is paid.
 func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
@@ -263,7 +263,7 @@ func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 
 // claimOrder pays an active order's accrued output to its owner,
 // completing the order once its last round ran and everything is paid,
-// and releases its execution logs of executed rounds.
+// and releases its execution logs whose rounds all executed.
 // It returns the amount paid, the number of logs released,
 // and whether anything was paid or completed.
 func (d *dcaOrderImpl) claimOrder(
@@ -317,7 +317,7 @@ func (d *dcaOrderImpl) claimOrder(
 	return claimedAmount, releasedCount, true, nil
 }
 
-// releaseExecutionLogs releases the order's logs of executed rounds,
+// releaseExecutionLogs releases the order's logs whose rounds all executed,
 // or every log of an order being finalized,
 // so the freed storage deposit is refunded to the caller.
 // Call it before finalizeOrder deletes the order.

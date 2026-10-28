@@ -1,7 +1,12 @@
 package dca
 
-// MaxProtocolFeeRate is the largest protocol fee rate, in basis points (100%).
-const MaxProtocolFeeRate int64 = 10_000
+// BasisPointDenominator is 100% in basis points, the denominator of every
+// rate in basis points.
+const BasisPointDenominator int64 = 10_000
+
+// MaxProtocolFeeRate is the largest protocol fee rate, in basis points (10%),
+// the same bound as the router's swap fee.
+const MaxProtocolFeeRate int64 = 1_000
 
 // Config holds the DCA parameters.
 type Config struct {

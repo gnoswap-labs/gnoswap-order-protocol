@@ -12,9 +12,9 @@ import (
 // orders, like Claim, so owners receive output without claiming.
 // Anyone may call it; output always goes to the order owner.
 //
-// The call releases each examined order's execution logs of executed rounds
+// The call releases each examined order's execution logs whose rounds all executed
 // and deletes finished orders. The freed storage deposit is refunded to the
-// caller, a fixed reward per order and executed round.
+// caller, a fixed reward per log of three executed rounds.
 //
 // One call examines at most min(maxOrderCount, maxClaimBatchSize) orders
 // after startAfterOrderID, in ID order, so its gas stays bounded.
