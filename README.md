@@ -74,7 +74,7 @@ so finished orders are paid without per-round history.
 
 1. **CreateOrder** – pulls `amountPerExecution * executionCount` from the caller
    (approve `Address()` first) and joins the group. The caller also pays for the
-   execution logs of rounds no order covered yet (see Execution logs).
+   order's execution logs, one per round (see Execution logs).
    A new or idle group runs its next round at the first slot from now
    (see Execution slots), not at creation.
 2. **ExecuteGroup** – anyone may run a group once
@@ -85,7 +85,7 @@ so finished orders are paid without per-round history.
    `amountOutMin` quoted for `expectedAmountIn`; it is rescaled if the group
    `orderAmount` changed before inclusion.
 3. **Claim** – anyone may trigger; output always goes to the owner, and the
-   group's executed logs are released to the caller. The order
+   order's logs of executed rounds are released to the caller. The order
    completes once every round has executed and everything is paid.
 4. **CancelOrder** – owner only. Pays accrued output and refunds the input of
    unexecuted rounds.
@@ -159,7 +159,7 @@ ClaimGroupOrders(groupID, startAfterOrderID, maxOrderCount) (claimedOrderCount, 
 
 - Pays each examined order exactly as `Claim` would; output always goes to the
   owner. Orders whose last round ran and are fully paid complete and are deleted.
-- Releases the group's executed logs once per call (see Execution logs).
+- Releases each examined order's logs of executed rounds (see Execution logs).
 - Examines at most `min(maxOrderCount, maxClaimBatchSize)` active orders after
   `startAfterOrderID`, in ID order. Orders with nothing to pay still count,
   so the page size bounds the gas.
@@ -183,39 +183,36 @@ That is about 26.7M fixed plus 3.25M per order. The default `maxClaimBatchSize` 
 
 ### Execution logs
 
-Each group keeps one `ExecutionLog` per round with the swap result: the pool fee
-tier, the input sold, the router output, the protocol fee paid, and the output
-credited to the orders. They are read through `GetExecutionLogs(groupID, count)`
-only; accounting uses the group accumulator.
-
-The logs belong to the group, not to orders. A round's result is the same for
-every order in it, and one log per order would make `ExecuteGroup` cost grow
-with the number of orders.
+Each order has one `ExecutionLog` per round: the round and the input the order
+sells in it (`amountIn`, its `amountPerExecution`). The logs live outside the
+order, in the realm's `executionLogs` tree:
 
 ```
-first -> ... -> next -> ... -> last
-executed        unexecuted
+executionLogs: ExecutionLogKey(orderID, round) -> *ExecutionLog
 ```
 
-The logs form a singly linked list in round order, so every operation is a
-pointer update:
+Their storage deposit rewards whoever delivers the round. The round's swap
+result is in the `DCAGroupExecuted` event, and accounting uses the group
+accumulator.
 
 | Operation | Who | Work |
 | --- | --- | --- |
-| allocate the rounds up to `endRound` no order covered yet | `CreateOrder` (owner pays the deposit) | one log per new round |
-| fill the round's log in place, advance `next` | `ExecuteGroup` | O(1), no new object |
-| release every executed log: `first = next` | `Claim`, `ClaimGroupOrders`, `CancelOrder` | O(1) |
-| release every log once no active order remains | same | O(1) |
+| store one log per round | `CreateOrder` (owner pays the deposit) | `executionCount` tree entries |
+| nothing | `ExecuteGroup` | O(1), independent of orders |
+| remove the order's logs of executed rounds | `Claim`, `ClaimGroupOrders` | one removal per released log |
+| remove every log of a finished order | `Claim` / `ClaimGroupOrders` completing it, `CancelOrder` | one removal per remaining log |
 
-The VM frees the unlinked logs together and refunds their deposit to the
-transaction signer: a fixed amount per round for the keeper that releases them.
-Orders sharing rounds pay for each log once.
+Each log is its own object, so a removal frees the log as well as its tree
+entry. The deposit is refunded to the transaction signer: a fixed amount per
+order and executed round, so the reward grows with the orders and rounds a
+keeper delivers. `GetExecutionLogs(orderID, count)` returns the unreleased
+logs, and `GetOrder(orderID).ExecutionLogCount()` their number.
 
 ### Keeper incentives
 
-**Execution logs.** The executed logs released by `Claim` or `ClaimGroupOrders`
-refund their storage deposit to the caller, so every delivered round pays the
-keeper a fixed refund, whether or not any order finished.
+**Execution logs.** The logs released by `Claim` or `ClaimGroupOrders` refund
+their storage deposit to the caller, so every order's delivered round pays the
+keeper a fixed refund, whether or not the order finished.
 
 **Storage refunds.** A finished order (completed or cancelled) is deleted:
 its record, owner and group index entries, and its end-round mark once no order
@@ -230,14 +227,18 @@ Measured on the txtar node (100 ugnot/byte storage price, 1 ugnot/1000 gas floor
 
 | Call | Gas | Storage | Keeper net |
 | --- | --- | --- | --- |
-| `CreateOrder` (1 execution, joins a group, paid by the user) | 45M | +~4.6 KB | — |
-| `CreateOrder` (1,001 new rounds) | 117M | +~1.1 MB (~1.09 KB and ~72k gas per log) | — |
+| `CreateOrder` (1 execution, joins a group, paid by the user) | 46M | +5.5 KB | — |
 | `ExecuteGroup` (first round of the pair) | 112M | +7.3 KB, mostly first-touch token and protocol-fee ledgers | cost |
-| `ClaimGroupOrders` releasing one executed log | 32M | −1,053 B, refund 105,300 ugnot | refund per delivered round |
-| `ClaimGroupOrders` finishing 10 orders (`dca_claim_group_orders_refund.txtar`) | 66M | −58.2 KB, refund 5,817,200 ugnot | +2,817,200 ugnot after paying 3,000,000 ugnot for the full 3B gas-wanted |
+| `ClaimGroupOrders` releasing one order's executed log | 32M | −1,128 B, refund 112,800 ugnot | refund per order and delivered round |
+| `ClaimGroupOrders` finishing 10 orders (`dca_claim_group_orders_refund.txtar`) | 71M | −70.3 KB, refund 7,025,300 ugnot | +4,025,300 ugnot after paying 3,000,000 ugnot for the full 3B gas-wanted |
 
-Logs make `CreateOrder` cost grow with the rounds it adds: at the default
-`maxExecutionCount` of 10,000 a fresh group stores about 11 MB of logs.
+Logs make `CreateOrder` cost grow with the order's rounds, about 1.1 KB each
+(measured on release): an order of the default maximum of 10,000 rounds stores
+about 11 MB of logs. Every order pays for its own logs, even when it shares
+rounds with others.
+Releasing removes one tree entry per log, so a `ClaimGroupOrders` page costs
+more gas the longer its orders went unclaimed; claiming after each round keeps
+it to one log per order.
 Refunds go to the signer only while `ugnot` is not a restricted denom; with
 `bank.restricted_denoms=["ugnot"]` the chain sends them to the storage fee collector.
 
@@ -252,7 +253,7 @@ Each round picks one direct pool of the pair at execution time:
 The quote ranks because it already reflects fee, depth, and the round's price
 impact. Lowest fee or deepest liquidity alone can pick a worse execution.
 If no pool can fill the round, it reverts with `026` and each pool's reason.
-The pool used is recorded in the round's execution log (`PoolFee`) and in `DCAGroupExecuted`.
+The pool used is recorded in `DCAGroupExecuted` (`poolPath`).
 
 Keepers call `GetExecutionQuote(groupID)`, which evaluates every candidate the
 same way, to get the selected pool and `expectedAmountOut` (after the router fee,
@@ -281,7 +282,7 @@ All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
 | --- | --- | --- |
 | `CreateOrder(inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount) uint64` | anyone | Create an order. |
 | `ExecuteGroup(groupID, expectedAmountIn, amountOutMin) (int64, int64)` | anyone | Run the next round of a due group; returns the input and the output credited to orders. |
-| `Claim(orderID) int64` | anyone | Pay accrued output to the order owner and release executed logs. |
+| `Claim(orderID) int64` | anyone | Pay accrued output to the order owner and release the order's executed logs. |
 | `CancelOrder(orderID) (int64, int64)` | owner | Pay accrued output, refund unsold input, close. |
 | `ClaimGroupOrders(groupID, startAfterOrderID, maxOrderCount) (int, uint64)` | anyone | Pay a page of a group's orders; returns the claimed order count and next cursor. |
 | `SetProtocolFeeRate(protocolFeeRate)` | admin / governance | Set the protocol fee rate in basis points. |
@@ -295,7 +296,7 @@ Read-only getters return copies of stored state:
 `GetExecutableGroups(cursor, count) ([]*Group, error)`,
 `GetOrderIDsByOwner(owner, startAfterID, count) ([]uint64, error)`,
 `GetOrderIDsByGroup(groupID, startAfterID, count) ([]uint64, error)`,
-`GetExecutionLogs(groupID, count) ([]*ExecutionLog, error)`,
+`GetExecutionLogs(orderID, count) ([]*ExecutionLog, error)`,
 `GetPendingProtocolFeeAmount(tokenPath) int64`,
 `GetExecutionQuote(groupID) string` (JSON, 64-bit integers as strings),
 `GetImplementationPackagePath`, `Address`.
@@ -549,7 +550,7 @@ make clean-logs
 
 ### Unit tests
 
-- `contracts/p/gnoswap/order/dca/v0`: domain types, group execution logs, scheduling,
+- `contracts/p/gnoswap/order/dca/v0`: domain types, order execution logs, scheduling,
   accumulator, protocol fee, payout, and key encoding math.
 - `contracts/r/gnoswap/order/dca`: the store (including spoofed-realm rejection)
   and the uninitialized-proxy guard.
@@ -567,7 +568,7 @@ the printed scenario.
 | ---------------------------------------- | ---------------------------------------------------- |
 | `dca_basic_lifecycle_filetest.gno`       | create, scheduled execution, partial and final claim |
 | `dca_cancel_validation_filetest.gno`     | cancel/refund, validation errors                     |
-| `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, bulk execution log release, cancel/join between pages, completion and index cleanup, dust bound |
+| `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, per-order execution log release, cancel/join between pages, completion and index cleanup, dust bound |
 | `dca_protocol_fee_filetest.gno` | `SetProtocolFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_multi_user_filetest.gno`            | multiple orders sharing a group, pro-rata output     |
@@ -582,8 +583,8 @@ GnoSwap stack and the DCA packages loaded at genesis, then drive it with real
 
 `dca_claim_group_orders_refund.txtar` checks the keeper incentive: claiming ten
 finished orders refunds more storage deposit than the keeper pays in fees.
-`dca_lifecycle.txtar` checks that releasing an executed log while orders are still
-running refunds its storage to the keeper.
+`dca_lifecycle.txtar` checks that releasing an order's executed log while it is
+still running refunds its storage to the keeper.
 
 In the harness `test1` (`g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5`) is the GnoSwap
 admin and the owner of the `foo`/`bar` test tokens. The DCA escrow address is
