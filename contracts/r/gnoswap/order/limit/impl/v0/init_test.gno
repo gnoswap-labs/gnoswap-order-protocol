@@ -22,16 +22,16 @@ func newInitializedLimitOrderStore(cur realm) plimit.ILimitOrderStore {
 }
 
 // Crossing helpers mirror the proxy so testing.SetRealm is visible as Previous.
-func setTestExecutionFeeBps(cur realm, implementation plimit.ILimitOrder, bps int64) {
-	implementation.SetExecutionFeeBps(0, cur, bps)
+func setTestProtocolFeeRate(cur realm, implementation plimit.ILimitOrder, protocolFeeRate int64) {
+	implementation.SetProtocolFeeRate(0, cur, protocolFeeRate)
 }
 
 func setTestOrderDeadlines(cur realm, implementation plimit.ILimitOrder, minDuration, maxDuration int64) {
 	implementation.SetOrderDeadlines(0, cur, minDuration, maxDuration)
 }
 
-func setTestMaxCleanupBatch(cur realm, implementation plimit.ILimitOrder, maxOrders int64) {
-	implementation.SetMaxCleanupBatch(0, cur, maxOrders)
+func setTestMaxCleanupBatchSize(cur realm, implementation plimit.ILimitOrder, maxCleanupBatchSize int64) {
+	implementation.SetMaxCleanupBatchSize(0, cur, maxCleanupBatchSize)
 }
 
 func cleanupTestOrders(cur realm, implementation plimit.ILimitOrder, startAfter uint64, maxOrders int) (int, uint64) {
@@ -55,7 +55,7 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 	orderStore.GetOrdersByOwner().Set(plimit.OwnerOrderKey(order.Owner(), 7), uint64(7))
 	orderStore.GetPendingProtocolFees().Set(initTestTokenPath, int64(19))
 	urequire.NoError(t, orderStore.SetNextOrderID(0, cur, 8))
-	orderStore.GetConfig().SetExecutionFeeBps(17)
+	urequire.NoError(t, orderStore.GetConfig().SetProtocolFeeRate(17))
 
 	urequire.NoError(t, initStoreData(0, cur, orderStore))
 
@@ -78,7 +78,15 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 		t.Fatalf("pending protocol fee = %v, want 19", feeValue)
 	}
 
-	if orderStore.GetNextOrderID() != 8 || orderStore.GetConfig().ExecutionFeeBps() != 17 {
-		t.Fatalf("next ID/config changed across initialization: got (%d, %d), want (8, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ExecutionFeeBps())
+	if orderStore.GetNextOrderID() != 8 || orderStore.GetConfig().ProtocolFeeRate() != 17 {
+		t.Fatalf("next ID/config changed across initialization: got (%d, %d), want (8, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ProtocolFeeRate())
+	}
+}
+
+func TestInitStoreDataUsesProtocolFeeRateDefault(cur realm, t *testing.T) {
+	orderStore := newInitializedLimitOrderStore(cur)
+
+	if got := orderStore.GetConfig().ProtocolFeeRate(); got != 15 {
+		t.Fatalf("default protocol fee rate = %d, want 15", got)
 	}
 }

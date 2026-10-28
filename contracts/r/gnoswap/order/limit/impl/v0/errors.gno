@@ -6,26 +6,26 @@ import (
 )
 
 const (
-	errInvalidTokenIn      = "[GNOSWAP-ORDER-LIMIT-001] invalid token in"
-	errInvalidTokenOut     = "[GNOSWAP-ORDER-LIMIT-002] invalid token out"
-	errSameToken           = "[GNOSWAP-ORDER-LIMIT-003] token in and token out must be different"
-	errInvalidMakingAmount = "[GNOSWAP-ORDER-LIMIT-004] invalid making amount (must be > 0)"
-	errInvalidTakingAmount = "[GNOSWAP-ORDER-LIMIT-005] invalid taking amount (must be > 0)"
-	errInvalidSlippage     = "[GNOSWAP-ORDER-LIMIT-006] invalid slippage (max 1000 bps)"
-	errInvalidExpiresAt    = "[GNOSWAP-ORDER-LIMIT-007] invalid expiresAt (must be >= 0)"
-	errDeadlineTooShort    = "[GNOSWAP-ORDER-LIMIT-008] deadline too short"
-	errDeadlineTooLong     = "[GNOSWAP-ORDER-LIMIT-009] deadline too long"
-	errOrderNotFound       = "[GNOSWAP-ORDER-LIMIT-010] order not found"
-	errOrderNotActive      = "[GNOSWAP-ORDER-LIMIT-011] order is not active"
-	errOrderExpired        = "[GNOSWAP-ORDER-LIMIT-012] order has expired"
-	errInsufficientOutput  = "[GNOSWAP-ORDER-LIMIT-013] insufficient output amount"
-	errInvalidFillAmount   = "[GNOSWAP-ORDER-LIMIT-014] invalid fill amount"
-	errAmountOverflow      = "[GNOSWAP-ORDER-LIMIT-015] amount exceeds int64"
-	errSlippageExceeded    = "[GNOSWAP-ORDER-LIMIT-016] slippage exceeded, output less than minimum"
-	errNotOrderOwner       = "[GNOSWAP-ORDER-LIMIT-017] unauthorized caller"
-	errInvalidConfig       = "[GNOSWAP-ORDER-LIMIT-021] invalid config"
-	errInvalidState        = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
-	errInvalidFeeBps       = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee bps"
+	errInvalidTokenIn         = "[GNOSWAP-ORDER-LIMIT-001] invalid token in"
+	errInvalidTokenOut        = "[GNOSWAP-ORDER-LIMIT-002] invalid token out"
+	errSameToken              = "[GNOSWAP-ORDER-LIMIT-003] token in and token out must be different"
+	errInvalidMakingAmount    = "[GNOSWAP-ORDER-LIMIT-004] invalid making amount (must be > 0)"
+	errInvalidTakingAmount    = "[GNOSWAP-ORDER-LIMIT-005] invalid taking amount (must be > 0)"
+	errInvalidSlippage        = "[GNOSWAP-ORDER-LIMIT-006] invalid slippage (max 1000 bps)"
+	errInvalidExpiresAt       = "[GNOSWAP-ORDER-LIMIT-007] invalid expiresAt (must be >= 0)"
+	errDeadlineTooShort       = "[GNOSWAP-ORDER-LIMIT-008] deadline too short"
+	errDeadlineTooLong        = "[GNOSWAP-ORDER-LIMIT-009] deadline too long"
+	errOrderNotFound          = "[GNOSWAP-ORDER-LIMIT-010] order not found"
+	errOrderNotActive         = "[GNOSWAP-ORDER-LIMIT-011] order is not active"
+	errOrderExpired           = "[GNOSWAP-ORDER-LIMIT-012] order has expired"
+	errInsufficientOutput     = "[GNOSWAP-ORDER-LIMIT-013] insufficient output amount"
+	errInvalidFillAmount      = "[GNOSWAP-ORDER-LIMIT-014] invalid fill amount"
+	errAmountOverflow         = "[GNOSWAP-ORDER-LIMIT-015] amount exceeds int64"
+	errSlippageExceeded       = "[GNOSWAP-ORDER-LIMIT-016] slippage exceeded, output less than minimum"
+	errNotOrderOwner          = "[GNOSWAP-ORDER-LIMIT-017] unauthorized caller"
+	errInvalidConfig          = "[GNOSWAP-ORDER-LIMIT-021] invalid config"
+	errInvalidState           = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
+	errInvalidProtocolFeeRate = "[GNOSWAP-ORDER-LIMIT-023] invalid protocol fee rate"
 )
 
 func makeErrorWithDetails(message string, details string) error {
@@ -57,8 +57,8 @@ func realmError(err error) error {
 		message = errAmountOverflow
 	case plimit.ErrSlippageExceeded:
 		message = errSlippageExceeded
-	case plimit.ErrInvalidFeeBps:
-		message = errInvalidFeeBps
+	case plimit.ErrInvalidProtocolFeeRate:
+		message = errInvalidProtocolFeeRate
 	default:
 		return err
 	}

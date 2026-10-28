@@ -89,7 +89,7 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 	pendingFees.Set("out", int64(29))
 
 	config := newTestConfig()
-	config.SetExecutionFeeBps(17)
+	urequire.NoError(t, config.SetProtocolFeeRate(17))
 
 	testing.SetRealm(testing.NewCodeRealm(proxyPath))
 	urequire.NoError(t, orderStore.SetOrders(0, cur, orders))
@@ -118,8 +118,8 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 		t.Fatalf("pending protocol fee = %d, want 29", feeAmount)
 	}
 
-	if orderStore.GetNextOrderID() != 9 || orderStore.GetConfig().ExecutionFeeBps() != 17 {
-		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d), want (9, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ExecutionFeeBps())
+	if orderStore.GetNextOrderID() != 9 || orderStore.GetConfig().ProtocolFeeRate() != 17 {
+		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d), want (9, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ProtocolFeeRate())
 	}
 }
 
@@ -141,11 +141,11 @@ func (*stubLimitOrder) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID 
 	return 0, 0
 }
 
-func (*stubLimitOrder) SetExecutionFeeBps(_ int, rlm realm, executionFeeBps int64) {}
+func (*stubLimitOrder) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {}
 
 func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {}
 
-func (*stubLimitOrder) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {}
+func (*stubLimitOrder) SetMaxCleanupBatchSize(_ int, rlm realm, maxCleanupBatchSize int64) {}
 
 func (*stubLimitOrder) GetOrder(orderID uint64) *plimit.Order { return nil }
 

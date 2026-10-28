@@ -14,22 +14,22 @@ var (
 // Every product below has int64 or bps operands, so it fits in 140 bits and
 // never relies on truncating uint256 overflow.
 
-// CumulativeExecutionFee returns floor(grossOutput * executionFeeBps / BpsDenominator):
-// the total execution fee owed on an order's cumulative Router-net output.
+// CumulativeProtocolFee returns floor(grossOutput * protocolFeeRate / BpsDenominator):
+// the total protocol fee owed on an order's cumulative Router-net output.
 // The fee of one fill is the increase of this value, so splitting a fill
 // never lowers the total fee.
-func CumulativeExecutionFee(grossOutput int64, executionFeeBps int64) (int64, error) {
+func CumulativeProtocolFee(grossOutput int64, protocolFeeRate int64) (int64, error) {
 	if grossOutput < 0 {
 		return 0, ErrInsufficientOutput
 	}
 
-	if !isValidFeeBps(executionFeeBps) {
-		return 0, ErrInvalidFeeBps
+	if !isValidProtocolFeeRate(protocolFeeRate) {
+		return 0, ErrInvalidProtocolFeeRate
 	}
 
 	return toInt64(u256.MulDiv(
 		u256.NewUint(uint64(grossOutput)),
-		u256.NewUint(uint64(executionFeeBps)),
+		u256.NewUint(uint64(protocolFeeRate)),
 		u256.NewUint(uint64(BpsDenominator)),
 	))
 }
@@ -53,22 +53,22 @@ func proportionalMinimumOutput(makingAmount, takingAmount, slippageBps, fillInpu
 // owner-net share reaches requiredNet. With
 // net(G) = G-floor(G*f/D) = ceil(G*(D-f)/D),
 // it is floor((requiredNet-1)*D/(D-f))+1.
-// requiredNet must be positive and executionFeeBps valid. The result may exceed
+// requiredNet must be positive and protocolFeeRate valid. The result may exceed
 // MaxInt64, in which case it returns ErrAmountOverflow.
-func requiredGrossOutput(requiredNet *u256.Uint, executionFeeBps int64) (int64, error) {
+func requiredGrossOutput(requiredNet *u256.Uint, protocolFeeRate int64) (int64, error) {
 	numerator := u256.Zero().Sub(requiredNet, u256.One())
 	required := u256.MulDiv(
 		numerator,
 		u256.NewUint(uint64(BpsDenominator)),
-		u256.NewUint(uint64(BpsDenominator-executionFeeBps)),
+		u256.NewUint(uint64(BpsDenominator-protocolFeeRate)),
 	)
 	required.Add(required, u256.One())
 
 	return toInt64(required)
 }
 
-func isValidFeeBps(executionFeeBps int64) bool {
-	return executionFeeBps >= 0 && executionFeeBps < BpsDenominator
+func isValidProtocolFeeRate(protocolFeeRate int64) bool {
+	return protocolFeeRate >= 0 && protocolFeeRate <= MaxProtocolFeeRate
 }
 
 // toInt64 converts a non-negative u256 to int64, or returns ErrAmountOverflow.

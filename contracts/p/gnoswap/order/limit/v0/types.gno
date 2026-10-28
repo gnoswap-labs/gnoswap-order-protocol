@@ -22,7 +22,7 @@ type ILimitOrder interface {
 type ILimitOrderManager interface {
 	// CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 	// slippageBps=0 enforces the making/taking ratio or better; expiresAt=0 means no expiry.
-	// The execution fee is snapshotted from configuration.
+	// The protocol fee rate is snapshotted from configuration.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -45,7 +45,7 @@ type ILimitOrderExecutor interface {
 	// allocation percentages. It pays the owner and collects the fee via ProtocolFee.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
 
-	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
+	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatchSize)
 	// orders after startAfterOrderID in ID order and refunds expired ones.
 	// It returns the number expired and the last examined ID while more
 	// remain, or 0 when the scan is exhausted.
@@ -55,13 +55,13 @@ type ILimitOrderExecutor interface {
 // ILimitOrderAdmin covers admin/governance configuration.
 // Changes apply to subsequent orders or cleanups.
 type ILimitOrderAdmin interface {
-	// SetExecutionFeeBps sets the execution fee snapshotted into new orders,
-	// in bps of gross output.
-	SetExecutionFeeBps(_ int, rlm realm, executionFeeBps int64)
+	// SetProtocolFeeRate sets the protocol fee rate snapshotted into new orders,
+	// in basis points of gross output.
+	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
 	// SetOrderDeadlines sets the allowed order duration range, in seconds.
 	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
-	// SetMaxCleanupBatch caps the orders one CleanupExpiredOrders call examines.
-	SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64)
+	// SetMaxCleanupBatchSize caps the orders one CleanupExpiredOrders call examines.
+	SetMaxCleanupBatchSize(_ int, rlm realm, maxCleanupBatchSize int64)
 }
 
 // ILimitOrderGetter exposes detached pending orders and read-only indexes.

@@ -70,31 +70,31 @@ func TestInvariantRejectedFillsPreserveExactAccounting(t *testing.T) {
 	}
 }
 
-func TestInvariantFeePartitionIndependenceAtEqualGrossOutput(t *testing.T) {
+func TestInvariantProtocolFeePartitionIndependenceAtEqualGrossOutput(t *testing.T) {
 	for totalGross := int64(2); totalGross <= 24; totalGross++ {
-		for _, feeBps := range []int64{0, 1, 49, 50} {
-			baseline := newFilledInvariantOrder(t, totalGross, feeBps)
+		for _, protocolFeeRate := range []int64{0, 1, 49, 50} {
+			baseline := newFilledInvariantOrder(t, totalGross, protocolFeeRate)
 			for firstGross := int64(2); firstGross <= totalGross-2; firstGross++ {
-				assertInvariantFeePartition(t, totalGross, feeBps, baseline, []int64{firstGross, totalGross - firstGross})
+				assertInvariantProtocolFeePartition(t, totalGross, protocolFeeRate, baseline, []int64{firstGross, totalGross - firstGross})
 			}
 		}
 	}
 
 	for totalGross := int64(6); totalGross <= 12; totalGross++ {
-		for _, feeBps := range []int64{0, 1, 49, 50} {
-			baseline := newFilledInvariantOrder(t, totalGross, feeBps)
+		for _, protocolFeeRate := range []int64{0, 1, 49, 50} {
+			baseline := newFilledInvariantOrder(t, totalGross, protocolFeeRate)
 			for firstGross := int64(2); firstGross <= totalGross-4; firstGross++ {
 				for secondGross := int64(2); secondGross <= totalGross-firstGross-2; secondGross++ {
 					thirdGross := totalGross - firstGross - secondGross
-					assertInvariantFeePartition(t, totalGross, feeBps, baseline, []int64{firstGross, secondGross, thirdGross})
+					assertInvariantProtocolFeePartition(t, totalGross, protocolFeeRate, baseline, []int64{firstGross, secondGross, thirdGross})
 				}
 			}
 		}
 	}
 
 	for _, totalGross := range []int64{198, 199, 200, 201, 204, 205, 206, 399, 400, 401, 9_998, 9_999, 10_000, 10_001} {
-		for _, feeBps := range []int64{0, 1, 49, 50} {
-			baseline := newFilledInvariantOrder(t, totalGross, feeBps)
+		for _, protocolFeeRate := range []int64{0, 1, 49, 50} {
+			baseline := newFilledInvariantOrder(t, totalGross, protocolFeeRate)
 
 			previousCut := int64(0)
 			for _, firstGross := range []int64{2, 3, totalGross / 2, totalGross - 3, totalGross - 2} {
@@ -103,7 +103,7 @@ func TestInvariantFeePartitionIndependenceAtEqualGrossOutput(t *testing.T) {
 				}
 
 				previousCut = firstGross
-				assertInvariantFeePartition(t, totalGross, feeBps, baseline, []int64{firstGross, totalGross - firstGross})
+				assertInvariantProtocolFeePartition(t, totalGross, protocolFeeRate, baseline, []int64{firstGross, totalGross - firstGross})
 			}
 		}
 	}
@@ -113,8 +113,8 @@ func TestInvariantMinimumGrossOutputIsSufficientAndMinimal(t *testing.T) {
 	for makingAmount := int64(1); makingAmount <= 6; makingAmount++ {
 		for takingAmount := int64(1); takingAmount <= 6; takingAmount++ {
 			for _, slippageBps := range []int64{0, 1, 1_000} {
-				for _, feeBps := range []int64{0, 1, 49, 50} {
-					order := newOrderInvariantCase(t, makingAmount, takingAmount, slippageBps, feeBps, 0)
+				for _, protocolFeeRate := range []int64{0, 1, 49, 50} {
+					order := newOrderInvariantCase(t, makingAmount, takingAmount, slippageBps, protocolFeeRate, 0)
 					for fillInput := int64(1); fillInput <= makingAmount; fillInput++ {
 						assertInvariantMinimumOutput(t, order, fillInput, 101)
 					}
@@ -124,13 +124,13 @@ func TestInvariantMinimumGrossOutputIsSufficientAndMinimal(t *testing.T) {
 	}
 }
 
-func TestInvariantMinimumOutputIncludesPriorFeeRoundingCarry(t *testing.T) {
-	for _, feeBps := range []int64{0, 1, 49, 50} {
+func TestInvariantMinimumOutputIncludesPriorProtocolFeeRoundingCarry(t *testing.T) {
+	for _, protocolFeeRate := range []int64{0, 1, 49, 50} {
 		for _, priorGross := range []int64{2, 3, 99, 100, 101, 198, 199, 200, 203, 204, 205, 9_998, 9_999, 10_000, 10_001} {
 			for _, slippageBps := range []int64{0, 1, 1_000} {
-				order := newOrderInvariantCase(t, 2, 4, slippageBps, feeBps, 0)
+				order := newOrderInvariantCase(t, 2, 4, slippageBps, protocolFeeRate, 0)
 				if err := order.ApplyFill(1, priorGross, 101); err != nil {
-					t.Fatalf("prior ApplyFill(1, %d) with fee %d error = %v", priorGross, feeBps, err)
+					t.Fatalf("prior ApplyFill(1, %d) with protocol fee rate %d error = %v", priorGross, protocolFeeRate, err)
 				}
 
 				assertInvariantMinimumOutput(t, order, 1, 102)
@@ -139,21 +139,21 @@ func TestInvariantMinimumOutputIncludesPriorFeeRoundingCarry(t *testing.T) {
 	}
 }
 
-func newOrderInvariantCase(t *testing.T, makingAmount, takingAmount, slippageBps, feeBps, expiresAt int64) *Order {
+func newOrderInvariantCase(t *testing.T, makingAmount, takingAmount, slippageBps, protocolFeeRate, expiresAt int64) *Order {
 	t.Helper()
 
-	order, err := NewOrder(1, testutils.TestAddress("owner"), "in", "out", makingAmount, takingAmount, slippageBps, feeBps, 100, expiresAt)
+	order, err := NewOrder(1, testutils.TestAddress("owner"), "in", "out", makingAmount, takingAmount, slippageBps, protocolFeeRate, 100, expiresAt)
 	if err != nil {
-		t.Fatalf("NewOrder(%d, %d, %d, %d) error = %v", makingAmount, takingAmount, slippageBps, feeBps, err)
+		t.Fatalf("NewOrder(%d, %d, %d, %d) error = %v", makingAmount, takingAmount, slippageBps, protocolFeeRate, err)
 	}
 
 	return order
 }
 
-func newFilledInvariantOrder(t *testing.T, totalGross, feeBps int64) *Order {
+func newFilledInvariantOrder(t *testing.T, totalGross, protocolFeeRate int64) *Order {
 	t.Helper()
 
-	order := newOrderInvariantCase(t, totalGross, 1, 0, feeBps, 0)
+	order := newOrderInvariantCase(t, totalGross, 1, 0, protocolFeeRate, 0)
 	if err := order.ApplyFill(totalGross, totalGross, 101); err != nil {
 		t.Fatalf("baseline ApplyFill(%d, %d) error = %v", totalGross, totalGross, err)
 	}
@@ -161,11 +161,11 @@ func newFilledInvariantOrder(t *testing.T, totalGross, feeBps int64) *Order {
 	return order
 }
 
-func assertInvariantFeePartition(t *testing.T, totalGross, feeBps int64, baseline *Order, parts []int64) {
+func assertInvariantProtocolFeePartition(t *testing.T, totalGross, protocolFeeRate int64, baseline *Order, parts []int64) {
 	t.Helper()
 	// Each part is at least two output units: a fee-rounding carry may consume
 	// one unit, but every accepted fill must still deliver positive owner output.
-	partitioned := newOrderInvariantCase(t, totalGross, 1, 0, feeBps, 0)
+	partitioned := newOrderInvariantCase(t, totalGross, 1, 0, protocolFeeRate, 0)
 
 	var cumulativeGross int64
 
@@ -175,14 +175,14 @@ func assertInvariantFeePartition(t *testing.T, totalGross, feeBps int64, baselin
 		}
 
 		if err := partitioned.ApplyFill(part, part, int64(101+index)); err != nil {
-			t.Fatalf("partitioned ApplyFill(%d, %d) with fee %d error = %v", part, part, feeBps, err)
+			t.Fatalf("partitioned ApplyFill(%d, %d) with protocol fee rate %d error = %v", part, part, protocolFeeRate, err)
 		}
 
 		cumulativeGross += part
 
-		wantCumulativeFee := orderInvariantFee(cumulativeGross, feeBps)
-		if partitioned.GrossOutput() != cumulativeGross || partitioned.ExecutionFee() != wantCumulativeFee {
-			t.Fatalf("after equal-gross partition %d/%d: gross/fee = (%d, %d), want (%d, %d)", cumulativeGross, totalGross, partitioned.GrossOutput(), partitioned.ExecutionFee(), cumulativeGross, wantCumulativeFee)
+		wantCumulativeProtocolFee := orderInvariantProtocolFee(cumulativeGross, protocolFeeRate)
+		if partitioned.GrossOutput() != cumulativeGross || partitioned.ProtocolFee() != wantCumulativeProtocolFee {
+			t.Fatalf("after equal-gross partition %d/%d: gross/protocol fee = (%d, %d), want (%d, %d)", cumulativeGross, totalGross, partitioned.GrossOutput(), partitioned.ProtocolFee(), cumulativeGross, wantCumulativeProtocolFee)
 		}
 	}
 
@@ -190,11 +190,11 @@ func assertInvariantFeePartition(t *testing.T, totalGross, feeBps int64, baselin
 		t.Fatalf("gross partitions sum to %d, want %d", cumulativeGross, totalGross)
 	}
 
-	wantTotalFee := orderInvariantFee(totalGross, feeBps)
+	wantTotalProtocolFee := orderInvariantProtocolFee(totalGross, protocolFeeRate)
 	if partitioned.FilledInput() != totalGross || baseline.GrossOutput() != totalGross ||
-		partitioned.GrossOutput() != baseline.GrossOutput() || partitioned.ExecutionFee() != wantTotalFee ||
-		partitioned.ExecutionFee() != baseline.ExecutionFee() {
-		t.Fatalf("equal cumulative gross %d with fee %d bps yielded partition fee %d, baseline fee %d; independent total fee %d", totalGross, feeBps, partitioned.ExecutionFee(), baseline.ExecutionFee(), wantTotalFee)
+		partitioned.GrossOutput() != baseline.GrossOutput() || partitioned.ProtocolFee() != wantTotalProtocolFee ||
+		partitioned.ProtocolFee() != baseline.ProtocolFee() {
+		t.Fatalf("equal cumulative gross %d with protocol fee rate %d yielded partition protocol fee %d, baseline protocol fee %d; independent total protocol fee %d", totalGross, protocolFeeRate, partitioned.ProtocolFee(), baseline.ProtocolFee(), wantTotalProtocolFee)
 	}
 }
 
@@ -204,7 +204,7 @@ func assertInvariantMinimumOutput(t *testing.T, order *Order, fillInput, now int
 	before := order.Clone()
 	minimumUserOutput := orderInvariantMinimumUserOutput(order.MakingAmount(), order.TakingAmount(), order.SlippageBps(), fillInput)
 
-	wantRouterOutput := orderInvariantBruteMinimumOutput(order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeBps(), minimumUserOutput)
+	wantRouterOutput := orderInvariantBruteMinimumOutput(order.GrossOutput(), order.ProtocolFee(), order.ProtocolFeeRate(), minimumUserOutput)
 	if wantRouterOutput <= 0 {
 		t.Fatalf("independent minimum-output oracle found no positive output for fill %d", fillInput)
 	}
@@ -219,7 +219,7 @@ func assertInvariantMinimumOutput(t *testing.T, order *Order, fillInput, now int
 	}
 
 	oneLess := gotRouterOutput - 1
-	if orderInvariantOwnerNet(order.GrossOutput(), order.ExecutionFee(), oneLess, order.ExecutionFeeBps()) >= minimumUserOutput {
+	if orderInvariantOwnerNet(order.GrossOutput(), order.ProtocolFee(), oneLess, order.ProtocolFeeRate()) >= minimumUserOutput {
 		t.Fatalf("one-less output %d still meets owner minimum %d", oneLess, minimumUserOutput)
 	}
 
@@ -239,14 +239,14 @@ func assertInvariantMinimumOutput(t *testing.T, order *Order, fillInput, now int
 		t.Fatalf("ApplyFill(%d, %d) at independent minimum error = %v", fillInput, gotRouterOutput, err)
 	}
 
-	feeDelta := accepted.ExecutionFee() - before.ExecutionFee()
-	if gotRouterOutput-feeDelta < minimumUserOutput {
-		t.Fatalf("minimum output %d minus incremental fee %d = %d, below owner minimum %d", gotRouterOutput, feeDelta, gotRouterOutput-feeDelta, minimumUserOutput)
+	protocolFeeDelta := accepted.ProtocolFee() - before.ProtocolFee()
+	if gotRouterOutput-protocolFeeDelta < minimumUserOutput {
+		t.Fatalf("minimum output %d minus incremental protocol fee %d = %d, below owner minimum %d", gotRouterOutput, protocolFeeDelta, gotRouterOutput-protocolFeeDelta, minimumUserOutput)
 	}
 
 	if accepted.GrossOutput() != before.GrossOutput()+gotRouterOutput ||
-		accepted.ExecutionFee() != orderInvariantFee(accepted.GrossOutput(), order.ExecutionFeeBps()) {
-		t.Fatalf("accepted minimum output accounting = (gross %d, fee %d), want cumulative gross %d and its independent fee", accepted.GrossOutput(), accepted.ExecutionFee(), before.GrossOutput()+gotRouterOutput)
+		accepted.ProtocolFee() != orderInvariantProtocolFee(accepted.GrossOutput(), order.ProtocolFeeRate()) {
+		t.Fatalf("accepted minimum output accounting = (gross %d, protocol fee %d), want cumulative gross %d and its independent protocol fee", accepted.GrossOutput(), accepted.ProtocolFee(), before.GrossOutput()+gotRouterOutput)
 	}
 }
 
@@ -257,18 +257,18 @@ func orderInvariantMinimumUserOutput(makingAmount, takingAmount, slippageBps, fi
 	return (numerator + denominator - 1) / denominator
 }
 
-func orderInvariantFee(grossOutput, feeBps int64) int64 {
-	return grossOutput * feeBps / BpsDenominator
+func orderInvariantProtocolFee(grossOutput, protocolFeeRate int64) int64 {
+	return grossOutput * protocolFeeRate / BpsDenominator
 }
 
-func orderInvariantOwnerNet(priorGross, priorFee, routerOutput, feeBps int64) int64 {
-	newFee := orderInvariantFee(priorGross+routerOutput, feeBps)
-	return routerOutput - (newFee - priorFee)
+func orderInvariantOwnerNet(priorGross, priorProtocolFee, routerOutput, protocolFeeRate int64) int64 {
+	newProtocolFee := orderInvariantProtocolFee(priorGross+routerOutput, protocolFeeRate)
+	return routerOutput - (newProtocolFee - priorProtocolFee)
 }
 
-func orderInvariantBruteMinimumOutput(priorGross, priorFee, feeBps, minimumUserOutput int64) int64 {
+func orderInvariantBruteMinimumOutput(priorGross, priorProtocolFee, protocolFeeRate, minimumUserOutput int64) int64 {
 	for routerOutput := int64(1); routerOutput <= 1_000; routerOutput++ {
-		if orderInvariantOwnerNet(priorGross, priorFee, routerOutput, feeBps) >= minimumUserOutput {
+		if orderInvariantOwnerNet(priorGross, priorProtocolFee, routerOutput, protocolFeeRate) >= minimumUserOutput {
 			return routerOutput
 		}
 	}

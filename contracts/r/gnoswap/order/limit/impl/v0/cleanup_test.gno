@@ -11,23 +11,23 @@ import (
 
 func TestCleanupExpiredOrdersCursorOrderingAndBatchBounds(cur realm, t *testing.T) {
 	tests := []struct {
-		name            string
-		startAfter      uint64
-		maxOrders       int
-		maxCleanupBatch int64
-		expectedCursor  uint64
+		name                string
+		startAfter          uint64
+		maxOrders           int
+		maxCleanupBatchSize int64
+		expectedCursor      uint64
 	}{
-		{name: "caller limit bounds first page", startAfter: 0, maxOrders: 1, maxCleanupBatch: 2, expectedCursor: 2},
-		{name: "configured batch bounds first page", startAfter: 0, maxOrders: 3, maxCleanupBatch: 1, expectedCursor: 2},
-		{name: "middle page starts after cursor", startAfter: 2, maxOrders: 1, maxCleanupBatch: 2, expectedCursor: 7},
-		{name: "last pending order exhausts scan", startAfter: 7, maxOrders: 1, maxCleanupBatch: 2, expectedCursor: 0},
-		{name: "cursor after all orders", startAfter: 10, maxOrders: 1, maxCleanupBatch: 2, expectedCursor: 0},
+		{name: "caller limit bounds first page", startAfter: 0, maxOrders: 1, maxCleanupBatchSize: 2, expectedCursor: 2},
+		{name: "configured batch bounds first page", startAfter: 0, maxOrders: 3, maxCleanupBatchSize: 1, expectedCursor: 2},
+		{name: "middle page starts after cursor", startAfter: 2, maxOrders: 1, maxCleanupBatchSize: 2, expectedCursor: 7},
+		{name: "last pending order exhausts scan", startAfter: 7, maxOrders: 1, maxCleanupBatchSize: 2, expectedCursor: 0},
+		{name: "cursor after all orders", startAfter: 10, maxOrders: 1, maxCleanupBatchSize: 2, expectedCursor: 0},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			orderStore := newInitializedLimitOrderStore(cur)
-			orderStore.GetConfig().SetMaxCleanupBatch(tt.maxCleanupBatch)
+			orderStore.GetConfig().SetMaxCleanupBatchSize(tt.maxCleanupBatchSize)
 
 			owner := testutils.TestAddress("limit-cleanup-owner")
 			for _, id := range []uint64{10, 2, 7} {

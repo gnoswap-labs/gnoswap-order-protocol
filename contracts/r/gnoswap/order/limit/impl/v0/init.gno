@@ -43,10 +43,10 @@ func initStoreData(_ int, rlm realm, s plimit.ILimitOrderStore) error {
 
 	if !s.HasConfig() {
 		config := plimit.NewConfig(
-			defaultExecutionFeeBps,
+			defaultProtocolFeeRate,
 			defaultMinOrderDuration,
 			defaultMaxOrderDuration,
-			defaultMaxCleanupBatch,
+			defaultMaxCleanupBatchSize,
 		)
 		if err := s.SetConfig(0, rlm, config); err != nil {
 			return err

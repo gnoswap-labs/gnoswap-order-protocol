@@ -14,13 +14,13 @@ import (
 
 // collectProtocolFee follows DCA's policy: keep fees pending while collection
 // is halted or rejected, and retry on the next fill with the same output token.
-// It also runs for zero-fee fills so they can forward earlier pending fees.
+// It also runs for zero-protocol-fee fills so they can forward earlier pending fees.
 // It returns the amount forwarded and the amount left pending.
-func (l *limitOrderImpl) collectProtocolFee(_ int, rlm realm, tokenPath string, fee int64) (int64, int64) {
+func (l *limitOrderImpl) collectProtocolFee(_ int, rlm realm, tokenPath string, protocolFee int64) (int64, int64) {
 	pendingProtocolFees := l.store.GetPendingProtocolFees()
 	pendingAmount := getPendingProtocolFeeAmount(pendingProtocolFees, tokenPath)
 
-	totalAmount := gnsmath.SafeAddInt64(pendingAmount, fee)
+	totalAmount := gnsmath.SafeAddInt64(pendingAmount, protocolFee)
 	if totalAmount <= 0 {
 		return 0, 0
 	}

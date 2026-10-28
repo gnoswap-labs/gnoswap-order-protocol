@@ -12,20 +12,21 @@ func TestNewOrderRejectsInvalidDomainTerms(t *testing.T) {
 		makingAmount    int64
 		takingAmount    int64
 		slippageBps     int64
-		executionFeeBps int64
+		protocolFeeRate int64
 		expectedError   error
 	}{
 		{name: "nonpositive making amount", makingAmount: 0, takingAmount: 1, expectedError: ErrInvalidMakingAmount},
 		{name: "nonpositive taking amount", makingAmount: 1, takingAmount: 0, expectedError: ErrInvalidTakingAmount},
 		{name: "negative slippage", makingAmount: 1, takingAmount: 1, slippageBps: -1, expectedError: ErrInvalidSlippage},
 		{name: "excessive slippage", makingAmount: 1, takingAmount: 1, slippageBps: MaxSlippageBps + 1, expectedError: ErrInvalidSlippage},
-		{name: "negative fee", makingAmount: 1, takingAmount: 1, executionFeeBps: -1, expectedError: ErrInvalidFeeBps},
-		{name: "fee reaches denominator", makingAmount: 1, takingAmount: 1, executionFeeBps: BpsDenominator, expectedError: ErrInvalidFeeBps},
+		{name: "negative protocol fee rate", makingAmount: 1, takingAmount: 1, protocolFeeRate: -1, expectedError: ErrInvalidProtocolFeeRate},
+		{name: "protocol fee rate above maximum", makingAmount: 1, takingAmount: 1, protocolFeeRate: MaxProtocolFeeRate + 1, expectedError: ErrInvalidProtocolFeeRate},
+		{name: "protocol fee rate reaches denominator", makingAmount: 1, takingAmount: 1, protocolFeeRate: BpsDenominator, expectedError: ErrInvalidProtocolFeeRate},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			order, err := NewOrder(1, address("g1owner"), "in", "out", tt.makingAmount, tt.takingAmount, tt.slippageBps, tt.executionFeeBps, 100, 200)
+			order, err := NewOrder(1, address("g1owner"), "in", "out", tt.makingAmount, tt.takingAmount, tt.slippageBps, tt.protocolFeeRate, 100, 200)
 			if !errors.Is(err, tt.expectedError) {
 				t.Fatalf("NewOrder() error = %v, want %v", err, tt.expectedError)
 			}
@@ -34,6 +35,17 @@ func TestNewOrderRejectsInvalidDomainTerms(t *testing.T) {
 				t.Fatalf("NewOrder() returned an order with invalid terms")
 			}
 		})
+	}
+}
+
+func TestNewOrderAcceptsMaximumProtocolFeeRate(t *testing.T) {
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 1, 1, 0, MaxProtocolFeeRate, 100, 200)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	if order.ProtocolFeeRate() != MaxProtocolFeeRate {
+		t.Fatalf("ProtocolFeeRate() = %d, want %d", order.ProtocolFeeRate(), MaxProtocolFeeRate)
 	}
 }
 
@@ -193,23 +205,23 @@ func TestRefundConservesPrincipalAfterSplitFills(t *testing.T) {
 	}
 }
 
-func TestCumulativeExecutionFeeAcrossSplitFills(t *testing.T) {
+func TestCumulativeProtocolFeeAcrossSplitFills(t *testing.T) {
 	order := newModelTestOrder(t, 20, 1, 0)
 
 	if err := order.ApplyFill(10, 100, 101); err != nil {
 		t.Fatalf("first ApplyFill() error = %v", err)
 	}
 
-	if order.ExecutionFee() != 0 {
-		t.Fatalf("first cumulative fee = %d, want 0", order.ExecutionFee())
+	if order.ProtocolFee() != 0 {
+		t.Fatalf("first cumulative protocol fee = %d, want 0", order.ProtocolFee())
 	}
 
 	if err := order.ApplyFill(10, 100, 102); err != nil {
 		t.Fatalf("second ApplyFill() error = %v", err)
 	}
 
-	if order.FilledInput() != 20 || order.GrossOutput() != 200 || order.ExecutionFee() != 1 {
-		t.Fatalf("accounting = (filled %d, gross %d, fee %d), want (20, 200, 1)", order.FilledInput(), order.GrossOutput(), order.ExecutionFee())
+	if order.FilledInput() != 20 || order.GrossOutput() != 200 || order.ProtocolFee() != 1 {
+		t.Fatalf("accounting = (filled %d, gross %d, protocol fee %d), want (20, 200, 1)", order.FilledInput(), order.GrossOutput(), order.ProtocolFee())
 	}
 
 	if order.RemainingInput() != 0 {
@@ -217,7 +229,7 @@ func TestCumulativeExecutionFeeAcrossSplitFills(t *testing.T) {
 	}
 }
 
-func TestGetMinimumOutputIncludesIncrementalFee(t *testing.T) {
+func TestGetMinimumOutputIncludesIncrementalProtocolFee(t *testing.T) {
 	order := newModelTestOrder(t, 1_000, 1_000, 100)
 
 	minimumUserOutput, err := order.MinimumUserOutput(500)
@@ -242,11 +254,11 @@ func TestGetMinimumOutputIncludesIncrementalFee(t *testing.T) {
 		t.Fatalf("first ApplyFill() error = %v", err)
 	}
 
-	if firstMinimum-(order.ExecutionFee()) != minimumUserOutput {
-		t.Fatalf("first user output = %d, want %d", firstMinimum-order.ExecutionFee(), minimumUserOutput)
+	if firstMinimum-order.ProtocolFee() != minimumUserOutput {
+		t.Fatalf("first user output = %d, want %d", firstMinimum-order.ProtocolFee(), minimumUserOutput)
 	}
 
-	feeBefore := order.ExecutionFee()
+	protocolFeeBefore := order.ProtocolFee()
 
 	secondMinimum, err := order.GetMinimumOutput(500)
 	if err != nil {
@@ -261,13 +273,13 @@ func TestGetMinimumOutputIncludesIncrementalFee(t *testing.T) {
 		t.Fatalf("second ApplyFill() error = %v", err)
 	}
 
-	incrementalFee := order.ExecutionFee() - feeBefore
-	if secondMinimum-incrementalFee != minimumUserOutput {
-		t.Fatalf("second user output = %d, want %d", secondMinimum-incrementalFee, minimumUserOutput)
+	incrementalProtocolFee := order.ProtocolFee() - protocolFeeBefore
+	if secondMinimum-incrementalProtocolFee != minimumUserOutput {
+		t.Fatalf("second user output = %d, want %d", secondMinimum-incrementalProtocolFee, minimumUserOutput)
 	}
 
-	if order.GrossOutput() != 994 || order.ExecutionFee() != 4 {
-		t.Fatalf("cumulative gross/fee = (%d, %d), want (994, 4)", order.GrossOutput(), order.ExecutionFee())
+	if order.GrossOutput() != 994 || order.ProtocolFee() != 4 {
+		t.Fatalf("cumulative gross/protocol fee = (%d, %d), want (994, 4)", order.GrossOutput(), order.ProtocolFee())
 	}
 }
 
@@ -415,11 +427,11 @@ func TestOrderCloneAccountingIsIsolated(t *testing.T) {
 		t.Fatalf("clone RefundInput() = %d, want 15", refund)
 	}
 
-	if clone.FilledInput() != 5 || clone.RefundedInput() != 15 || clone.RemainingInput() != 0 || clone.GrossOutput() != 200 || clone.ExecutionFee() != 1 {
-		t.Fatalf("clone accounting = (filled %d, refunded %d, remaining %d, gross %d, fee %d), want (5, 15, 0, 200, 1)", clone.FilledInput(), clone.RefundedInput(), clone.RemainingInput(), clone.GrossOutput(), clone.ExecutionFee())
+	if clone.FilledInput() != 5 || clone.RefundedInput() != 15 || clone.RemainingInput() != 0 || clone.GrossOutput() != 200 || clone.ProtocolFee() != 1 {
+		t.Fatalf("clone accounting = (filled %d, refunded %d, remaining %d, gross %d, protocol fee %d), want (5, 15, 0, 200, 1)", clone.FilledInput(), clone.RefundedInput(), clone.RemainingInput(), clone.GrossOutput(), clone.ProtocolFee())
 	}
 
-	if order.FilledInput() != 0 || order.RefundedInput() != 0 || order.RemainingInput() != 20 || order.GrossOutput() != 0 || order.ExecutionFee() != 0 {
+	if order.FilledInput() != 0 || order.RefundedInput() != 0 || order.RemainingInput() != 20 || order.GrossOutput() != 0 || order.ProtocolFee() != 0 {
 		t.Fatalf("original accounting changed after clone mutation")
 	}
 }
@@ -459,11 +471,11 @@ func assertOrderAccounting(t *testing.T, order, before *Order) {
 
 	if order.ID() != before.ID() || order.Owner() != before.Owner() || order.TokenIn() != before.TokenIn() || order.TokenOut() != before.TokenOut() ||
 		order.MakingAmount() != before.MakingAmount() || order.TakingAmount() != before.TakingAmount() || order.SlippageBps() != before.SlippageBps() ||
-		order.ExecutionFeeBps() != before.ExecutionFeeBps() || order.CreatedAt() != before.CreatedAt() || order.ExpiresAt() != before.ExpiresAt() {
+		order.ProtocolFeeRate() != before.ProtocolFeeRate() || order.CreatedAt() != before.CreatedAt() || order.ExpiresAt() != before.ExpiresAt() {
 		t.Fatalf("immutable order terms changed")
 	}
 
-	if order.FilledInput() != before.FilledInput() || order.RefundedInput() != before.RefundedInput() || order.RemainingInput() != before.RemainingInput() || order.GrossOutput() != before.GrossOutput() || order.ExecutionFee() != before.ExecutionFee() {
-		t.Fatalf("accounting changed: got (filled %d, refunded %d, remaining %d, gross %d, fee %d), want (filled %d, refunded %d, remaining %d, gross %d, fee %d)", order.FilledInput(), order.RefundedInput(), order.RemainingInput(), order.GrossOutput(), order.ExecutionFee(), before.FilledInput(), before.RefundedInput(), before.RemainingInput(), before.GrossOutput(), before.ExecutionFee())
+	if order.FilledInput() != before.FilledInput() || order.RefundedInput() != before.RefundedInput() || order.RemainingInput() != before.RemainingInput() || order.GrossOutput() != before.GrossOutput() || order.ProtocolFee() != before.ProtocolFee() {
+		t.Fatalf("accounting changed: got (filled %d, refunded %d, remaining %d, gross %d, protocol fee %d), want (filled %d, refunded %d, remaining %d, gross %d, protocol fee %d)", order.FilledInput(), order.RefundedInput(), order.RemainingInput(), order.GrossOutput(), order.ProtocolFee(), before.FilledInput(), before.RefundedInput(), before.RemainingInput(), before.GrossOutput(), before.ProtocolFee())
 	}
 }

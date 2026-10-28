@@ -32,7 +32,7 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 		return nil, plimit.ErrAmountOverflow
 	}
 
-	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, l.store.GetConfig().ExecutionFeeBps(), now, expiresAt)
+	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, l.store.GetConfig().ProtocolFeeRate(), now, expiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderI
 		return 0, 0
 	}
 
-	limit := int(l.store.GetConfig().MaxCleanupBatch())
+	limit := int(l.store.GetConfig().MaxCleanupBatchSize())
 	if maxOrders < limit {
 		limit = maxOrders
 	}

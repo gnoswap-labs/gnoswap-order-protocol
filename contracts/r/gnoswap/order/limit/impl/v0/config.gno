@@ -4,26 +4,26 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
-// SetExecutionFeeBps changes the rate snapshotted by future orders only.
-func (l *limitOrderImpl) SetExecutionFeeBps(_ int, rlm realm, executionFeeBps int64) {
+// SetProtocolFeeRate changes the rate snapshotted by future orders only.
+// Admin or governance only.
+func (l *limitOrderImpl) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {
 	prev := l.assertIsAdminCall(0, rlm)
 
-	if executionFeeBps < 0 || executionFeeBps > maxExecutionFeeBps {
-		panic(makeErrorWithDetails(errInvalidConfig, "executionFeeBps must be in [0, 50]").Error())
+	config := l.store.GetConfig()
+
+	previousProtocolFeeRate := config.ProtocolFeeRate()
+	if err := config.SetProtocolFeeRate(protocolFeeRate); err != nil {
+		panic(makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error()).Error())
 	}
 
-	config := l.store.GetConfig()
-	old := config.ExecutionFeeBps()
-	config.SetExecutionFeeBps(executionFeeBps)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "executionFeeBps", utils.FormatInt(old), utils.FormatInt(executionFeeBps))
+	emitProtocolFeeRateChanged(prev.Address(), prev.PkgPath(), previousProtocolFeeRate, protocolFeeRate)
 }
 
-// SetOrderDeadlines keeps new orders within the five-minute/30-day envelope.
+// SetOrderDeadlines sets the positive duration range accepted for new orders.
 func (l *limitOrderImpl) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {
 	prev := l.assertIsAdminCall(0, rlm)
 
-	if minDuration < minOrderDuration || maxDuration > maxOrderDuration || minDuration > maxDuration {
+	if minDuration <= 0 || maxDuration < minDuration {
 		panic(makeErrorWithDetails(errInvalidConfig, "invalid order duration range").Error())
 	}
 
@@ -36,17 +36,17 @@ func (l *limitOrderImpl) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDur
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxOrderDuration", utils.FormatInt(oldMax), utils.FormatInt(maxDuration))
 }
 
-// SetMaxCleanupBatch bounds examined records, not just successful refunds.
-func (l *limitOrderImpl) SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64) {
+// SetMaxCleanupBatchSize bounds examined records, not just successful refunds.
+func (l *limitOrderImpl) SetMaxCleanupBatchSize(_ int, rlm realm, maxCleanupBatchSize int64) {
 	prev := l.assertIsAdminCall(0, rlm)
 
-	if maxOrders < 1 || maxOrders > maxCleanupBatch {
-		panic(makeErrorWithDetails(errInvalidConfig, "maxCleanupBatch must be in [1, "+utils.FormatInt(maxCleanupBatch)+"]").Error())
+	if maxCleanupBatchSize < 1 || maxCleanupBatchSize > maxCleanupBatchSizeLimit {
+		panic(makeErrorWithDetails(errInvalidConfig, "maxCleanupBatchSize must be in [1, "+utils.FormatInt(maxCleanupBatchSizeLimit)+"]").Error())
 	}
 
 	config := l.store.GetConfig()
-	old := config.MaxCleanupBatch()
-	config.SetMaxCleanupBatch(maxOrders)
+	old := config.MaxCleanupBatchSize()
+	config.SetMaxCleanupBatchSize(maxCleanupBatchSize)
 
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxCleanupBatch", utils.FormatInt(old), utils.FormatInt(maxOrders))
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxCleanupBatchSize", utils.FormatInt(old), utils.FormatInt(maxCleanupBatchSize))
 }

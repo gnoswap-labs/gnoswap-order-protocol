@@ -5,37 +5,39 @@ import (
 	"testing"
 )
 
-func TestCumulativeExecutionFeeRoundingAndBounds(t *testing.T) {
+func TestCumulativeProtocolFeeRoundingAndBounds(t *testing.T) {
 	tests := []struct {
 		name            string
 		grossOutput     int64
-		executionFeeBps int64
+		protocolFeeRate int64
 		expected        int64
 		expectedError   error
 	}{
-		{name: "zero gross", grossOutput: 0, executionFeeBps: 50, expected: 0},
-		{name: "rounds down", grossOutput: 199, executionFeeBps: 50, expected: 0},
-		{name: "reaches one fee unit", grossOutput: 200, executionFeeBps: 50, expected: 1},
-		{name: "maximum transfer amount", grossOutput: math.MaxInt64, executionFeeBps: 50, expected: 46_116_860_184_273_879},
-		{name: "negative gross", grossOutput: -1, executionFeeBps: 50, expectedError: ErrInsufficientOutput},
-		{name: "negative fee", grossOutput: 1, executionFeeBps: -1, expectedError: ErrInvalidFeeBps},
-		{name: "fee reaches denominator", grossOutput: 1, executionFeeBps: BpsDenominator, expectedError: ErrInvalidFeeBps},
+		{name: "zero gross", grossOutput: 0, protocolFeeRate: 50, expected: 0},
+		{name: "rounds down", grossOutput: 199, protocolFeeRate: 50, expected: 0},
+		{name: "reaches one protocol fee unit", grossOutput: 200, protocolFeeRate: 50, expected: 1},
+		{name: "maximum transfer amount", grossOutput: math.MaxInt64, protocolFeeRate: 50, expected: 46_116_860_184_273_879},
+		{name: "maximum protocol fee rate", grossOutput: 1_000, protocolFeeRate: MaxProtocolFeeRate, expected: 100},
+		{name: "negative gross", grossOutput: -1, protocolFeeRate: 50, expectedError: ErrInsufficientOutput},
+		{name: "negative protocol fee rate", grossOutput: 1, protocolFeeRate: -1, expectedError: ErrInvalidProtocolFeeRate},
+		{name: "protocol fee rate above maximum", grossOutput: 1, protocolFeeRate: MaxProtocolFeeRate + 1, expectedError: ErrInvalidProtocolFeeRate},
+		{name: "protocol fee rate reaches denominator", grossOutput: 1, protocolFeeRate: BpsDenominator, expectedError: ErrInvalidProtocolFeeRate},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fee, err := CumulativeExecutionFee(tt.grossOutput, tt.executionFeeBps)
+			protocolFee, err := CumulativeProtocolFee(tt.grossOutput, tt.protocolFeeRate)
 			if tt.expectedError != nil {
 				assertModelError(t, err, tt.expectedError)
 				return
 			}
 
 			if err != nil {
-				t.Fatalf("CumulativeExecutionFee() error = %v", err)
+				t.Fatalf("CumulativeProtocolFee() error = %v", err)
 			}
 
-			if fee != tt.expected {
-				t.Fatalf("CumulativeExecutionFee(%d, %d) = %d, want %d", tt.grossOutput, tt.executionFeeBps, fee, tt.expected)
+			if protocolFee != tt.expected {
+				t.Fatalf("CumulativeProtocolFee(%d, %d) = %d, want %d", tt.grossOutput, tt.protocolFeeRate, protocolFee, tt.expected)
 			}
 		})
 	}
