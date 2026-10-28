@@ -3,7 +3,7 @@
 //
 // Files:
 //   - order.gno: CreateOrder, CancelOrder, Claim
-//   - execute.gno: ExecuteGroup, the router swap, and the fee deduction
+//   - execute.gno: ExecuteGroup, the router swap, and the protocol fee deduction
 //   - protocol_fee.gno: SetProtocolFeeRate and forwarding to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
 //   - claim_group_orders.gno: ClaimGroupOrders
@@ -16,10 +16,8 @@
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
 //
-// Keepers earn the execution fee of each execution, a share of its swap
-// output, and storage deposits:
-// each order stores one execution log per round at creation, paid by its
-// owner. Claim and ClaimGroupOrders release the order's logs of executed
-// rounds and delete finished orders, which refunds the freed deposit to the
-// transaction signer.
+// Keepers earn storage deposits: each order stores one execution log per
+// three rounds at creation, paid by its owner. Claim and ClaimGroupOrders
+// release the order's logs whose rounds all executed and delete finished
+// orders, which refunds the freed deposit to the transaction signer.
 package impl

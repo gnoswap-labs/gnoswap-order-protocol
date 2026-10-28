@@ -1,8 +1,7 @@
 package dca
 
 // BasisPointDenominator is 100% in basis points, the denominator of every
-// rate in basis points: protocolFeeRate, executionFeeRate,
-// and minExecutionGapRate.
+// rate in basis points: protocolFeeRate and minExecutionGapRate.
 const BasisPointDenominator int64 = 10_000
 
 // MaxProtocolFeeRate is the largest protocol fee rate, in basis points (100%).
@@ -10,7 +9,6 @@ const MaxProtocolFeeRate = BasisPointDenominator
 
 // Config holds governance-controlled DCA parameters.
 type Config struct {
-	executionFeeRate      int64 // paid to the executor per round, bps of the swap output
 	minAmountPerExecution int64 // minimum input per execution
 	maxExecutionCount     int64 // maximum executions per order
 
@@ -28,7 +26,6 @@ type Config struct {
 // ascending. The slice is copied. Fees and the execution gap start disabled.
 func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
 	return &Config{
-		executionFeeRate:      0,
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
@@ -41,7 +38,6 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 // Clone returns a deep copy of the config.
 func (c *Config) Clone() *Config {
 	return &Config{
-		executionFeeRate:      c.executionFeeRate,
 		minAmountPerExecution: c.minAmountPerExecution,
 		maxExecutionCount:     c.maxExecutionCount,
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
@@ -56,9 +52,6 @@ func (c *Config) SetMinAmountPerExecution(v int64) { c.minAmountPerExecution = v
 
 func (c *Config) MaxExecutionCount() int64     { return c.maxExecutionCount }
 func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
-
-func (c *Config) ExecutionFeeRate() int64     { return c.executionFeeRate }
-func (c *Config) SetExecutionFeeRate(v int64) { c.executionFeeRate = v }
 
 func (c *Config) MinExecutionGapRate() int64     { return c.minExecutionGapRate }
 func (c *Config) SetMinExecutionGapRate(v int64) { c.minExecutionGapRate = v }

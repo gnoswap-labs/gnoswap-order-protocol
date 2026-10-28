@@ -5,27 +5,6 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 )
 
-// SetExecutionFeeRate sets the fee paid to the executor of each execution,
-// in basis points of the swap output, like the router's swap fee.
-// Admin or governance only. The fee is global: it applies from the next
-// execution to every order, bounded by maxExecutionFeeRate.
-func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
-	prev := d.assertIsAdminCall(0, rlm)
-
-	if executionFeeRate < 0 || executionFeeRate > maxExecutionFeeRate {
-		panic(makeErrorWithDetails(
-			errInvalidConfig,
-			ufmt.Sprintf("executionFeeRate(%d) must be in [0, %d]", executionFeeRate, maxExecutionFeeRate),
-		).Error())
-	}
-
-	config := d.store.GetConfig()
-	previousExecutionFeeRate := config.ExecutionFeeRate()
-	config.SetExecutionFeeRate(executionFeeRate)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "executionFeeRate", previousExecutionFeeRate, executionFeeRate)
-}
-
 // SetOrderLimits sets the minimum input per execution
 // and the maximum executions per order.
 // Existing orders are unaffected. Admin or governance only.
@@ -50,7 +29,7 @@ func (d *dcaOrderImpl) SetOrderLimits(_ int, rlm realm, minAmountPerExecution in
 	previousMinAmountPerExecution := config.MinAmountPerExecution()
 	previousMaxExecutionCount := config.MaxExecutionCount()
 	config.SetMinAmountPerExecution(minAmountPerExecution)
-	config.SetMaxTotalExecutions(maxTotalExecutions)
+	config.SetMaxExecutionCount(maxExecutionCount)
 
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minAmountPerExecution", previousMinAmountPerExecution, minAmountPerExecution)
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxExecutionCount", previousMaxExecutionCount, maxExecutionCount)
@@ -112,9 +91,9 @@ func (d *dcaOrderImpl) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapR
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minExecutionGapRate", previousMinExecutionGapRate, minExecutionGapRate)
 }
 
-// SetMaxSettleBatch caps the orders one SettleGroup call examines.
+// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
 // Admin or governance only.
-func (d *dcaOrderImpl) SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64) {
+func (d *dcaOrderImpl) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
 	if maxClaimBatchSize <= 0 || maxClaimBatchSize > maxClaimBatchSizeLimit {

@@ -43,8 +43,8 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote, and deducts the execution fee,
-	// paid to the caller, and the protocol fee from the swap output.
+	// on the pool with the best quote, and deducts the protocol fee
+	// from the output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
 	// If the group orderAmount changed before execution,
@@ -65,9 +65,6 @@ type IDCAOrderAdmin interface {
 	// SetExecutionFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
 	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
-	// SetExecutionFeeRate sets the executor's fee,
-	// in basis points of an execution's swap output.
-	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
 
 	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
 	// orders may use; existing orders keep their interval.

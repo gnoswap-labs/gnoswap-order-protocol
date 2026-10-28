@@ -6,8 +6,8 @@ package dca
 //
 // The caller must first approve Address()
 // for amountPerExecution*executionCount.
-// Fees are global and admin-set (see GetConfig): the execution and protocol
-// fees in effect apply to every round's swap output.
+// The protocol fee is global and admin-set (see GetConfig): the rate in
+// effect applies to every round's swap output.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
 // share one group and execute together. Each round trades on the pair's best pool,
 // chosen at execution time (see GetExecutionQuote).
@@ -57,10 +57,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // ExecuteGroup runs the next round of a group once it is due.
 // Anyone may call it.
 // It returns the round input and the output credited to the orders,
-// after the router fee, the execution fee, and the protocol fee.
-// The whole round input is swapped; the caller receives executionFeeRate of
-// the swap output, in outputToken, and the protocol fee is protocolFeeRate of
-// the same output. See GetExecutionQuote for both fees.
+// after the router fee and the protocol fee.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
@@ -112,14 +109,6 @@ func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
 // Admin or governance only.
 func SetSlotStep(cur realm, interval int64, slotStep int64) {
 	getImplementation().SetSlotStep(0, cur, interval, slotStep)
-}
-
-// SetExecutionFeeRate sets the fee paid to the executor of each execution,
-// in basis points of the swap output (0 to 1000, the router's swap fee
-// bound; 15 at deployment, the router's default).
-// Admin or governance only.
-func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
-	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
 // SetOrderLimits sets the minimum input per execution

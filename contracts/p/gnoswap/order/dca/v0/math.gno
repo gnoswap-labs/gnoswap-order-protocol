@@ -103,22 +103,6 @@ func CalculateNextExecutionTimestampWithGap(scheduledTimestamp int64, currentTim
 	return NextExecutionAfter(scheduledAt, after, interval)
 }
 
-// CalculateExecutionFeeAmount returns
-// floor(swapAmountOut * executionFeeRate / BasisPointDenominator),
-// the executor's share of an execution's swap output, in output-token units,
-// taken after the swap like the router's swap fee.
-func CalculateExecutionFeeAmount(swapAmountOut int64, executionFeeRate int64) (int64, error) {
-	if swapAmountOut < 0 || executionFeeRate < 0 {
-		return 0, ErrInvalidInput
-	}
-
-	return toInt64(u256.MulDiv(
-		u256.NewUint(uint64(swapAmountOut)),
-		u256.NewUint(uint64(executionFeeRate)),
-		u256.NewUint(uint64(BasisPointDenominator)),
-	))
-}
-
 // ScaleAmountOutMin rescales a keeper's output floor,
 // quoted for expectedAmountIn, to the amountIn actually sold.
 // The quoted minimum price is kept, rounding up.

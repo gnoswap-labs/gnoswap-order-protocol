@@ -228,11 +228,9 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	executionFeeRate := config.ExecutionFeeRate()
 	protocolFeeRate := config.ProtocolFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
-	expectedExecutionFeeAmount := int64(0)
 	expectedProtocolFeeAmount := int64(0)
 	candidateNodes := []*json.Node{}
 
@@ -243,11 +241,6 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		if selectedPool != nil {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
 			selectedPoolPath = selectedPool.poolPath
-
-			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
-			if err != nil {
-				panic(err.Error())
-			}
 
 			expectedProtocolFeeAmount, err = pdca.CalculateProtocolFeeAmount(expectedAmountOut, protocolFeeRate)
 			if err != nil {
@@ -271,19 +264,17 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                    json.StringNode("", group.ID()),
-		"inputToken":                 json.StringNode("", group.InputToken()),
-		"outputToken":                json.StringNode("", group.OutputToken()),
-		"amountIn":                   intNode(amountIn),
-		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":               json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":          intNode(expectedAmountOut),
-		"executionFeeRate":           intNode(executionFeeRate),
-		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
-		"protocolFeeRate":            intNode(protocolFeeRate),
-		"expectedProtocolFeeAmount":  intNode(expectedProtocolFeeAmount),
-		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount - expectedProtocolFeeAmount),
-		"candidates":                 json.ArrayNode("", candidateNodes),
+		"groupId":                   json.StringNode("", group.ID()),
+		"inputToken":                json.StringNode("", group.InputToken()),
+		"outputToken":               json.StringNode("", group.OutputToken()),
+		"amountIn":                  intNode(amountIn),
+		"executable":                json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
+		"selectedPool":              json.StringNode("", selectedPoolPath),
+		"expectedAmountOut":         intNode(expectedAmountOut),
+		"protocolFeeRate":           intNode(protocolFeeRate),
+		"expectedProtocolFeeAmount": intNode(expectedProtocolFeeAmount),
+		"expectedOrderAmountOut":    intNode(expectedAmountOut - expectedProtocolFeeAmount),
+		"candidates":                json.ArrayNode("", candidateNodes),
 	})
 }
 
