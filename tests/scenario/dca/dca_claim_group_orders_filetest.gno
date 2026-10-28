@@ -81,8 +81,9 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
-	println("[SCENARIO] 1. Page 1 claims the first two orders and releases the executed log")
-	eq(2, len(executionLogs(groupID)))
+	println("[SCENARIO] 1. Page 1 claims the first two orders and releases their logs of round 1")
+	eq(int64(2), logCount(id1))
+	eq(int64(2), logCount(id2))
 	expectOwed(id1, owners)
 	expectOwed(id2, owners)
 	claimedOrderCount, cursor := claimPage(cur, 0, 2)
@@ -90,8 +91,9 @@ func main(cur realm) {
 	eq(id2, cursor)
 	eq(int64(0), dca.GetClaimableAmount(id1))
 	eq(int64(0), dca.GetClaimableAmount(id2))
-	eq(1, len(executionLogs(groupID)))
-	eq(uint64(2), executionLogs(groupID)[0].Round())
+	eq(int64(1), logCount(id1))
+	eq(int64(1), logCount(id2))
+	eq(int64(2), logCount(id4)) // not on the page yet
 
 	println("[SCENARIO] 2. Between pages: carol cancels, dave joins")
 	testing.SetRealm(carolRealm)
@@ -107,13 +109,15 @@ func main(cur realm) {
 	claimedOrderCount, cursor = claimPage(cur, cursor, 2)
 	eq(2, claimedOrderCount)
 	eq(id5, cursor)
+	eq(int64(1), logCount(id4))
+	eq(int64(1), logCount(id5))
 
 	println("[SCENARIO] 4. Dave joined after round 1, so the last page pays and releases nothing")
 	claimedOrderCount, cursor = claimPage(cur, cursor, 2)
 	eq(0, claimedOrderCount)
 	eq(uint64(0), cursor)
 	assertBalances()
-	eq(2, len(executionLogs(groupID))) // dave allocated round 3
+	eq(int64(2), logCount(id6)) // rounds 2 and 3, neither executed
 
 	println("[SCENARIO] 5. Claimed orders have nothing left to claim or release")
 	testing.SetRealm(aliceRealm)
@@ -146,7 +150,7 @@ func main(cur realm) {
 		ok(!orderExists(id), "finished orders are deleted")
 	}
 	ok(orderExists(id6), "dave's order is still running")
-	eq(1, len(executionLogs(groupID))) // round 2 log released, round 3 left
+	eq(int64(1), logCount(id6)) // round 2 log released, round 3 left
 	eq("6", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 7. Paid output never exceeds what the rounds received")
@@ -264,14 +268,14 @@ func orderExists(orderID uint64) bool {
 	return err == nil
 }
 
-// executionLogs returns a group's unreleased execution logs.
-func executionLogs(groupID string) []*pdca.ExecutionLog {
-	logs, err := dca.GetExecutionLogs(groupID, 100)
+// logCount returns the number of an order's unreleased execution logs.
+func logCount(orderID uint64) int64 {
+	order, err := dca.GetOrder(orderID)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	return logs
+	return order.ExecutionLogCount()
 }
 
 func setupPoolAndLiquidity(cur realm) {
@@ -302,7 +306,7 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
-// [SCENARIO] 1. Page 1 claims the first two orders and releases the executed log
+// [SCENARIO] 1. Page 1 claims the first two orders and releases their logs of round 1
 // [SCENARIO] 2. Between pages: carol cancels, dave joins
 // [SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating
 // [SCENARIO] 4. Dave joined after round 1, so the last page pays and releases nothing
