@@ -23,7 +23,6 @@ func runUnauthorizedScenario(_ context.Context, h *scenarioHarness) (map[string]
 		makingAmount: 1_000_000,
 		takingAmount: 700_000,
 		slippageBps:  0,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return nil, err

@@ -18,7 +18,6 @@ func runFullFillScenario(_ context.Context, h *scenarioHarness) (map[string]any,
 		makingAmount: 1_000_000,
 		takingAmount: 800_000,
 		slippageBps:  0,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return nil, err

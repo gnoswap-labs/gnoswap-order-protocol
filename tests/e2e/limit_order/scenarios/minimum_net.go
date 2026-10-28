@@ -26,7 +26,6 @@ func runMinimumNetScenario(_ context.Context, h *scenarioHarness) (map[string]an
 		makingAmount: 1_000_000,
 		takingAmount: 1_500_000,
 		slippageBps:  0,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return nil, err

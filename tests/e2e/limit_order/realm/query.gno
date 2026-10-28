@@ -237,6 +237,8 @@ func formatInfo() string {
 		"\"adapterAddress\":" + strconv.Quote(Address().String()),
 		"\"poolCreationFee\":" + strconv.FormatInt(pool.GetPoolCreationFee(), 10),
 		"\"executionFeeRate\":" + strconv.FormatInt(config.ExecutionFeeRate(), 10),
+		"\"minOrderDuration\":" + strconv.FormatInt(config.MinOrderDuration(), 10),
+		"\"maxOrderDuration\":" + strconv.FormatInt(config.MaxOrderDuration(), 10),
 		"\"now\":" + strconv.FormatInt(time.Now().Unix(), 10),
 	}, ",") + "}"
 }

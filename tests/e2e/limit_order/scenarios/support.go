@@ -10,7 +10,14 @@ import (
 	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
-// orderTerms names the on-chain amounts, tolerance and expiry at each scenario's declaration.
+const (
+	defaultOrderLifetime    = int64(3_600)
+	orderExpirySafetyMargin = int64(60)
+	expiryScenarioSlack     = int64(20)
+)
+
+// orderTerms names the on-chain amounts, tolerance and optional expiry for a scenario order.
+// An omitted expiry is replaced with a finite deadline derived from current chain time and policy.
 type orderTerms struct {
 	tokenIn      string
 	tokenOut     string
@@ -36,9 +43,17 @@ func (h *scenarioHarness) balances() (map[string]chainclient.Balances, error) {
 }
 
 func (h *scenarioHarness) createOrder(owner *chainclient.Chain, terms orderTerms) (chainclient.Order, chainclient.TxResult, error) {
+	expiresAt := terms.expiresAt
+	if expiresAt == 0 {
+		var err error
+		expiresAt, err = h.futureOrderExpiry()
+		if err != nil {
+			return chainclient.Order{}, chainclient.TxResult{}, err
+		}
+	}
 	tx, err := owner.Call(chainclient.OrderPath, "CreateOrder", terms.tokenIn, terms.tokenOut,
 		strconv.FormatInt(terms.makingAmount, 10), strconv.FormatInt(terms.takingAmount, 10),
-		strconv.FormatInt(terms.slippageBps, 10), strconv.FormatInt(terms.expiresAt, 10))
+		strconv.FormatInt(terms.slippageBps, 10), strconv.FormatInt(expiresAt, 10))
 	if err != nil {
 		return chainclient.Order{}, tx, fmt.Errorf("create order: %w", err)
 	}
@@ -56,12 +71,28 @@ func (h *scenarioHarness) createOrder(owner *chainclient.Chain, terms orderTerms
 		return chainclient.Order{}, tx, fmt.Errorf("query created pending order %d: %w", id, err)
 	}
 	if order == nil || order.ID != id || order.Owner != owner.Address.String() || order.TokenIn != terms.tokenIn || order.TokenOut != terms.tokenOut ||
-		order.MakingAmount != terms.makingAmount || order.TakingAmount != terms.takingAmount || order.SlippageBps != terms.slippageBps ||
+		order.MakingAmount != terms.makingAmount || order.TakingAmount != terms.takingAmount || order.SlippageBps != terms.slippageBps || order.ExpiresAt != expiresAt ||
 		order.ExecutionFeeRate != h.info.ExecutionFeeRate || order.Status != "OPEN" || order.RemainingInput != terms.makingAmount {
 		return chainclient.Order{}, tx, fmt.Errorf("created order %d does not match the submitted API terms: %+v", id, order)
 	}
 	h.transactions = append(h.transactions, tx)
 	return *order, tx, nil
+}
+
+func (h *scenarioHarness) futureOrderExpiry() (int64, error) {
+	var current chainclient.Info
+	if err := h.admin.Query("info", &current); err != nil {
+		return 0, fmt.Errorf("query order deadline policy and chain time: %w", err)
+	}
+	if current.MinOrderDuration <= 0 || current.MaxOrderDuration < current.MinOrderDuration {
+		return 0, fmt.Errorf("invalid configured order duration range: min=%d max=%d", current.MinOrderDuration, current.MaxOrderDuration)
+	}
+	minimumLifetime := current.MinOrderDuration + orderExpirySafetyMargin
+	lifetime := min(current.MaxOrderDuration, max(defaultOrderLifetime, minimumLifetime))
+	if lifetime < minimumLifetime {
+		return 0, fmt.Errorf("configured order duration range %d..%d is too narrow for a safe deadline", current.MinOrderDuration, current.MaxOrderDuration)
+	}
+	return current.Now + lifetime, nil
 }
 
 func (h *scenarioHarness) quote(order chainclient.Order, amount int64) (chainclient.Quote, int64, error) {

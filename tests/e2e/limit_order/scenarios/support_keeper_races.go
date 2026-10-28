@@ -94,7 +94,6 @@ func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (chainclient
 		makingAmount: keeperRaceInput,
 		takingAmount: targetTaking,
 		slippageBps:  0,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return chainclient.Order{}, chainclient.Order{}, err
@@ -110,7 +109,6 @@ func createKeeperRaceOrders(h *scenarioHarness, targetTaking int64) (chainclient
 		makingAmount: keeperRaceHealthyIn,
 		takingAmount: keeperRaceHealthyOut,
 		slippageBps:  0,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return chainclient.Order{}, chainclient.Order{}, err

@@ -22,7 +22,10 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	if err := h.admin.Query("info", &current); err != nil {
 		return nil, err
 	}
-	expiresAt := current.Now + 320
+	if current.MinOrderDuration <= 0 || current.MaxOrderDuration-current.MinOrderDuration < expiryScenarioSlack {
+		return nil, fmt.Errorf("configured order duration range %d..%d is too narrow for expiry scenario", current.MinOrderDuration, current.MaxOrderDuration)
+	}
+	expiresAt := current.Now + current.MinOrderDuration + expiryScenarioSlack
 	order, creation, err := h.createOrder(h.alice, orderTerms{
 		tokenIn:      h.info.FooPath,
 		tokenOut:     h.info.BarPath,
