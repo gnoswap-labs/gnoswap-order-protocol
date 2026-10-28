@@ -89,7 +89,7 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 	}
 
 	CheckAll()
-	Print("CREATE", "order", id, "owner", owner, "group", Label(gid), "amountPerExecution", ape,
+	Info("create", "order", id, "owner", owner, "group", Label(gid), "amountPerExecution", ape,
 		"rounds", strconv.FormatUint(o.Start+1, 10)+"-"+strconv.FormatUint(o.End, 10), "deposit", deposit, "next", g.Next)
 	PrintLogs(id)
 	PrintEscrow()
@@ -207,7 +207,7 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	}
 
 	CheckAll()
-	Print("ROUND", "group", Label(groupID), "round", g.Round, "executor", executor, "amountIn", executedIn,
+	Info("round", "group", Label(groupID), "round", g.Round, "executor", executor, "amountIn", executedIn,
 		"swapOut", r.SwapOut, "routerFee", r.RouterFee, "executionFee", r.ExecutionFee, "protocolFee", r.ProtocolFee,
 		"orderOut", executedOut, "next", g.Next)
 	PrintEscrow()
@@ -228,7 +228,7 @@ func Claim(_ int, rlm realm, o *Order) int64 {
 	Eq(ownerBalance+want, BalanceOf(token, o.Owner))
 	Eq(escrow-want, Escrow(token))
 	CheckAll()
-	printClaim("CLAIM", o, got)
+	printClaim("claim", o, got)
 
 	if o.Active {
 		PrintLogs(o.ID)
@@ -265,7 +265,7 @@ func Cancel(_ int, rlm realm, o *Order) (int64, int64) {
 	Eq(ownerOut+wantClaim, BalanceOf(g.OutputToken, o.Owner))
 	Eq(escrowIn-wantRefund, Escrow(g.InputToken))
 	CheckAll()
-	Print("CANCEL", "order", o.ID, "owner", o.Owner, "refund", refund, "paid", claimed, "claimedAmount", o.Paid)
+	Info("cancel", "order", o.ID, "owner", o.Owner, "refund", refund, "paid", claimed, "claimedAmount", o.Paid)
 	PrintEscrow()
 
 	return refund, claimed
@@ -332,11 +332,11 @@ func ClaimGroup(_ int, rlm realm, groupID string, startAfter uint64, maxCount in
 	}
 
 	CheckAll()
-	Print("PAGE", "group", Label(groupID), "after", startAfter, "max", maxCount, "examined", len(page), "claimed", count, "next", cursor)
+	Info("page", "group", Label(groupID), "after", startAfter, "max", maxCount, "examined", len(page), "claimed", count, "next", cursor)
 
 	for i, o := range page {
 		if amounts[i] > 0 || !o.Active {
-			printClaim("PAY", o, amounts[i])
+			printClaim("pay", o, amounts[i])
 		}
 
 		if o.Active && o.LogCount() > 0 {

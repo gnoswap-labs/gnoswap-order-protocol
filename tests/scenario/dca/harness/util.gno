@@ -37,7 +37,7 @@ func Aborts(substr string, fn func()) {
 		panic("assertion failed: expected abort containing " + substr + ", got " + msg)
 	}
 
-	Print("REJECT", "expected", "\""+substr+"\"")
+	Expect("abort", "contains", "\""+substr+"\"")
 }
 
 // Field extracts a string field from a flat JSON object.

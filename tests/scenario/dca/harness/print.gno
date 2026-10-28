@@ -7,17 +7,25 @@ import (
 	dca "gno.land/r/gnoswap/order/dca"
 )
 
-// Every action prints its exact results in one labeled line, so a
-// filetest's `// Output:` golden pins them on top of the assertions:
+// Scenario output uses three prefixes only:
 //
-//	[CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000
-//	[LOG] order=1 logs=[1-3]
-//	[ROUND] group=FOO>BAR:60:0 round=1 amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568040
-//	[CLAIM] order=1 owner=alice paid=995 claimedAmount=995 debtX128=... status=active
-//	[CANCEL] order=1 refund=2000 paid=0
-//	[PAGE] group=FOO>BAR:60:0 after=0 max=10 claimed=2 next=0
-//	[ESCROW] FOO=2000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
-//	[CONFIG] executionFeeRate=30
+//	[SCENARIO] a step of the scenario, printed by the filetest
+//	[INFO]     the exact result of an action, printed by the harness
+//	[EXPECT]   an expected rejection, printed once the call aborted as expected
+//
+// Every action prints its exact results in one [INFO] line, named after the
+// action, so a filetest's `// Output:` golden pins them on top of the
+// assertions:
+//
+//	[INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000
+//	[INFO] log order=1 logs=[1-3]
+//	[INFO] round group=FOO>BAR:60:0 round=1 amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568040
+//	[INFO] claim order=1 owner=alice paid=995 claimedAmount=995 debtX128=... status=active
+//	[INFO] cancel order=1 refund=2000 paid=0
+//	[INFO] page group=FOO>BAR:60:0 after=0 max=10 claimed=2 next=0
+//	[INFO] escrow FOO=2000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
+//	[INFO] config executionFeeRate=30
+//	[EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
 //
 // Values are deterministic: the filetest clock and test addresses are fixed,
 // and nothing is printed in map iteration order.
@@ -47,15 +55,23 @@ func symbol(tokenPath string) string {
 	return tokenPath[strings.LastIndex(tokenPath, ".")+1:]
 }
 
-// Print prints "[TAG] k1=v1 k2=v2 ...".
-func Print(tag string, kv ...any) {
-	s := "[" + tag + "]"
+// Info prints "[INFO] <action> k1=v1 k2=v2 ...".
+func Info(action string, kv ...any) {
+	println("[INFO] " + action + formatPairs(kv))
+}
 
+// Expect prints "[EXPECT] <outcome> k1=v1 k2=v2 ...".
+func Expect(outcome string, kv ...any) {
+	println("[EXPECT] " + outcome + formatPairs(kv))
+}
+
+func formatPairs(kv []any) string {
+	s := ""
 	for i := 0; i+1 < len(kv); i += 2 {
 		s += " " + kv[i].(string) + "=" + format(kv[i+1])
 	}
 
-	println(s)
+	return s
 }
 
 func format(v any) string {
@@ -81,7 +97,7 @@ func format(v any) string {
 
 // PrintEscrow prints the DCA realm's balances and pending protocol fees.
 func PrintEscrow() {
-	Print("ESCROW", "FOO", Escrow(FooPath), "BAR", Escrow(BarPath), "pendingProtocolFee",
+	Info("escrow", "FOO", Escrow(FooPath), "BAR", Escrow(BarPath), "pendingProtocolFee",
 		"FOO:"+strconv.FormatInt(dca.GetPendingProtocolFeeAmount(FooPath), 10)+
 			",BAR:"+strconv.FormatInt(dca.GetPendingProtocolFeeAmount(BarPath), 10))
 }
@@ -99,10 +115,10 @@ func PrintLogs(orderID uint64) {
 		ranges = append(ranges, r)
 	}
 
-	Print("LOG", "order", orderID, "logs", "["+strings.Join(ranges, " ")+"]")
+	Info("log", "order", orderID, "logs", "["+strings.Join(ranges, " ")+"]")
 }
 
-func printClaim(tag string, o *Order, amount int64) {
+func printClaim(action string, o *Order, amount int64) {
 	status := "completed"
 	debt := o.debt.ToString()
 
@@ -110,5 +126,5 @@ func printClaim(tag string, o *Order, amount int64) {
 		status = "active"
 	}
 
-	Print(tag, "order", o.ID, "owner", o.Owner, "paid", amount, "claimedAmount", o.Paid, "debtX128", debt, "status", status)
+	Info(action, "order", o.ID, "owner", o.Owner, "paid", amount, "claimedAmount", o.Paid, "debtX128", debt, "status", status)
 }

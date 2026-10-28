@@ -164,88 +164,88 @@ func gone(orderID uint64) {
 }
 
 // Output:
-// [KEEPER] granted=keeper
+// [INFO] keeper granted=keeper
 // [SCENARIO] 1. CreateOrder stores one log per three rounds
-// [CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-7 deposit=7000 next=1234567920
-// [LOG] order=1 logs=[1-3 4-6 7]
-// [ESCROW] FOO=7000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [CREATE] order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=500 rounds=1-2 deposit=1000 next=1234567920
-// [LOG] order=2 logs=[1-2]
-// [ESCROW] FOO=8000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
-// [CREATE] order=3 owner=dave group=FOO>BAR:60:0 amountPerExecution=300 rounds=1-1 deposit=300 next=1234567920
-// [LOG] order=3 logs=[1]
-// [ESCROW] FOO=8300 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-7 deposit=7000 next=1234567920
+// [INFO] log order=1 logs=[1-3 4-6 7]
+// [INFO] escrow FOO=7000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=500 rounds=1-2 deposit=1000 next=1234567920
+// [INFO] log order=2 logs=[1-2]
+// [INFO] escrow FOO=8000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] create order=3 owner=dave group=FOO>BAR:60:0 amountPerExecution=300 rounds=1-1 deposit=300 next=1234567920
+// [INFO] log order=3 logs=[1]
+// [INFO] escrow FOO=8300 BAR=0 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 2. Round 1: a paying claim one round into a log releases nothing
-// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1800 swapOut=1796 routerFee=2 executionFee=2 protocolFee=2 orderOut=1792 next=1234567980
-// [ESCROW] FOO=6500 BAR=1792 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=1 owner=alice paid=995 claimedAmount=995 debtX128=338770000845734292514648498065404797182 status=active
-// [LOG] order=1 logs=[1-3 4-6 7]
-// [ESCROW] FOO=6500 BAR=797 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=2 owner=bob paid=497 claimedAmount=497 debtX128=338770000845734292514648498065404797182 status=active
-// [LOG] order=2 logs=[1-2]
-// [ESCROW] FOO=6500 BAR=300 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=3 owner=dave paid=298 claimedAmount=298 debtX128=338770000845734292514648498065404797182 status=completed
-// [ESCROW] FOO=6500 BAR=2 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1800 swapOut=1796 routerFee=2 executionFee=2 protocolFee=2 orderOut=1792 next=1234567980
+// [INFO] escrow FOO=6500 BAR=1792 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=1 owner=alice paid=995 claimedAmount=995 debtX128=338770000845734292514648498065404797182 status=active
+// [INFO] log order=1 logs=[1-3 4-6 7]
+// [INFO] escrow FOO=6500 BAR=797 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=2 owner=bob paid=497 claimedAmount=497 debtX128=338770000845734292514648498065404797182 status=active
+// [INFO] log order=2 logs=[1-2]
+// [INFO] escrow FOO=6500 BAR=300 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=3 owner=dave paid=298 claimedAmount=298 debtX128=338770000845734292514648498065404797182 status=completed
+// [INFO] escrow FOO=6500 BAR=2 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 3. Round 2: the keeper page completes bob; alice's first log stays
-// [ROUND] group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=2 protocolFee=2 orderOut=1492 next=1234568040
-// [ESCROW] FOO=5000 BAR=1494 pendingProtocolFee=FOO:0,BAR:0
-// [PAGE] group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
-// [PAY] order=1 owner=alice paid=994 claimedAmount=1989 debtX128=677237528476427750839551774257536911510 status=active
-// [LOG] order=1 logs=[1-3 4-6 7]
-// [PAY] order=2 owner=bob paid=497 claimedAmount=994 debtX128=677237528476427750839551774257536911510 status=completed
-// [ESCROW] FOO=5000 BAR=3 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1500 swapOut=1496 routerFee=2 executionFee=2 protocolFee=2 orderOut=1492 next=1234568040
+// [INFO] escrow FOO=5000 BAR=1494 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
+// [INFO] pay order=1 owner=alice paid=994 claimedAmount=1989 debtX128=677237528476427750839551774257536911510 status=active
+// [INFO] log order=1 logs=[1-3 4-6 7]
+// [INFO] pay order=2 owner=bob paid=497 claimedAmount=994 debtX128=677237528476427750839551774257536911510 status=completed
+// [INFO] escrow FOO=5000 BAR=3 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 4. Carol joins after round 2: logs for rounds 3-5 and 6
-// [CREATE] order=4 owner=carol group=FOO>BAR:60:0 amountPerExecution=1 rounds=3-6 deposit=4 next=1234568040
-// [LOG] order=4 logs=[3-5 6]
-// [ESCROW] FOO=5004 BAR=3 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] create order=4 owner=carol group=FOO>BAR:60:0 amountPerExecution=1 rounds=3-6 deposit=4 next=1234568040
+// [INFO] log order=4 logs=[3-5 6]
+// [INFO] escrow FOO=5004 BAR=3 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 5. Round 3 completes alice's first log: her claim releases it
-// [ROUND] group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568100
-// [ESCROW] FOO=4003 BAR=999 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=1 owner=alice paid=995 claimedAmount=2984 debtX128=1015820183274884004195716718315520066964 status=active
-// [LOG] order=1 logs=[4-6 7]
-// [ESCROW] FOO=4003 BAR=4 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=1 owner=alice paid=0 claimedAmount=2984 debtX128=1015820183274884004195716718315520066964 status=active
-// [LOG] order=1 logs=[4-6 7]
-// [ESCROW] FOO=4003 BAR=4 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=4 owner=carol paid=0 claimedAmount=0 debtX128=677237528476427750839551774257536911510 status=active
-// [LOG] order=4 logs=[3-5 6]
-// [ESCROW] FOO=4003 BAR=4 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568100
+// [INFO] escrow FOO=4003 BAR=999 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=1 owner=alice paid=995 claimedAmount=2984 debtX128=1015820183274884004195716718315520066964 status=active
+// [INFO] log order=1 logs=[4-6 7]
+// [INFO] escrow FOO=4003 BAR=4 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=1 owner=alice paid=0 claimedAmount=2984 debtX128=1015820183274884004195716718315520066964 status=active
+// [INFO] log order=1 logs=[4-6 7]
+// [INFO] escrow FOO=4003 BAR=4 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=4 owner=carol paid=0 claimedAmount=0 debtX128=677237528476427750839551774257536911510 status=active
+// [INFO] log order=4 logs=[3-5 6]
+// [INFO] escrow FOO=4003 BAR=4 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 6. Rounds 4-5: the keeper page releases carol's 3-5 log, not alice's 4-6
-// [ROUND] group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568160
-// [ESCROW] FOO=3002 BAR=1000 pendingProtocolFee=FOO:0,BAR:0
-// [ROUND] group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568220
-// [ESCROW] FOO=2001 BAR=1996 pendingProtocolFee=FOO:0,BAR:0
-// [PAGE] group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
-// [PAY] order=1 owner=alice paid=1990 claimedAmount=4974 debtX128=1692985492871796510908046606431486377872 status=active
-// [LOG] order=1 logs=[4-6 7]
-// [PAY] order=4 owner=carol paid=2 claimedAmount=2 debtX128=1692985492871796510908046606431486377872 status=active
-// [LOG] order=4 logs=[6]
-// [ESCROW] FOO=2001 BAR=4 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568160
+// [INFO] escrow FOO=3002 BAR=1000 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568220
+// [INFO] escrow FOO=2001 BAR=1996 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
+// [INFO] pay order=1 owner=alice paid=1990 claimedAmount=4974 debtX128=1692985492871796510908046606431486377872 status=active
+// [INFO] log order=1 logs=[4-6 7]
+// [INFO] pay order=4 owner=carol paid=2 claimedAmount=2 debtX128=1692985492871796510908046606431486377872 status=active
+// [INFO] log order=4 logs=[6]
+// [INFO] escrow FOO=2001 BAR=4 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 7. Round 6 ends carol (completed, logs gone) and releases alice's 4-6
-// [ROUND] group=FOO>BAR:60:0 round=6 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568280
-// [ESCROW] FOO=1000 BAR=1000 pendingProtocolFee=FOO:0,BAR:0
-// [PAGE] group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
-// [PAY] order=1 owner=alice paid=995 claimedAmount=5969 debtX128=2031568147670252764264211550489469533326 status=active
-// [LOG] order=1 logs=[7]
-// [PAY] order=4 owner=carol paid=0 claimedAmount=2 debtX128=2031568147670252764264211550489469533326 status=completed
-// [ESCROW] FOO=1000 BAR=5 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=1001 swapOut=998 routerFee=1 executionFee=1 protocolFee=1 orderOut=996 next=1234568280
+// [INFO] escrow FOO=1000 BAR=1000 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
+// [INFO] pay order=1 owner=alice paid=995 claimedAmount=5969 debtX128=2031568147670252764264211550489469533326 status=active
+// [INFO] log order=1 logs=[7]
+// [INFO] pay order=4 owner=carol paid=0 claimedAmount=2 debtX128=2031568147670252764264211550489469533326 status=completed
+// [INFO] escrow FOO=1000 BAR=5 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 8. Cancel deletes alice's last log with the order
-// [CANCEL] order=1 owner=alice refund=1000 paid=0 claimedAmount=5969
-// [ESCROW] FOO=0 BAR=5 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] cancel order=1 owner=alice refund=1000 paid=0 claimedAmount=5969
+// [INFO] escrow FOO=0 BAR=5 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 9. An order joining the idle group gets logs for rounds 7-9 and 10-11
-// [CREATE] order=5 owner=erin group=FOO>BAR:60:0 amountPerExecution=700 rounds=7-11 deposit=3500 next=1234568220
-// [LOG] order=5 logs=[7-9 10-11]
-// [ESCROW] FOO=3500 BAR=5 pendingProtocolFee=FOO:0,BAR:0
-// [ROUND] group=FOO>BAR:60:0 round=7 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568280
-// [ESCROW] FOO=2800 BAR=700 pendingProtocolFee=FOO:0,BAR:0
-// [ROUND] group=FOO>BAR:60:0 round=8 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568340
-// [ESCROW] FOO=2100 BAR=1395 pendingProtocolFee=FOO:0,BAR:0
-// [ROUND] group=FOO>BAR:60:0 round=9 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568400
-// [ESCROW] FOO=1400 BAR=2090 pendingProtocolFee=FOO:0,BAR:0
-// [ROUND] group=FOO>BAR:60:0 round=10 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568460
-// [ESCROW] FOO=700 BAR=2785 pendingProtocolFee=FOO:0,BAR:0
-// [ROUND] group=FOO>BAR:60:0 round=11 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568520
-// [ESCROW] FOO=0 BAR=3480 pendingProtocolFee=FOO:0,BAR:0
-// [CLAIM] order=5 owner=erin paid=3474 claimedAmount=3474 debtX128=3720827040599197279314535494525747440196 status=completed
-// [ESCROW] FOO=0 BAR=6 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] create order=5 owner=erin group=FOO>BAR:60:0 amountPerExecution=700 rounds=7-11 deposit=3500 next=1234568220
+// [INFO] log order=5 logs=[7-9 10-11]
+// [INFO] escrow FOO=3500 BAR=5 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=7 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568280
+// [INFO] escrow FOO=2800 BAR=700 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=8 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568340
+// [INFO] escrow FOO=2100 BAR=1395 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=9 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568400
+// [INFO] escrow FOO=1400 BAR=2090 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=10 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568460
+// [INFO] escrow FOO=700 BAR=2785 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] round group=FOO>BAR:60:0 round=11 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=1 orderOut=695 next=1234568520
+// [INFO] escrow FOO=0 BAR=3480 pendingProtocolFee=FOO:0,BAR:0
+// [INFO] claim order=5 owner=erin paid=3474 claimedAmount=3474 debtX128=3720827040599197279314535494525747440196 status=completed
+// [INFO] escrow FOO=0 BAR=6 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] done
