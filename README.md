@@ -4,7 +4,8 @@ Dollar-cost averaging (DCA) orders for [GnoSwap](https://github.com/gnoswap-labs
 
 A user escrows `amountPerExecution * executionCount` of a token and the realm sells
 `amountPerExecution` of it for another token through the GnoSwap router every
-`interval` seconds. The pool is not fixed by the order: each round trades on the
+`interval` seconds, at a chosen slot of the interval (e.g. 09:00 UTC daily).
+The pool is not fixed by the order: each round trades on the
 pair's best pool at execution time.
 Rounds are executed by permissionless keepers; a protocol fee is deducted from each
 round's output, and the rest of the bought token accrues to the order and can be
@@ -49,8 +50,9 @@ immutable `p/gnoswap/order/dca/v0` package, so a new implementation (e.g.
 
 ### Group accumulator
 
-Orders that sell the same token for the same token at the same interval share a
-**group** (`<inputToken>:<outputToken>:<interval>`), whatever pool each round uses.
+Orders that sell the same token for the same token at the same interval and slot
+share a **group** (`<inputToken>:<outputToken>:<interval>:<slotOffset>`), whatever
+pool each round uses.
 One round sells the sum of the
 active orders' `amountPerExecution` in a single router swap, so execution cost does
 not grow with the number of orders.
@@ -73,7 +75,8 @@ so finished orders are paid without per-round history.
 1. **CreateOrder** – pulls `amountPerExecution * executionCount` from the caller
    (approve `Address()` first) and joins the group. The caller also pays for the
    execution logs of rounds no order covered yet (see Execution logs).
-   A new or idle group can run immediately.
+   A new or idle group runs its next round at the first slot from now
+   (see Execution slots), not at creation.
 2. **ExecuteGroup** – anyone may run a group once
    `nextExecutionTimestamp` has passed. The round trades on the best pool
    (see Pool selection) and deducts the protocol fee from its output
@@ -276,12 +279,13 @@ All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
 
 | Function | Caller | Description |
 | --- | --- | --- |
-| `CreateOrder(inputToken, outputToken, interval, amountPerExecution, executionCount) uint64` | anyone | Create an order. |
+| `CreateOrder(inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount) uint64` | anyone | Create an order. |
 | `ExecuteGroup(groupID, expectedAmountIn, amountOutMin) (int64, int64)` | anyone | Run the next round of a due group; returns the input and the output credited to orders. |
 | `Claim(orderID) int64` | anyone | Pay accrued output to the order owner and release executed logs. |
 | `CancelOrder(orderID) (int64, int64)` | owner | Pay accrued output, refund unsold input, close. |
 | `ClaimGroupOrders(groupID, startAfterOrderID, maxOrderCount) (int, uint64)` | anyone | Pay a page of a group's orders; returns the claimed order count and next cursor. |
 | `SetProtocolFeeRate(protocolFeeRate)` | admin / governance | Set the protocol fee rate in basis points. |
+| `SetSlotStep(interval, slotStep)` | admin / governance | Set the spacing of the slot offsets new orders may use at an interval. |
 | `UpgradeImpl(packagePath)` | admin / governance | Switch implementation version. |
 
 Read-only getters return copies of stored state:
@@ -302,9 +306,30 @@ last returned group.
 Allowed intervals are `60` (minute), `3600` (hour), `86400` (day),
 `604800` (week), and `2592000` (30 days).
 
+#### Execution slots
+
+A group's rounds run at the unix times `t` with `t % interval == slotOffset`:
+`slotOffset` is the number of seconds after each interval boundary of the unix
+epoch. It must be a multiple of `GetConfig().SlotStep(interval)` in
+`[0, interval)`; every slot is its own group.
+
+| Interval | Slot step | Slots | `slotOffset` |
+| --- | --- | --- | --- |
+| minute, hour | the interval | 1 | `0` (on the minute / hour) |
+| day | hour | 24 | `h * 3600` for `h:00` UTC |
+| week | day | 7 | `d * 86400`, counting days from Thursday 00:00 UTC (1970-01-01 was a Thursday): Monday is `4 * 86400` |
+| 30 days | day | 30 | `d * 86400`, day `d` of the 30-day cycle counted from the unix epoch (not a calendar date) |
+
+Finer minute or hourly slots would split each pair's liquidity into more,
+smaller rounds. The default steps bound a pair to 63 groups.
+
+`SetSlotStep(interval, slotStep)` (admin or governance) changes a step; it must
+divide the interval. Only new orders are checked: existing groups keep their slot
+even when the new step no longer allows it.
+
 Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaimed`,
 `DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAProtocolFeeCollected`,
-`DCAProtocolFeeRateChanged`, `DCAExecutionLogsReleased`. Events carry the accumulator state so indexers can
+`DCAProtocolFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`. Events carry the accumulator state so indexers can
 compute claimable amounts without state queries.
 
 <details>
@@ -314,7 +339,7 @@ compute claimable amounts without state queries.
 | ----------------------- | ------------------------------------------------------------ |
 | `GNOSWAP-ORDER-DCA-000` | spoofed realm on a store write                               |
 | `001` / `002`           | no pool connects the pair / inputToken equals outputToken    |
-| `003`                   | interval not allowed                                         |
+| `003` / `028`           | interval not allowed / slot offset not allowed               |
 | `004` / `005`           | invalid amount / number of executions                        |
 | `006` / `008`           | order not found / caller is not the owner                    |
 | `009` / `010`           | group not found / group not executable yet                   |
@@ -325,6 +350,7 @@ compute claimable amounts without state queries.
 | `022`                   | accrued output exceeds one transfer; claim before cancelling |
 | `026`                   | no pool can fill the round                                   |
 | `027`                   | protocol fee rate outside [0, 10000]                         |
+| `029`                   | slot step is not a positive divisor of the interval          |
 
 </details>
 
@@ -545,6 +571,7 @@ the printed scenario.
 | `dca_protocol_fee_filetest.gno` | `SetProtocolFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_multi_user_filetest.gno`            | multiple orders sharing a group, pro-rata output     |
+| `dca_execution_slot_filetest.gno` | slot validation, one group per slot, first round waits for its slot, late keepers keep the slot, weekly slot weekday, `SetSlotStep` access and effect |
 
 ### Integration tests (txtar)
 
@@ -576,7 +603,8 @@ Deploy in dependency order; the GnoSwap stack must already exist on the target c
 After deployment, confirm with
 `GetImplementationPackagePath()` → `gno.land/r/gnoswap/order/dca/impl/v0`.
 Defaults: minimum 1 unit per round, at most 10,000 rounds, the five default
-intervals, at most 50 orders per `ClaimGroupOrders` page, and a protocol fee
+intervals with hourly slots for daily and daily slots for weekly and 30-day
+orders, at most 50 orders per `ClaimGroupOrders` page, and a protocol fee
 rate of 0 until `SetProtocolFeeRate` is called.
 
 Keepers poll `GetExecutableGroups(cursor, count)` and call `ExecuteGroup` for each
