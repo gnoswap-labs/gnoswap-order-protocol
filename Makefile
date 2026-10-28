@@ -6,12 +6,16 @@ GNO_DIR     ?= $(TMP_DIR)/gno
 GNOSWAP_DIR ?= $(TMP_DIR)/gnoswap
 GNO         ?= $(TMP_DIR)/bin/gno
 
-# Pinned toolchain. `make init` checks out exactly these versions (commit SHA,
-# tag, or branch) and builds the gno CLI from GNO_VERSION.
+# Pinned toolchain. `make init` checks out these exact source revisions by default;
+# override GNO_VERSION/GNOSWAP_VERSION only when intentionally testing another revision.
 GNO_REPO        ?= https://github.com/gnoswap-labs/gno.git
-GNO_VERSION     ?= master
+GNO_VERSION     ?= $(E2E_GNO_COMMIT)
 GNOSWAP_REPO    ?= https://github.com/gnoswap-labs/gnoswap.git
-GNOSWAP_VERSION ?= main
+GNOSWAP_VERSION ?= $(E2E_GNOSWAP_COMMIT)
+
+E2E_GNO_COMMIT     := 07e44776c26187830b7dcbd2454991b5a1960378
+E2E_GNOSWAP_COMMIT := 0a19202f0293cb8470a6d996fbf1b13df29d7227
+E2E_LOG_DIR       ?= $(ROOT)/logs/e2e
 
 SHELL_GNOROOT := $(GNOROOT)
 export GNOROOT := $(GNO_DIR)
@@ -92,6 +96,12 @@ update-scenario: check-env setup ## Rewrite scenario filetest golden output (rev
 .PHONY: test-integration
 test-integration: check-env setup ## Run txtar integration tests in parallel with full node logs (TEST=<name> for one, PARALLEL=N, SEQ=1, TIMEOUT=D)
 	@$(LOGRUN) integration bash misc/integration/run.sh $(TEST)
+
+.PHONY: test-e2e
+test-e2e: ## Run the Limit Order E2E suite and actual-node rollback fixtures in Docker (SCENARIO=<name>, TEST=<fixture>)
+	@E2E_GNO_COMMIT='$(E2E_GNO_COMMIT)' E2E_GNOSWAP_COMMIT='$(E2E_GNOSWAP_COMMIT)' \
+		E2E_LOG_DIR='$(E2E_LOG_DIR)' E2E_SCENARIO='$(SCENARIO)' E2E_TEST='$(TEST)' \
+		bash $(ROOT)/tests/e2e/run.sh
 
 .PHONY: list-integration
 list-integration: ## List txtar integration test names

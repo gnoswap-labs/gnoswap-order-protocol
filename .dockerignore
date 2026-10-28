@@ -1,0 +1,16 @@
+.git
+**/.git
+.env
+.env.*
+**/.env
+**/.env.*
+logs
+logs/**
+tmp/**
+!tmp/
+!tmp/gno/
+!tmp/gno/**
+!tmp/gnoswap/
+!tmp/gnoswap/**
+!tmp/.bootstrap/
+!tmp/.bootstrap/**
