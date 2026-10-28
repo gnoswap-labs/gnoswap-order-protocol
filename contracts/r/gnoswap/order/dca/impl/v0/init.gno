@@ -46,12 +46,6 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
-	if !s.HasPendingCreationFees() {
-		if err := s.SetPendingCreationFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
-			return err
-		}
-	}
-
 	if !s.HasOrdersByGroup() {
 		if err := s.SetOrdersByGroup(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
@@ -78,7 +72,6 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 
 	if !s.HasConfig() {
 		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
-		config.SetCreationFeeRate(defaultCreationFeeRate)
 		config.SetExecutionFeeRate(defaultExecutionFeeRate)
 		config.SetMinExecutionGapRate(defaultMinExecutionGapRate)
 		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)

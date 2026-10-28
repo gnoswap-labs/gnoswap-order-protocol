@@ -31,7 +31,6 @@ func (s StoreKey) String() string {
 //	scheduledGroups      ScheduleKey -> groupID, groups with orderAmount > 0 only
 //	nextOrderID          uint64
 //	config               *Config
-//	pendingCreationFees  tokenPath -> int64, creation fees not yet withdrawn
 //	executing            true while ExecuteGroup is inside its router swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingProtocolFees  tokenPath -> int64, fees not yet sent to protocol_fee
@@ -42,7 +41,6 @@ const (
 	StoreKeyScheduledGroups     StoreKey = "scheduledGroups"
 	StoreKeyNextOrderID         StoreKey = "nextOrderID"
 	StoreKeyConfig              StoreKey = "config"
-	StoreKeyPendingCreationFees StoreKey = "pendingCreationFees"
 	StoreKeyExecuting           StoreKey = "executing"
 	StoreKeyOrdersByGroup       StoreKey = "ordersByGroup"
 	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
@@ -128,18 +126,6 @@ func (s *dcaOrderStore) GetScheduledGroups() *bptree.BPTree {
 
 func (s *dcaOrderStore) SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyScheduledGroups, groups)
-}
-
-func (s *dcaOrderStore) HasPendingCreationFees() bool {
-	return s.kvStore.Has(StoreKeyPendingCreationFees.String())
-}
-
-func (s *dcaOrderStore) GetPendingCreationFees() *bptree.BPTree {
-	return s.getTree(StoreKeyPendingCreationFees)
-}
-
-func (s *dcaOrderStore) SetPendingCreationFees(_ int, rlm realm, pendingCreationFees *bptree.BPTree) error {
-	return s.setTree(0, rlm, StoreKeyPendingCreationFees, pendingCreationFees)
 }
 
 func (s *dcaOrderStore) HasNextOrderID() bool { return s.kvStore.Has(StoreKeyNextOrderID.String()) }

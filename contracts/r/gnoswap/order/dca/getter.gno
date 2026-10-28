@@ -72,18 +72,12 @@ func GetPendingExecutionFeeAmount(tokenPath string) int64 {
 }
 
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the executor's fee, the selected pool, the expected output
-// after the router fee, and every candidate pool's quote or ineligibility
-// reason. "" if the group does not exist.
+// now: its input, the selected pool, the expected router output, the
+// executor's and the protocol fees taken from that output, the output left
+// for the orders, and every candidate pool's quote or ineligibility reason.
+// "" if the group does not exist.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 func GetExecutionQuote(groupID string) string {
 	return getImplementation().GetExecutionQuote(groupID)
-}
-
-// GetPendingCreationFeeAmount returns the creation fee of tokenPath prepaid
-// by orders and not yet withdrawn with WithdrawCreationFee.
-// It is tracked apart from GetPendingProtocolFeeAmount.
-func GetPendingCreationFeeAmount(tokenPath string) int64 {
-	return getImplementation().GetPendingCreationFeeAmount(tokenPath)
 }

@@ -19,9 +19,8 @@ type IDCAOrder interface {
 
 // IDCAOrderManager covers owner-facing order operations.
 type IDCAOrderManager interface {
-	// CreateOrder escrows amountPerExecution*totalExecutions of tokenIn,
-	// plus the prepaid creation fee,
-	// and joins the (tokenIn, tokenOut, interval) group.
+	// CreateOrder escrows amountPerExecution*executionCount of inputToken,
+	// and joins the (inputToken, outputToken, interval, slotOffset) group.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -44,8 +43,8 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote, after paying the execution
-	// fee to the caller, and deducts the protocol fee from the output.
+	// on the pool with the best quote, and deducts the execution fee,
+	// paid to the caller, and the protocol fee from the swap output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
 	// If the group orderAmount changed before execution,
@@ -66,14 +65,9 @@ type IDCAOrderAdmin interface {
 	// SetExecutionFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
 	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
-	// SetCreationFeeRate sets the creation fee,
-	// in basis points of an order's total input.
-	SetCreationFeeRate(_ int, rlm realm, creationFeeRate int64)
 	// SetExecutionFeeRate sets the executor's fee,
-	// in basis points of an execution's input.
+	// in basis points of an execution's swap output.
 	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
-	// WithdrawCreationFee transfers prepaid creation fees to recipient.
-	WithdrawCreationFee(_ int, rlm realm, tokenPath string, recipient address, amount int64)
 
 	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
 	// orders may use; existing orders keep their interval.
@@ -104,7 +98,6 @@ type IDCAOrderGetter interface {
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
 	GetExecutionLogs(groupID string, count int) ([]*ExecutionLog, error)
 	GetPendingProtocolFeeAmount(tokenPath string) int64
-	GetPendingCreationFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }
 
@@ -125,10 +118,6 @@ type IDCAOrderStore interface {
 	HasScheduledGroups() bool
 	GetScheduledGroups() *bptree.BPTree
 	SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error
-
-	HasPendingCreationFees() bool
-	GetPendingCreationFees() *bptree.BPTree
-	SetPendingCreationFees(_ int, rlm realm, pendingCreationFees *bptree.BPTree) error
 
 	HasNextOrderID() bool
 	GetNextOrderID() uint64

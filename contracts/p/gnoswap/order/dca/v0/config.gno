@@ -1,7 +1,7 @@
 package dca
 
 // BasisPointDenominator is 100% in basis points, the denominator of every
-// rate in basis points: protocolFeeRate, creationFeeRate, executionFeeRate,
+// rate in basis points: protocolFeeRate, executionFeeRate,
 // and minExecutionGapRate.
 const BasisPointDenominator int64 = 10_000
 
@@ -10,8 +10,7 @@ const MaxProtocolFeeRate = BasisPointDenominator
 
 // Config holds governance-controlled DCA parameters.
 type Config struct {
-	creationFeeRate       int64 // prepaid at creation, bps of the order input
-	executionFeeRate      int64 // paid to the executor per round, bps of the round input
+	executionFeeRate      int64 // paid to the executor per round, bps of the swap output
 	minAmountPerExecution int64 // minimum input per execution
 	maxExecutionCount     int64 // maximum executions per order
 
@@ -29,7 +28,6 @@ type Config struct {
 // ascending. The slice is copied. Fees and the execution gap start disabled.
 func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
 	return &Config{
-		creationFeeRate:       0,
 		executionFeeRate:      0,
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
@@ -43,7 +41,6 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 // Clone returns a deep copy of the config.
 func (c *Config) Clone() *Config {
 	return &Config{
-		creationFeeRate:       c.creationFeeRate,
 		executionFeeRate:      c.executionFeeRate,
 		minAmountPerExecution: c.minAmountPerExecution,
 		maxExecutionCount:     c.maxExecutionCount,
@@ -53,9 +50,6 @@ func (c *Config) Clone() *Config {
 		executionFeeRate:      c.executionFeeRate,
 	}
 }
-
-func (c *Config) CreationFeeRate() int64     { return c.creationFeeRate }
-func (c *Config) SetCreationFeeRate(v int64) { c.creationFeeRate = v }
 
 func (c *Config) MinAmountPerExecution() int64     { return c.minAmountPerExecution }
 func (c *Config) SetMinAmountPerExecution(v int64) { c.minAmountPerExecution = v }

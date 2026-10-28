@@ -4,14 +4,13 @@ const (
 	dcaBPTreeFanOut int = 16
 
 	// Fee rates are in basis points of pdca.BasisPointDenominator.
-	// maxCreationFeeRate caps the prepaid creation fee at 10%.
-	maxCreationFeeRate int64 = 1_000
+	// maxExecutionFeeRate caps the executor fee at 10% of the swap output,
+	// the router's maximum swap fee, like the protocol fee.
+	maxExecutionFeeRate int64 = 1_000
 
-	// maxExecutionFeeRate caps the per-execution executor fee at 0.5%.
-	maxExecutionFeeRate int64 = 50
-
-	// maxExecutionCountLimit bounds the configurable executions per order.
-	maxExecutionCountLimit int64 = 1_000_000
+	// maxExecutionCountLimit bounds the configurable executions per order,
+	// so cancelling an order releases its execution logs within one block.
+	maxExecutionCountLimit int64 = 10_000
 
 	// Bounds of an allowed interval: one minute to one year.
 	minAllowedInterval int64 = 60
@@ -20,10 +19,12 @@ const (
 	// maxClaimBatchSizeLimit bounds the configurable ClaimGroupOrders batch.
 	maxClaimBatchSizeLimit int64 = 500
 
-	defaultCreationFeeRate       int64 = 0
-	defaultExecutionFeeRate      int64 = 0
+	// Fees start at the router's default swap fee, 0.15% of the swap output.
+	defaultExecutionFeeRate      int64 = 15
 	defaultMinAmountPerExecution int64 = 1
-	defaultMaxTotalExecutions    int64 = 10_000
+	defaultMaxExecutionCount     int64 = 1_000
+	defaultMaxClaimBatchSize     int64 = 50
+	defaultProtocolFeeRate       int64 = 15 // basis points, the router's default swap fee
 
 	// Starting execution gap: half an interval; tune per deployment.
 	defaultMinExecutionGapRate int64 = 5_000

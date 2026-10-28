@@ -1,37 +1,14 @@
 package impl
 
 import (
-	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
-	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
-
-	"gno.land/r/gnoswap/common"
 )
 
-// SetCreationFeeRate sets the creation fee prepaid by later orders,
-// in basis points of an order's total input. Admin or governance only.
-func (d *dcaOrderImpl) SetCreationFeeRate(_ int, rlm realm, creationFeeRate int64) {
-	prev := d.assertIsAdminCall(0, rlm)
-
-	if creationFeeRate < 0 || creationFeeRate > maxCreationFeeRate {
-		panic(makeErrorWithDetails(
-			errInvalidConfig,
-			ufmt.Sprintf("creationFeeRate(%d) must be in [0, %d]", creationFeeRate, maxCreationFeeRate),
-		).Error())
-	}
-
-	config := d.store.GetConfig()
-	previousCreationFeeRate := config.CreationFeeRate()
-	config.SetCreationFeeRate(creationFeeRate)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "creationFeeRate", previousCreationFeeRate, creationFeeRate)
-}
-
 // SetExecutionFeeRate sets the fee paid to the executor of each execution,
-// in basis points of the execution input. Admin or governance only.
-// The fee is global: it applies from the next execution to every order,
-// bounded by maxExecutionFeeRate.
+// in basis points of the swap output, like the router's swap fee.
+// Admin or governance only. The fee is global: it applies from the next
+// execution to every order, bounded by maxExecutionFeeRate.
 func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
@@ -154,51 +131,22 @@ func (d *dcaOrderImpl) SetMaxSettleBatch(_ int, rlm realm, maxSettleBatch int64)
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxClaimBatchSize", previousMaxClaimBatchSize, maxClaimBatchSize)
 }
 
-// WithdrawCreationFee transfers prepaid creation fees to recipient.
-// Creation fees are tracked in pendingCreationFees, apart from order escrow
-// and from pendingProtocolFees, so a withdrawal never touches order funds
-// or protocol fees awaiting forwarding.
+// SetSlotStep sets the spacing of the slot offsets new orders may use
+// at interval. Existing groups keep their slot.
 // Admin or governance only.
-func (d *dcaOrderImpl) WithdrawCreationFee(_ int, rlm realm, tokenPath string, recipient address, amount int64) {
+func (d *dcaOrderImpl) SetSlotStep(_ int, rlm realm, interval int64, slotStep int64) {
 	prev := d.assertIsAdminCall(0, rlm)
 
-	if !recipient.IsValid() || recipient == rlm.Address() {
-		// Fees sent to this realm would be tracked by no ledger.
-		panic(makeErrorWithDetails(errInvalidAddress, ufmt.Sprintf("recipient(%s)", recipient.String())).Error())
-	}
+	config := d.store.GetConfig()
+	assertIsAllowedInterval(config, interval)
+	previousSlotStep := config.SlotStep(interval)
 
-	if amount <= 0 {
-		panic(makeErrorWithDetails(errInvalidAmount, ufmt.Sprintf("amount(%d) must be positive", amount)).Error())
-	}
-
-	pendingCreationFees := d.store.GetPendingCreationFees()
-	pendingAmount := getPendingCreationFeeAmount(pendingCreationFees, tokenPath)
-	if amount > pendingAmount {
+	if err := config.SetSlotStep(interval, slotStep); err != nil {
 		panic(makeErrorWithDetails(
-			errInsufficientCreationFee,
-			ufmt.Sprintf("amount(%d) > pendingAmount(%d)", amount, pendingAmount),
+			errInvalidSlotStep,
+			ufmt.Sprintf("slotStep(%d) must be a positive divisor of interval(%d)", slotStep, interval),
 		).Error())
 	}
 
-	remainingAmount := gnsmath.SafeSubInt64(pendingAmount, amount)
-	if remainingAmount == 0 {
-		pendingCreationFees.Remove(tokenPath)
-	} else {
-		pendingCreationFees.Set(tokenPath, remainingAmount)
-	}
-
-	common.SafeGRC20Transfer(0, rlm, tokenPath, recipient, amount)
-
-	emitCreationFeeWithdrawn(prev.Address(), prev.PkgPath(), tokenPath, recipient, amount, remainingAmount)
-}
-
-// getPendingCreationFeeAmount returns the unwithdrawn creation fee of
-// tokenPath, 0 if none.
-func getPendingCreationFeeAmount(pendingCreationFees *bptree.BPTree, tokenPath string) int64 {
-	value := pendingCreationFees.Get(tokenPath)
-	if value == nil {
-		return 0
-	}
-
-	return value.(int64)
+	emitSlotStepChanged(prev.Address(), prev.PkgPath(), interval, previousSlotStep, slotStep)
 }

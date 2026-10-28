@@ -217,12 +217,6 @@ func (d *dcaOrderImpl) GetPendingProtocolFeeAmount(tokenPath string) int64 {
 	return getPendingProtocolFeeAmount(d.store.GetPendingProtocolFees(), tokenPath)
 }
 
-// GetPendingCreationFeeAmount returns the creation fee of tokenPath
-// prepaid by orders and not yet withdrawn.
-func (d *dcaOrderImpl) GetPendingCreationFeeAmount(tokenPath string) int64 {
-	return getPendingCreationFeeAmount(d.store.GetPendingCreationFees(), tokenPath)
-}
-
 // GetExecutionQuote reports how the group's next round would trade now.
 // Every pool is quoted here, even a single one,
 // so the selection and output match ExecuteGroup in the same block.
@@ -234,24 +228,26 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(amountIn, config.ExecutionFeeRate())
-	if err != nil {
-		panic(err.Error())
-	}
-
-	swapAmountIn := amountIn - executionFeeAmount
+	executionFeeRate := config.ExecutionFeeRate()
 	protocolFeeRate := config.ProtocolFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
+	expectedExecutionFeeAmount := int64(0)
 	expectedProtocolFeeAmount := int64(0)
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
 		routerFeeRate := router.GetSwapFee()
-		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), swapAmountIn, true)
+
+		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
 			selectedPoolPath = selectedPool.poolPath
+
+			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
+			if err != nil {
+				panic(err.Error())
+			}
 
 			expectedProtocolFeeAmount, err = pdca.CalculateProtocolFeeAmount(expectedAmountOut, protocolFeeRate)
 			if err != nil {
@@ -275,19 +271,19 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                   json.StringNode("", group.ID()),
-		"inputToken":                json.StringNode("", group.InputToken()),
-		"outputToken":               json.StringNode("", group.OutputToken()),
-		"amountIn":                  intNode(amountIn),
-		"executionFeeAmount":        intNode(executionFeeAmount),
-		"swapAmountIn":              intNode(swapAmountIn),
-		"executable":                json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":              json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":         intNode(expectedAmountOut),
-		"protocolFeeRate":           intNode(protocolFeeRate),
-		"expectedProtocolFeeAmount": intNode(expectedProtocolFeeAmount),
-		"expectedOrderAmountOut":    intNode(expectedAmountOut - expectedProtocolFeeAmount),
-		"candidates":                json.ArrayNode("", candidateNodes),
+		"groupId":                    json.StringNode("", group.ID()),
+		"inputToken":                 json.StringNode("", group.InputToken()),
+		"outputToken":                json.StringNode("", group.OutputToken()),
+		"amountIn":                   intNode(amountIn),
+		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
+		"selectedPool":               json.StringNode("", selectedPoolPath),
+		"expectedAmountOut":          intNode(expectedAmountOut),
+		"executionFeeRate":           intNode(executionFeeRate),
+		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
+		"protocolFeeRate":            intNode(protocolFeeRate),
+		"expectedProtocolFeeAmount":  intNode(expectedProtocolFeeAmount),
+		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount - expectedProtocolFeeAmount),
+		"candidates":                 json.ArrayNode("", candidateNodes),
 	})
 }
 

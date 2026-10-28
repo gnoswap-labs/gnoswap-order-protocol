@@ -28,9 +28,6 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 }
 
 func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, depositAmount int64) {
-	// The deposit is the order input plus the prepaid creation fee.
-	creationFeeAmount := depositAmount - order.AmountPerExecution()*order.ExecutionCount()
-
 	chain.Emit(
 		"DCAOrderCreated",
 		"prevAddr", prevAddr.String(),
@@ -45,7 +42,6 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
 		"executionCount", utils.FormatInt(order.ExecutionCount()),
 		"depositAmount", utils.FormatInt(depositAmount),
-		"creationFeeAmount", utils.FormatInt(creationFeeAmount),
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
 		"debtX128", order.DebtX128().ToString(),
@@ -67,7 +63,6 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"round", utils.FormatUint(group.Round()),
 		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
 		"executionFeeAmount", utils.FormatInt(result.executionFeeAmount),
-		"swapAmountIn", utils.FormatInt(result.swapAmountIn),
 		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
 		"protocolFeeAmount", utils.FormatInt(result.protocolFeeAmount),
 		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
@@ -216,25 +211,6 @@ func emitConfigUpdated(prevAddr address, prevRealm string, key string, previousV
 		"key", key,
 		"previousValue", utils.FormatInt(previousValue),
 		"value", utils.FormatInt(value),
-	)
-}
-
-func emitCreationFeeWithdrawn(
-	prevAddr address,
-	prevRealm string,
-	tokenPath string,
-	recipient address,
-	amount int64,
-	remainingAmount int64,
-) {
-	chain.Emit(
-		"DCACreationFeeWithdrawn",
-		"prevAddr", prevAddr.String(),
-		"prevRealm", prevRealm,
-		"tokenPath", tokenPath,
-		"recipient", recipient.String(),
-		"amount", utils.FormatInt(amount),
-		"remainingAmount", utils.FormatInt(remainingAmount),
 	)
 }
 

@@ -103,32 +103,17 @@ func CalculateNextExecutionTimestampWithGap(scheduledTimestamp int64, currentTim
 	return NextExecutionAfter(scheduledAt, after, interval)
 }
 
-// CalculateCreationFeeAmount returns
-// ceil(orderAmount * creationFeeRate / BasisPointDenominator),
-// the fee prepaid at order creation in input-token units.
-// Rounding up favors the protocol.
-func CalculateCreationFeeAmount(orderAmount int64, creationFeeRate int64) (int64, error) {
-	if orderAmount < 0 || creationFeeRate < 0 {
-		return 0, ErrInvalidInput
-	}
-
-	return toInt64(u256.MulDivRoundingUp(
-		u256.NewUint(uint64(orderAmount)),
-		u256.NewUint(uint64(creationFeeRate)),
-		u256.NewUint(uint64(BasisPointDenominator)),
-	))
-}
-
 // CalculateExecutionFeeAmount returns
-// floor(executedAmountIn * executionFeeRate / BasisPointDenominator),
-// the executor's share of an execution's input, in input-token units.
-func CalculateExecutionFeeAmount(executedAmountIn int64, executionFeeRate int64) (int64, error) {
-	if executedAmountIn < 0 || executionFeeRate < 0 {
+// floor(swapAmountOut * executionFeeRate / BasisPointDenominator),
+// the executor's share of an execution's swap output, in output-token units,
+// taken after the swap like the router's swap fee.
+func CalculateExecutionFeeAmount(swapAmountOut int64, executionFeeRate int64) (int64, error) {
+	if swapAmountOut < 0 || executionFeeRate < 0 {
 		return 0, ErrInvalidInput
 	}
 
 	return toInt64(u256.MulDiv(
-		u256.NewUint(uint64(executedAmountIn)),
+		u256.NewUint(uint64(swapAmountOut)),
 		u256.NewUint(uint64(executionFeeRate)),
 		u256.NewUint(uint64(BasisPointDenominator)),
 	))

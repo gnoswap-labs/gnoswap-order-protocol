@@ -5,11 +5,11 @@ package dca
 // and returns its ID.
 //
 // The caller must first approve Address()
-// for amountPerExecution*totalExecutions plus the creation fee.
-// Fees are global and admin-set (see GetConfigJSON): the creation fee is
-// prepaid here, and the execution fee in effect applies to every round.
-// Orders with the same inputToken, outputToken, and interval share one group
-// and execute together. Each round trades on the pair's best pool,
+// for amountPerExecution*executionCount.
+// Fees are global and admin-set (see GetConfig): the execution and protocol
+// fees in effect apply to every round's swap output.
+// Orders with the same inputToken, outputToken, interval, and slotOffset
+// share one group and execute together. Each round trades on the pair's best pool,
 // chosen at execution time (see GetExecutionQuote).
 //
 // The caller also pays the storage deposit of the order's execution logs,
@@ -39,7 +39,6 @@ func CreateOrder(
 
 // CancelOrder pays accrued output, refunds unsold input, and closes the order.
 // It returns the refunded input and the output paid by this call.
-// The prepaid creation fee is not refunded.
 //
 // Owner only.
 func CancelOrder(cur realm, orderID uint64) (int64, int64) {
@@ -58,9 +57,10 @@ func Claim(cur realm, orderID uint64) int64 {
 // ExecuteGroup runs the next round of a group once it is due.
 // Anyone may call it.
 // It returns the round input and the output credited to the orders,
-// after the router fee and the protocol fee.
-// The caller receives executionFeeRate of the round input, in inputToken;
-// only the rest is swapped. See GetExecutionQuote for both fees.
+// after the router fee, the execution fee, and the protocol fee.
+// The whole round input is swapped; the caller receives executionFeeRate of
+// the swap output, in outputToken, and the protocol fee is protocolFeeRate of
+// the same output. See GetExecutionQuote for both fees.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
@@ -114,15 +114,9 @@ func SetSlotStep(cur realm, interval int64, slotStep int64) {
 	getImplementation().SetSlotStep(0, cur, interval, slotStep)
 }
 
-// SetCreationFeeRate sets the creation fee prepaid by later orders,
-// in basis points of an order's total input (0 to 1000).
-// Admin or governance only.
-func SetCreationFeeRate(cur realm, creationFeeRate int64) {
-	getImplementation().SetCreationFeeRate(0, cur, creationFeeRate)
-}
-
 // SetExecutionFeeRate sets the fee paid to the executor of each execution,
-// in basis points of the execution input (0 to 50).
+// in basis points of the swap output (0 to 1000, the router's swap fee
+// bound; 15 at deployment, the router's default).
 // Admin or governance only.
 func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
 	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
@@ -160,10 +154,15 @@ func SetMaxSettleBatch(cur realm, maxSettleBatch int64) {
 	getImplementation().SetMaxSettleBatch(0, cur, maxSettleBatch)
 }
 
-// WithdrawCreationFee transfers prepaid creation fees of tokenPath to
-// recipient (see GetPendingCreationFeeAmount). Protocol fees are not
-// withdrawn here: they are forwarded to the protocol fee realm.
+// SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
+// may use at interval: slotStep must divide the interval, and the interval
+// then has interval/slotStep slots. slotStep == interval allows offset 0 only.
+//
+// Existing groups keep their slot, even one the new step no longer allows;
+// only new orders are checked. Finer steps split each pair's orders into
+// more groups, so each round sells less in more swaps.
+//
 // Admin or governance only.
-func WithdrawCreationFee(cur realm, tokenPath string, recipient address, amount int64) {
-	getImplementation().WithdrawCreationFee(0, cur, tokenPath, recipient, amount)
+func SetSlotStep(cur realm, interval int64, slotStep int64) {
+	getImplementation().SetSlotStep(0, cur, interval, slotStep)
 }
