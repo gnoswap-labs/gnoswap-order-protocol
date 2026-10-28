@@ -23,6 +23,7 @@ EXAMPLES_DIR := $(GNO_DIR)/examples
 UNIT_PKGS     := $(shell python3 misc/setup/setup.py --list-packages)
 SCENARIO_PKGS := $(shell python3 misc/setup/setup.py --list-packages --scenario)
 FMT_DIRS      := $(strip $(foreach d,contracts tests/scenario,$(if $(wildcard $(d)),./$(d)/...)))
+WSL_PATHS     := $(strip $(foreach d,contracts tests/scenario,$(if $(wildcard $(d)),$(ROOT)/$(d))))
 
 # Test logs are shown by default and saved to logs/ (see misc/logrun).
 #   VERBOSE=0  hide per-test lines and scenario println output
@@ -111,8 +112,15 @@ fmt: check-env ## Format .gno sources
 fmt-check: check-env ## Fail if any .gno source is not formatted
 	@$(if $(FMT_DIRS),$(GNO) fmt -imports=false -diff $(FMT_DIRS),echo "no .gno sources")
 
+.PHONY: lint-whitespace fmt-whitespace
+lint-whitespace: ## Check statement spacing in .gno sources with WSL v5
+	@$(if $(WSL_PATHS),cd misc/wsl && go run . $(WSL_PATHS),echo "no .gno sources")
+
+fmt-whitespace: ## Fix statement spacing in .gno sources with WSL v5
+	@$(if $(WSL_PATHS),cd misc/wsl && go run . -fix $(WSL_PATHS),echo "no .gno sources")
+
 .PHONY: lint
-lint: check-env setup ## Lint local packages
+lint: check-env setup lint-whitespace ## Lint local packages and check statement spacing
 	@$(if $(strip $(UNIT_PKGS)),cd $(EXAMPLES_DIR) && $(GNO) lint $(addprefix ./,$(UNIT_PKGS)),echo "no packages under contracts/")
 
 ##@ Misc
