@@ -149,9 +149,11 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 		{name: "largest amount at the maximum rate", amount: math.MaxInt64, executionFeeRate: MaxExecutionFeeRate, expected: math.MaxInt64 / 10},
 		{name: "fee below one unit rounds to zero", amount: 3, executionFeeRate: 1, expected: 0},
 		{name: "zero amount and rate", amount: 0, executionFeeRate: 0, expected: 0},
-		{name: "rate above maximum", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidInput},
+		{name: "rate above maximum is bounded by the config, not here", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 10, expected: 101},
+		{name: "fee past the largest int64 overflows", amount: math.MaxInt64, executionFeeRate: 2 * BasisPointDenominator, expectedError: ErrOverflow},
+		{name: "negative amount and rate", amount: -1, executionFeeRate: -1, expectedError: ErrInvalidInput},
 		{name: "negative rate", amount: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
-		{name: "invalid input is checked before a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "negative rate with a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
@@ -232,6 +234,7 @@ func TestCalculateNextExecutionTimestampWithGap(t *testing.T) {
 		{name: "negative gap", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: -1, expectedError: ErrInvalidInput},
 		{name: "smallest int64 gap", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: math.MinInt64, expectedError: ErrInvalidInput},
 		{name: "gap ending at the largest int64 leaves no later slot", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64 - 9, minExecutionGap: 10, expectedError: ErrOverflow},
+		{name: "gap of one second at the largest int64 reaches the slot overflow", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64, minExecutionGap: 1, expectedError: ErrOverflow},
 		{name: "gap past the largest int64", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64 - 8, minExecutionGap: 10, expectedError: ErrOverflow},
 		{name: "largest gap from time zero", scheduledTimestamp: 0, currentTimestamp: 0, minExecutionGap: math.MaxInt64, expectedError: ErrOverflow},
 		{name: "largest gap past time one", scheduledTimestamp: 0, currentTimestamp: 2, minExecutionGap: math.MaxInt64, expectedError: ErrOverflow},

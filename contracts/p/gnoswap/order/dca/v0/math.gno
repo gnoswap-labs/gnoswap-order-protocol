@@ -94,13 +94,25 @@ func CalculateMinExecutionGap(interval int64, minExecutionGapRate int64) (int64,
 // currentTimestamp.
 // Like CalculateNextExecutionTimestamp, it keeps the cadence anchored at
 // scheduledTimestamp, skipping slots that fall inside the gap.
+// minExecutionGap must be non-negative; a gap reaching past math.MaxInt64
+// returns ErrOverflow.
 func CalculateNextExecutionTimestampWithGap(scheduledTimestamp int64, currentTimestamp int64, interval int64, minExecutionGap int64) (int64, error) {
-	after := currentTimestamp
-	if minExecutionGap > 1 {
-		after = currentTimestamp + minExecutionGap - 1
+	if minExecutionGap < 0 {
+		return 0, ErrInvalidInput
 	}
 
-	return NextExecutionAfter(scheduledAt, after, interval)
+	// The next slot is strictly after its argument, so it is at least
+	// minExecutionGap seconds after currentTimestamp.
+	after := currentTimestamp
+	if minExecutionGap > 0 {
+		if currentTimestamp > math.MaxInt64-(minExecutionGap-1) {
+			return 0, ErrOverflow
+		}
+
+		after += minExecutionGap - 1
+	}
+
+	return CalculateNextExecutionTimestamp(scheduledTimestamp, after, interval)
 }
 
 // ScaleAmountOutMin rescales a keeper's output floor,
@@ -126,14 +138,10 @@ func ScaleAmountOutMin(amountOutMin int64, amountIn int64, expectedAmountIn int6
 // CalculateExecutionFeeAmount returns
 // amount * executionFeeRate / BasisPointDenominator,
 // rounded down, so the fee never exceeds the configured share.
-// executionFeeRate is in basis points, within [0, MaxExecutionFeeRate].
+// Config.SetExecutionFeeRate bounds the rate to [0, MaxExecutionFeeRate].
 func CalculateExecutionFeeAmount(amount int64, executionFeeRate int64) (int64, error) {
-	if amount < 0 || executionFeeRate < 0 || executionFeeRate > MaxExecutionFeeRate {
+	if amount < 0 || executionFeeRate < 0 {
 		return 0, ErrInvalidInput
-	}
-
-	if amount == 0 || executionFeeRate == 0 {
-		return 0, nil
 	}
 
 	return toInt64(u256.MulDiv(
