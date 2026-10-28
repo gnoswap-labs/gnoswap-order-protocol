@@ -121,6 +121,7 @@ package limit_cleanup_scale
 
 import (
     "chain"
+    "time"
     plimit "gno.land/p/gnoswap/order/limit/v0"
     lo "gno.land/r/gnoswap/order/limit"
     "gno.land/r/onbloc/bar"
@@ -141,8 +142,9 @@ func Address() address {
 func Seed(cur realm, count int64) {
     if count < 1 || count > 32 { panic("seed batches must fit the native transaction gas budget") }
     foo.Approve(cross(cur), lo.Address(), count*principal)
+    expiresAt := time.Now().Unix() + 86400
     for i := int64(0); i < count; i++ {
-        id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, 0)
+        id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expiresAt)
         created++
         if id != created { panic("bulk creation must produce independent monotonic order IDs") }
     }
@@ -156,11 +158,12 @@ func OrdersIntact() bool {
         lo.GetPendingExecutionFeeAmount(fooPath) != 0 || lo.GetPendingExecutionFeeAmount(barPath) != 0 {
         return false
     }
+    now := time.Now().Unix()
     for id := uint64(1); id <= created; id++ {
         order := lo.GetOrder(id)
         if order == nil || order.Owner() != Address() || order.TokenIn() != fooPath || order.TokenOut() != barPath ||
             order.MakingAmount() != principal || order.RemainingInput() != principal ||
-            order.FilledInput() != 0 || order.RefundedInput() != 0 || order.ExpiresAt() != 0 ||
+            order.FilledInput() != 0 || order.RefundedInput() != 0 || order.ExpiresAt() <= now ||
             !lo.GetOrders().Has(plimit.OrderKey(id)) ||
             !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(Address(), id)) {
             return false

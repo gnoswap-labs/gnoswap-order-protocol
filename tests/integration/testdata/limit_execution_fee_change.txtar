@@ -61,10 +61,9 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args "50" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 # Create under the explicit 50-bps rate, then change policy for future orders only.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"prevAddr","value":"'$user1_user_addr'"'
-stdout '"key":"prevRealm","value":""'
 stdout '"key":"createdAt","value":"[0-9]+"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"owner","value":"'$user1_user_addr'"'
@@ -73,7 +72,7 @@ stdout '"key":"tokenOut","value":"gno.land/r/onbloc/bar.BAR"'
 stdout '"key":"makingAmount","value":"1000"'
 stdout '"key":"takingAmount","value":"900"'
 stdout '"key":"slippageBps","value":"0"'
-stdout '"key":"expiresAt","value":"0"'
+stdout '"key":"expiresAt","value":"[0-9]+"'
 stdout '"key":"executionFeeRate","value":"50"'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
@@ -154,8 +153,8 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(0 int64\)'
 
 # A later order snapshots the current 20-bps config and completes once under that rate.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(2 uint64\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
+stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"2"'
 stdout '"key":"executionFeeRate","value":"20"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).ExecutionFeeRate()"
@@ -295,4 +294,18 @@ import (
 
 func main(cur realm) {
     keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, observer.Address())
+}
+-- create_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 900, 0, time.Now().Unix()+3600,
+    )
 }

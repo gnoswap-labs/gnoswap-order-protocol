@@ -52,7 +52,7 @@ func main(cur realm) {
 	h.Mint(0, cur, 500, "1000000")
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 
-	println("[SCENARIO] 1. A Limit execute halt rejects keeper and administrator fills but leaves owner cancellation available")
+	println("[SCENARIO] 1. A Limit execute halt rejects new orders and keeper/admin fills but leaves owner cancellation available")
 
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
@@ -64,6 +64,16 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, true)
 	h.Eq(true, halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
+	testing.SetRealm(testing.NewUserRealm(alice))
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	})
+	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
+	h.Eq(ownerInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(executeHaltedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, executeHaltedID)))
+	h.Eq(true, lo.GetOrder(2) == nil)
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
@@ -100,7 +110,7 @@ func main(cur realm) {
 	h.Eq(ownerOutputBefore, bar.BalanceOf(alice))
 	println("[RESULT] 1. Keeper and admin fills were blocked; owner cancellation refunded 1000 and removed both indexes")
 
-	println("[SCENARIO] 2. A Limit withdrawal halt gates creation, execution, cancellation, and cleanup until recovery")
+	println("[SCENARIO] 2. A Limit withdrawal halt blocks execution and withdrawals but allows creation until recovery")
 
 	withdrawInputBefore := foo.BalanceOf(alice)
 	withdrawOutputBefore := bar.BalanceOf(alice)
@@ -119,14 +129,16 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, true)
 	h.Eq(true, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	testing.SetRealm(testing.NewUserRealm(alice))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	})
-	h.Eq(1, lo.GetOrders().Size())
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
+
+	withdrawCreatedID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	h.Eq(uint64(withdrawHaltedID+1), withdrawCreatedID)
+	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawCreatedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CancelOrder(cross(cur), withdrawHaltedID)
@@ -134,20 +146,22 @@ func main(cur realm) {
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(withdrawHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).RefundedInput())
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
+	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
 	h.Eq(withdrawOutputBefore, bar.BalanceOf(alice))
-	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawCreatedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(withdrawHaltedID).Status(time.Now().Unix()))
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
@@ -156,11 +170,12 @@ func main(cur realm) {
 	})
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
 	h.Eq(int64(1000), lo.GetOrder(withdrawHaltedID).RemainingInput())
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(withdrawOutputBefore, bar.BalanceOf(alice))
-	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
@@ -168,12 +183,14 @@ func main(cur realm) {
 	})
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).RefundedInput())
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(withdrawOutputBefore, bar.BalanceOf(alice))
-	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawCreatedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
 
 	// Configuration and the implementation upgrade remain available while
 	// withdrawals are halted; each order keeps its creation-time fee snapshot.
@@ -186,6 +203,12 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 
+	testing.SetRealm(testing.NewUserRealm(alice))
+	h.Eq(int64(100), lo.CancelOrder(cross(cur), withdrawCreatedID))
+	h.Eq(true, lo.GetOrder(withdrawCreatedID) == nil)
+	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	in, out := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 400, routePath, "100")
@@ -215,10 +238,6 @@ func main(cur realm) {
 	globalInputBefore := foo.BalanceOf(alice)
 	globalOutputBefore := bar.BalanceOf(alice)
 
-	testing.SetRealm(testing.NewUserRealm(admin))
-	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationExecute, true)
-	h.Eq(true, halt.IsHalted(halt.TargetAll, halt.OperationExecute))
-
 	testing.SetRealm(testing.NewUserRealm(alice))
 
 	expiringID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+300)
@@ -230,6 +249,11 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
 
+	testing.SetRealm(testing.NewUserRealm(admin))
+	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationExecute, true)
+	h.Eq(true, halt.IsHalted(halt.TargetAll, halt.OperationExecute))
+
+	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Eq(int64(100), lo.CancelOrder(cross(cur), refundableID))
 	h.Eq(true, lo.GetOrder(refundableID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(refundableID)))
@@ -238,6 +262,14 @@ func main(cur realm) {
 	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
+
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	})
+	h.Eq(true, lo.GetOrder(refundableID+1) == nil)
+	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
@@ -262,7 +294,7 @@ func main(cur realm) {
 	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
-	println("[EXPECTED] 3. Global execute halt allowed create and cancellation while blocking keeper and admin fills")
+	println("[EXPECTED] 3. Global execute halt blocked new orders and keeper/admin fills while allowing cancellation")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationExecute, false)
@@ -272,29 +304,33 @@ func main(cur realm) {
 	testing.SkipHeights(61)
 
 	testing.SetRealm(testing.NewUserRealm(alice))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
-	})
-	h.Eq(1, lo.GetOrders().Size())
+
+	withdrawAllowedID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	h.Eq(refundableID+1, withdrawAllowedID)
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
 	h.Eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
 	h.Eq(int64(1000), lo.GetOrder(expiringID).RemainingInput())
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
+	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawAllowedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CancelOrder(cross(cur), expiringID)
 	})
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawAllowedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
@@ -303,10 +339,11 @@ func main(cur realm) {
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
 	h.Eq(int64(1000), lo.GetOrder(expiringID).RemainingInput())
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
@@ -319,9 +356,11 @@ func main(cur realm) {
 	h.Eq(int64(1000), expiringSnapshot.RemainingInput())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
-	println("[INFO] 3. Global withdrawal halt retained expired escrow while blocking create, cancel, and cleanup")
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawAllowedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
+	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	println("[INFO] 3. Global withdrawal halt retained expired escrow, blocked withdrawals, and allowed order creation")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, false)
@@ -336,6 +375,18 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(expiringID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawAllowedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
+	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(1, lo.GetOrdersByOwner().Size())
+	h.Eq(globalInputBefore-100, foo.BalanceOf(alice))
+	h.Eq(int64(100), foo.BalanceOf(lo.Address()))
+	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
+	testing.SetRealm(testing.NewUserRealm(alice))
+	h.Eq(int64(100), lo.CancelOrder(cross(cur), withdrawAllowedID))
+	h.Eq(true, lo.GetOrder(withdrawAllowedID) == nil)
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
 	h.Eq(globalInputBefore, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
 	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
@@ -380,14 +431,14 @@ func main(cur realm) {
 }
 
 // Output:
-// [SCENARIO] 1. A Limit execute halt rejects keeper and administrator fills but leaves owner cancellation available
+// [SCENARIO] 1. A Limit execute halt rejects new orders and keeper/admin fills but leaves owner cancellation available
 // [RESULT] 1. Keeper and admin fills were blocked; owner cancellation refunded 1000 and removed both indexes
-// [SCENARIO] 2. A Limit withdrawal halt gates creation, execution, cancellation, and cleanup until recovery
+// [SCENARIO] 2. A Limit withdrawal halt blocks execution and withdrawals but allows creation until recovery
 // [INFO] 2. Withdrawal recovery resumed execution: input 400 router output 398 fee 0 filled 400
 // [RESULT] 2. After recovery owner cancellation refunded 600 remaining FOO and deleted both indexes
 // [SCENARIO] 3. Global execute and withdrawal halts apply without an administrator bypass
-// [EXPECTED] 3. Global execute halt allowed create and cancellation while blocking keeper and admin fills
-// [INFO] 3. Global withdrawal halt retained expired escrow while blocking create, cancel, and cleanup
+// [EXPECTED] 3. Global execute halt blocked new orders and keeper/admin fills while allowing cancellation
+// [INFO] 3. Global withdrawal halt retained expired escrow, blocked withdrawals, and allowed order creation
 // [RESULT] 3. Global withdrawal recovery let an outsider cleanup refund 1000 and remove both indexes
 // [SCENARIO] 4. DCA-specific execute and withdrawal halts do not affect Limit orders
 // [RESULT] 4. Limit filled during DCA halts: input 1000 router output 997 fee 1 owner net delta 996

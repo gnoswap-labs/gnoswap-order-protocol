@@ -58,7 +58,7 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_router_rollback -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
@@ -198,4 +198,18 @@ func Unchanged() bool {
         lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwner &&
         lo.GetOrders().Has(plimit.OrderKey(savedID)) &&
         lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(saved.owner, savedID))
+}
+-- create_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 900, 0, time.Now().Unix()+3600,
+    )
 }

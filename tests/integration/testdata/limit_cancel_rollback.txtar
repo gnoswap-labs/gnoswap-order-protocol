@@ -48,8 +48,8 @@ gnoland start
 gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(1 uint64\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
+stdout '"key":"orderId","value":"1"'
 stdout '"type":"LimitOrderCreated"'
 
 # Cancel succeeds internally, but transaction panic must roll back the refund and removal.
@@ -100,4 +100,18 @@ import lo "gno.land/r/gnoswap/order/limit"
 func main(cur realm) {
     lo.CancelOrder(cross(cur), 1)
     panic("rollback-after-cancel")
+}
+-- create_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 900, 0, time.Now().Unix()+3600,
+    )
 }

@@ -51,6 +51,23 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	h.Mint(0, cur, fee500, "1000000")
 	testing.SetRealm(adminRealm)
+	h.Eq(int64(1), lo.GetConfig().MinMakingAmount())
+	testing.SetRealm(keeperRealm)
+	h.Aborts(0, cur, "unauthorized", func() {
+		lo.SetMinMakingAmount(cross(cur), 1000)
+	})
+	h.Eq(int64(1), lo.GetConfig().MinMakingAmount())
+	testing.SetRealm(adminRealm)
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+		lo.SetMinMakingAmount(cross(cur), 0)
+	})
+	h.Eq(int64(1), lo.GetConfig().MinMakingAmount())
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+		lo.SetMinMakingAmount(cross(cur), -1)
+	})
+	h.Eq(int64(1), lo.GetConfig().MinMakingAmount())
+	lo.SetMinMakingAmount(cross(cur), 1000)
+	h.Eq(int64(1000), lo.GetConfig().MinMakingAmount())
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	println("[SCENARIO] Full fill settles the entire escrowed order and removes both indexes")
 
@@ -61,10 +78,29 @@ func main(cur realm) {
 	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
 	inputEscrowBefore := foo.BalanceOf(lo.Address())
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
-	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Eq(uint64(1), orderID)
-	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 1000)
+	allowanceBeforeRejectedCreate := foo.Allowance(aliceAddr, lo.Address())
 
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-004]", func() {
+		lo.CreateOrder(cross(cur), fooPath, barPath, 999, 900, 0, time.Now().Unix()+3600)
+	})
+	h.Eq(aliceFooBefore, foo.BalanceOf(aliceAddr))
+	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(allowanceBeforeRejectedCreate, foo.Allowance(aliceAddr, lo.Address()))
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(true, lo.GetOrder(1) == nil)
+	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	secondOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+
+	h.Eq(uint64(1), orderID)
+	h.Eq(uint64(2), secondOrderID)
+	h.Eq(int64(1000), lo.GetOrder(orderID).MakingAmount())
+	h.Eq(int64(1000), lo.GetOrder(secondOrderID).MakingAmount())
+	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 2000, 2000)
+
+	testing.SetRealm(adminRealm)
+	lo.SetMinMakingAmount(cross(cur), 2000)
+	h.Eq(int64(2000), lo.GetConfig().MinMakingAmount())
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
@@ -81,7 +117,7 @@ func main(cur realm) {
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 0)
+	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 2000, 1000)
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
@@ -96,16 +132,30 @@ func main(cur realm) {
 	})
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 	h.Eq(protocolFeeAfterFill, bar.BalanceOf(protocolFeeAddr))
-	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 0)
+	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 2000, 1000)
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Eq(0, lo.GetOrders().Size())
-	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(1, lo.GetOrdersByOwner().Size())
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(secondOrderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, secondOrderID)))
 
+	partialInput, _ := lo.ExecuteOrder(cross(cur), secondOrderID, 400, routeArr, "100")
+	h.Eq(int64(400), partialInput)
+	h.Eq(int64(400), lo.GetOrder(secondOrderID).FilledInput())
+	h.Eq(int64(600), lo.GetOrder(secondOrderID).RemainingInput())
+	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
+	h.Eq(int64(2000), lo.GetConfig().MinMakingAmount())
+	h.Eq(1, lo.GetOrders().Size())
+	h.Eq(1, lo.GetOrdersByOwner().Size())
 	testing.SetRealm(aliceRealm)
+	h.Eq(int64(600), lo.CancelOrder(cross(cur), secondOrderID))
+	h.Eq(true, lo.GetOrder(secondOrderID) == nil)
+	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(secondOrderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, secondOrderID)))
+	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1400, 0)
 
-	nextOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Eq(uint64(2), nextOrderID)
-	h.Eq(int64(1000), lo.GetOrder(nextOrderID).MakingAmount())
+	nextOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 2000, 1800, 0, time.Now().Unix()+3600)
+	h.Eq(uint64(3), nextOrderID)
+	h.Eq(int64(2000), lo.GetOrder(nextOrderID).MakingAmount())
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
 	println("[RESULT] next order ID after full settlement:", nextOrderID, "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore)
@@ -113,5 +163,5 @@ func main(cur realm) {
 
 // Output:
 // [SCENARIO] Full fill settles the entire escrowed order and removes both indexes
-// [INFO] full fill: input 1000 gross output 997 fee 1 owner net 996 live indexes 0 0
-// [RESULT] next order ID after full settlement: 2 live indexes: 1 1 input escrow: 1000
+// [INFO] full fill: input 1000 gross output 997 fee 1 owner net 996 live indexes 1 1
+// [RESULT] next order ID after full settlement: 3 live indexes: 1 1 input escrow: 2000

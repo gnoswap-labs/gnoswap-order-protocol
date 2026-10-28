@@ -65,7 +65,7 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 
 # Create a real escrowed order.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Status(0).String()"
 stdout '\("OPEN" string\)'
@@ -205,4 +205,18 @@ import (
 
 func main(cur realm) {
     keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, relay.Address())
+}
+-- create_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 900, 0, time.Now().Unix()+3600,
+    )
 }

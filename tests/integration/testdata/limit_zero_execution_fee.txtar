@@ -62,8 +62,8 @@ stdout '"type":"LimitExecutionFeeRateChanged"'
 stdout '"key":"previousExecutionFeeRate","value":"15"'
 stdout '"key":"executionFeeRate","value":"0"'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(1 uint64\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
+stdout '"key":"orderId","value":"1"'
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"executionFeeRate","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
@@ -166,4 +166,18 @@ import (
 
 func main(cur realm) {
     keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, observer.Address())
+}
+-- create_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 900, 0, time.Now().Unix()+3600,
+    )
 }

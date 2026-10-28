@@ -107,8 +107,8 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(1000 int64\)'
 
 # The next created ID is 2 and also snapshots the active 20-bps config.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(2 uint64\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_small_order.gno
+stdout '"key":"orderId","value":"2"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).ExecutionFeeRate()"
 stdout '\(20 int64\)'
 
@@ -238,5 +238,19 @@ func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
         1000, 900, 0, time.Now().Unix()+3600,
+    )
+}
+-- create_small_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        100, 90, 0, time.Now().Unix()+3600,
     )
 }

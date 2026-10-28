@@ -53,11 +53,9 @@ func main(cur realm) {
 		testing.SetRealm(testing.NewUserRealm(owner))
 		foo.Approve(cross(cur), lo.Address(), principal)
 
-		expires := int64(0)
+		expires := createdAt + 86400
 		if i >= prefixSize {
 			expires = createdAt + 600
-		} else if i%2 == 0 {
-			expires = createdAt + 3600
 		}
 
 		id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expires)
@@ -129,7 +127,7 @@ func main(cur realm) {
 	h.Eq(prefixSize-1, lo.GetOrders().Size())
 	h.Eq(int64(0), foo.BalanceOf(cleaner))
 	h.Eq(int64(0), bar.BalanceOf(cleaner))
-	println("[RESULT] expired suffix refunded exactly once", refunded, "surviving future/no-expiry orders", lo.GetOrders().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "owner balances", foo.BalanceOf(owners[0]), foo.BalanceOf(owners[1]), foo.BalanceOf(owners[2]))
+	println("[RESULT] expired suffix refunded exactly once", refunded, "surviving future orders", lo.GetOrders().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "owner balances", foo.BalanceOf(owners[0]), foo.BalanceOf(owners[1]), foo.BalanceOf(owners[2]))
 }
 
 func assertPrefixState(lastExamined uint64) {
@@ -195,4 +193,4 @@ func assertPrefixState(lastExamined uint64) {
 // [INFO] cleanup page 7 last examined 113 refunded 0 cursor 113 remaining orders 135 FOO custody 13500
 // [INFO] cleanup page 8 last examined 129 refunded 1 cursor 129 remaining orders 134 FOO custody 13400
 // [INFO] cleanup page 9 last examined 136 refunded 7 cursor 0 remaining orders 127 FOO custody 12700
-// [RESULT] expired suffix refunded exactly once 8 surviving future/no-expiry orders 127 FOO custody 12700 owner balances 95800 95700 95800
+// [RESULT] expired suffix refunded exactly once 8 surviving future orders 127 FOO custody 12700 owner balances 95800 95700 95800

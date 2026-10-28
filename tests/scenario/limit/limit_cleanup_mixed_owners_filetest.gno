@@ -85,11 +85,9 @@ func main(cur realm) {
 		testing.SetRealm(testing.NewUserRealm(owners[owner]))
 		foo.Approve(cross(cur), lo.Address(), maxApprove)
 
-		expires := int64(0)
+		expires := printFor + 86400
 		if i%4 == 1 || i%4 == 3 {
 			expires = printFor + 600
-		} else if i%4 == 2 {
-			expires = printFor + 3600
 		}
 
 		making := int64(1000 + i*7)
@@ -179,7 +177,7 @@ func main(cur realm) {
 	}
 
 	h.Eq(8, lo.GetOrders().Size())
-	println("[RESULT] surviving future/no-expiry orders", lo.GetOrders().Size(), "expired partial fill", cases[3].filled, "remaining FOO custody", foo.BalanceOf(lo.Address()), "pending BAR preserved", pending, "ProtocolFee balance unchanged", bar.BalanceOf(protocol)-protocolBefore)
+	println("[RESULT] surviving future orders", lo.GetOrders().Size(), "expired partial fill", cases[3].filled, "remaining FOO custody", foo.BalanceOf(lo.Address()), "pending BAR preserved", pending, "ProtocolFee balance unchanged", bar.BalanceOf(protocol)-protocolBefore)
 }
 
 // The oracle uses the original submission list, not the contract's index or cursor.
@@ -279,4 +277,4 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 // [INFO] pass/page 2 2 requested 100 refunded 0 cursor 13 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
 // [INFO] pass/page 2 3 requested 2 refunded 0 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
 // [EXPECTED] completed scan pass 2 pages 3 refunded orders 0
-// [RESULT] surviving future/no-expiry orders 8 expired partial fill 400 remaining FOO custody 8490 pending BAR preserved 1 ProtocolFee balance unchanged 0
+// [RESULT] surviving future orders 8 expired partial fill 400 remaining FOO custody 8490 pending BAR preserved 1 ProtocolFee balance unchanged 0
