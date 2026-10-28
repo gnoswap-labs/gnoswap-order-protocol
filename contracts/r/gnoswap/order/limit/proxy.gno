@@ -6,6 +6,7 @@ package limit
 // expiresAt must be positive and within the configured duration bounds.
 // The execution fee rate is snapshotted into each new order.
 // The caller must first approve Address() for makingAmount.
+// Reverts while execution is halted for Limit orders.
 func CreateOrder(
 	cur realm,
 	tokenIn string,

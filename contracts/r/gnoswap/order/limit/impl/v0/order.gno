@@ -12,8 +12,8 @@ import (
 func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64 {
 	prev := l.assertIsCall(0, rlm)
 
-	// Do not escrow funds that cannot be withdrawn, matching DCA orders.
-	assertIsNotHalted(halt.OperationWithdraw)
+	// New orders join execution, so creation follows the execute halt, as in DCA.
+	assertIsNotHalted(halt.OperationExecute)
 
 	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt)
 	if err != nil {
