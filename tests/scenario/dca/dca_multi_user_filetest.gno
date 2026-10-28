@@ -267,11 +267,7 @@ func dueIDs(groups []*pdca.Group, err error) string {
 }
 
 // joinIDs joins the order IDs returned by an order ID getter.
-func joinIDs(orderIDs []uint64, err error) string {
-	if err != nil {
-		panic(err.Error())
-	}
-
+func joinIDs(orderIDs []uint64) string {
 	ids := []string{}
 	for _, orderID := range orderIDs {
 		ids = append(ids, ufmt.Sprintf("%d", orderID))

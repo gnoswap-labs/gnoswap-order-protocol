@@ -69,7 +69,7 @@ func main(cur realm) {
 
 	println("[SCENARIO] 1. Only admin or governance sets a valid execution fee rate")
 	// The fee follows the router's swap fee: 15 bps by default, at most 10%.
-	eq(int64(15), mustConfig(dca.GetConfig()).ExecutionFeeRate())
+	eq(int64(15), dca.GetConfig().ExecutionFeeRate())
 	eq(int64(1_000), pdca.MaxExecutionFeeRate)
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), executionFeeRate) })
@@ -77,9 +77,9 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), 1_001) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
 	dca.SetExecutionFeeRate(cross(cur), pdca.MaxExecutionFeeRate)
-	eq(pdca.MaxExecutionFeeRate, mustConfig(dca.GetConfig()).ExecutionFeeRate())
+	eq(pdca.MaxExecutionFeeRate, dca.GetConfig().ExecutionFeeRate())
 	dca.SetExecutionFeeRate(cross(cur), executionFeeRate)
-	eq(executionFeeRate, mustConfig(dca.GetConfig()).ExecutionFeeRate())
+	eq(executionFeeRate, dca.GetConfig().ExecutionFeeRate())
 
 	println("[SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee")
 	foo.Transfer(cross(cur), aliceAddr, 30_000)
@@ -176,14 +176,6 @@ func parseInt(value string) int64 {
 	}
 
 	return parsed
-}
-
-func mustConfig(config *pdca.Config, err error) *pdca.Config {
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return config
 }
 
 // orderExists reports whether an order is still stored.

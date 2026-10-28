@@ -2,12 +2,13 @@ package impl
 
 import (
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	bptree "gno.land/p/nt/bptree/v0"
+	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
-	"gno.land/r/gnoswap/halt/v1"
 
 	pf "gno.land/r/gnoswap/protocol_fee"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
@@ -17,19 +18,16 @@ import (
 // applied to the output of later executions.
 // Admin or governance only.
 func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
-	access.AssertIsRlmCurrent(0, rlm)
-	common.AssertIsNotHandleNativeCoin()
-	d.assertIsNotExecuting()
-
-	prev := rlm.Previous()
-	access.AssertIsAdminOrGovernance(prev.Address())
-	assertIsValidExecutionFeeRate(executionFeeRate)
+	prev := d.assertIsAdminCall(0, rlm)
 
 	config := d.store.GetConfig()
 	previousExecutionFeeRate := config.ExecutionFeeRate()
 
 	if err := config.SetExecutionFeeRate(executionFeeRate); err != nil {
-		panic(makeErrorWithDetails(errInvalidExecutionFeeRate, err.Error()).Error())
+		panic(makeErrorWithDetails(
+			errInvalidExecutionFeeRate,
+			ufmt.Sprintf("executionFeeRate(%d) must be in [0, %d]", executionFeeRate, pdca.MaxExecutionFeeRate),
+		).Error())
 	}
 
 	emitExecutionFeeRateChanged(prev.Address(), prev.PkgPath(), previousExecutionFeeRate, executionFeeRate)
@@ -51,16 +49,12 @@ func (d *dcaOrderImpl) collectExecutionFee(_ int, rlm realm, tokenPath string, e
 		return 0, 0
 	}
 
-	if halt.IsHaltedProtocolFee() {
-		pendingExecutionFees.Set(tokenPath, totalAmount)
-		return 0, totalAmount
-	}
-
 	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	common.SafeGRC20Approve(0, rlm, tokenPath, protocolFeeAddress, totalAmount)
 
-	// AddToProtocolFee pulls the approved amount from this realm.
-	// On error nothing was pulled: withdraw the approval and keep it pending.
+	// AddToProtocolFee pulls the approved amount from this realm. It returns
+	// an error while its collection is halted; nothing was pulled then:
+	// withdraw the approval and keep it pending.
 	if err := pf.AddToProtocolFee(cross(rlm), tokenPath, totalAmount); err != nil {
 		common.SafeGRC20Approve(0, rlm, tokenPath, protocolFeeAddress, 0)
 		pendingExecutionFees.Set(tokenPath, totalAmount)

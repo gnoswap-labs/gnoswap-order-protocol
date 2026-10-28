@@ -3,7 +3,23 @@ package impl
 import (
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
+
+	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/common"
 )
+
+// assertIsAdminCall runs the checks shared by admin entry points
+// and returns the calling realm.
+func (d *dcaOrderImpl) assertIsAdminCall(_ int, rlm realm) realm {
+	access.AssertIsRlmCurrent(0, rlm)
+	common.AssertIsNotHandleNativeCoin()
+	d.assertIsNotExecuting()
+
+	prev := rlm.Previous()
+	access.AssertIsAdminOrGovernance(prev.Address())
+
+	return prev
+}
 
 // assertIsNotExecuting rejects re-entry from the swap
 // into any state-changing entry point.
@@ -63,16 +79,5 @@ func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, execu
 func assertIsOrderOwner(order *pdca.Order, caller address) {
 	if order.Owner() != caller {
 		panic(makeErrorWithDetails(errNotOrderOwner, ufmt.Sprintf("orderId(%d)", order.ID())).Error())
-	}
-}
-
-// assertIsValidExecutionFeeRate checks that the rate is within
-// [0, pdca.MaxExecutionFeeRate] basis points.
-func assertIsValidExecutionFeeRate(executionFeeRate int64) {
-	if executionFeeRate < 0 || executionFeeRate > pdca.MaxExecutionFeeRate {
-		panic(makeErrorWithDetails(
-			errInvalidExecutionFeeRate,
-			ufmt.Sprintf("executionFeeRate(%d) must be in [0, %d]", executionFeeRate, pdca.MaxExecutionFeeRate),
-		).Error())
 	}
 }

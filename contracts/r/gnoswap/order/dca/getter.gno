@@ -5,7 +5,7 @@ import (
 )
 
 // GetConfig returns a copy of the configuration.
-func GetConfig() (*pdca.Config, error) {
+func GetConfig() *pdca.Config {
 	return getImplementation().GetConfig()
 }
 
@@ -23,13 +23,13 @@ func GetClaimableAmount(orderID uint64) int64 {
 // GetOrderIDsByOwner returns up to count active order IDs of owner,
 // ascending and greater than startAfterID (0 starts from the first).
 // Page by passing the last returned ID.
-func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error) {
+func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64 {
 	return getImplementation().GetOrderIDsByOwner(owner, startAfterID, count)
 }
 
 // GetOrderIDsByGroup returns up to count active order IDs of a group,
 // ascending and greater than startAfterID. Page as GetOrderIDsByOwner.
-func GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error) {
+func GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64 {
 	return getImplementation().GetOrderIDsByGroup(groupID, startAfterID, count)
 }
 
@@ -39,7 +39,7 @@ func GetGroup(groupID string) (*pdca.Group, error) {
 }
 
 // GetGroupIDs returns group IDs in key order.
-func GetGroupIDs(offset int, count int) ([]string, error) {
+func GetGroupIDs(offset int, count int) []string {
 	return getImplementation().GetGroupIDs(offset, count)
 }
 

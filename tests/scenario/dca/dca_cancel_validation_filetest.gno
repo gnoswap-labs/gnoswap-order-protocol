@@ -83,7 +83,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 86400, 1000, 3) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, -3600, 1000, 3) })
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
-	eq(0, len(mustGroupIDs(dca.GetGroupIDs(0, 10))))
+	eq(0, len(dca.GetGroupIDs(0, 10)))
 
 	println("[SCENARIO] 2. Orders escrow exactly their input")
 
@@ -219,11 +219,7 @@ func dueIDs(groups []*pdca.Group, err error) string {
 }
 
 // joinIDs joins the order IDs returned by an order ID getter.
-func joinIDs(orderIDs []uint64, err error) string {
-	if err != nil {
-		panic(err.Error())
-	}
-
+func joinIDs(orderIDs []uint64) string {
 	ids := []string{}
 	for _, orderID := range orderIDs {
 		ids = append(ids, ufmt.Sprintf("%d", orderID))
@@ -252,14 +248,6 @@ func mustOrder(order *pdca.Order, err error) *pdca.Order {
 func orderExists(orderID uint64) bool {
 	_, err := dca.GetOrder(orderID)
 	return err == nil
-}
-
-func mustGroupIDs(groupIDs []string, err error) []string {
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return groupIDs
 }
 
 func setupPoolAndLiquidity(cur realm) {

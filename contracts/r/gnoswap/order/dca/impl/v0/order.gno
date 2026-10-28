@@ -188,14 +188,9 @@ func (d *dcaOrderImpl) cancelOrder(
 		return 0, 0, false, err
 	}
 
-	claimedAmount, _, isFullyPaid, err := calculatePayoutAndDebt(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	claimedAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
 	if err != nil {
 		return 0, 0, false, err
-	}
-
-	if !isFullyPaid {
-		// Closing the order must pay everything accrued in one transfer.
-		return 0, 0, false, makeErrorWithDetails(errClaimFirst, ufmt.Sprintf("orderId(%d)", order.ID()))
 	}
 
 	refundedAmount := int64(0)
@@ -240,7 +235,7 @@ func (d *dcaOrderImpl) cancelOrder(
 // Claim pays the order's accrued output to its owner,
 // and releases the order's execution logs whose rounds all executed.
 // Anyone may call it; the freed storage deposit goes to the caller.
-// The order completes once every round executed and all output is paid.
+// The order completes once every round executed.
 func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
@@ -262,7 +257,7 @@ func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 }
 
 // claimOrder pays an active order's accrued output to its owner,
-// completing the order once its last round ran and everything is paid,
+// completing the order once its last round ran,
 // and releases its execution logs whose rounds all executed.
 // It returns the amount paid, the number of logs released,
 // and whether anything was paid or completed.
@@ -279,7 +274,7 @@ func (d *dcaOrderImpl) claimOrder(
 		return 0, 0, false, err
 	}
 
-	claimedAmount, newDebtX128, isFullyPaid, err := calculatePayoutAndDebt(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	claimedAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
 	if err != nil {
 		return 0, 0, false, err
 	}
@@ -291,16 +286,13 @@ func (d *dcaOrderImpl) claimOrder(
 		return 0, releasedCount, false, nil
 	}
 
-	order.SetDebtX128(newDebtX128)
+	order.SetDebtX128(endAccumulatedX128)
 	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
 
-	// Output above one transfer is paid over several claims,
-	// so complete only when the last round ran and everything is paid.
-	isCompleted := isLastRoundExecuted && isFullyPaid
-	releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, isCompleted)
+	releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, isLastRoundExecuted)
 
 	status := pdca.OrderStatusActive
-	if isCompleted {
+	if isLastRoundExecuted {
 		status = pdca.OrderStatusCompleted
 
 		if err := d.finalizeOrder(order, group); err != nil {

@@ -81,14 +81,10 @@ func ScaleAmountOutMin(amountOutMin int64, amountIn int64, expectedAmountIn int6
 // CalculateExecutionFeeAmount returns
 // amount * executionFeeRate / BasisPointDenominator,
 // rounded down, so the fee never exceeds the configured share.
-// executionFeeRate is in basis points, within [0, MaxExecutionFeeRate].
+// Config.SetExecutionFeeRate bounds the rate to [0, MaxExecutionFeeRate].
 func CalculateExecutionFeeAmount(amount int64, executionFeeRate int64) (int64, error) {
-	if amount < 0 || executionFeeRate < 0 || executionFeeRate > MaxExecutionFeeRate {
+	if amount < 0 || executionFeeRate < 0 {
 		return 0, ErrInvalidInput
-	}
-
-	if amount == 0 || executionFeeRate == 0 {
-		return 0, nil
 	}
 
 	return toInt64(u256.MulDiv(
@@ -125,39 +121,18 @@ func CalculateOwedAmount(amountPerExecution int64, endAccumulatedX128 *u256.Uint
 	return u256.MulDiv(delta, u256.NewUint(uint64(amountPerExecution)), q128), nil
 }
 
-// CalculatePayoutAndDebt returns the payout of one transfer (at most MaxInt64),
-// the debt to store after paying it,
-// and whether nothing remains owed up to endAccumulatedX128.
-//
-// A larger balance is paid over several payouts.
-// The debt advances by ceil(payout * 2^128 / amountPerExecution),
-// so rounding never pays out more than accrued.
-func CalculatePayoutAndDebt(
-	amountPerExecution int64,
-	endAccumulatedX128 *u256.Uint,
-	debtX128 *u256.Uint,
-) (payoutAmount int64, newDebtX128 *u256.Uint, isFullyPaid bool, err error) {
+// CalculatePayout returns the output accrued since the last payout,
+// amountPerExecution * (endAccumulatedX128 - debtX128) / 2^128 rounded down,
+// paid in one transfer: a GRC20 total supply is at most math.MaxInt64, so
+// the escrow, and any order's share of it, never exceeds one int64 transfer.
+// After paying it the order's debt is endAccumulatedX128.
+func CalculatePayout(amountPerExecution int64, endAccumulatedX128 *u256.Uint, debtX128 *u256.Uint) (int64, error) {
 	owedAmount, err := CalculateOwedAmount(amountPerExecution, endAccumulatedX128, debtX128)
 	if err != nil {
-		return 0, nil, false, err
+		return 0, err
 	}
 
-	// Everything owed fits in one transfer:
-	// pay it all and move the debt to the end accumulator.
-	if owedAmount.Lte(maxInt64U256) {
-		return int64(owedAmount.Uint64()), endAccumulatedX128, true, nil
-	}
-
-	debtDelta := u256.MulDivRoundingUp(maxInt64U256, q128, u256.NewUint(uint64(amountPerExecution)))
-	newDebtX128, overflow := u256.Zero().AddOverflow(debtX128, debtDelta)
-
-	// Clamp to the end accumulator: covers both a wrapped sum
-	// and a rounded-up delta that passes it.
-	if overflow || newDebtX128.Gt(endAccumulatedX128) {
-		newDebtX128 = endAccumulatedX128
-	}
-
-	return math.MaxInt64, newDebtX128, false, nil
+	return toInt64(owedAmount)
 }
 
 // toInt64 converts a non-negative u256 to int64, or returns ErrOverflow.

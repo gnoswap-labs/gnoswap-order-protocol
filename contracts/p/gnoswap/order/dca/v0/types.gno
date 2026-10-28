@@ -75,12 +75,12 @@ type IDCAOrderAdmin interface {
 type IDCAOrderGetter interface {
 	GetOrder(orderID uint64) (*Order, error)
 	GetGroup(groupID string) (*Group, error)
-	GetConfig() (*Config, error)
+	GetConfig() *Config
 	GetClaimableAmount(orderID uint64) int64
-	GetGroupIDs(offset int, count int) ([]string, error)
+	GetGroupIDs(offset int, count int) []string
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
-	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
-	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
 	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
 	GetPendingExecutionFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string

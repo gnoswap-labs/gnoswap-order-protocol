@@ -6,15 +6,15 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 )
 
-// calculatePayoutAndDebt wraps pdca.CalculatePayoutAndDebt,
+// calculatePayout wraps pdca.CalculatePayout,
 // reporting a backwards accumulator as invalid state.
-func calculatePayoutAndDebt(amountPerExecution int64, endAccumulatedX128 *u256.Uint, debtX128 *u256.Uint) (int64, *u256.Uint, bool, error) {
-	payoutAmount, newDebtX128, isFullyPaid, err := pdca.CalculatePayoutAndDebt(amountPerExecution, endAccumulatedX128, debtX128)
+func calculatePayout(amountPerExecution int64, endAccumulatedX128 *u256.Uint, debtX128 *u256.Uint) (int64, error) {
+	payoutAmount, err := pdca.CalculatePayout(amountPerExecution, endAccumulatedX128, debtX128)
 	if err != nil {
-		return 0, nil, false, makeErrorWithDetails(errInvalidState, err.Error())
+		return 0, makeErrorWithDetails(errInvalidState, err.Error())
 	}
 
-	return payoutAmount, newDebtX128, isFullyPaid, nil
+	return payoutAmount, nil
 }
 
 // getOrderEndAccumulatedOutputPerAmountX128 returns the accumulator an order
@@ -25,7 +25,7 @@ func getOrderEndAccumulatedOutputPerAmountX128(order *pdca.Order, group *pdca.Gr
 	}
 
 	roundMark := group.GetRoundMark(order.EndRound())
-	if roundMark == nil || !roundMark.IsExecuted() {
+	if roundMark == nil {
 		return nil, false, makeErrorWithDetails(errInvalidState, ufmt.Sprintf("missing snapshot for round %d", order.EndRound()))
 	}
 
@@ -50,7 +50,7 @@ func releaseRoundMark(group *pdca.Group, round uint64) error {
 		return nil
 	}
 
-	if !roundMark.IsExecuted() && roundMark.OrderAmount() != 0 {
+	if round > group.Round() && roundMark.OrderAmount() != 0 {
 		return makeErrorWithDetails(errInvalidState, ufmt.Sprintf("unexecuted mark %d still has order amount", round))
 	}
 

@@ -17,8 +17,8 @@ import (
 // could mutate state through its setters.
 
 // GetConfig returns a copy of the configuration.
-func (d *dcaOrderImpl) GetConfig() (*pdca.Config, error) {
-	return d.store.GetConfig().Clone(), nil
+func (d *dcaOrderImpl) GetConfig() *pdca.Config {
+	return d.store.GetConfig().Clone()
 }
 
 // GetOrder returns a copy of an active order.
@@ -47,9 +47,9 @@ func (d *dcaOrderImpl) GetClaimableAmount(orderID uint64) int64 {
 }
 
 // GetOrderIDsByOwner pages an owner's active order IDs.
-func (d *dcaOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error) {
+func (d *dcaOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64 {
 	if count <= 0 {
-		return []uint64{}, nil
+		return []uint64{}
 	}
 
 	prefix := pdca.OwnerOrderPrefix(owner)
@@ -57,7 +57,7 @@ func (d *dcaOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, co
 
 	if startAfterID > 0 {
 		if startAfterID == ^uint64(0) {
-			return []uint64{}, nil
+			return []uint64{}
 		}
 
 		start = pdca.OwnerOrderKey(owner, startAfterID+1)
@@ -71,18 +71,18 @@ func (d *dcaOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, co
 		return len(orderIDs) >= count
 	})
 
-	return orderIDs, nil
+	return orderIDs
 }
 
 // GetOrderIDsByGroup pages a group's active order IDs.
-func (d *dcaOrderImpl) GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error) {
+func (d *dcaOrderImpl) GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64 {
 	if count <= 0 {
-		return []uint64{}, nil
+		return []uint64{}
 	}
 
 	orderIDs, _ := d.getGroupOrderIDs(groupID, startAfterID, count)
 
-	return orderIDs, nil
+	return orderIDs
 }
 
 // GetGroup returns a copy of a group.
@@ -96,9 +96,9 @@ func (d *dcaOrderImpl) GetGroup(groupID string) (*pdca.Group, error) {
 }
 
 // GetGroupIDs pages group IDs in key order.
-func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) ([]string, error) {
+func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
 	if offset < 0 || count <= 0 {
-		return []string{}, nil
+		return []string{}
 	}
 
 	groupIDs := []string{}
@@ -107,7 +107,7 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) ([]string, error) {
 		return false
 	})
 
-	return groupIDs, nil
+	return groupIDs
 }
 
 // GetExecutableGroups lists copies of due groups after the cursor entry.
@@ -196,7 +196,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
 			if err != nil {
-				panic(makeErrorWithDetails(errInvalidExecutionFeeRate, err.Error()).Error())
+				panic(err.Error())
 			}
 		}
 
@@ -230,15 +230,14 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	})
 }
 
-// calculateClaimableAmount returns what the next Claim pays,
-// at most one int64 transfer.
+// calculateClaimableAmount returns what the next Claim pays.
 func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {
 	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
 		return 0, err
 	}
 
-	payoutAmount, _, _, err := calculatePayoutAndDebt(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	payoutAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
 
 	return payoutAmount, err
 }

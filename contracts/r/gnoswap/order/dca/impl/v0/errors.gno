@@ -19,7 +19,6 @@ const (
 	errOverflow                = "[GNOSWAP-ORDER-DCA-016] overflow"
 	errReentrant               = "[GNOSWAP-ORDER-DCA-017] reentrant call during group execution"
 	errInvalidCursor           = "[GNOSWAP-ORDER-DCA-020] invalid cursor"
-	errClaimFirst              = "[GNOSWAP-ORDER-DCA-022] accrued output exceeds a single transfer; claim before cancelling"
 	errNoEligiblePool          = "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate"
 	errInvalidSlotOffset       = "[GNOSWAP-ORDER-DCA-028] invalid slot offset"

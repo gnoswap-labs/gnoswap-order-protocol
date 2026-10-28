@@ -72,7 +72,7 @@ func main(cur realm) {
 
 	println("[SCENARIO] 1. Daily orders pick an hour, weekly and 30-day orders a day; minute and hourly orders have one slot")
 
-	config := mustConfig(dca.GetConfig())
+	config := dca.GetConfig()
 	eq(minute, config.SlotStep(minute))
 	eq(hour, config.SlotStep(hour))
 	eq(hour, config.SlotStep(day))
@@ -99,7 +99,7 @@ func main(cur realm) {
 	testing.SetRealm(carolRealm)
 	dca.CreateOrder(cross(cur), fooPath, barPath, day, 9*hour, 500, 2)
 
-	eq(morningID+","+eveningID, strings.Join(mustGroupIDs(dca.GetGroupIDs(0, 10)), ","))
+	eq(morningID+","+eveningID, strings.Join(dca.GetGroupIDs(0, 10), ","))
 	morning := mustGroup(dca.GetGroup(morningID))
 	evening := mustGroup(dca.GetGroup(eveningID))
 
@@ -172,11 +172,11 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-003]", func() { dca.SetSlotStep(cross(cur), 120, minute) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), day, 7*hour) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), day, 0) })
-	eq(hour, mustConfig(dca.GetConfig()).SlotStep(day))
+	eq(hour, dca.GetConfig().SlotStep(day))
 
 	println("[SCENARIO] 10. A finer step opens half-hour slots to new orders")
 	dca.SetSlotStep(cross(cur), day, 30*minute)
-	eq(30*minute, mustConfig(dca.GetConfig()).SlotStep(day))
+	eq(30*minute, dca.GetConfig().SlotStep(day))
 	testing.SetRealm(bobRealm)
 	dca.CreateOrder(cross(cur), fooPath, barPath, day, 9*hour+30*minute, 1000, 1)
 	eq(9*hour+30*minute, mustGroup(dca.GetGroup(fooPath+":"+barPath+":86400:34200")).SlotOffset())
@@ -253,22 +253,6 @@ func mustGroup(group *pdca.Group, err error) *pdca.Group {
 	}
 
 	return group
-}
-
-func mustConfig(config *pdca.Config, err error) *pdca.Config {
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return config
-}
-
-func mustGroupIDs(groupIDs []string, err error) []string {
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return groupIDs
 }
 
 func setupPoolAndLiquidity(cur realm) {

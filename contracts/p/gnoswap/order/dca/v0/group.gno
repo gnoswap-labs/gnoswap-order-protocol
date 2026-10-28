@@ -119,7 +119,7 @@ func (g *Group) GetOrCreateRoundMark(round uint64) *RoundMark {
 	// Allocate the snapshot slot now, while creating the first order
 	// ending here, so that order's creator pays its storage deposit
 	// instead of the keeper who later executes the round.
-	mark = &RoundMark{orderAmount: 0, orderCount: 0, executed: false, accumulatedOutputPerAmountX128: u256.Zero()}
+	mark = &RoundMark{orderAmount: 0, orderCount: 0, accumulatedOutputPerAmountX128: u256.Zero()}
 	g.roundMarks.Set(RoundKey(round), mark)
 
 	return mark
@@ -139,8 +139,7 @@ func (g *Group) RemoveRoundMark(round uint64) {
 type RoundMark struct {
 	orderAmount                    int64      // sum of amountPerExecution of the orders ending at the round
 	orderCount                     int64      // number of unfinalized orders ending at the round
-	executed                       bool       // true once the round executes
-	accumulatedOutputPerAmountX128 *u256.Uint // valid once executed
+	accumulatedOutputPerAmountX128 *u256.Uint // valid once the group round reaches the mark
 }
 
 // Clone returns a deep copy of the mark.
@@ -148,7 +147,6 @@ func (m *RoundMark) Clone() *RoundMark {
 	return &RoundMark{
 		orderAmount:                    m.orderAmount,
 		orderCount:                     m.orderCount,
-		executed:                       m.executed,
 		accumulatedOutputPerAmountX128: m.accumulatedOutputPerAmountX128.Clone(),
 	}
 }
@@ -159,8 +157,6 @@ func (m *RoundMark) SetOrderAmount(v int64) { m.orderAmount = v }
 func (m *RoundMark) OrderCount() int64     { return m.orderCount }
 func (m *RoundMark) SetOrderCount(v int64) { m.orderCount = v }
 
-func (m *RoundMark) IsExecuted() bool { return m.executed }
-
 func (m *RoundMark) AccumulatedOutputPerAmountX128() *u256.Uint {
 	return m.accumulatedOutputPerAmountX128.Clone()
 }
@@ -170,5 +166,4 @@ func (m *RoundMark) AccumulatedOutputPerAmountX128() *u256.Uint {
 // It writes into the existing slot, so no new object is stored.
 func (m *RoundMark) SnapshotAccumulatedOutputPerAmountX128(v *u256.Uint) {
 	m.accumulatedOutputPerAmountX128.Set(v)
-	m.executed = true
 }

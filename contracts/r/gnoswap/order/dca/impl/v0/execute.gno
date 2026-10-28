@@ -165,7 +165,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(swapAmountOut, executionFeeRate)
 	if err != nil {
-		return groupRoundResult{}, makeErrorWithDetails(errInvalidExecutionFeeRate, err.Error())
+		return groupRoundResult{}, err
 	}
 
 	executedAmountOut := gnsmath.SafeSubInt64(swapAmountOut, executionFeeAmount)
