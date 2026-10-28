@@ -85,8 +85,9 @@ so finished orders are paid without per-round history.
    `amountOutMin` quoted for `expectedAmountIn`; it is rescaled if the group
    `orderAmount` changed before inclusion.
 3. **Claim** – anyone may trigger; output always goes to the owner, and the
-   order's logs of executed rounds are released to the caller. The order
-   completes once every round has executed and everything is paid.
+   order's logs of executed rounds are released to the caller. A claim pays
+   all accrued output in one transfer (a GRC20 total supply fits in int64), and
+   the first claim after the last round executes completes the order.
 4. **CancelOrder** – owner only. Pays accrued output and refunds the input of
    unexecuted rounds.
 5. **ClaimGroupOrders** – keepers deliver output to owners without a `Claim`,
@@ -297,11 +298,11 @@ All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
 
 Read-only getters return copies of stored state:
 `GetOrder(orderID) (*Order, error)`, `GetGroup(groupID) (*Group, error)`,
-`GetConfig() (*Config, error)`, `GetClaimableAmount(orderID) int64`,
-`GetGroupIDs(offset, count) ([]string, error)`,
+`GetConfig() *Config`, `GetClaimableAmount(orderID) int64`,
+`GetGroupIDs(offset, count) []string`,
 `GetExecutableGroups(cursor, count) ([]*Group, error)`,
-`GetOrderIDsByOwner(owner, startAfterID, count) ([]uint64, error)`,
-`GetOrderIDsByGroup(groupID, startAfterID, count) ([]uint64, error)`,
+`GetOrderIDsByOwner(owner, startAfterID, count) []uint64`,
+`GetOrderIDsByGroup(groupID, startAfterID, count) []uint64`,
 `GetExecutionLogs(orderID, count) ([]*ExecutionLog, error)`,
 `GetPendingExecutionFeeAmount(tokenPath) int64`,
 `GetExecutionQuote(groupID) string` (JSON, 64-bit integers as strings),
@@ -354,7 +355,6 @@ compute claimable amounts without state queries.
 | `015` / `016`           | invalid accounting state / overflow                          |
 | `017` / `021`           | re-entrant call / upgrade during execution                   |
 | `020`                   | invalid cursor                                               |
-| `022`                   | accrued output exceeds one transfer; claim before cancelling |
 | `026`                   | no pool can fill the round                                   |
 | `027`                   | execution fee rate outside [0, 1000]                          |
 | `029`                   | slot step is not a positive divisor of the interval          |
