@@ -13,6 +13,7 @@
 #   GNO_DIR     gno checkout (<repo>/tmp/gno)
 #   PARALLEL=N  run at most N tests at once (go test -parallel; default GOMAXPROCS)
 #   SEQ=1       run the tests one after another (SEQ_TS)
+#   TIMEOUT=D   overall go test timeout for all selected tests (default 60m)
 #   UPDATE=1    rewrite expected output in the txtar files (UPDATE_SCRIPTS)
 set -euo pipefail
 
@@ -40,7 +41,7 @@ env_args=()
 [[ "${UPDATE:-0}" == "1" ]] && env_args+=(UPDATE_SCRIPTS=true)
 [[ "${SEQ:-0}" == "1" ]] && env_args+=(SEQ_TS=true)
 
-go_args=(-count=1 -v)
+go_args=(-count=1 -v -timeout "${TIMEOUT:-60m}")
 [[ -n "${PARALLEL:-}" ]] && go_args+=(-parallel "$PARALLEL")
 
 # One anchored alternation selects exactly the requested subtests.

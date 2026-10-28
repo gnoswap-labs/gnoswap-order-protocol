@@ -362,6 +362,7 @@ of `misc/integration/run.sh`:
 | ------------ | ------------------------------------------------------------------- |
 | `PARALLEL=N` | run at most N txtars at once (`go test -parallel`, default GOMAXPROCS) |
 | `SEQ=1`      | run them one after another (`SEQ_TS`)                               |
+| `TIMEOUT=D`  | overall `go test -timeout` shared by all txtars (default `60m`)     |
 | `UPDATE=1`   | rewrite expected output in the txtar files (`UPDATE_SCRIPTS`)       |
 
 The runner prints a per-test summary and fails if any selected test fails or
