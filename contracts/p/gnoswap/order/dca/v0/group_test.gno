@@ -147,7 +147,6 @@ func TestRoundMark(t *testing.T) {
 		expectedCount       int
 		expectedOrderAmount int64
 		expectedOrderCount  int64
-		expectedExecuted    bool
 		expectedAccumulated string
 	}{
 		{
@@ -188,7 +187,6 @@ func TestRoundMark(t *testing.T) {
 			},
 			expectedExists:      true,
 			expectedCount:       1,
-			expectedExecuted:    true,
 			expectedAccumulated: "55",
 		},
 		{
@@ -233,7 +231,6 @@ func TestRoundMark(t *testing.T) {
 			},
 			expectedExists:      true,
 			expectedCount:       1,
-			expectedExecuted:    true,
 			expectedAccumulated: "115792089237316195423570985008687907853269984665640564039457584007913129639935",
 		},
 	}
@@ -258,7 +255,6 @@ func TestRoundMark(t *testing.T) {
 
 			uassert.Equal(t, tt.expectedOrderAmount, mark.OrderAmount())
 			uassert.Equal(t, tt.expectedOrderCount, mark.OrderCount())
-			uassert.Equal(t, tt.expectedExecuted, mark.IsExecuted())
 			uassert.Equal(t, expectedAccumulated, mark.AccumulatedOutputPerAmountX128().ToString())
 		})
 	}
@@ -283,13 +279,11 @@ func TestRoundMarkClone(t *testing.T) {
 			clone := mark.Clone()
 			uassert.Equal(t, int64(100), clone.OrderAmount())
 			uassert.Equal(t, int64(2), clone.OrderCount())
-			uassert.False(t, clone.IsExecuted())
 
 			tt.mutate(clone)
 
 			uassert.Equal(t, int64(100), mark.OrderAmount())
 			uassert.Equal(t, int64(2), mark.OrderCount())
-			uassert.False(t, mark.IsExecuted())
 			uassert.Equal(t, "0", mark.AccumulatedOutputPerAmountX128().ToString())
 		})
 	}
@@ -321,7 +315,7 @@ func TestGroupCloneCopiesFields(t *testing.T) {
 		{name: "active order count", actual: clone.ActiveOrderCount(), expected: int64(2)},
 		{name: "accumulator", actual: clone.AccumulatedOutputPerAmountX128().ToString(), expected: "11"},
 		{name: "round mark count", actual: clone.RoundMarkCount(), expected: 1},
-		{name: "round mark snapshot", actual: clone.GetRoundMark(5).IsExecuted(), expected: true},
+		{name: "round mark snapshot", actual: clone.GetRoundMark(5).AccumulatedOutputPerAmountX128().ToString(), expected: "11"},
 	}
 
 	for _, tt := range tests {

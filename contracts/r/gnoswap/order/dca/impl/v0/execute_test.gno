@@ -227,7 +227,7 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 
 			if tt.expectEndMark {
 				mark := group.GetRoundMark(endRound)
-				uassert.True(t, mark.IsExecuted())
+				uassert.True(t, group.Round() >= endRound, "the end-round snapshot is valid")
 				uassert.Equal(t, group.AccumulatedOutputPerAmountX128().ToString(), mark.AccumulatedOutputPerAmountX128().ToString())
 			}
 		})

@@ -76,8 +76,7 @@ func TestGetOrderIDsByGroup(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newIndexedDCAOrder(cur)
 
-			orderIDs, err := d.GetOrderIDsByGroup(tt.groupID, tt.startAfterID, tt.count)
-			uassert.NoError(t, err)
+			orderIDs := d.GetOrderIDsByGroup(tt.groupID, tt.startAfterID, tt.count)
 			uassert.Equal(t, tt.expected, formatOrderIDs(orderIDs))
 		})
 	}

@@ -45,8 +45,7 @@ func TestDefaultConfig(cur realm, t *testing.T) {
 func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 	d := newTestDCAOrder(cur)
 
-	config, err := d.GetConfig()
-	uassert.NoError(t, err)
+	config := d.GetConfig()
 	config.SetMaxClaimBatchSize(1)
 	config.SetExecutionFeeRate(1)
 
@@ -55,10 +54,7 @@ func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 }
 
 func getTestConfig(cur realm) *pdca.Config {
-	config, err := newTestDCAOrder(cur).GetConfig()
-	if err != nil {
-		panic(err)
-	}
+	config := newTestDCAOrder(cur).GetConfig()
 
 	return config
 }

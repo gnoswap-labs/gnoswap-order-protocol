@@ -23,6 +23,7 @@ func TestSetExecutionFeeRate(cur realm, t *testing.T) {
 		{name: "not admin or governance", caller: testAliceAddr, executionFeeRate: 30, expectedError: "unauthorized"},
 		{name: "negative", caller: testAdminAddr, executionFeeRate: -1, expectedError: errInvalidExecutionFeeRate},
 		{name: "above the maximum", caller: testAdminAddr, executionFeeRate: pdca.MaxExecutionFeeRate + 1, expectedError: errInvalidExecutionFeeRate},
+		{name: "out of range names the bounds", caller: testAdminAddr, executionFeeRate: math.MaxInt64, expectedError: "must be in [0, 1000]"},
 	}
 
 	for _, tt := range tests {

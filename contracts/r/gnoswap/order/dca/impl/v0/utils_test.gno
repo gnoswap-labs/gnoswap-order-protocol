@@ -35,7 +35,7 @@ func newTestOrder(group *pdca.Group, amountPerExecution int64, executionCount in
 	return order
 }
 
-func TestCalculatePayoutAndDebt(t *testing.T) {
+func TestCalculatePayout(t *testing.T) {
 	tests := []struct {
 		name           string
 		rate           int64
@@ -46,12 +46,13 @@ func TestCalculatePayoutAndDebt(t *testing.T) {
 	}{
 		{name: "pays accrued output", rate: 1, endAccX128: pdca.Q128(), debtX128: u256.Zero(), expectedPayout: 1},
 		{name: "nothing accrued", rate: 1, endAccX128: u256.One(), debtX128: u256.One(), expectedPayout: 0},
+		{name: "past one transfer is invalid state", rate: 1, endAccX128: u256.Zero().Lsh(u256.One(), 200), debtX128: u256.Zero(), expectedError: errInvalidState},
 		{name: "backwards accumulator is invalid state", rate: 1, endAccX128: u256.Zero(), debtX128: u256.One(), expectedError: errInvalidState},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			payout, _, _, err := calculatePayoutAndDebt(tt.rate, tt.endAccX128, tt.debtX128)
+			payout, err := calculatePayout(tt.rate, tt.endAccX128, tt.debtX128)
 			if tt.expectedError != "" {
 				uassert.ErrorContains(t, err, tt.expectedError)
 				return
@@ -91,8 +92,31 @@ func TestGetOrderEndAccumulatedOutputPerAmountX128(t *testing.T) {
 			expectedLastRoundExecuted: true,
 		},
 		{
-			name:          "missing end-round snapshot",
-			setup:         func(g *pdca.Group) { g.SetRound(2) },
+			name: "last round snapshot is valid once the group round reaches it",
+			setup: func(g *pdca.Group) {
+				g.GetRoundMark(2).SnapshotAccumulatedOutputPerAmountX128(u256.NewUint(20))
+				g.SetRound(2)
+				g.SetAccumulatedOutputPerAmountX128(u256.NewUint(20))
+			},
+			expectedAccX128:           "20",
+			expectedLastRoundExecuted: true,
+		},
+		{
+			name: "one round before the end uses the live accumulator",
+			setup: func(g *pdca.Group) {
+				g.GetRoundMark(2).SnapshotAccumulatedOutputPerAmountX128(u256.NewUint(20))
+				g.SetRound(1)
+				g.SetAccumulatedOutputPerAmountX128(u256.NewUint(7))
+			},
+			expectedAccX128:           "7",
+			expectedLastRoundExecuted: false,
+		},
+		{
+			name: "missing end-round mark",
+			setup: func(g *pdca.Group) {
+				g.RemoveRoundMark(2)
+				g.SetRound(2)
+			},
 			expectedError: errInvalidState,
 		},
 	}
@@ -121,6 +145,7 @@ func TestReleaseRoundMark(t *testing.T) {
 		name               string
 		orderAmounts       []int64 // orders ending at round 2
 		executed           bool
+		groupRound         uint64 // overrides the round set by executed
 		expectedRemoved    bool
 		expectedOrderCount int64
 		expectedError      string
@@ -136,6 +161,14 @@ func TestReleaseRoundMark(t *testing.T) {
 			name:            "removes the last reference",
 			orderAmounts:    []int64{100},
 			executed:        true,
+			expectedRemoved: true,
+		},
+		{
+			// The group round reaching the mark is what marks it executed.
+			name:            "group round past the mark",
+			orderAmounts:    []int64{100},
+			executed:        true,
+			groupRound:      5,
 			expectedRemoved: true,
 		},
 		{
@@ -167,6 +200,11 @@ func TestReleaseRoundMark(t *testing.T) {
 
 			if tt.executed {
 				group.GetRoundMark(2).SnapshotAccumulatedOutputPerAmountX128(u256.One())
+				group.SetRound(2)
+			}
+
+			if tt.groupRound != 0 {
+				group.SetRound(tt.groupRound)
 			}
 
 			err := releaseRoundMark(group, 2)

@@ -116,9 +116,9 @@ func (m *mockDCAOrder) GetGroup(groupID string) (*pdca.Group, error) {
 	return nil, ufmt.Errorf("group %s", groupID)
 }
 
-func (m *mockDCAOrder) GetConfig() (*pdca.Config, error) {
+func (m *mockDCAOrder) GetConfig() *pdca.Config {
 	m.record("GetConfig()")
-	return pdca.NewConfig(3, 30, []int64{60}), nil
+	return pdca.NewConfig(3, 30, []int64{60})
 }
 
 func (m *mockDCAOrder) GetClaimableAmount(orderID uint64) int64 {
@@ -126,9 +126,9 @@ func (m *mockDCAOrder) GetClaimableAmount(orderID uint64) int64 {
 	return 19
 }
 
-func (m *mockDCAOrder) GetGroupIDs(offset int, count int) ([]string, error) {
+func (m *mockDCAOrder) GetGroupIDs(offset int, count int) []string {
 	m.record("GetGroupIDs(%d,%d)", offset, count)
-	return []string{"a", "b"}, nil
+	return []string{"a", "b"}
 }
 
 func (m *mockDCAOrder) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
@@ -136,14 +136,14 @@ func (m *mockDCAOrder) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 	return []*pdca.Group{}, nil
 }
 
-func (m *mockDCAOrder) GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error) {
+func (m *mockDCAOrder) GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64 {
 	m.record("GetOrderIDsByOwner(%s,%d,%d)", owner.String(), startAfterID, count)
-	return []uint64{1, 2}, nil
+	return []uint64{1, 2}
 }
 
-func (m *mockDCAOrder) GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error) {
+func (m *mockDCAOrder) GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64 {
 	m.record("GetOrderIDsByGroup(%s,%d,%d)", groupID, startAfterID, count)
-	return []uint64{3}, nil
+	return []uint64{3}
 }
 
 func (m *mockDCAOrder) GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {

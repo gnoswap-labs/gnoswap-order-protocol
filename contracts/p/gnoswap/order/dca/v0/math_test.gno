@@ -143,9 +143,11 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 		{name: "largest amount at the maximum rate", amount: math.MaxInt64, executionFeeRate: MaxExecutionFeeRate, expected: math.MaxInt64 / 10},
 		{name: "fee below one unit rounds to zero", amount: 3, executionFeeRate: 1, expected: 0},
 		{name: "zero amount and rate", amount: 0, executionFeeRate: 0, expected: 0},
-		{name: "rate above maximum", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidInput},
+		{name: "rate above maximum is bounded by the config, not here", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 10, expected: 101},
+		{name: "fee past the largest int64 overflows", amount: math.MaxInt64, executionFeeRate: 2 * BasisPointDenominator, expectedError: ErrOverflow},
+		{name: "negative amount and rate", amount: -1, executionFeeRate: -1, expectedError: ErrInvalidInput},
 		{name: "negative rate", amount: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
-		{name: "invalid input is checked before a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "negative rate with a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
@@ -308,175 +310,39 @@ func TestCalculateOwedAmountProRata(t *testing.T) {
 	}
 }
 
-func TestCalculatePayoutAndDebt(t *testing.T) {
+func TestCalculatePayout(t *testing.T) {
 	smallAcc := accPerUnit(997, 1_000)
-	// 4 rounds of 2^62 output per unit of input with rate 4: 2^66 owed.
-	oversizedAcc := u256.Zero().Mul(u256.Zero().Lsh(u256.One(), 62), Q128())
-	oversizedAcc = u256.Zero().Mul(oversizedAcc, u256.NewUint(4))
 
 	tests := []struct {
-		name              string
-		rate              int64
-		endAccX128        *u256.Uint
-		debtX128          *u256.Uint
-		expectedPayout    int64
-		expectedFullyPaid bool
-		expectedDebtAtEnd bool
-		expectedError     error
+		name           string
+		rate           int64
+		endAccX128     *u256.Uint
+		debtX128       *u256.Uint
+		expectedPayout int64
+		expectedError  error
 	}{
-		{
-			name:              "small output is paid exactly",
-			rate:              1_000,
-			endAccX128:        smallAcc,
-			debtX128:          u256.Zero(),
-			expectedPayout:    996,
-			expectedFullyPaid: true,
-			expectedDebtAtEnd: true,
-		},
-		{
-			name:              "oversized output pays one transfer",
-			rate:              4,
-			endAccX128:        oversizedAcc,
-			debtX128:          u256.Zero(),
-			expectedPayout:    math.MaxInt64,
-			expectedFullyPaid: false,
-			expectedDebtAtEnd: false,
-		},
-		{
-			name:              "nothing owed",
-			rate:              1_000,
-			endAccX128:        smallAcc,
-			debtX128:          smallAcc,
-			expectedPayout:    0,
-			expectedFullyPaid: true,
-			expectedDebtAtEnd: true,
-		},
-		{
-			name:              "owed of exactly the largest int64 is one transfer",
-			rate:              1,
-			endAccX128:        u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64)),
-			debtX128:          u256.Zero(),
-			expectedPayout:    math.MaxInt64,
-			expectedFullyPaid: true,
-			expectedDebtAtEnd: true,
-		},
-		{
-			name:              "owed one past the largest int64 needs another transfer",
-			rate:              1,
-			endAccX128:        u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64+1)),
-			debtX128:          u256.Zero(),
-			expectedPayout:    math.MaxInt64,
-			expectedFullyPaid: false,
-			expectedDebtAtEnd: false,
-		},
-		{
-			name:              "oversized output from a non-zero debt",
-			rate:              4,
-			endAccX128:        oversizedAcc,
-			debtX128:          Q128(),
-			expectedPayout:    math.MaxInt64,
-			expectedFullyPaid: false,
-			expectedDebtAtEnd: false,
-		},
-		{
-			name:          "accumulator below the debt",
-			rate:          1,
-			endAccX128:    u256.Zero(),
-			debtX128:      u256.One(),
-			expectedError: ErrAccumulatorBackwards,
-		},
+		{name: "rounds down", rate: 1_000, endAccX128: smallAcc, debtX128: u256.Zero(), expectedPayout: 996},
+		{name: "nothing owed", rate: 1_000, endAccX128: smallAcc, debtX128: smallAcc, expectedPayout: 0},
+		{name: "zero rate", rate: 0, endAccX128: smallAcc, debtX128: u256.Zero(), expectedPayout: 0},
+		{name: "partial unit rounds to zero", rate: 1, endAccX128: u256.Zero().Sub(Q128(), u256.One()), debtX128: u256.Zero(), expectedPayout: 0},
+		{name: "only the delta since the debt", rate: 10, endAccX128: u256.Zero().Mul(Q128(), u256.NewUint(5)), debtX128: u256.Zero().Mul(Q128(), u256.NewUint(3)), expectedPayout: 20},
+		{name: "owed of exactly the largest int64", rate: 1, endAccX128: u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64)), debtX128: u256.Zero(), expectedPayout: math.MaxInt64},
+		{name: "owed past the largest int64 overflows", rate: 1, endAccX128: u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64+1)), debtX128: u256.Zero(), expectedError: ErrOverflow},
+		{name: "accumulator below the debt", rate: 1, endAccX128: u256.Zero(), debtX128: u256.One(), expectedError: ErrAccumulatorBackwards},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			payout, debt, isFullyPaid, err := CalculatePayoutAndDebt(tt.rate, tt.endAccX128, tt.debtX128)
+			payout, err := CalculatePayout(tt.rate, tt.endAccX128, tt.debtX128)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
+				uassert.Equal(t, int64(0), payout)
+
 				return
 			}
 
 			uassert.NoError(t, err)
 			uassert.Equal(t, tt.expectedPayout, payout)
-			uassert.Equal(t, tt.expectedFullyPaid, isFullyPaid)
-			uassert.Equal(t, tt.expectedDebtAtEnd, debt.Eq(tt.endAccX128))
-			uassert.True(t, debt.Lte(tt.endAccX128))
-		})
-	}
-}
-
-func TestCalculatePayoutAndDebtAdvancesDebt(t *testing.T) {
-	tests := []struct {
-		name         string
-		rate         int64
-		endAccX128   *u256.Uint
-		debtX128     *u256.Uint
-		expectedDebt string
-	}{
-		{
-			name:         "exact debt step for one unit per execution",
-			rate:         1,
-			endAccX128:   u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64+1)),
-			debtX128:     u256.Zero(),
-			expectedDebt: "3138550867693340381577612344682894744587803114800249044992", // MaxInt64 * 2^128
-		},
-		{
-			name:         "debt step rounds up from the previous debt",
-			rate:         3,
-			endAccX128:   u256.Zero().Mul(Q128(), u256.NewUint(1<<62)),
-			debtX128:     Q128(),
-			expectedDebt: "1046183622564446794199486481815236711659308979031851226454", // 2^128 + ceil(MaxInt64 * 2^128 / 3)
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			payout, debt, isFullyPaid, err := CalculatePayoutAndDebt(tt.rate, tt.endAccX128, tt.debtX128)
-			urequire.NoError(t, err)
-
-			uassert.Equal(t, int64(math.MaxInt64), payout)
-			uassert.False(t, isFullyPaid)
-			uassert.Equal(t, tt.expectedDebt, debt.ToString())
-		})
-	}
-}
-
-func TestCalculatePayoutAndDebtUntilFullyPaid(t *testing.T) {
-	tests := []struct {
-		name        string
-		rate        int64
-		perUnitBits uint
-		maxCalls    int
-		maxDust     uint64
-	}{
-		{name: "output of 2^66 over several transfers", rate: 4, perUnitBits: 62, maxCalls: 10, maxDust: 16},
-		{name: "output of 2^64 over a few transfers", rate: 1, perUnitBits: 62, maxCalls: 4, maxDust: 4},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			acc := u256.Zero().Mul(u256.Zero().Lsh(u256.One(), tt.perUnitBits), Q128())
-			acc = u256.Zero().Mul(acc, u256.NewUint(4))
-
-			owed, err := CalculateOwedAmount(tt.rate, acc, u256.Zero())
-			urequire.NoError(t, err)
-
-			paid := u256.Zero()
-			debt := u256.Zero()
-
-			isFullyPaid := false
-			for i := 0; i < tt.maxCalls && !isFullyPaid; i++ {
-				var payout int64
-
-				payout, debt, isFullyPaid, err = CalculatePayoutAndDebt(tt.rate, acc, debt)
-				urequire.NoError(t, err)
-
-				paid = u256.Zero().Add(paid, u256.NewUint(uint64(payout)))
-			}
-
-			uassert.True(t, isFullyPaid)
-			uassert.True(t, paid.Lte(owed), "paid more than accrued")
-			dust := u256.Zero().Sub(owed, paid)
-			uassert.True(t, dust.Lte(u256.NewUint(tt.maxDust)), "lost more than rounding dust")
 		})
 	}
 }

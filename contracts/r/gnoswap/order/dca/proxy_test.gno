@@ -91,11 +91,10 @@ func proxyCalls() []proxyCall {
 		{
 			name: "GetConfig",
 			call: func(cur realm) string {
-				config, err := GetConfig()
-				return ufmt.Sprintf("%d,%v", config.MinAmountPerExecution(), err)
+				return ufmt.Sprintf("%d", GetConfig().MinAmountPerExecution())
 			},
 			expectedCall:   "GetConfig()",
-			expectedResult: "3,<nil>",
+			expectedResult: "3",
 		},
 		{
 			name: "GetOrder",
@@ -115,20 +114,18 @@ func proxyCalls() []proxyCall {
 		{
 			name: "GetOrderIDsByOwner",
 			call: func(cur realm) string {
-				ids, err := GetOrderIDsByOwner(testOwnerAddr, 2, 3)
-				return ufmt.Sprintf("%d,%v", len(ids), err)
+				return ufmt.Sprintf("%d", len(GetOrderIDsByOwner(testOwnerAddr, 2, 3)))
 			},
 			expectedCall:   "GetOrderIDsByOwner(" + testOwnerAddr.String() + ",2,3)",
-			expectedResult: "2,<nil>",
+			expectedResult: "2",
 		},
 		{
 			name: "GetOrderIDsByGroup",
 			call: func(cur realm) string {
-				ids, err := GetOrderIDsByGroup("g", 2, 3)
-				return ufmt.Sprintf("%d,%v", len(ids), err)
+				return ufmt.Sprintf("%d", len(GetOrderIDsByGroup("g", 2, 3)))
 			},
 			expectedCall:   "GetOrderIDsByGroup(g,2,3)",
-			expectedResult: "1,<nil>",
+			expectedResult: "1",
 		},
 		{
 			name: "GetGroup",
@@ -142,11 +139,10 @@ func proxyCalls() []proxyCall {
 		{
 			name: "GetGroupIDs",
 			call: func(cur realm) string {
-				ids, err := GetGroupIDs(1, 2)
-				return ufmt.Sprintf("%s,%v", strings.Join(ids, "|"), err)
+				return strings.Join(GetGroupIDs(1, 2), "|")
 			},
 			expectedCall:   "GetGroupIDs(1,2)",
-			expectedResult: "a|b,<nil>",
+			expectedResult: "a|b",
 		},
 		{
 			name: "GetExecutableGroups",

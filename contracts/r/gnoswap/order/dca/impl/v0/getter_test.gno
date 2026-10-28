@@ -20,15 +20,14 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		expected any
 	}{
 		{name: "claimable amount", actual: func(d *dcaOrderImpl) any { return d.GetClaimableAmount(1) }, expected: int64(0)},
-		{name: "group ids", actual: func(d *dcaOrderImpl) any { values, _ := d.GetGroupIDs(0, 10); return len(values) }, expected: 0},
-		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { values, _ := d.GetGroupIDs(-1, 10); return len(values) }, expected: 0},
+		{name: "group ids", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(0, 10)) }, expected: 0},
+		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(-1, 10)) }, expected: 0},
 		{name: "executable groups", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 10); return len(values) }, expected: 0},
 		{name: "executable groups with zero count", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 0); return len(values) }, expected: 0},
 		{name: "order ids by owner", actual: func(d *dcaOrderImpl) any {
-			values, _ := d.GetOrderIDsByOwner(testMalloryAddr, 0, 10)
-			return len(values)
+			return len(d.GetOrderIDsByOwner(testMalloryAddr, 0, 10))
 		}, expected: 0},
-		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { values, _ := d.GetOrderIDsByGroup("missing", 0, 10); return len(values) }, expected: 0},
+		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { return len(d.GetOrderIDsByGroup("missing", 0, 10)) }, expected: 0},
 		{name: "pending execution fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingExecutionFeeAmount(testBarPath) }, expected: int64(0)},
 		{name: "execution quote", actual: func(d *dcaOrderImpl) any { return d.GetExecutionQuote("missing") }, expected: ""},
 	}
@@ -185,7 +184,8 @@ func TestGetClaimableAmountPanicsOnInvalidState(cur realm, t *testing.T) {
 	d := newTestDCAOrder(cur)
 	group := newTestGroup()
 	order := newTestOrder(group, 100, 1)
-	group.SetRound(order.EndRound()) // the end round ran without its snapshot
+	group.SetRound(order.EndRound())
+	group.RemoveRoundMark(order.EndRound()) // the end round ran without its mark
 	d.store.GetGroups().Set(group.ID(), group)
 	d.store.GetOrders().Set(pdca.OrderKey(order.ID()), order)
 
@@ -225,8 +225,7 @@ func TestGetOrderIDsByOwner(cur realm, t *testing.T) {
 				index.Set(pdca.OwnerOrderKey(testBobAddr, id), id)
 			}
 
-			orderIDs, err := d.GetOrderIDsByOwner(tt.owner, tt.startAfterID, tt.count)
-			uassert.NoError(t, err)
+			orderIDs := d.GetOrderIDsByOwner(tt.owner, tt.startAfterID, tt.count)
 			uassert.Equal(t, tt.expected, formatOrderIDs(orderIDs))
 		})
 	}
@@ -254,8 +253,7 @@ func TestGetGroupIDs(cur realm, t *testing.T) {
 				d.store.GetGroups().Set(groupID, newTestGroup())
 			}
 
-			groupIDs, err := d.GetGroupIDs(tt.offset, tt.count)
-			uassert.NoError(t, err)
+			groupIDs := d.GetGroupIDs(tt.offset, tt.count)
 			uassert.Equal(t, tt.expected, strings.Join(groupIDs, ","))
 		})
 	}

@@ -390,13 +390,13 @@ func TestCancelOrderFails(cur realm, t *testing.T) {
 			expectedError: errGroupNotFound,
 		},
 		{
-			name:    "accrued output above one transfer",
+			name:    "accrued output past one transfer is invalid state",
 			caller:  testAliceAddr,
 			orderID: 1,
 			mutate: func(_ *dcaOrderImpl, _ *pdca.Order, group *pdca.Group) {
 				group.SetAccumulatedOutputPerAmountX128(u256.Zero().Lsh(u256.One(), 200))
 			},
-			expectedError: errClaimFirst,
+			expectedError: errInvalidState,
 		},
 		{
 			name:    "accumulator below the debt",
@@ -404,15 +404,6 @@ func TestCancelOrderFails(cur realm, t *testing.T) {
 			orderID: 1,
 			mutate: func(_ *dcaOrderImpl, order *pdca.Order, _ *pdca.Group) {
 				order.SetDebtX128(u256.One())
-			},
-			expectedError: errInvalidState,
-		},
-		{
-			name:    "last round without its snapshot",
-			caller:  testAliceAddr,
-			orderID: 1,
-			mutate: func(_ *dcaOrderImpl, order *pdca.Order, group *pdca.Group) {
-				group.SetRound(order.EndRound())
 			},
 			expectedError: errInvalidState,
 		},
@@ -564,14 +555,6 @@ func TestClaimFails(cur realm, t *testing.T) {
 			expectedError: errGroupNotFound,
 		},
 		{
-			name:    "last round without its snapshot",
-			orderID: 1,
-			mutate: func(_ *dcaOrderImpl, order *pdca.Order, group *pdca.Group) {
-				group.SetRound(order.EndRound())
-			},
-			expectedError: errInvalidState,
-		},
-		{
 			name:    "accumulator below the debt",
 			orderID: 1,
 			mutate: func(_ *dcaOrderImpl, order *pdca.Order, _ *pdca.Group) {
@@ -658,6 +641,7 @@ func TestFinalizeOrder(cur realm, t *testing.T) {
 			group := newTestGroup()
 			order := newTestOrder(group, 100, 1)
 			group.GetRoundMark(order.EndRound()).SnapshotAccumulatedOutputPerAmountX128(u256.Zero())
+			group.SetRound(order.EndRound())
 			group.SetActiveOrderCount(1)
 
 			d.store.GetOrders().Set(pdca.OrderKey(order.ID()), order)

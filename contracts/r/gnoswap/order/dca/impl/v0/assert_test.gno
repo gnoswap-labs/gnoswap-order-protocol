@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"chain"
 	"testing"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
@@ -213,27 +214,51 @@ func TestAssertIsOrderOwner(cur realm, t *testing.T) {
 	}
 }
 
-func TestAssertIsValidExecutionFeeRate(cur realm, t *testing.T) {
+func TestAssertIsAdminCall(cur realm, t *testing.T) {
 	tests := []struct {
-		name             string
-		executionFeeRate int64
-		expectPanic      bool
+		name          string
+		caller        address
+		spoofRealm    bool
+		sendCoins     bool
+		executing     bool
+		expectedError string
 	}{
-		{name: "zero", executionFeeRate: 0},
-		{name: "maximum", executionFeeRate: pdca.MaxExecutionFeeRate},
-		{name: "negative", executionFeeRate: -1, expectPanic: true},
-		{name: "above maximum", executionFeeRate: pdca.MaxExecutionFeeRate + 1, expectPanic: true},
+		{name: "admin", caller: testAdminAddr},
+		{name: "spoofed realm", caller: testAdminAddr, spoofRealm: true, expectedError: "rlm does not match the current crossing frame"},
+		{name: "native coin sent", caller: testAdminAddr, sendCoins: true, expectedError: "handle native coin is not allowed"},
+		{name: "group execution in progress", caller: testAdminAddr, executing: true, expectedError: errReentrant},
+		{name: "not admin or governance", caller: testAliceAddr, expectedError: "unauthorized"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			call := func() { assertIsValidExecutionFeeRate(tt.executionFeeRate) }
-			if tt.expectPanic {
-				uassert.PanicsContains(t, cur, errInvalidExecutionFeeRate, call)
+			d := newTestDCAOrder(cur)
+			d.store.SetExecuting(0, cur, tt.executing)
+
+			if tt.sendCoins {
+				testing.SetOriginSend(chain.Coins{{"ugnot", 1}})
+				defer testing.SetOriginSend(chain.Coins{})
+			}
+
+			var prevAddr address
+
+			call := func() {
+				callAs(cur, tt.caller, func(_ int, rlm realm) {
+					if tt.spoofRealm {
+						rlm = cur
+					}
+
+					prevAddr = d.assertIsAdminCall(0, rlm).Address()
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, call)
 				return
 			}
 
-			uassert.NotPanics(t, cur, call)
+			call()
+			uassert.Equal(t, tt.caller, prevAddr)
 		})
 	}
 }
