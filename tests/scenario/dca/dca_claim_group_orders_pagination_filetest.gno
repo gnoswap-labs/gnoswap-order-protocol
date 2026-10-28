@@ -100,9 +100,7 @@ func main(cur realm) {
 
 	h.Ok(h.OrderExists(late.ID), "late order still running")
 
-	ids, err := dca.GetOrderIDsByGroup(groupID, 0, 100)
-	h.Ok(err == nil, "order IDs")
-	h.Eq(h.JoinUint64s([]uint64{late.ID}), h.JoinUint64s(ids))
+	h.Eq(h.JoinUint64s([]uint64{late.ID}), h.JoinUint64s(dca.GetOrderIDsByGroup(groupID, 0, 100)))
 
 	println("[SCENARIO] 5. The late order finishes; one page completes it")
 	h.SkipToNext(groupID)

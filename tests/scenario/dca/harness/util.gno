@@ -79,14 +79,6 @@ func MustOrder(order *pdca.Order, err error) *pdca.Order {
 	return order
 }
 
-func MustConfig(config *pdca.Config, err error) *pdca.Config {
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return config
-}
-
 // OrderExists reports whether an order is still stored.
 func OrderExists(orderID uint64) bool {
 	_, err := dca.GetOrder(orderID)
@@ -119,12 +111,7 @@ func DueIDs(groups []*pdca.Group, err error) string {
 
 // GroupIDs returns the first count group IDs.
 func GroupIDs(count int) string {
-	ids, err := dca.GetGroupIDs(0, count)
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return strings.Join(ids, ",")
+	return strings.Join(dca.GetGroupIDs(0, count), ",")
 }
 
 func JoinInt64s(values []int64) string {

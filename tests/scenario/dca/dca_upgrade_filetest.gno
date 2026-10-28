@@ -184,19 +184,10 @@ func snapshot() string {
 			group.OrderAmount(), group.AccumulatedOutputPerAmountX128().ToString(), group.NextExecutionTimestamp(),
 			group.ActiveOrderCount(), group.RoundMarkCount(), group.SlotOffset())
 
-		ids, err := dca.GetOrderIDsByGroup(gid, 0, 100)
-		if err != nil {
-			panic(err.Error())
-		}
-
-		for _, id := range ids {
+		for _, id := range dca.GetOrderIDsByGroup(gid, 0, 100) {
 			o := h.MustOrder(dca.GetOrder(id))
 
-			ownerIDs, err := dca.GetOrderIDsByOwner(o.Owner(), 0, 100)
-			if err != nil {
-				panic(err.Error())
-			}
-
+			ownerIDs := dca.GetOrderIDsByOwner(o.Owner(), 0, 100)
 			s += ufmt.Sprintf("  order %d %s %d %d %d %s %s %d %d logs %d claimable %d owner orders %s\n", id, o.Owner().String(),
 				o.AmountPerExecution(), o.StartRound(), o.EndRound(), o.DebtX128().ToString(), o.ClaimedAmount().ToString(),
 				o.CreatedTimestamp(), o.CreatedHeight(), o.ExecutionLogCount(), dca.GetClaimableAmount(id), h.JoinUint64s(ownerIDs))

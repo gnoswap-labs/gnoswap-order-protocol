@@ -41,5 +41,5 @@ func SetProtocolFeeHalted(_ int, rlm realm, halted bool) {
 
 // Config returns a copy of the stored config.
 func Config() *pdca.Config {
-	return MustConfig(dca.GetConfig())
+	return dca.GetConfig()
 }

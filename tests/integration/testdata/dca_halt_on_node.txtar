@@ -1,9 +1,9 @@
 # Order halt switches on an in-process node (gno.land/r/gnoswap/order/halt),
-# one slot. With an execute halt for dca the due round fails with
-# GNOSWAP-ORDER-DCA-031 operation(execute) while CreateOrder and CancelOrder
-# still work; a withdraw halt for every target stops CreateOrder,
-# ExecuteGroup, Claim, CancelOrder, and ClaimGroupOrders with
-# operation(withdraw) and leaves the escrow unchanged. Only admin switches
+# one slot. With an execute halt for dca the due round and CreateOrder fail
+# with GNOSWAP-ORDER-DCA-031 operation(execute); a withdraw halt for every
+# target stops ExecuteGroup, Claim, CancelOrder, and ClaimGroupOrders with
+# operation(withdraw) and leaves the escrow unchanged, while CreateOrder
+# still works. Only admin switches
 # halts; lifting them lets the round run once.
 #
 loadpkg gno.land/p/nt/bptree/v0
@@ -100,31 +100,29 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\
 stderr 'GNOSWAP-ORDER-DCA-031'
 stderr 'operation\(execute\)'
 
-## Deposits and cancels still work under the execute halt
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(2 uint64\)'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(2000 int64\)'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(3 uint64\)'
+## New orders would join halted rounds, so CreateOrder fails under the execute halt
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-DCA-031'
+stderr 'operation\(execute\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(3000 int64\)'
 
-## Withdraw halt for every target: deposits, rounds, and withdrawals stop
+## Withdraw halt for every target: rounds and withdrawals stop, deposits still work
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args dca -args execute -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args all -args withdraw -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(2 uint64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(4000 int64\)'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-DCA-031'
-stderr 'operation\(withdraw\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stderr 'GNOSWAP-ORDER-DCA-031'
 stderr 'operation\(withdraw\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-DCA-031'
 stderr 'operation\(withdraw\)'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-DCA-031'
 stderr 'operation\(withdraw\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
