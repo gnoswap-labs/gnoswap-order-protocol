@@ -104,12 +104,49 @@ func main(cur realm) {
 }
 
 // Output:
+// [KEEPER] granted=keeper
+// [CONFIG] executionFeeRate=30
+// [CONFIG] protocolFeeRate=100
 // [SCENARIO] 1. Three 60s orders, round 1 runs
+// [CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-4 deposit=4000 next=1234567920
+// [LOG] order=1 logs=[1-3 4]
+// [ESCROW] FOO=4000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=3000 rounds=1-3 deposit=9000 next=1234567920
+// [LOG] order=2 logs=[1-3]
+// [ESCROW] FOO=13000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=3 owner=carol group=FOO>BAR:60:0 amountPerExecution=500 rounds=1-4 deposit=2000 next=1234567920
+// [LOG] order=3 logs=[1-3 4]
+// [ESCROW] FOO=15000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=4500 swapOut=4490 routerFee=6 executionFee=13 protocolFee=44 orderOut=4433 next=1234567980
+// [ESCROW] FOO=10500 BAR=4433 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 2. Admin removes 60s; new 60s orders are rejected
+// [REJECT] expected="unauthorized"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003] invalid interval || interval(60)"
 // [SCENARIO] 3. The existing group keeps running and paying
+// [ROUND] group=FOO>BAR:60:0 round=2 executor=keeper amountIn=4500 swapOut=4488 routerFee=6 executionFee=13 protocolFee=44 orderOut=4431 next=1234568040
+// [ESCROW] FOO=6000 BAR=8864 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=1 owner=alice paid=1969 claimedAmount=1969 debtX128=670280644530488564475411671172265205853 status=active
+// [LOG] order=1 logs=[1-3 4]
+// [ESCROW] FOO=6000 BAR=6895 pendingProtocolFee=FOO:0,BAR:0
+// [CANCEL] order=3 owner=carol refund=1000 paid=984 claimedAmount=984
+// [ESCROW] FOO=5000 BAR=5911 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:60:0 round=3 executor=keeper amountIn=4000 swapOut=3989 routerFee=5 executionFee=11 protocolFee=39 orderOut=3939 next=1234568100
+// [ESCROW] FOO=1000 BAR=9850 pendingProtocolFee=FOO:0,BAR:0
+// [PAGE] group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
+// [PAY] order=1 owner=alice paid=984 claimedAmount=2953 debtX128=1005373705355882716370969815840698952084 status=active
+// [LOG] order=1 logs=[4]
+// [PAY] order=2 owner=bob paid=8863 claimedAmount=8863 debtX128=1005373705355882716370969815840698952084 status=completed
+// [ESCROW] FOO=1000 BAR=3 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=996 routerFee=1 executionFee=2 protocolFee=9 orderOut=985 next=1234568160
+// [ESCROW] FOO=0 BAR=988 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=1 owner=alice paid=984 claimedAmount=3937 debtX128=1340551836773007102882393804160990640368 status=completed
+// [ESCROW] FOO=0 BAR=4 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] order 1 paid 3937 refund 0 pro-rata floor 3938
 // [INFO] order 2 paid 8863 refund 0 pro-rata floor 8863
 // [INFO] order 3 paid 984 refund 1000 pro-rata floor 984
 // [SCENARIO] 4. The idle group cannot be revived by a new 60s order
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [SCENARIO] 5. The last allowed interval cannot be removed
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [SCENARIO] done

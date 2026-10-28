@@ -64,6 +64,30 @@ func main(cur realm) {
 }
 
 // Output:
+// [KEEPER] granted=keeper
+// [CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000 next=1234567920
+// [LOG] order=1 logs=[1-3]
+// [ESCROW] FOO=3000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 1. Every entry point rejects an attached ugnot send
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
+// [REJECT] expected="handle native coin is not allowed"
 // [SCENARIO] 2. Without the send the same calls go through
+// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234567980
+// [ESCROW] FOO=2000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=1 owner=alice paid=994 claimedAmount=994 debtX128=338580955086333771146057734394609370398 status=active
+// [LOG] order=1 logs=[1-3]
+// [ESCROW] FOO=2000 BAR=1 pendingProtocolFee=FOO:0,BAR:0
+// [CANCEL] order=1 owner=alice refund=2000 paid=0 claimedAmount=994
+// [ESCROW] FOO=0 BAR=1 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] done

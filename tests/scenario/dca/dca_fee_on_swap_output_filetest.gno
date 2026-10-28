@@ -135,20 +135,61 @@ func round(cur realm, gid string) h.RoundQuote {
 }
 
 // Output:
+// [KEEPER] granted=keeper
 // [SCENARIO] 1. No creation fee: the deposit is the input, and a cancel returns all of it
+// [CREATE] order=1 owner=carol group=FOO>BAR:60:0 amountPerExecution=1001 rounds=1-3 deposit=3003 next=1234567920
+// [LOG] order=1 logs=[1-3]
+// [ESCROW] FOO=3003 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CANCEL] order=1 owner=carol refund=3003 paid=0 claimedAmount=0
+// [ESCROW] FOO=0 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=2 owner=alice group=FOO>BAR:60:0 amountPerExecution=100000 rounds=1-4 deposit=400000 next=1234567920
+// [LOG] order=2 logs=[1-3 4]
+// [ESCROW] FOO=400000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=3 owner=bob group=BAR>FOO:60:0 amountPerExecution=70000 rounds=1-4 deposit=280000 next=1234567920
+// [LOG] order=3 logs=[1-3 4]
+// [ESCROW] FOO=400000 BAR=280000 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 2. Defaults: both fees 15 bps of the swap output; the input is swapped whole
+// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=100000 swapOut=99409 routerFee=149 executionFee=149 protocolFee=149 orderOut=99111 next=1234567980
+// [ESCROW] FOO=300000 BAR=379111 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] foo round 1 in 100000 swapOut 99409 routerFee 149 executionFee 149 protocolFee 149 out 99111
+// [ROUND] group=BAR>FOO:60:0 round=1 executor=keeper amountIn=70000 swapOut=70217 routerFee=105 executionFee=105 protocolFee=105 orderOut=70007 next=1234567980
+// [ESCROW] FOO=370007 BAR=309111 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] bar round 1 in 70000 swapOut 70217 routerFee 105 executionFee 105 protocolFee 105 out 70007
 // [SCENARIO] 3. Each fee rounds down on its own: 7 + 3 bps differ from 10 bps of the output
+// [CONFIG] executionFeeRate=7
+// [CONFIG] protocolFeeRate=3
+// [ROUND] group=FOO>BAR:60:0 round=2 executor=keeper amountIn=100000 swapOut=99179 routerFee=148 executionFee=69 protocolFee=29 orderOut=99081 next=1234568040
+// [ESCROW] FOO=270007 BAR=408192 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] foo round 2 in 100000 swapOut 99179 routerFee 148 executionFee 69 protocolFee 29 out 99081
+// [ROUND] group=BAR>FOO:60:0 round=2 executor=keeper amountIn=70000 swapOut=70380 routerFee=105 executionFee=49 protocolFee=21 orderOut=70310 next=1234568040
+// [ESCROW] FOO=340317 BAR=338192 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] bar round 2 in 70000 swapOut 70380 routerFee 105 executionFee 49 protocolFee 21 out 70310
 // [SCENARIO] 4. Fee bounds match the router's swap fee: 1000 bps accepted, 1001 rejected
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-027]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
+// [REJECT] expected=""
+// [CONFIG] executionFeeRate=1000
+// [CONFIG] protocolFeeRate=1000
 // [SCENARIO] 5. Every fee at its maximum: router 10%, then execution and protocol 10% each
+// [ROUND] group=FOO>BAR:60:0 round=3 executor=keeper amountIn=100000 swapOut=89189 routerFee=9909 executionFee=8918 protocolFee=8918 orderOut=71353 next=1234568100
+// [ESCROW] FOO=240317 BAR=409545 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] foo round 3 in 100000 swapOut 89189 routerFee 9909 executionFee 8918 protocolFee 8918 out 71353
+// [ROUND] group=BAR>FOO:60:0 round=3 executor=keeper amountIn=70000 swapOut=63583 routerFee=7064 executionFee=6358 protocolFee=6358 orderOut=50867 next=1234568100
+// [ESCROW] FOO=291184 BAR=339545 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] bar round 3 in 70000 swapOut 63583 routerFee 7064 executionFee 6358 protocolFee 6358 out 50867
 // [SCENARIO] 6. Zero rates: the orders receive the whole router output
+// [CONFIG] executionFeeRate=0
+// [CONFIG] protocolFeeRate=0
+// [ROUND] group=FOO>BAR:60:0 round=4 executor=keeper amountIn=100000 swapOut=98722 routerFee=148 executionFee=0 protocolFee=0 orderOut=98722 next=1234568160
+// [ESCROW] FOO=191184 BAR=438267 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] foo round 4 in 100000 swapOut 98722 routerFee 148 executionFee 0 protocolFee 0 out 98722
+// [ROUND] group=BAR>FOO:60:0 round=4 executor=keeper amountIn=70000 swapOut=70703 routerFee=106 executionFee=0 protocolFee=0 orderOut=70703 next=1234568160
+// [ESCROW] FOO=261887 BAR=368267 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] bar round 4 in 70000 swapOut 70703 routerFee 106 executionFee 0 protocolFee 0 out 70703
 // [SCENARIO] 7. Claims pay the net output of every round
+// [CLAIM] order=2 owner=alice paid=368266 claimedAmount=368266 debtX128=1253147664188732451242665765550749839281 status=completed
+// [ESCROW] FOO=261887 BAR=1 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=3 owner=bob paid=261886 claimedAmount=261886 debtX128=1273078974654625876871896940235478308478 status=completed
+// [ESCROW] FOO=1 BAR=1 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] alice paid 368266 BAR, bob paid 261886 FOO; keeper fees FOO 6512 BAR 9136
 // [SCENARIO] done

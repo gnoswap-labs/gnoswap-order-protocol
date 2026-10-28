@@ -90,12 +90,36 @@ func main(cur realm) {
 }
 
 // Output:
+// [KEEPER] granted=keeper
+// [CONFIG] executionFeeRate=20
+// [CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-10 deposit=10000 next=1234567920
+// [LOG] order=1 logs=[1-3 4-6 7-9 10]
+// [ESCROW] FOO=10000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 1. Rounds 1-2 on the cadence
+// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234567980
+// [ESCROW] FOO=9000 BAR=995 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568040
+// [ESCROW] FOO=8000 BAR=1990 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 2. Round 3 runs 35s late; the slot 25s later is skipped
+// [ROUND] group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568160
+// [ESCROW] FOO=7000 BAR=2985 pendingProtocolFee=FOO:0,BAR:0
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
 // [INFO] t0 + 180 ( 25 s after round 3): rejected with 010
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
 // [INFO] t0 + 185 ( 30 s after round 3): rejected with 010
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
 // [INFO] t0 + 235 ( 80 s after round 3): rejected with 010
 // [SCENARIO] 3. At the next slot the round executes
+// [ROUND] group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568220
+// [ESCROW] FOO=6000 BAR=3980 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 4. A full-interval gap (10000) skips the slot after any late round
+// [CONFIG] minExecutionGapRate=10000
+// [ROUND] group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568340
+// [ESCROW] FOO=5000 BAR=4975 pendingProtocolFee=FOO:0,BAR:0
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010]"
+// [ROUND] group=FOO>BAR:60:0 round=6 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 protocolFee=1 orderOut=995 next=1234568400
+// [ESCROW] FOO=4000 BAR=5970 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 5. The order kept its 10 rounds; a skipped slot is not a lost round
+// [CANCEL] order=1 owner=alice refund=4000 paid=5969 claimedAmount=5969
+// [ESCROW] FOO=0 BAR=1 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] done

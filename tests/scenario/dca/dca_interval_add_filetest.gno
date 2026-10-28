@@ -102,18 +102,51 @@ func main(cur realm) {
 }
 
 // Output:
+// [KEEPER] granted=keeper
+// [CONFIG] executionFeeRate=30
+// [CONFIG] protocolFeeRate=100
 // [SCENARIO] 1. 90s is not allowed yet
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
+// [REJECT] expected="unauthorized"
 // [SCENARIO] 2. Admin adds 90s; invalid and duplicate intervals are rejected
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [SCENARIO] 3. A 90s order creates a new group at its own first slot
+// [CREATE] order=1 owner=alice group=FOO>BAR:90:0 amountPerExecution=1000 rounds=1-3 deposit=3000 next=1234567890
+// [LOG] order=1 logs=[1-3]
+// [ESCROW] FOO=3000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=2000 rounds=1-3 deposit=6000 next=1234567920
+// [LOG] order=2 logs=[1-3]
+// [ESCROW] FOO=9000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] 90s first slot 1234567890 60s first slot 1234567920
 // [SCENARIO] 4. Both groups run on their own cadence until the orders end
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010]"
+// [ROUND] group=FOO>BAR:90:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=2 protocolFee=9 orderOut=986 next=1234567980
+// [ESCROW] FOO=8000 BAR=986 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] t 1234567890 group 90 round 1 in 1000
+// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=5 protocolFee=19 orderOut=1972 next=1234567980
+// [ESCROW] FOO=6000 BAR=2958 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] t 1234567920 group 60 round 1 in 2000
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010]"
+// [ROUND] group=FOO>BAR:60:0 round=2 executor=keeper amountIn=2000 swapOut=1996 routerFee=2 executionFee=5 protocolFee=19 orderOut=1972 next=1234568040
+// [ESCROW] FOO=4000 BAR=4930 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] t 1234567980 group 60 round 2 in 2000
+// [ROUND] group=FOO>BAR:90:0 round=2 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=2 protocolFee=9 orderOut=986 next=1234568070
+// [ESCROW] FOO=3000 BAR=5916 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] t 1234567980 group 90 round 2 in 1000
+// [ROUND] group=FOO>BAR:60:0 round=3 executor=keeper amountIn=2000 swapOut=1995 routerFee=2 executionFee=5 protocolFee=19 orderOut=1971 next=1234568100
+// [ESCROW] FOO=1000 BAR=7887 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] t 1234568040 group 60 round 3 in 2000
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-010]"
+// [ROUND] group=FOO>BAR:90:0 round=3 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=2 protocolFee=9 orderOut=986 next=1234568160
+// [ESCROW] FOO=0 BAR=8873 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] t 1234568070 group 90 round 3 in 1000
 // [SCENARIO] 5. Both orders are paid exactly
+// [CLAIM] order=1 owner=alice paid=2957 claimedAmount=2957 debtX128=1006555241352135974924662088783170369485 status=completed
+// [ESCROW] FOO=0 BAR=5916 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=2 owner=bob paid=5914 claimedAmount=5914 debtX128=1006385100168675505692930401479454485379 status=completed
+// [ESCROW] FOO=0 BAR=2 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] order 1 group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:90:0 paid 2957 pro-rata floor 2958
 // [INFO] order 2 group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0 paid 5914 pro-rata floor 5915
 // [SCENARIO] done

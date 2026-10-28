@@ -59,11 +59,16 @@ var (
 
 func init(cur realm) {
 	self = cur.Address()
+	names[AdminAddr] = "admin"
+	names[KeeperAddr] = "keeper"
 }
 
 // User returns the user realm of a test account name.
 func User(name string) runtime.Realm {
-	return testing.NewUserRealm(testutils.TestAddress(name))
+	addr := testutils.TestAddress(name)
+	names[addr] = name
+
+	return testing.NewUserRealm(addr)
 }
 
 // GroupID formats a group ID like pdca.MakeGroupID.
@@ -97,6 +102,7 @@ func SetupFaucet(_ int, rlm realm) {
 func GrantKeeper(_ int, rlm realm, addr address) {
 	keeper.GrantRole(cross(rlm), keeper.DCAKeeperRole, addr)
 	Ok(keeper.HasRole(keeper.DCAKeeperRole, addr), "keeper role granted")
+	Print("KEEPER", "granted", addr)
 }
 
 // CreatePool, called as admin, creates the BAR/FOO pool of a fee tier at tick 0.

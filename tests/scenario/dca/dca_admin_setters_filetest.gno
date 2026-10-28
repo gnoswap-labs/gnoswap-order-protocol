@@ -136,42 +136,89 @@ func config() string {
 }
 
 // Output:
+// [KEEPER] granted=keeper
 // [SCENARIO] 0. Deployment defaults
 // [SCENARIO] 1. Non-admin callers are rejected by every admin entry point
+// [REJECT] expected="unauthorized"
 // [INFO] SetProtocolFeeRate rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetExecutionFeeRate rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetOrderLimits rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] AddAllowedInterval rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] RemoveAllowedInterval rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetMinExecutionGapRate rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetMaxClaimBatchSize rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetSlotStep rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] UpgradeImpl rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetProtocolFeeRate(-1) rejected for non-admin
+// [REJECT] expected="unauthorized"
 // [INFO] SetExecutionFeeRate(-1) rejected for non-admin
 // [SCENARIO] 2. Out-of-bound values are rejected with their error code; the config is unchanged
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-027]"
 // [INFO] protocolFeeRate -1 -> [GNOSWAP-ORDER-DCA-027]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-027]"
 // [INFO] protocolFeeRate 1001 -> [GNOSWAP-ORDER-DCA-027]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] executionFeeRate -1 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] executionFeeRate 1001 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] minAmountPerExecution 0 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] maxExecutionCount 0 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] maxExecutionCount 10001 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [INFO] interval 59 -> [GNOSWAP-ORDER-DCA-003]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [INFO] interval 1y+1 -> [GNOSWAP-ORDER-DCA-003]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [INFO] interval duplicate -> [GNOSWAP-ORDER-DCA-003]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [INFO] remove unknown interval -> [GNOSWAP-ORDER-DCA-003]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] minExecutionGapRate -1 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] minExecutionGapRate 10001 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] maxClaimBatchSize 0 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [INFO] maxClaimBatchSize 501 -> [GNOSWAP-ORDER-DCA-012]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-003]"
 // [INFO] slotStep unknown interval -> [GNOSWAP-ORDER-DCA-003]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-029]"
 // [INFO] slotStep 0 -> [GNOSWAP-ORDER-DCA-029]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-029]"
 // [INFO] slotStep -3600 -> [GNOSWAP-ORDER-DCA-029]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-029]"
 // [INFO] slotStep not a divisor -> [GNOSWAP-ORDER-DCA-029]
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-029]"
 // [INFO] slotStep above interval -> [GNOSWAP-ORDER-DCA-029]
+// [REJECT] expected="initializer not found"
 // [INFO] upgrade unknown version -> initializer not found
 // [SCENARIO] 3. Both bounds are accepted
+// [CONFIG] protocolFeeRate=1000
+// [CONFIG] protocolFeeRate=0
+// [CONFIG] executionFeeRate=1000
+// [CONFIG] executionFeeRate=0
+// [CONFIG] minExecutionGapRate=10000
+// [CONFIG] minExecutionGapRate=0
+// [CONFIG] maxClaimBatchSize=500
+// [CONFIG] maxClaimBatchSize=1
 // [INFO] config: execution 0 protocol 0 min 1 max 10000 intervals [60 3600 86400 604800 2592000 31536000] gap 0 batch 1 slotStep(day) 1 slotStep(week) 86400
 // [SCENARIO] 4. Order limits apply to new orders
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-004] invalid amount || amountPerExecution(99) must be >= 100"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-005] invalid number of executions || executionCount(4) must be in [1, 3]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-005]"
+// [CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=100 rounds=1-3 deposit=300 next=1234567920
+// [LOG] order=1 logs=[1-3]
+// [ESCROW] FOO=300 BAR=0 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] done

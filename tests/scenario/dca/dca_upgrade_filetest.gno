@@ -212,12 +212,72 @@ func snapshot() string {
 }
 
 // Output:
+// [KEEPER] granted=keeper
 // [SCENARIO] 1. Build state under v0: config, two groups, logs, pending fees
+// [CONFIG] executionFeeRate=20
+// [CONFIG] protocolFeeRate=100
+// [CONFIG] minExecutionGapRate=4000
+// [CONFIG] maxClaimBatchSize=20
+// [CREATE] order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-4 deposit=4000 next=1234567920
+// [LOG] order=1 logs=[1-3 4]
+// [ESCROW] FOO=4000 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=2500 rounds=1-3 deposit=7500 next=1234567920
+// [LOG] order=2 logs=[1-3]
+// [ESCROW] FOO=11500 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=3 owner=carol group=FOO>BAR:120:0 amountPerExecution=700 rounds=1-3 deposit=2100 next=1234567920
+// [LOG] order=3 logs=[1-3]
+// [ESCROW] FOO=13600 BAR=0 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:60:0 round=1 executor=keeper amountIn=3500 swapOut=3492 routerFee=5 executionFee=6 protocolFee=34 orderOut=3452 next=1234567980
+// [ESCROW] FOO=10100 BAR=3452 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:120:0 round=1 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=6 orderOut=690 next=1234568040
+// [ESCROW] FOO=9400 BAR=4142 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=1 owner=alice paid=986 claimedAmount=986 debtX128=335615637317451307393019755672703961698 status=active
+// [LOG] order=1 logs=[1-3 4]
+// [ESCROW] FOO=9400 BAR=3156 pendingProtocolFee=FOO:0,BAR:0
+// [HALT] protocolFee=true
+// [ROUND] group=FOO>BAR:60:0 round=2 executor=keeper amountIn=3500 swapOut=3491 routerFee=5 executionFee=6 protocolFee=34 orderOut=3451 next=1234568040
+// [ESCROW] FOO=5900 BAR=6641 pendingProtocolFee=FOO:0,BAR:34
 // [INFO] pending protocol fee 34
 // [SCENARIO] 2. Only admin upgrades; unknown paths are rejected
+// [REJECT] expected="unauthorized"
+// [REJECT] expected="initializer not found"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-012]"
 // [SCENARIO] 3. Admin upgrades to testonly; all stored data reads back unchanged
 // [SCENARIO] 4. Under testonly: rounds, claims, cancels, new orders, fees all exact
+// [HALT] protocolFee=false
+// [ROUND] group=FOO>BAR:60:0 round=3 executor=keeper amountIn=3500 swapOut=3490 routerFee=5 executionFee=6 protocolFee=34 orderOut=3450 next=1234568100
+// [ESCROW] FOO=2400 BAR=10057 pendingProtocolFee=FOO:0,BAR:0
+// [ROUND] group=FOO>BAR:120:0 round=2 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=1 protocolFee=6 orderOut=690 next=1234568160
+// [ESCROW] FOO=1700 BAR=10747 pendingProtocolFee=FOO:0,BAR:0
+// [CREATE] order=4 owner=dave group=FOO>BAR:60:0 amountPerExecution=333 rounds=4-5 deposit=666 next=1234568100
+// [LOG] order=4 logs=[4-5]
+// [ESCROW] FOO=2366 BAR=10747 pendingProtocolFee=FOO:0,BAR:0
+// [CLAIM] order=2 owner=bob paid=7394 claimedAmount=7394 debtX128=1006555241352135974924662088783170369485 status=completed
+// [ESCROW] FOO=2366 BAR=3353 pendingProtocolFee=FOO:0,BAR:0
+// [CANCEL] order=3 owner=carol refund=700 paid=1379 claimedAmount=1379
+// [ESCROW] FOO=1666 BAR=1974 pendingProtocolFee=FOO:0,BAR:0
+// [CONFIG] maxClaimBatchSize=30
+// [CONFIG] protocolFeeRate=250
+// [ROUND] group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1333 swapOut=1329 routerFee=1 executionFee=2 protocolFee=33 orderOut=1294 next=1234568160
+// [ESCROW] FOO=333 BAR=3268 pendingProtocolFee=FOO:0,BAR:0
+// [PAGE] group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
+// [PAY] order=1 owner=alice paid=2942 claimedAmount=3928 debtX128=1336881860103594618376730162314084147147 status=completed
+// [PAY] order=4 owner=dave paid=323 claimedAmount=323 debtX128=1336881860103594618376730162314084147147 status=active
+// [LOG] order=4 logs=[4-5]
+// [ESCROW] FOO=333 BAR=3 pendingProtocolFee=FOO:0,BAR:0
 // [SCENARIO] 5. The execution lock blocks UpgradeImpl (021) and entry points (017)
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-021]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-017]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-017]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-017]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-017]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-017]"
+// [REJECT] expected="[GNOSWAP-ORDER-DCA-017]"
 // [SCENARIO] 6. Roll back to v0: data unchanged, orders keep working
+// [ROUND] group=FOO>BAR:60:0 round=5 executor=keeper amountIn=333 swapOut=331 routerFee=0 executionFee=0 protocolFee=8 orderOut=323 next=1234568220
+// [ESCROW] FOO=0 BAR=326 pendingProtocolFee=FOO:0,BAR:0
+// [PAGE] group=FOO>BAR:60:0 after=0 max=10 examined=1 claimed=1 next=0
+// [PAY] order=4 owner=dave paid=322 claimedAmount=645 debtX128=1666945537327207602456820247000153613514 status=completed
+// [ESCROW] FOO=0 BAR=4 pendingProtocolFee=FOO:0,BAR:0
 // [INFO] total paid 13346 dust 4
 // [SCENARIO] done
