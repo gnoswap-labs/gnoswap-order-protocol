@@ -18,8 +18,8 @@ const (
 type custodySnapshot struct {
 	FooCustody              int64 `json:"fooCustody"`
 	BarCustody              int64 `json:"barCustody"`
-	FooPending              int64 `json:"fooPending"`
-	BarPending              int64 `json:"barPending"`
+	FooPendingExecutionFee  int64 `json:"fooPendingExecutionFee"`
+	BarPendingExecutionFee  int64 `json:"barPendingExecutionFee"`
 	FooProtocolFeeDevOps    int64 `json:"fooProtocolFeeDevOps"`
 	FooProtocolFeeGovStaker int64 `json:"fooProtocolFeeGovStaker"`
 	BarProtocolFeeDevOps    int64 `json:"barProtocolFeeDevOps"`
@@ -51,10 +51,10 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if err := bob.CheckChain(); err != nil {
 		return nil, fmt.Errorf("check Bob signer chain: %w", err)
 	}
-	if h.info.ProtocolFeeRate <= 0 || h.info.ProtocolFeeRate > 1_000 {
-		return nil, fmt.Errorf("shared custody scenario requires a positive configured protocol fee rate, got %d bps", h.info.ProtocolFeeRate)
+	if h.info.ExecutionFeeRate <= 0 || h.info.ExecutionFeeRate > 1_000 {
+		return nil, fmt.Errorf("shared custody scenario requires a positive configured execution fee rate, got %d bps", h.info.ExecutionFeeRate)
 	}
-	// Isolate Limit fees from Router's independently deferred fee ledger.
+	// Isolate Limit execution fees from Router's independently deferred fee ledger.
 	// Pool swap fees and the real Router execution remain enabled.
 	routerConfig, err := h.admin.Call("gno.land/r/gnoswap/router", "SetSwapFee", "0")
 	if err != nil {
@@ -77,7 +77,7 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 		return nil, err
 	}
 	if initial.ProtocolFeeHalted || initial.GlobalIndexSize != 0 || initial.OwnerIndexSize != 0 ||
-		initial.FooPending != 0 || initial.BarPending != 0 || initial.FooCustody != 0 || initial.BarCustody != 0 {
+		initial.FooPendingExecutionFee != 0 || initial.BarPendingExecutionFee != 0 || initial.FooCustody != 0 || initial.BarCustody != 0 {
 		return nil, fmt.Errorf("shared custody scenario requires empty initial custody and indexes: %+v", initial)
 	}
 	if err := custodyNoTransientAllowances(initial); err != nil {
@@ -142,7 +142,7 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if aliceFirstFill.SelectedInput <= 0 || aliceFirstFill.SelectedInput >= aliceOrder.MakingAmount {
 		return nil, fmt.Errorf("Alice's first Keeper fill was not partial: %+v", aliceFirstFill)
 	}
-	if err := requireDeferredCustodyFill(aliceFirstFill, aliceOrder, initial.BarPending, initial.BarPending+aliceFirstFill.ExpectedProtocolFee); err != nil {
+	if err := requireDeferredCustodyFill(aliceFirstFill, aliceOrder, initial.BarPendingExecutionFee, initial.BarPendingExecutionFee+aliceFirstFill.ExpectedExecutionFee); err != nil {
 		return nil, err
 	}
 	aliceAfterFirst, err := h.admin.QueryOrder(aliceOrder.ID)
@@ -153,15 +153,15 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 		aliceAfterFirst.FilledInput != aliceFirstFill.SelectedInput ||
 		aliceAfterFirst.RemainingInput != aliceOrder.MakingAmount-aliceFirstFill.SelectedInput ||
 		aliceAfterFirst.GrossOutput != aliceFirstFill.QuotedOut ||
-		aliceAfterFirst.ProtocolFee != aliceFirstFill.ExpectedCumulativeProtocolFee {
+		aliceAfterFirst.ExecutionFee != aliceFirstFill.ExpectedCumulativeExecutionFee {
 		return nil, fmt.Errorf("Alice's deferred partial order state is inconsistent with the committed Keeper fill: %+v", aliceAfterFirst)
 	}
 	aliceFirstState, err := queryCustodySnapshot(h.admin, h.accounts.Alice, h.accounts.Bob, aliceOrder.ID, 2)
 	if err != nil {
 		return nil, err
 	}
-	if !aliceFirstState.ProtocolFeeHalted || aliceFirstState.BarPending <= 0 || aliceFirstState.FooPending != 0 {
-		return nil, fmt.Errorf("halted Alice fill did not create pending BAR fees only: %+v", aliceFirstState)
+	if !aliceFirstState.ProtocolFeeHalted || aliceFirstState.BarPendingExecutionFee <= 0 || aliceFirstState.FooPendingExecutionFee != 0 {
+		return nil, fmt.Errorf("halted Alice fill did not create pending BAR execution fees only: %+v", aliceFirstState)
 	}
 	if err := custodyNoTransientAllowances(aliceFirstState); err != nil {
 		return nil, err
@@ -235,8 +235,8 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if bothOrders.BarPending != aliceFirstState.BarPending || bothOrders.FooPending != 0 {
-		return nil, fmt.Errorf("Bob's BAR principal changed Alice's pending BAR fee: before=%+v after=%+v", aliceFirstState, bothOrders)
+	if bothOrders.BarPendingExecutionFee != aliceFirstState.BarPendingExecutionFee || bothOrders.FooPendingExecutionFee != 0 {
+		return nil, fmt.Errorf("Bob's BAR principal changed Alice's pending BAR execution fee: before=%+v after=%+v", aliceFirstState, bothOrders)
 	}
 	if err := custodyNoTransientAllowances(bothOrders); err != nil {
 		return nil, err
@@ -287,9 +287,9 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 		return nil, fmt.Errorf("mixed-owner Keeper pass must process both eligible reverse-direction orders, got %+v", mixedFills)
 	}
 	ordersByID := map[uint64]Order{aliceOrder.ID: aliceOrder, bobOrder.ID: bobOrder}
-	pendingByToken := map[string]int64{
-		h.info.FooPath: bothOrders.FooPending,
-		h.info.BarPath: bothOrders.BarPending,
+	pendingExecutionFeeByToken := map[string]int64{
+		h.info.FooPath: bothOrders.FooPendingExecutionFee,
+		h.info.BarPath: bothOrders.BarPendingExecutionFee,
 	}
 	fillsByID := make(map[uint64]Fill, len(mixedFills))
 	for _, fill := range mixedFills {
@@ -303,11 +303,11 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 		if fill.SelectedInput <= 0 || fill.SelectedInput >= order.RemainingInput {
 			return nil, fmt.Errorf("mixed-owner Keeper fill was not partial for order %d: %+v", fill.OrderID, fill)
 		}
-		protocolFeeBefore := pendingByToken[order.TokenOut]
-		if err := requireDeferredCustodyFill(fill, order, protocolFeeBefore, protocolFeeBefore+fill.ExpectedProtocolFee); err != nil {
+		executionFeeBefore := pendingExecutionFeeByToken[order.TokenOut]
+		if err := requireDeferredCustodyFill(fill, order, executionFeeBefore, executionFeeBefore+fill.ExpectedExecutionFee); err != nil {
 			return nil, err
 		}
-		pendingByToken[order.TokenOut] = protocolFeeBefore + fill.ExpectedProtocolFee
+		pendingExecutionFeeByToken[order.TokenOut] = executionFeeBefore + fill.ExpectedExecutionFee
 		fillsByID[fill.OrderID] = fill
 	}
 	aliceMixedFill, aliceFilled := fillsByID[aliceOrder.ID]
@@ -315,8 +315,8 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if !aliceFilled || !bobFilled {
 		return nil, fmt.Errorf("mixed-owner Keeper pass did not execute both directions: %+v", fillsByID)
 	}
-	if aliceMixedFill.ExpectedProtocolFee <= 0 || bobMixedFill.ExpectedProtocolFee <= 0 {
-		return nil, fmt.Errorf("both token directions must accrue positive deferred fees: Alice=%+v Bob=%+v", aliceMixedFill, bobMixedFill)
+	if aliceMixedFill.ExpectedExecutionFee <= 0 || bobMixedFill.ExpectedExecutionFee <= 0 {
+		return nil, fmt.Errorf("both token directions must accrue positive deferred execution fees: Alice=%+v Bob=%+v", aliceMixedFill, bobMixedFill)
 	}
 	aliceActive, err = h.admin.QueryOrder(aliceOrder.ID)
 	if err != nil {
@@ -333,9 +333,9 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if mixedState.BarPending != bothOrders.BarPending+aliceMixedFill.ExpectedProtocolFee ||
-		mixedState.FooPending != bobMixedFill.ExpectedProtocolFee || !mixedState.ProtocolFeeHalted {
-		return nil, fmt.Errorf("mixed-owner deferred fees do not reconcile by output token: %+v", mixedState)
+	if mixedState.BarPendingExecutionFee != bothOrders.BarPendingExecutionFee+aliceMixedFill.ExpectedExecutionFee ||
+		mixedState.FooPendingExecutionFee != bobMixedFill.ExpectedExecutionFee || !mixedState.ProtocolFeeHalted {
+		return nil, fmt.Errorf("mixed-owner deferred execution fees do not reconcile by output token: %+v", mixedState)
 	}
 	if err := custodyNoTransientAllowances(mixedState); err != nil {
 		return nil, err
@@ -383,8 +383,8 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 		eventAttribute{Key: "refundIn", Value: strconv.FormatInt(cancelRefund, 10)}); err != nil {
 		return nil, err
 	}
-	if cancelReceipt.hasEvent("LimitProtocolFeeCollected") {
-		return nil, fmt.Errorf("Bob's principal refund unexpectedly collected protocol fees: %+v", cancelReceipt)
+	if cancelReceipt.hasEvent("LimitExecutionFeeCollected") {
+		return nil, fmt.Errorf("Bob's principal refund unexpectedly collected execution fees: %+v", cancelReceipt)
 	}
 	h.transactions = append(h.transactions, cancelReceipt)
 	bobTerminal, err := h.admin.QueryOrder(bobOrder.ID)
@@ -398,8 +398,8 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if bobCancelledState.FooPending != mixedState.FooPending || bobCancelledState.BarPending != mixedState.BarPending {
-		return nil, fmt.Errorf("Bob's cancellation changed either owner's pending fees: before=%+v after=%+v", mixedState, bobCancelledState)
+	if bobCancelledState.FooPendingExecutionFee != mixedState.FooPendingExecutionFee || bobCancelledState.BarPendingExecutionFee != mixedState.BarPendingExecutionFee {
+		return nil, fmt.Errorf("Bob's cancellation changed either owner's pending execution fees: before=%+v after=%+v", mixedState, bobCancelledState)
 	}
 	if err := custodyNoTransientAllowances(bobCancelledState); err != nil {
 		return nil, err
@@ -456,8 +456,8 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resumed.ProtocolFeeHalted || resumed.FooPending != bobCancelledState.FooPending || resumed.BarPending != bobCancelledState.BarPending {
-		return nil, fmt.Errorf("resuming collection changed pending balances or did not clear the halt: before=%+v after=%+v", bobCancelledState, resumed)
+	if resumed.ProtocolFeeHalted || resumed.FooPendingExecutionFee != bobCancelledState.FooPendingExecutionFee || resumed.BarPendingExecutionFee != bobCancelledState.BarPendingExecutionFee {
+		return nil, fmt.Errorf("resuming collection changed pending execution fee balances or did not clear the halt: before=%+v after=%+v", bobCancelledState, resumed)
 	}
 	if err := custodyNoTransientAllowances(resumed); err != nil {
 		return nil, err
@@ -476,7 +476,7 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	stateBeforeResumeFills := resumed
 	aliceNetOutput := aliceNetBeforeCancel
 	aliceGrossOutput := aliceFirstFill.QuotedOut + aliceMixedFill.QuotedOut
-	aliceProtocolFeeTotal := aliceFirstFill.ExpectedProtocolFee + aliceMixedFill.ExpectedProtocolFee
+	aliceExecutionFeeTotal := aliceFirstFill.ExpectedExecutionFee + aliceMixedFill.ExpectedExecutionFee
 	forwardedAfterResume := int64(0)
 	completed := false
 	for pass := range 8 {
@@ -496,7 +496,7 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 				return nil, err
 			}
 			stateBeforeForward := stateBeforeResumeFills
-			forwarded := stateBeforeForward.BarPending + fill.ExpectedProtocolFee
+			forwarded := stateBeforeForward.BarPendingExecutionFee + fill.ExpectedExecutionFee
 			if err := requireCollectedCustodyFill(fill, aliceOrder, forwarded, orderAfterFill == nil); err != nil {
 				return nil, err
 			}
@@ -506,14 +506,14 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 			postResumeFills = append(postResumeFills, fill)
 			aliceNetOutput += fill.ExpectedUserNet
 			aliceGrossOutput += fill.QuotedOut
-			aliceProtocolFeeTotal += fill.ExpectedProtocolFee
+			aliceExecutionFeeTotal += fill.ExpectedExecutionFee
 
 			next, err := queryCustodySnapshot(h.admin, h.accounts.Alice, h.accounts.Bob, aliceOrder.ID, bobOrder.ID)
 			if err != nil {
 				return nil, err
 			}
-			if next.ProtocolFeeHalted || next.BarPending != 0 || next.FooPending != resumed.FooPending {
-				return nil, fmt.Errorf("resumed fill did not flush only BAR pending fees: %+v", next)
+			if next.ProtocolFeeHalted || next.BarPendingExecutionFee != 0 || next.FooPendingExecutionFee != resumed.FooPendingExecutionFee {
+				return nil, fmt.Errorf("resumed fill did not flush only BAR pending execution fees: %+v", next)
 			}
 			if err := custodyNoTransientAllowances(next); err != nil {
 				return nil, err
@@ -544,17 +544,17 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	if !completed || len(postResumeFills) == 0 {
 		return nil, fmt.Errorf("Keeper did not complete Alice's order after protocol-fee collection resumed: fills=%+v", postResumeFills)
 	}
-	if bobMixedFill.ExpectedProtocolFee <= 0 || resumed.BarPending <= 0 || forwardedAfterResume < resumed.BarPending {
-		return nil, fmt.Errorf("Alice's deferred BAR protocol fee was not forwarded on a resumed fill: pending=%d forwarded=%d Bob protocol fee=%d", resumed.BarPending, forwardedAfterResume, bobMixedFill.ExpectedProtocolFee)
+	if bobMixedFill.ExpectedExecutionFee <= 0 || resumed.BarPendingExecutionFee <= 0 || forwardedAfterResume < resumed.BarPendingExecutionFee {
+		return nil, fmt.Errorf("Alice's deferred BAR execution fee was not forwarded on a resumed fill: pending=%d forwarded=%d Bob execution fee=%d", resumed.BarPendingExecutionFee, forwardedAfterResume, bobMixedFill.ExpectedExecutionFee)
 	}
 	finalState := stateBeforeResumeFills
-	if finalState.BarPending != 0 || finalState.FooPending != bobMixedFill.ExpectedProtocolFee {
-		return nil, fmt.Errorf("final shared custody retained the wrong token fee buckets: %+v", finalState)
+	if finalState.BarPendingExecutionFee != 0 || finalState.FooPendingExecutionFee != bobMixedFill.ExpectedExecutionFee {
+		return nil, fmt.Errorf("final shared custody retained the wrong token execution fee buckets: %+v", finalState)
 	}
 	if err := custodyAssertIndexes(finalState, 0, 0, false, false); err != nil {
 		return nil, err
 	}
-	if err := custodyAssertForwardedFeeDelta(initial, finalState, aliceProtocolFeeTotal); err != nil {
+	if err := custodyAssertForwardedFeeDelta(initial, finalState, aliceExecutionFeeTotal); err != nil {
 		return nil, err
 	}
 	if err := custodyAssertKeeperUnchanged(h, keeperBefore); err != nil {
@@ -614,26 +614,26 @@ func runSharedCustodyScenario(h *scenarioHarness) (map[string]any, error) {
 	}
 
 	return map[string]any{
-		"aliceAddress":             h.accounts.Alice,
-		"bobAddress":               h.accounts.Bob,
-		"aliceOrder":               aliceOrder,
-		"bobOrder":                 bobOrder,
-		"aliceCreationReceipt":     aliceCreate,
-		"bobApprovalReceipt":       bobApproval,
-		"bobCreationReceipt":       bobCreate,
-		"aliceFirstFill":           aliceFirstFill,
-		"mixedBookFills":           mixedFills,
-		"bobCancelReceipt":         cancelReceipt,
-		"protocolFeeHaltReceipt":   haltReceipt,
-		"protocolFeeResumeReceipt": resumeReceipt,
-		"postResumeFills":          postResumeFills,
-		"aliceGrossOutput":         aliceGrossOutput,
-		"aliceNetOutput":           aliceNetOutput,
-		"bobNetOutput":             bobMixedFill.ExpectedUserNet,
-		"aliceProtocolFee":         aliceFeeTotal,
-		"aliceBarFeeForwarded":     forwardedAfterResume,
-		"bobPendingFooFee":         finalState.FooPending,
-		"explicitDonations":        Balances{},
+		"aliceAddress":                  h.accounts.Alice,
+		"bobAddress":                    h.accounts.Bob,
+		"aliceOrder":                    aliceOrder,
+		"bobOrder":                      bobOrder,
+		"aliceCreationReceipt":          aliceCreate,
+		"bobApprovalReceipt":            bobApproval,
+		"bobCreationReceipt":            bobCreate,
+		"aliceFirstFill":                aliceFirstFill,
+		"mixedBookFills":                mixedFills,
+		"bobCancelReceipt":              cancelReceipt,
+		"protocolFeeHaltReceipt":        haltReceipt,
+		"protocolFeeResumeReceipt":      resumeReceipt,
+		"postResumeFills":               postResumeFills,
+		"aliceGrossOutput":              aliceGrossOutput,
+		"aliceNetOutput":                aliceNetOutput,
+		"bobNetOutput":                  bobMixedFill.ExpectedUserNet,
+		"aliceExecutionFee":             aliceExecutionFeeTotal,
+		"aliceBarExecutionFeeForwarded": forwardedAfterResume,
+		"bobPendingFooExecutionFee":     finalState.FooPendingExecutionFee,
+		"explicitDonations":             Balances{},
 		"states": map[string]custodySnapshot{
 			"initial": initial, "alicePartial": aliceFirstState, "bothOrders": bothOrders,
 			"mixedOwnerPartials": mixedState, "afterBobCancel": bobCancelledState,
@@ -675,7 +675,7 @@ func requireCustodyOrderCreated(receipt TxResult, order Order) error {
 	return requireCustodyEvent(receipt, "LimitOrderCreated",
 		eventAttribute{Key: "orderId", Value: strconv.FormatUint(order.ID, 10)},
 		eventAttribute{Key: "owner", Value: order.Owner},
-		eventAttribute{Key: "protocolFeeRate", Value: strconv.FormatInt(order.ProtocolFeeRate, 10)},
+		eventAttribute{Key: "executionFeeRate", Value: strconv.FormatInt(order.ExecutionFeeRate, 10)},
 	)
 }
 
@@ -692,7 +692,7 @@ func requireDeferredCustodyFill(fill Fill, order Order, pendingBefore, pendingAf
 	if err := validReceipt(fill.Receipt); err != nil {
 		return fmt.Errorf("deferred fill %d: %w", fill.OrderID, err)
 	}
-	if fill.OrderID != order.ID || fill.ExpectedProtocolFee <= 0 || fill.SelectedInput <= 0 || fill.QuotedOut <= 0 || fill.ExpectedUserNet <= 0 {
+	if fill.OrderID != order.ID || fill.ExpectedExecutionFee <= 0 || fill.SelectedInput <= 0 || fill.QuotedOut <= 0 || fill.ExpectedUserNet <= 0 {
 		return fmt.Errorf("deferred fill has invalid amounts or order identity: fill=%+v order=%+v", fill, order)
 	}
 	if err := custodyRequireOrderQuote(fill, order); err != nil {
@@ -705,20 +705,20 @@ func requireDeferredCustodyFill(fill Fill, order Order, pendingBefore, pendingAf
 		eventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
 		eventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
 		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
-		eventAttribute{Key: "protocolFee", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
-		eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(fill.ExpectedCumulativeProtocolFee, 10)}) {
+		eventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
 		return fmt.Errorf("deferred fill %d receipt does not match its route and amounts: %+v", fill.OrderID, fill.Receipt)
 	}
 	if err := requireCustodyEvent(fill.Receipt, "LimitOrderFilled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}); err != nil {
 		return err
 	}
-	if pendingAfter != pendingBefore+fill.ExpectedProtocolFee {
-		return fmt.Errorf("deferred fill %d pending-protocol-fee arithmetic mismatch: before=%d protocolFee=%d after=%d", fill.OrderID, pendingBefore, fill.ExpectedProtocolFee, pendingAfter)
+	if pendingAfter != pendingBefore+fill.ExpectedExecutionFee {
+		return fmt.Errorf("deferred fill %d pending-execution-fee arithmetic mismatch: before=%d executionFee=%d after=%d", fill.OrderID, pendingBefore, fill.ExpectedExecutionFee, pendingAfter)
 	}
-	if err := requireCustodyEvent(fill.Receipt, "LimitProtocolFeeCollected",
+	if err := requireCustodyEvent(fill.Receipt, "LimitExecutionFeeCollected",
 		eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
 		eventAttribute{Key: "tokenPath", Value: order.TokenOut},
-		eventAttribute{Key: "protocolFeeAmount", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
+		eventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
 		eventAttribute{Key: "forwardedAmount", Value: "0"},
 		eventAttribute{Key: "pendingAmount", Value: strconv.FormatInt(pendingAfter, 10)},
 	); err != nil {
@@ -734,7 +734,7 @@ func requireCollectedCustodyFill(fill Fill, order Order, forwarded int64, mustCo
 	if err := validReceipt(fill.Receipt); err != nil {
 		return fmt.Errorf("collected fill %d: %w", fill.OrderID, err)
 	}
-	if fill.OrderID != order.ID || fill.SelectedInput <= 0 || fill.QuotedOut <= 0 || fill.ExpectedUserNet <= 0 || fill.ExpectedProtocolFee < 0 {
+	if fill.OrderID != order.ID || fill.SelectedInput <= 0 || fill.QuotedOut <= 0 || fill.ExpectedUserNet <= 0 || fill.ExpectedExecutionFee < 0 {
 		return fmt.Errorf("collected fill has invalid amounts or order identity: fill=%+v order=%+v", fill, order)
 	}
 	if err := custodyRequireOrderQuote(fill, order); err != nil {
@@ -747,30 +747,30 @@ func requireCollectedCustodyFill(fill Fill, order Order, forwarded int64, mustCo
 		eventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
 		eventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
 		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
-		eventAttribute{Key: "protocolFee", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
-		eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(fill.ExpectedCumulativeProtocolFee, 10)}) {
+		eventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
 		return fmt.Errorf("collected fill %d receipt does not match its route and amounts: %+v", fill.OrderID, fill.Receipt)
 	}
 	if err := requireCustodyEvent(fill.Receipt, "LimitOrderFilled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}); err != nil {
 		return err
 	}
 	if forwarded > 0 {
-		if err := requireCustodyEvent(fill.Receipt, "LimitProtocolFeeCollected",
+		if err := requireCustodyEvent(fill.Receipt, "LimitExecutionFeeCollected",
 			eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
 			eventAttribute{Key: "tokenPath", Value: order.TokenOut},
-			eventAttribute{Key: "protocolFeeAmount", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
+			eventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
 			eventAttribute{Key: "forwardedAmount", Value: strconv.FormatInt(forwarded, 10)},
 			eventAttribute{Key: "pendingAmount", Value: "0"},
 		); err != nil {
 			return err
 		}
-	} else if fill.Receipt.hasEvent("LimitProtocolFeeCollected", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
-		return fmt.Errorf("zero-fee resumed fill %d emitted an unexpected protocol-fee collection event", fill.OrderID)
+	} else if fill.Receipt.hasEvent("LimitExecutionFeeCollected", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
+		return fmt.Errorf("zero-fee resumed fill %d emitted an unexpected execution-fee collection event", fill.OrderID)
 	}
 	if mustComplete {
 		if err := requireCustodyEvent(fill.Receipt, "LimitOrderCompleted",
 			eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-			eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(fill.ExpectedCumulativeProtocolFee, 10)}); err != nil {
+			eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}); err != nil {
 			return err
 		}
 	} else if fill.Receipt.hasEvent("LimitOrderCompleted", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
@@ -837,11 +837,11 @@ func assertCustodyBalanceEquation(initial, current custodySnapshot, alice, bob *
 			return fmt.Errorf("unexpected input token in shared custody order %d: %s", order.ID, order.TokenIn)
 		}
 	}
-	expectedFoo := initial.FooCustody + current.FooPending - initial.FooPending + fooPrincipal
-	expectedBar := initial.BarCustody + current.BarPending - initial.BarPending + barPrincipal
+	expectedFoo := initial.FooCustody + current.FooPendingExecutionFee - initial.FooPendingExecutionFee + fooPrincipal
+	expectedBar := initial.BarCustody + current.BarPendingExecutionFee - initial.BarPendingExecutionFee + barPrincipal
 	if current.FooCustody != expectedFoo || current.BarCustody != expectedBar {
-		return fmt.Errorf("Limit custody does not reconcile to remaining principals plus pending fees (no explicit donations): expected FOO=%d BAR=%d, actual FOO=%d BAR=%d, principals=(%d,%d), pending=(%d,%d)",
-			expectedFoo, expectedBar, current.FooCustody, current.BarCustody, fooPrincipal, barPrincipal, current.FooPending, current.BarPending)
+		return fmt.Errorf("Limit custody does not reconcile to remaining principals plus pending execution fees (no explicit donations): expected FOO=%d BAR=%d, actual FOO=%d BAR=%d, principals=(%d,%d), pending=(%d,%d)",
+			expectedFoo, expectedBar, current.FooCustody, current.BarCustody, fooPrincipal, barPrincipal, current.FooPendingExecutionFee, current.BarPendingExecutionFee)
 	}
 	return nil
 }
