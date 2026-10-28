@@ -5,137 +5,129 @@ import (
 	"testing"
 
 	"gno.land/p/gnoswap/utils/v1"
+	bptree "gno.land/p/nt/bptree/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 )
 
-func testExecutionResult(amountIn int64) ExecutionResult {
-	return ExecutionResult{
-		ExecutionTimestamp: 1_000,
-		PoolFee:            500,
-		ExecutedAmountIn:   amountIn,
-		SwapAmountOut:      amountIn - 3,
-		ProtocolFeeAmount:  1,
-		ExecutedAmountOut:  amountIn - 4,
-	}
+// newTestOrderWithLogs returns the test order (rounds 6-8 of 100)
+// with its logs allocated, and the tree holding them.
+func newTestOrderWithLogs() (*bptree.BPTree, *Order) {
+	executionLogs := bptree.NewBPTreeN(16)
+	_, order := newTestOrder()
+	AllocateExecutionLogs(executionLogs, order)
+
+	return executionLogs, order
 }
 
-// executionLogRounds returns the rounds of a group's logs and whether each
-// executed, formatted as "round:executed".
-func executionLogRounds(g *Group) []string {
+// executionLogRounds joins the rounds of an order's unreleased logs.
+func executionLogRounds(executionLogs *bptree.BPTree, o *Order) string {
 	rounds := []string{}
-	for _, executionLog := range g.ExecutionLogs(100) {
-		executed := "n"
-		if executionLog.IsExecuted() {
-			executed = "y"
-		}
-		rounds = append(rounds, utils.FormatUint(executionLog.Round())+":"+executed)
+	for _, executionLog := range ExecutionLogs(executionLogs, o, 100) {
+		rounds = append(rounds, utils.FormatUint(executionLog.Round()))
 	}
 
-	return rounds
+	return strings.Join(rounds, ",")
 }
 
 func TestAllocateExecutionLogs(t *testing.T) {
+	executionLogs := bptree.NewBPTreeN(16)
+	_, order := newTestOrder()
+
+	uassert.Equal(t, int64(3), AllocateExecutionLogs(executionLogs, order))
+	uassert.Equal(t, "6,7,8", executionLogRounds(executionLogs, order))
+	uassert.Equal(t, int64(3), order.ExecutionLogCount())
+	uassert.Equal(t, 3, executionLogs.Size())
+
+	for _, executionLog := range ExecutionLogs(executionLogs, order, 100) {
+		uassert.Equal(t, int64(100), executionLog.AmountIn())
+	}
+}
+
+func TestExecutionLogsOfOrdersAreSeparate(t *testing.T) {
+	executionLogs, order := newTestOrderWithLogs()
+	group, _ := newTestOrder()
+	other := NewOrder(2, testOwner, group, 50, 2, 1_234, 10) // rounds 6-7
+	AllocateExecutionLogs(executionLogs, other)
+
+	ReleaseAllExecutionLogs(executionLogs, other)
+
+	uassert.Equal(t, "6,7,8", executionLogRounds(executionLogs, order))
+	uassert.Equal(t, "", executionLogRounds(executionLogs, other))
+}
+
+func TestReleaseExecutionLogs(t *testing.T) {
 	tests := []struct {
-		name               string
-		endRounds          []uint64
-		expectedAllocated  []int64
-		expectedLogCount   int64
-		expectedFirstRound uint64
+		name           string
+		executedRounds []uint64 // successive releases
+		expectedCounts []int64
+		expectedRounds string
+		expectedLeft   int64
 	}{
-		{name: "one order", endRounds: []uint64{3}, expectedAllocated: []int64{3}, expectedLogCount: 3, expectedFirstRound: 1},
-		{name: "covered rounds are shared", endRounds: []uint64{3, 2}, expectedAllocated: []int64{3, 0}, expectedLogCount: 3, expectedFirstRound: 1},
-		{name: "a longer order extends the list", endRounds: []uint64{2, 5}, expectedAllocated: []int64{2, 3}, expectedLogCount: 5, expectedFirstRound: 1},
+		{name: "before the first round", executedRounds: []uint64{5}, expectedCounts: []int64{0}, expectedRounds: "6,7,8", expectedLeft: 3},
+		{name: "one executed round", executedRounds: []uint64{6}, expectedCounts: []int64{1}, expectedRounds: "7,8", expectedLeft: 2},
+		{name: "several rounds at once", executedRounds: []uint64{7}, expectedCounts: []int64{2}, expectedRounds: "8", expectedLeft: 1},
+		{name: "rounds after the order are capped", executedRounds: []uint64{20}, expectedCounts: []int64{3}, expectedRounds: "", expectedLeft: 0},
+		{name: "released rounds release nothing", executedRounds: []uint64{6, 6}, expectedCounts: []int64{1, 0}, expectedRounds: "7,8", expectedLeft: 2},
+		{name: "successive releases", executedRounds: []uint64{6, 8}, expectedCounts: []int64{1, 2}, expectedRounds: "", expectedLeft: 0},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			group := newTestGroup()
+			executionLogs, order := newTestOrderWithLogs()
 
-			for i, endRound := range tt.endRounds {
-				uassert.Equal(t, tt.expectedAllocated[i], group.AllocateExecutionLogs(endRound))
+			for i, executedRound := range tt.executedRounds {
+				uassert.Equal(t, tt.expectedCounts[i], ReleaseExecutionLogs(executionLogs, order, executedRound))
 			}
 
-			uassert.Equal(t, tt.expectedLogCount, group.ExecutionLogCount())
-			uassert.Equal(t, tt.expectedFirstRound, group.ExecutionLogs(1)[0].Round())
+			uassert.Equal(t, tt.expectedRounds, executionLogRounds(executionLogs, order))
+			uassert.Equal(t, tt.expectedLeft, order.ExecutionLogCount())
+			uassert.Equal(t, int(tt.expectedLeft), executionLogs.Size())
 		})
 	}
-}
-
-func TestRecordAndReleaseExecutionLogs(t *testing.T) {
-	group := newTestGroup()
-	group.AllocateExecutionLogs(3)
-
-	// Rounds run in order; a round without the next log records nothing.
-	uassert.False(t, group.RecordExecutionLog(2, testExecutionResult(100)))
-	uassert.True(t, group.RecordExecutionLog(1, testExecutionResult(100)))
-	uassert.True(t, group.RecordExecutionLog(2, testExecutionResult(200)))
-
-	recorded := group.ExecutionLogs(1)[0]
-	uassert.Equal(t, int64(1_000), recorded.ExecutionTimestamp())
-	uassert.Equal(t, uint32(500), recorded.PoolFee())
-	uassert.Equal(t, int64(100), recorded.ExecutedAmountIn())
-	uassert.Equal(t, int64(97), recorded.SwapAmountOut())
-	uassert.Equal(t, int64(1), recorded.ProtocolFeeAmount())
-	uassert.Equal(t, int64(96), recorded.ExecutedAmountOut())
-	uassert.Equal(t, "1:y,2:y,3:n", strings.Join(executionLogRounds(group), ","))
-
-	// Every executed log goes in one release.
-	uassert.Equal(t, int64(2), group.ReleaseExecutedLogs())
-	uassert.Equal(t, int64(0), group.ReleaseExecutedLogs())
-	uassert.Equal(t, "3:n", strings.Join(executionLogRounds(group), ","))
-
-	// The last round executes and releases with the list emptied.
-	uassert.True(t, group.RecordExecutionLog(3, testExecutionResult(300)))
-	uassert.Equal(t, int64(1), group.ReleaseExecutedLogs())
-	uassert.Equal(t, int64(0), group.ExecutionLogCount())
 }
 
 func TestReleaseAllExecutionLogs(t *testing.T) {
+	executionLogs, order := newTestOrderWithLogs()
+	ReleaseExecutionLogs(executionLogs, order, 6)
+
+	uassert.Equal(t, int64(2), ReleaseAllExecutionLogs(executionLogs, order))
+	uassert.Equal(t, 0, executionLogs.Size())
+	uassert.Equal(t, int64(0), order.ExecutionLogCount())
+	uassert.Equal(t, int64(0), ReleaseExecutionLogs(executionLogs, order, 8))
+	uassert.Equal(t, int64(0), ReleaseAllExecutionLogs(executionLogs, order))
+}
+
+func TestExecutionLogsReturnsCopies(t *testing.T) {
+	executionLogs, order := newTestOrderWithLogs()
+
 	tests := []struct {
-		name             string
-		executedRounds   uint64
-		expectedReleased int64
+		name     string
+		count    int
+		expected string
 	}{
-		{name: "nothing executed", executedRounds: 0, expectedReleased: 4},
-		{name: "partly executed", executedRounds: 2, expectedReleased: 4},
-		{name: "empty list", executedRounds: 0, expectedReleased: 0},
+		{name: "first page", count: 2, expected: "6,7"},
+		{name: "more than stored", count: 10, expected: "6,7,8"},
+		{name: "zero count", count: 0, expected: ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			group := newTestGroup()
-			if tt.expectedReleased > 0 {
-				group.AllocateExecutionLogs(4)
-			}
-			for round := uint64(1); round <= tt.executedRounds; round++ {
-				group.RecordExecutionLog(round, testExecutionResult(100))
+			rounds := []string{}
+			for _, executionLog := range ExecutionLogs(executionLogs, order, tt.count) {
+				rounds = append(rounds, utils.FormatUint(executionLog.Round()))
 			}
 
-			uassert.Equal(t, tt.expectedReleased, group.ReleaseAllExecutionLogs())
-			uassert.Equal(t, int64(0), group.ExecutionLogCount())
-			uassert.Equal(t, 0, len(group.ExecutionLogs(10)))
+			uassert.Equal(t, tt.expected, strings.Join(rounds, ","))
 		})
 	}
+
+	ExecutionLogs(executionLogs, order, 1)[0].round = 99
+	uassert.Equal(t, "6,7,8", executionLogRounds(executionLogs, order))
 }
 
-func TestAllocateExecutionLogsAfterLag(t *testing.T) {
-	// The group advanced past every log (all orders left): a new order
-	// starts a fresh list at the next round instead of extending stale logs.
-	group := newTestGroup()
-	group.AllocateExecutionLogs(1)
-	group.SetRound(5)
+func TestCloneKeepsExecutionLogCount(t *testing.T) {
+	executionLogs, order := newTestOrderWithLogs()
+	ReleaseExecutionLogs(executionLogs, order, 6)
 
-	uassert.Equal(t, int64(2), group.AllocateExecutionLogs(7))
-	uassert.Equal(t, "6:n,7:n", strings.Join(executionLogRounds(group), ","))
-}
-
-func TestExecutionLogsReturnCopies(t *testing.T) {
-	group := newTestGroup()
-	group.AllocateExecutionLogs(1)
-
-	copied := group.ExecutionLogs(1)[0]
-	copied.record(testExecutionResult(100))
-
-	uassert.False(t, group.ExecutionLogs(1)[0].IsExecuted())
-	uassert.Equal(t, 0, len(group.Clone().ExecutionLogs(10)))
+	uassert.Equal(t, int64(2), order.Clone().ExecutionLogCount())
 }

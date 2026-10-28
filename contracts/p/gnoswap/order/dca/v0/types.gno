@@ -81,7 +81,7 @@ type IDCAOrderGetter interface {
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
-	GetExecutionLogs(groupID string, count int) ([]*ExecutionLog, error)
+	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
 	GetPendingProtocolFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }
@@ -122,4 +122,8 @@ type IDCAOrderStore interface {
 	HasPendingProtocolFees() bool
 	GetPendingProtocolFees() *bptree.BPTree
 	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
+
+	HasExecutionLogs() bool
+	GetExecutionLogs() *bptree.BPTree
+	SetExecutionLogs(_ int, rlm realm, executionLogs *bptree.BPTree) error
 }

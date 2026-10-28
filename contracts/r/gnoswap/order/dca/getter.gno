@@ -55,11 +55,12 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	return getImplementation().GetExecutableGroups(cursor, count)
 }
 
-// GetExecutionLogs returns copies of up to count of a group's unreleased
-// execution logs, oldest first: the swap result and protocol fee of each
-// executed round not yet released by a claim, then the rounds still to run.
-func GetExecutionLogs(groupID string, count int) ([]*pdca.ExecutionLog, error) {
-	return getImplementation().GetExecutionLogs(groupID, count)
+// GetExecutionLogs returns copies of up to count of an active order's
+// unreleased execution logs, oldest first: the round and the input the order
+// sells in it. A log is released once its round executed and the order is
+// claimed; the round's swap result is in the DCAGroupExecuted event.
+func GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
+	return getImplementation().GetExecutionLogs(orderID, count)
 }
 
 // GetPendingProtocolFeeAmount returns the protocol fee of tokenPath held

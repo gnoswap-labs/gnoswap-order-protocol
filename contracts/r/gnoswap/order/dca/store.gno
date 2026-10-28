@@ -34,6 +34,7 @@ func (s StoreKey) String() string {
 //	executing            true while ExecuteGroup is inside its router swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingProtocolFees  tokenPath -> int64, fees not yet sent to protocol_fee
+//	executionLogs        ExecutionLogKey -> *ExecutionLog, unreleased logs of active orders
 const (
 	StoreKeyOrders              StoreKey = "orders"
 	StoreKeyOrdersByOwner       StoreKey = "ordersByOwner"
@@ -44,6 +45,7 @@ const (
 	StoreKeyExecuting           StoreKey = "executing"
 	StoreKeyOrdersByGroup       StoreKey = "ordersByGroup"
 	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
+	StoreKeyExecutionLogs       StoreKey = "executionLogs"
 )
 
 type dcaOrderStore struct {
@@ -209,4 +211,16 @@ func (s *dcaOrderStore) GetPendingProtocolFees() *bptree.BPTree {
 
 func (s *dcaOrderStore) SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyPendingProtocolFees, pendingProtocolFees)
+}
+
+func (s *dcaOrderStore) HasExecutionLogs() bool {
+	return s.kvStore.Has(StoreKeyExecutionLogs.String())
+}
+
+func (s *dcaOrderStore) GetExecutionLogs() *bptree.BPTree {
+	return s.getTree(StoreKeyExecutionLogs)
+}
+
+func (s *dcaOrderStore) SetExecutionLogs(_ int, rlm realm, executionLogs *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyExecutionLogs, executionLogs)
 }

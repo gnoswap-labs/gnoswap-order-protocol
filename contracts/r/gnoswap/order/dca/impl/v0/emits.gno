@@ -45,7 +45,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
 		"debtX128", order.DebtX128().ToString(),
-		"groupExecutionLogCount", utils.FormatInt(group.ExecutionLogCount()),
+		"executionLogCount", utils.FormatInt(order.ExecutionLogCount()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"groupNextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
@@ -188,14 +188,15 @@ func emitSlotStepChanged(prevAddr address, prevRealm string, interval int64, pre
 	)
 }
 
-func emitExecutionLogsReleased(prevAddr address, prevRealm string, group *pdca.Group, releasedExecutionLogCount int64) {
+func emitExecutionLogsReleased(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, releasedExecutionLogCount int64) {
 	chain.Emit(
 		"DCAExecutionLogsReleased",
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
+		"orderId", utils.FormatUint(order.ID()),
 		"groupId", group.ID(),
 		"round", utils.FormatUint(group.Round()),
 		"releasedExecutionLogCount", utils.FormatInt(releasedExecutionLogCount),
-		"remainingExecutionLogCount", utils.FormatInt(group.ExecutionLogCount()),
+		"remainingExecutionLogCount", utils.FormatInt(order.ExecutionLogCount()),
 	)
 }

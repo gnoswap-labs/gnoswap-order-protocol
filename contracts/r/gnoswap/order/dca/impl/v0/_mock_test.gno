@@ -21,6 +21,7 @@ type mockDCAOrderStore struct {
 	ordersByGroup   *bptree.BPTree
 
 	pendingProtocolFees *bptree.BPTree
+	executionLogs       *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
@@ -98,6 +99,16 @@ func (s *mockDCAOrderStore) GetPendingProtocolFees() *bptree.BPTree {
 
 func (s *mockDCAOrderStore) SetPendingProtocolFees(_ int, _ realm, v *bptree.BPTree) error {
 	s.pendingProtocolFees = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasExecutionLogs() bool { return s.executionLogs != nil }
+func (s *mockDCAOrderStore) GetExecutionLogs() *bptree.BPTree {
+	return s.executionLogs
+}
+
+func (s *mockDCAOrderStore) SetExecutionLogs(_ int, _ realm, v *bptree.BPTree) error {
+	s.executionLogs = v
 	return nil
 }
 

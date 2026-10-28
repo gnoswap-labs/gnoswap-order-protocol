@@ -44,6 +44,17 @@ func GroupOrderKey(groupID string, orderID uint64) string {
 	return GroupOrderPrefix(groupID) + utils.EncodeUint64(orderID)
 }
 
+// ExecutionLogPrefix is the common prefix of an order's execution log keys.
+func ExecutionLogPrefix(orderID uint64) string {
+	return utils.EncodeUint64(orderID)
+}
+
+// ExecutionLogKey sorts an order's execution logs by round
+// under ExecutionLogPrefix.
+func ExecutionLogKey(orderID uint64, round uint64) string {
+	return ExecutionLogPrefix(orderID) + utils.EncodeUint64(round)
+}
+
 // PrefixEnd is an exclusive upper bound for prefix + 8-byte encoded ID keys.
 // Nine 0xff bytes sort after every 8-byte suffix.
 func PrefixEnd(prefix string) string {

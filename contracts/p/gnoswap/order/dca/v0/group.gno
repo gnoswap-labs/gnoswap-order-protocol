@@ -29,11 +29,6 @@ type Group struct {
 	activeOrderCount int64 // number of unfinalized orders
 
 	roundMarks *bptree.BPTree // EncodeUint64(round) -> *RoundMark
-
-	// Execution logs in round order; see ExecutionLog.
-	firstExecutionLog *ExecutionLog // oldest unreleased log, nil if none
-	nextExecutionLog  *ExecutionLog // log of the next round to execute, nil if none
-	lastExecutionLog  *ExecutionLog // newest log, nil if none
 }
 
 // NewGroup creates an empty group whose first round is due at nextExecutionTimestamp.
@@ -55,7 +50,6 @@ func NewGroup(id string, inputToken string, outputToken string, interval int64, 
 
 // Clone returns a deep copy of the group, including its round marks,
 // so callers can read it without aliasing stored state.
-// Execution logs are not copied; read them with ExecutionLogs.
 func (g *Group) Clone() *Group {
 	roundMarks := bptree.NewBPTreeN(roundMarkBPTreeFanout)
 	g.roundMarks.Iterate("", "", func(key string, value any) bool {

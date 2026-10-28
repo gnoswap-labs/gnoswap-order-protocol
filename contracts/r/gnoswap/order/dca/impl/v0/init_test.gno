@@ -20,6 +20,7 @@ func TestInitStoreDataCreatesState(cur realm, t *testing.T) {
 		{name: "next order id", has: func(s *mockDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s *mockDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "pending protocol fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
+		{name: "execution logs", has: func(s *mockDCAOrderStore) bool { return s.HasExecutionLogs() }},
 	}
 
 	for _, tt := range tests {

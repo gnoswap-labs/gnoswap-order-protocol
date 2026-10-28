@@ -17,7 +17,7 @@ import (
 // and adds the order's per-round amount to its group.
 // The group runs at the slotOffset of each interval, see pdca.Group.
 // The order takes part in the group's next executionCount rounds only;
-// the caller pays for the execution logs of rounds no order covered yet.
+// the caller pays for the order's execution log of each round.
 func (d *dcaOrderImpl) CreateOrder(
 	_ int,
 	rlm realm,
@@ -105,9 +105,9 @@ func (d *dcaOrderImpl) createOrder(
 
 	order := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, currentTimestamp, runtime.ChainHeight())
 
-	// Allocate the logs now, so the owner pays their storage deposit
-	// instead of the keeper who later executes the rounds.
-	group.AllocateExecutionLogs(order.EndRound())
+	// Store the order's execution logs now,
+	// so the owner pays their storage deposit up front.
+	pdca.AllocateExecutionLogs(d.store.GetExecutionLogs(), order)
 
 	roundMark := group.GetOrCreateRoundMark(order.EndRound())
 	roundMark.SetOrderAmount(gnsmath.SafeAddInt64(roundMark.OrderAmount(), amountPerExecution))
@@ -130,7 +130,7 @@ func (d *dcaOrderImpl) createOrder(
 }
 
 // CancelOrder pays accrued output, refunds the input of unexecuted rounds,
-// and closes the order.
+// and closes the order, releasing all of its execution logs.
 // If every round already executed, the order completes instead,
 // with nothing to refund.
 func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int64) {
@@ -147,7 +147,7 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 	}
 	assertIsOrderOwner(order, caller)
 
-	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, order, group)
+	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -159,15 +159,20 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 		emitOrderCancelled(caller, prev.PkgPath(), order, group, claimedAmount, refundedAmount)
 	}
 
-	releaseExecutionLogs(caller, prev.PkgPath(), group)
-
 	return refundedAmount, claimedAmount
 }
 
 // cancelOrder closes an active order and transfers its output and refund.
 // It returns the refunded input, the output paid, and whether every round
 // had already executed.
-func (d *dcaOrderImpl) cancelOrder(_ int, rlm realm, order *pdca.Order, group *pdca.Group) (int64, int64, bool, error) {
+func (d *dcaOrderImpl) cancelOrder(
+	_ int,
+	rlm realm,
+	prevAddr address,
+	prevRealm string,
+	order *pdca.Order,
+	group *pdca.Group,
+) (int64, int64, bool, error) {
 	endAccumulatedX128, isLastRoundExecuted, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
 		return 0, 0, false, err
@@ -202,6 +207,7 @@ func (d *dcaOrderImpl) cancelOrder(_ int, rlm realm, order *pdca.Order, group *p
 	order.SetDebtX128(endAccumulatedX128)
 	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
 
+	d.releaseExecutionLogs(prevAddr, prevRealm, order, group, true)
 	if err := d.finalizeOrder(order, group); err != nil {
 		return 0, 0, false, err
 	}
@@ -218,7 +224,7 @@ func (d *dcaOrderImpl) cancelOrder(_ int, rlm realm, order *pdca.Order, group *p
 }
 
 // Claim pays the order's accrued output to its owner,
-// and releases the group's executed logs.
+// and releases the order's execution logs of executed rounds.
 // Anyone may call it; the freed storage deposit goes to the caller.
 // The order completes once every round executed and all output is paid.
 func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
@@ -233,19 +239,19 @@ func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 		panic(err.Error())
 	}
 
-	claimedAmount, _, err := d.claimOrder(0, rlm, prev.Address(), prev.PkgPath(), order, group)
+	claimedAmount, _, _, err := d.claimOrder(0, rlm, prev.Address(), prev.PkgPath(), order, group)
 	if err != nil {
 		panic(err.Error())
 	}
-
-	releaseExecutionLogs(prev.Address(), prev.PkgPath(), group)
 
 	return claimedAmount
 }
 
 // claimOrder pays an active order's accrued output to its owner,
-// completing the order once its last round ran and everything is paid.
-// It returns the amount paid and whether anything was paid or completed.
+// completing the order once its last round ran and everything is paid,
+// and releases its execution logs of executed rounds.
+// It returns the amount paid, the number of logs released,
+// and whether anything was paid or completed.
 func (d *dcaOrderImpl) claimOrder(
 	_ int,
 	rlm realm,
@@ -253,21 +259,22 @@ func (d *dcaOrderImpl) claimOrder(
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
-) (int64, bool, error) {
+) (int64, int64, bool, error) {
 	endAccumulatedX128, isLastRoundExecuted, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
 
 	claimedAmount, newDebtX128, isFullyPaid, err := calculatePayoutAndDebt(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
 
-	// Nothing to pay or finalize: skip writes and events,
+	// Nothing to pay or finalize: skip the payout writes and events,
 	// so anyone calling Claim cannot spam the owner's event history.
 	if claimedAmount == 0 && !isLastRoundExecuted {
-		return 0, false, nil
+		releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, false)
+		return 0, releasedCount, false, nil
 	}
 
 	order.SetDebtX128(newDebtX128)
@@ -275,11 +282,14 @@ func (d *dcaOrderImpl) claimOrder(
 
 	// Output above one transfer is paid over several claims,
 	// so complete only when the last round ran and everything is paid.
+	isCompleted := isLastRoundExecuted && isFullyPaid
+	releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, isCompleted)
+
 	status := pdca.OrderStatusActive
-	if isLastRoundExecuted && isFullyPaid {
+	if isCompleted {
 		status = pdca.OrderStatusCompleted
 		if err := d.finalizeOrder(order, group); err != nil {
-			return 0, false, err
+			return 0, 0, false, err
 		}
 	}
 
@@ -289,22 +299,25 @@ func (d *dcaOrderImpl) claimOrder(
 
 	emitOrderClaimed(prevAddr, prevRealm, order, group, claimedAmount, status)
 
-	return claimedAmount, true, nil
+	return claimedAmount, releasedCount, true, nil
 }
 
-// releaseExecutionLogs releases the group's executed logs at once,
-// or every log once no active order remains,
+// releaseExecutionLogs releases the order's logs of executed rounds,
+// or every log of an order being finalized,
 // so the freed storage deposit is refunded to the caller.
-func releaseExecutionLogs(prevAddr address, prevRealm string, group *pdca.Group) int64 {
+// Call it before finalizeOrder deletes the order.
+func (d *dcaOrderImpl) releaseExecutionLogs(prevAddr address, prevRealm string, order *pdca.Order, group *pdca.Group, isFinalized bool) int64 {
+	executionLogs := d.store.GetExecutionLogs()
+
 	releasedCount := int64(0)
-	if group.ActiveOrderCount() == 0 {
-		releasedCount = group.ReleaseAllExecutionLogs()
+	if isFinalized {
+		releasedCount = pdca.ReleaseAllExecutionLogs(executionLogs, order)
 	} else {
-		releasedCount = group.ReleaseExecutedLogs()
+		releasedCount = pdca.ReleaseExecutionLogs(executionLogs, order, group.Round())
 	}
 
 	if releasedCount > 0 {
-		emitExecutionLogsReleased(prevAddr, prevRealm, group, releasedCount)
+		emitExecutionLogsReleased(prevAddr, prevRealm, order, group, releasedCount)
 	}
 
 	return releasedCount

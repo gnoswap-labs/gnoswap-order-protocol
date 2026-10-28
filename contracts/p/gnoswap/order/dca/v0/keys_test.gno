@@ -40,6 +40,8 @@ func TestKeysSortNumerically(t *testing.T) {
 		{name: "schedule keys by time", lower: ScheduleKey(59, "z"), higher: ScheduleKey(60, "a")},
 		{name: "schedule keys by group at the same time", lower: ScheduleKey(60, "a"), higher: ScheduleKey(60, "b")},
 		{name: "group order keys", lower: GroupOrderKey(groupID, 9), higher: GroupOrderKey(groupID, 10)},
+		{name: "execution log keys by round", lower: ExecutionLogKey(1, 255), higher: ExecutionLogKey(1, 256)},
+		{name: "execution log keys by order first", lower: ExecutionLogKey(9, 1_000), higher: ExecutionLogKey(10, 1)},
 	}
 
 	for _, tt := range tests {

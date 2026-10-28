@@ -12,9 +12,9 @@ import (
 // orders, like Claim, so owners receive output without claiming.
 // Anyone may call it; output always goes to the order owner.
 //
-// The call releases the group's executed logs at once and deletes finished
-// orders. The freed storage deposit is refunded to the caller,
-// a fixed reward per executed round.
+// The call releases each examined order's execution logs of executed rounds
+// and deletes finished orders. The freed storage deposit is refunded to the
+// caller, a fixed reward per order and executed round.
 //
 // One call examines at most min(maxOrderCount, maxClaimBatchSize) orders
 // after startAfterOrderID, in ID order, so its gas stays bounded.
@@ -41,8 +41,6 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 		panic(err.Error())
 	}
 
-	result.releasedExecutionLogCount = releaseExecutionLogs(prev.Address(), prev.PkgPath(), group)
-
 	emitGroupOrdersClaimed(
 		prev.Address(),
 		prev.PkgPath(),
@@ -60,7 +58,7 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 type groupOrdersClaimResult struct {
 	examinedOrderCount        int
 	claimedOrderCount         int    // orders paid or completed
-	releasedExecutionLogCount int64  // group logs freed for the caller
+	releasedExecutionLogCount int64  // order logs freed for the caller
 	nextCursor                uint64 // last examined order ID, 0 when the group is done
 }
 
@@ -88,10 +86,12 @@ func (d *dcaOrderImpl) claimGroupOrders(
 			return groupOrdersClaimResult{}, err
 		}
 
-		_, isUpdated, err := d.claimOrder(0, rlm, prevAddr, prevRealm, order, group)
+		_, releasedCount, isUpdated, err := d.claimOrder(0, rlm, prevAddr, prevRealm, order, group)
 		if err != nil {
 			return groupOrdersClaimResult{}, err
 		}
+
+		result.releasedExecutionLogCount += releasedCount
 
 		if isUpdated {
 			result.claimedOrderCount++

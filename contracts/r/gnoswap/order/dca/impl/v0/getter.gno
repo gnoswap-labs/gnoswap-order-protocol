@@ -150,20 +150,15 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 	return groups, nil
 }
 
-// GetExecutionLogs returns copies of up to count of a group's unreleased
-// execution logs, oldest first: executed rounds not yet released by a
-// claim, then the allocated rounds still to run.
-func (d *dcaOrderImpl) GetExecutionLogs(groupID string, count int) ([]*pdca.ExecutionLog, error) {
-	group, err := d.getGroup(groupID)
+// GetExecutionLogs returns copies of up to count of an order's unreleased
+// execution logs, oldest first.
+func (d *dcaOrderImpl) GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
+	order, err := d.getOrder(orderID)
 	if err != nil {
 		return nil, err
 	}
 
-	if count <= 0 {
-		return []*pdca.ExecutionLog{}, nil
-	}
-
-	return group.ExecutionLogs(count), nil
+	return pdca.ExecutionLogs(d.store.GetExecutionLogs(), order, count), nil
 }
 
 // GetPendingProtocolFeeAmount returns the protocol fee of tokenPath

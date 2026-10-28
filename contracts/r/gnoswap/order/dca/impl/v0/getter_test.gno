@@ -49,6 +49,11 @@ func TestMissingGetters(cur realm, t *testing.T) {
 			call:          func(d *dcaOrderImpl) error { _, err := d.GetGroup("missing"); return err },
 			expectedError: errGroupNotFound,
 		},
+		{
+			name:          "execution logs of a missing order",
+			call:          func(d *dcaOrderImpl) error { _, err := d.GetExecutionLogs(1, 10); return err },
+			expectedError: errOrderNotFound,
+		},
 	}
 
 	for _, tt := range tests {

@@ -32,7 +32,8 @@ func (s OrderStatus) String() string {
 // in each group round of (startRound, endRound].
 // Claimable output is
 // amountPerExecution * (acc(min(round, endRound)) - debtX128) / 2^128.
-// Only the payout state (debtX128, claimedAmount) changes after creation.
+// Only the payout state (debtX128, claimedAmount) and the released
+// execution logs change after creation.
 type Order struct {
 	id    uint64
 	owner address
@@ -46,11 +47,16 @@ type Order struct {
 	debtX128      *u256.Uint // group accumulator at the last payout
 	claimedAmount *u256.Uint // lifetime output paid; 256-bit so it never overflows
 
+	// Last round whose execution log was released;
+	// the logs of rounds (releasedRound, endRound] are stored.
+	releasedRound uint64
+
 	createdTimestamp int64
 	createdHeight    int64
 }
 
 // NewOrder creates an order that joins group at its current round.
+// Store its execution logs with AllocateExecutionLogs.
 // Its debt starts at the group's current accumulated output per amount,
 // so it never shares output from earlier rounds.
 func NewOrder(
@@ -73,6 +79,7 @@ func NewOrder(
 		endRound:           startRound + uint64(executionCount),
 		debtX128:           group.AccumulatedOutputPerAmountX128(), // already a copy
 		claimedAmount:      u256.Zero(),
+		releasedRound:      startRound,
 		createdTimestamp:   createdTimestamp,
 		createdHeight:      createdHeight,
 	}
@@ -90,6 +97,7 @@ func (o *Order) Clone() *Order {
 		endRound:           o.endRound,
 		debtX128:           o.debtX128.Clone(),
 		claimedAmount:      o.claimedAmount.Clone(),
+		releasedRound:      o.releasedRound,
 		createdTimestamp:   o.createdTimestamp,
 		createdHeight:      o.createdHeight,
 	}
