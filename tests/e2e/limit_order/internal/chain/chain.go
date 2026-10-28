@@ -76,6 +76,8 @@ type Info struct {
 	AdapterAddress   string `json:"adapterAddress"`
 	PoolCreationFee  int64  `json:"poolCreationFee"`
 	ExecutionFeeRate int64  `json:"executionFeeRate"`
+	MinOrderDuration int64  `json:"minOrderDuration"`
+	MaxOrderDuration int64  `json:"maxOrderDuration"`
 	Now              int64  `json:"now"`
 }
 

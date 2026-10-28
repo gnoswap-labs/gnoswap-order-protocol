@@ -109,7 +109,6 @@ func aliceDepositsAndPartiallyFillsWhileFeesHalted(story *sharedCustodyStory) er
 		makingAmount: custodyOrderInput,
 		takingAmount: custodyOrderOutput,
 		slippageBps:  custodySlippageBps,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return fmt.Errorf("create Alice FOO-to-BAR order: %w", err)
@@ -231,7 +230,6 @@ func bobDepositsAndBothOrdersPartiallyFill(story *sharedCustodyStory) error {
 		makingAmount: custodyOrderInput,
 		takingAmount: custodyOrderOutput,
 		slippageBps:  custodySlippageBps,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return fmt.Errorf("create Bob BAR-to-FOO order: %w", err)

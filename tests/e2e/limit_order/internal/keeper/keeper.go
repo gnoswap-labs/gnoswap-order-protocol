@@ -57,7 +57,7 @@ func RunOnce(chain *chainclient.Chain, maxInput uint64) ([]Fill, error) {
 			continue
 		}
 		seen[order.ID] = struct{}{}
-		if order.Status == "EXPIRED" || order.RemainingInput <= 0 || (order.ExpiresAt != 0 && info.Now >= order.ExpiresAt) {
+		if order.Status == "EXPIRED" || order.RemainingInput <= 0 || info.Now >= order.ExpiresAt {
 			log.Printf("event=skip orderId=%d reason=not_active status=%s now=%d", order.ID, order.Status, info.Now)
 			continue
 		}
@@ -82,7 +82,7 @@ func RunOnce(chain *chainclient.Chain, maxInput uint64) ([]Fill, error) {
 		if err := chain.Query("info", &currentInfo); err != nil {
 			return fills, fmt.Errorf("refresh chain time for order %d: %w", order.ID, err)
 		}
-		if order.ExpiresAt != 0 && currentInfo.Now >= order.ExpiresAt {
+		if currentInfo.Now >= order.ExpiresAt {
 			log.Printf("event=skip orderId=%d reason=expired now=%d", order.ID, currentInfo.Now)
 			continue
 		}
@@ -310,7 +310,7 @@ func keeperCommittedRace(chain *chainclient.Chain, orderID uint64, attemptedInpu
 		if err := chain.Query("info", &info); err != nil {
 			return false, "", fmt.Errorf("refresh time for expired order %d: %w", orderID, err)
 		}
-		if order.ExpiresAt != 0 && info.Now >= order.ExpiresAt {
+		if info.Now >= order.ExpiresAt {
 			return true, "order_expired", nil
 		}
 		return false, "", fmt.Errorf("receipt reports expired order %d but it remains active at chain time %d", orderID, info.Now)
@@ -337,7 +337,7 @@ func keeperCommittedRace(chain *chainclient.Chain, orderID uint64, attemptedInpu
 		if err := chain.Query("info", &info); err != nil {
 			return false, "", fmt.Errorf("refresh time for slippage-rejected order %d: %w", orderID, err)
 		}
-		if order.ExpiresAt != 0 && info.Now >= order.ExpiresAt {
+		if info.Now >= order.ExpiresAt {
 			return false, "", fmt.Errorf("receipt reports slippage for order %d but refreshed chain time %d shows it expired", orderID, info.Now)
 		}
 		quote, err := chain.QueryQuote(orderID, attemptedInput)

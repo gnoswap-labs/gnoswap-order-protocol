@@ -163,7 +163,6 @@ func runKeeperRaceUnauthorized(h *scenarioHarness) (map[string]any, error) {
 		makingAmount: keeperRaceInput,
 		takingAmount: 200_000,
 		slippageBps:  0,
-		expiresAt:    0,
 	})
 	if err != nil {
 		return nil, err
