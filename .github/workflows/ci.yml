@@ -1,7 +1,7 @@
 name: CI
 
 # Pull requests and pushes to branches other than main run every check.
-# Pushes to main (merges) only check formatting.
+# Pushes to main (merges) only check formatting and whitespace.
 on:
   pull_request:
   push:
@@ -90,6 +90,19 @@ jobs:
           gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
           gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
       - run: make fmt-check
+
+  whitespace:
+    name: Whitespace (WSL v5)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: misc/wsl/go.mod
+          cache-dependency-path: misc/wsl/go.sum
+      - run: go test ./...
+        working-directory: misc/wsl
+      - run: make lint-whitespace
 
   unit:
     name: Unit tests
