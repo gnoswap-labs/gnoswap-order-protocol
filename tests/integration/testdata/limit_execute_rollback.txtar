@@ -1,0 +1,369 @@
+# A real full limit-order settlement rolls back atomically after a committed partial fill,
+# then retries exactly once through an authorized consumer realm.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_execute_rollback $WORK/observer
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 2000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "79228162514264337593543950336" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "-10000" -args "10000" -args "10000000" -args "10000000" -args "0" -args "0" -args "9999999999" -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args "10000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "1000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args "50" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args "1000" -args "900" -args "0" -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '"type":"LimitOrderCreated"'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
+
+# Halt only ProtocolFee, then commit a genuine 400-input partial settlement with a pending fee.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/halt_protocol_fee.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecutePartial -args "1" -args "400" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stdout '"type":"LimitOrderFilled"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.PartialReady()"
+stdout '\(true bool\)'
+
+# Resume fees, then persist the exact partial-settlement baseline in a separate successful transaction.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/resume_protocol_fee.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func Capture -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.Unchanged()"
+stdout '\(true bool\)'
+
+# Execute the remaining 600. The consumer verifies full payout, fee flush, deletion and both indexes,
+# then panics after ExecuteOrder has returned so the node must roll back the whole outer transaction.
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteAndPanic -args "1" -args "600" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'deliberate rollback after successful full settlement'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.Unchanged()"
+stdout '\(true bool\)'
+
+# Retry from the still-live partial order; the exact successful settlement is checked and snapshotted.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteChecked -args "1" -args "600" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stdout '"type":"LimitOrderFilled"'
+stdout '"type":"LimitProtocolFeeCollected"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.Settled()"
+stdout '\(true bool\)'
+
+# A replay of the deleted order fails with Core's terminal-order error and cannot pay twice.
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteOrder -args "1" -args "600" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-010'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.UnchangedAfterRetry()"
+stdout '\(true bool\)'
+
+-- observer/gnomod.toml --
+module = "gno.land/r/demo/limit_execute_rollback"
+gno = "0.9"
+
+-- observer/observer.gno --
+package limit_execute_rollback
+
+import (
+    "chain"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    "gno.land/r/gnoswap/common"
+    lo "gno.land/r/gnoswap/order/limit"
+    pf "gno.land/r/gnoswap/protocol_fee"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const fooPath = "gno.land/r/onbloc/foo.FOO"
+const barPath = "gno.land/r/onbloc/bar.BAR"
+
+var savedOrder plimit.Order
+var savedConfig plimit.Config
+var savedLedger ledger
+var savedGlobal, savedOwnerIndex int
+var snapshotReady bool
+
+var settledOwner address
+var settledID uint64
+var settledLedger ledger
+var settledConfig plimit.Config
+var settledGlobal, settledOwnerIndex int
+var settlementReady bool
+
+type ledger struct {
+    ownerFoo, ownerBar int64
+    escrowFoo, escrowBar int64
+    routerFoo, routerBar int64
+    protocolBalanceFoo, protocolBalanceBar int64
+    pendingFoo, pendingBar int64
+    collectedFoo, collectedBar int64
+    ownerAllowanceFoo, ownerAllowanceBar int64
+    routerAllowanceFoo, routerAllowanceBar int64
+    protocolAllowanceFoo, protocolAllowanceBar int64
+    poolFoo, poolBar int64
+    poolV1Foo, poolV1Bar int64
+    positionFoo, positionBar int64
+    positionV1Foo, positionV1Bar int64
+}
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_execute_rollback")
+}
+
+func protocolFees(tokenPath string) int64 {
+    return pf.GetAccuTransferToDevOpsByTokenPath(tokenPath) +
+        pf.GetAccuTransferToGovStakerByTokenPath(tokenPath)
+}
+
+func balances(owner address) ledger {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    pool := chain.PackageAddress("gno.land/r/gnoswap/pool")
+    poolV1 := chain.PackageAddress("gno.land/r/gnoswap/pool/v1")
+    position := chain.PackageAddress("gno.land/r/gnoswap/position")
+    positionV1 := chain.PackageAddress("gno.land/r/gnoswap/position/v1")
+    return ledger{
+        ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
+        escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
+        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
+        protocolBalanceFoo: foo.BalanceOf(protocol), protocolBalanceBar: bar.BalanceOf(protocol),
+        pendingFoo: lo.GetPendingProtocolFeeAmount(fooPath), pendingBar: lo.GetPendingProtocolFeeAmount(barPath),
+        collectedFoo: protocolFees(fooPath), collectedBar: protocolFees(barPath),
+        ownerAllowanceFoo: foo.Allowance(owner, proxy), ownerAllowanceBar: bar.Allowance(owner, proxy),
+        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
+        protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
+        poolFoo: common.BalanceOf(fooPath, pool), poolBar: common.BalanceOf(barPath, pool),
+        poolV1Foo: common.BalanceOf(fooPath, poolV1), poolV1Bar: common.BalanceOf(barPath, poolV1),
+        positionFoo: common.BalanceOf(fooPath, position), positionBar: common.BalanceOf(barPath, position),
+        positionV1Foo: common.BalanceOf(fooPath, positionV1), positionV1Bar: common.BalanceOf(barPath, positionV1),
+    }
+}
+
+func PartialReady() bool {
+    order := lo.GetOrder(1)
+    return order != nil && order.FilledInput() == 400 && order.RemainingInput() == 600 &&
+        order.GrossOutput() > 0 && order.ExecutionFeeBps() == 50 && order.ExecutionFee() > 0 &&
+        lo.GetOrders().Size() == 1 && lo.GetOrdersByOwner().Size() == 1 &&
+        lo.GetPendingProtocolFeeAmount(fooPath) == 0 &&
+        lo.GetPendingProtocolFeeAmount(barPath) == order.ExecutionFee() &&
+        bar.BalanceOf(lo.Address()) == order.ExecutionFee() &&
+        lo.GetOrders().Has(plimit.OrderKey(order.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
+}
+
+func ExecutePartial(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+    orderPtr := lo.GetOrder(id)
+    if orderPtr == nil || amount != 400 || orderPtr.FilledInput() != 0 ||
+        orderPtr.RemainingInput() != 1000 || lo.GetPendingProtocolFeeAmount(barPath) != 0 {
+        panic("partial fill must start from the newly escrowed order")
+    }
+    order := *orderPtr
+    before := balances(order.Owner())
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    after := balances(order.Owner())
+    cumulativeFee := (order.GrossOutput()+output)*order.ExecutionFeeBps()/10000
+    incrementalFee := cumulativeFee-order.ExecutionFee()
+    current := lo.GetOrder(id)
+    if actualInput != amount || output <= 0 || current == nil ||
+        current.FilledInput() != order.FilledInput()+actualInput ||
+        current.RemainingInput() != order.RemainingInput()-actualInput ||
+        current.GrossOutput() != order.GrossOutput()+output || current.ExecutionFee() != cumulativeFee ||
+        after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != output-incrementalFee ||
+        after.escrowFoo != before.escrowFoo-actualInput || after.escrowBar != before.escrowBar+incrementalFee ||
+        after.pendingFoo != 0 || after.pendingBar != cumulativeFee ||
+        after.collectedFoo != before.collectedFoo || after.collectedBar != before.collectedBar ||
+        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
+        after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||
+        lo.GetOrders().Size() != 1 || lo.GetOrdersByOwner().Size() != 1 {
+        panic("halted ProtocolFee partial settlement must retain the exact fee and principal")
+    }
+    return actualInput, output
+}
+
+func Capture(cur realm, id uint64) {
+    order := lo.GetOrder(id)
+    if order == nil || id != 1 || order.FilledInput() != 400 || order.RemainingInput() != 600 ||
+        order.ExecutionFeeBps() != 50 || order.ExecutionFee() <= 0 ||
+        lo.GetPendingProtocolFeeAmount(fooPath) != 0 ||
+        lo.GetPendingProtocolFeeAmount(barPath) != order.ExecutionFee() {
+        panic("snapshot requires the committed 400-input partial fill and pending output fee")
+    }
+    savedOrder = *order
+    savedConfig = *lo.GetConfig()
+    savedLedger = balances(order.Owner())
+    savedGlobal = lo.GetOrders().Size()
+    savedOwnerIndex = lo.GetOrdersByOwner().Size()
+    if savedGlobal != 1 || savedOwnerIndex != 1 ||
+        savedLedger.escrowFoo != order.RemainingInput() ||
+        savedLedger.escrowBar != savedLedger.pendingBar || savedLedger.pendingBar <= 0 ||
+        !lo.GetOrders().Has(plimit.OrderKey(id)) ||
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), id)) {
+        panic("snapshot must contain exactly one live order and its escrowed principal and fee")
+    }
+    snapshotReady = true
+}
+
+func samePartialState() bool {
+    if !snapshotReady { return false }
+    order := lo.GetOrder(savedOrder.ID())
+    return order != nil && *order == savedOrder && *lo.GetConfig() == savedConfig &&
+        balances(savedOrder.Owner()) == savedLedger &&
+        lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwnerIndex &&
+        lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOrder.Owner(), savedOrder.ID()))
+}
+
+func Unchanged() bool {
+    return samePartialState()
+}
+
+func fullSettlementMatches(order plimit.Order, before, after ledger, amount, actualInput, output int64, globalBefore, ownerBefore int) bool {
+    cumulativeFee := (order.GrossOutput()+output)*order.ExecutionFeeBps()/10000
+    incrementalFee := cumulativeFee-order.ExecutionFee()
+    current := lo.GetOrder(order.ID())
+    return order.ID() == savedOrder.ID() && amount == order.RemainingInput() &&
+        actualInput == amount && output > 0 && incrementalFee >= 0 &&
+        globalBefore == savedGlobal && ownerBefore == savedOwnerIndex &&
+        before.pendingFoo == 0 && before.pendingBar == savedLedger.pendingBar &&
+        before.collectedFoo == savedLedger.collectedFoo && before.collectedBar == savedLedger.collectedBar &&
+        after.ownerFoo == before.ownerFoo && after.ownerBar-before.ownerBar == output-incrementalFee &&
+        after.escrowFoo == 0 && after.escrowBar == 0 &&
+        after.pendingFoo == 0 && after.pendingBar == 0 &&
+        after.protocolBalanceFoo == before.protocolBalanceFoo &&
+        after.protocolBalanceBar-before.protocolBalanceBar == before.pendingBar+incrementalFee &&
+        after.collectedFoo == before.collectedFoo &&
+        after.collectedBar-before.collectedBar == before.pendingBar+incrementalFee &&
+        after.ownerAllowanceFoo == before.ownerAllowanceFoo && after.ownerAllowanceBar == before.ownerAllowanceBar &&
+        after.routerAllowanceFoo == 0 && after.routerAllowanceBar == 0 &&
+        after.protocolAllowanceFoo == 0 && after.protocolAllowanceBar == 0 &&
+        *lo.GetConfig() == savedConfig && current == nil &&
+        lo.GetOrders().Size() == globalBefore-1 && lo.GetOrdersByOwner().Size() == ownerBefore-1 &&
+        !lo.GetOrders().Has(plimit.OrderKey(order.ID())) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
+}
+
+func ExecuteAndPanic(cur realm, id uint64, amount int64, routeArr, quoteArr string) {
+    if !samePartialState() { panic("rollback transaction must start at the committed partial baseline") }
+    order := *lo.GetOrder(id)
+    before := balances(order.Owner())
+    globalBefore := lo.GetOrders().Size()
+    ownerBefore := lo.GetOrdersByOwner().Size()
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    after := balances(order.Owner())
+    if !fullSettlementMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
+        panic("full settlement invariants must hold before deliberate rollback")
+    }
+    panic("deliberate rollback after successful full settlement")
+}
+
+func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+    if !samePartialState() { panic("retry must start at the committed partial baseline") }
+    order := *lo.GetOrder(id)
+    before := balances(order.Owner())
+    globalBefore := lo.GetOrders().Size()
+    ownerBefore := lo.GetOrdersByOwner().Size()
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    after := balances(order.Owner())
+    if !fullSettlementMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
+        panic("retry must settle the remaining principal and all fees exactly once")
+    }
+    settledOwner = order.Owner()
+    settledID = id
+    settledLedger = after
+    settledConfig = *lo.GetConfig()
+    settledGlobal = lo.GetOrders().Size()
+    settledOwnerIndex = lo.GetOrdersByOwner().Size()
+    settlementReady = true
+    return actualInput, output
+}
+
+func sameSettledState() bool {
+    if !settlementReady { return false }
+    return lo.GetOrder(settledID) == nil && *lo.GetConfig() == settledConfig &&
+        balances(settledOwner) == settledLedger &&
+        lo.GetOrders().Size() == settledGlobal && lo.GetOrdersByOwner().Size() == settledOwnerIndex &&
+        !lo.GetOrders().Has(plimit.OrderKey(settledID)) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(settledOwner, settledID))
+}
+
+func Settled() bool {
+    return sameSettledState()
+}
+
+func UnchangedAfterRetry() bool {
+    return sameSettledState()
+}
+
+func ExecuteOrder(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+    return lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+}
+
+-- grant_observer.gno --
+package main
+
+import (
+    observer "gno.land/r/demo/limit_execute_rollback"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, observer.Address())
+}
+
+-- halt_protocol_fee.gno --
+package main
+
+import "gno.land/r/gnoswap/halt/v1"
+
+func main(cur realm) {
+    halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, true)
+}
+
+-- resume_protocol_fee.gno --
+package main
+
+import "gno.land/r/gnoswap/halt/v1"
+
+func main(cur realm) {
+    halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, false)
+}

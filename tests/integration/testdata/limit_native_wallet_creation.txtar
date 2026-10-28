@@ -1,0 +1,143 @@
+# Wallet creation validates primitive terms and rolls back every real token-pull failure.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# Reject invalid making/taking amounts, slippage and expiry before reserving an ID.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 0 -args 90 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-004'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-005'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1001 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-006'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args -1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-007'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(10000 int64\)'
+
+# An approved amount greater than the owner's real balance reaches TransferFrom and rolls back.
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 20000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 10001 -args 1 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(10000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"$user1_user_addr\", \"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(20000 int64\)'
+
+# A real allowance failure also leaves no records, indexes, funds or consumed ID.
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'insufficient allowance'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(10000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"$user1_user_addr\", \"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+
+# Restoring allowance reuses ID 1; nonzero slippage and no expiry are preserved as submitted.
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 uint64\)'
+stdout '"type":"LimitOrderCreated"'
+stdout '"key":"orderId","value":"1"'
+stdout '"key":"slippageBps","value":"100"'
+stdout '"key":"expiresAt","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Owner() == \"$user1_user_addr\""
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).SlippageBps()"
+stdout '\(100 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExpiresAt()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Status(0).String()"
+stdout '\("OPEN" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"$user1_user_addr\", \"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(100 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9900 int64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(100 int64\)'
+stdout '"type":"LimitOrderCancelled"'
+stdout '"key":"refundIn","value":"100"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(10000 int64\)'

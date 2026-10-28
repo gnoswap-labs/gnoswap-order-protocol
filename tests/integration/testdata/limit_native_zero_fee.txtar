@@ -1,0 +1,169 @@
+# A zero-fee, zero-pending full fill transfers all Router output to the owner and leaves no live state.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_zero_fee $WORK/observer
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 3000 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderConfigUpdated"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().ExecutionFeeBps()"
+stdout '\(0 int64\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 uint64\)'
+stdout '"type":"LimitOrderCreated"'
+stdout '"key":"executionFeeBps","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+
+# The consumer verifies exact output transfer, terminal deletion and cleared temporary allowances.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"key":"orderId","value":"1"'
+stdout '"key":"executionFee","value":"0"'
+stdout '"type":"LimitOrderCompleted"'
+stdout '"key":"cumulativeExecutionFee","value":"0"'
+! stdout '"type":"LimitProtocolFeeCollected"'
+! stdout '"type":"AddToProtocolFee"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_zero_fee.ExactPayout()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
+stdout '\(0 int64\)'
+
+-- observer/gnomod.toml --
+module = "gno.land/r/demo/limit_zero_fee"
+gno = "0.9"
+
+-- observer/observer.gno --
+package limit_zero_fee
+
+import (
+    "chain"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+var savedOwner address
+var savedOwnerFoo, savedOwnerBar int64
+var savedProxyFoo, savedProxyBar int64
+var savedOutput int64
+var completed bool
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_zero_fee")
+}
+
+func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+    order := lo.GetOrder(id)
+    if order == nil { panic("execution requires an existing order") }
+    if order.ExecutionFeeBps() != 0 || lo.GetPendingProtocolFeeAmount(order.TokenOut()) != 0 {
+        panic("zero-fee scenario requires no current or pending fee")
+    }
+    savedOwner = order.Owner()
+    savedOwnerFoo, savedOwnerBar = foo.BalanceOf(savedOwner), bar.BalanceOf(savedOwner)
+    savedProxyFoo, savedProxyBar = foo.BalanceOf(lo.Address()), bar.BalanceOf(lo.Address())
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    savedOutput = output
+    if actualInput != amount || foo.BalanceOf(savedOwner) != savedOwnerFoo ||
+        bar.BalanceOf(savedOwner)-savedOwnerBar != output ||
+        foo.BalanceOf(lo.Address()) != savedProxyFoo-amount ||
+        bar.BalanceOf(lo.Address()) != savedProxyBar ||
+        lo.GetPendingProtocolFeeAmount(order.TokenOut()) != 0 {
+        panic("zero-fee fill must pay all actual Router output to the owner")
+    }
+    if lo.GetOrder(id) != nil || lo.GetOrders().Size() != 0 || lo.GetOrdersByOwner().Size() != 0 {
+        panic("full fill must remove terminal record and both indexes")
+    }
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    if foo.Allowance(lo.Address(), router) != 0 || bar.Allowance(lo.Address(), router) != 0 ||
+        foo.Allowance(lo.Address(), protocol) != 0 || bar.Allowance(lo.Address(), protocol) != 0 {
+        panic("zero-fee fill must clear Router and ProtocolFee allowances")
+    }
+    completed = true
+    return actualInput, output
+}
+
+func ExactPayout() bool {
+    return completed && savedOutput > 0 &&
+        bar.BalanceOf(savedOwner)-savedOwnerBar == savedOutput &&
+        foo.BalanceOf(savedOwner) == savedOwnerFoo &&
+        foo.BalanceOf(lo.Address()) == savedProxyFoo-1000 &&
+        bar.BalanceOf(lo.Address()) == savedProxyBar &&
+        lo.GetPendingProtocolFeeAmount("gno.land/r/onbloc/bar.BAR") == 0 &&
+        lo.GetOrders().Size() == 0 && lo.GetOrdersByOwner().Size() == 0
+}
+
+-- grant_observer.gno --
+package main
+
+import (
+    observer "gno.land/r/demo/limit_zero_fee"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, observer.Address())
+}

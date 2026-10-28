@@ -1,0 +1,271 @@
+# A withdraw halt rejects every escrow-changing operation without changing a
+# partially-filled order, its indexes, custody, or allowances. Admin recovery,
+# configuration, implementation upgrades, and reads remain available.
+
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/gnoswap/order/limit/impl/testv1 $WORK/upgrade
+loadpkg gno.land/r/demo/limit_relay $WORK/relay
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+# Seed actual FOO/BAR liquidity and owner funds.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 3000 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+# Disable unrelated Router fees so the assertions isolate Limit fees.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+
+# Create and partially fill one live order through the real consumer realm.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '"type":"LimitOrderCreated"'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_relay.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(400 int64\)'
+stdout '"type":"LimitOrderFilled"'
+stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
+stdout '"key":"quoteArr","value":"100"'
+stdout '"type":"AddToProtocolFee"'
+stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
+stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
+stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
+stdout '"key":"amount","value":"1"'
+stdout '(?s)"type":"LimitProtocolFeeCollected".*"key":"prevAddr","value":"g1mp8leljmzzjgq7u0c7wjuusxv76t9h4tth4jve".*"key":"prevRealm","value":"gno.land/r/demo/limit_relay".*"key":"orderId","value":"1".*"key":"tokenPath","value":"gno\.land/r/onbloc/bar\.BAR".*"key":"protocolFeeAmount","value":"1".*"key":"forwardedAmount","value":"1".*"key":"pendingAmount","value":"0"'
+
+# Withdraw halt denies create, execute, owner cancellation, and cleanup.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-027'
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 100 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-027'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-027'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-027'
+
+# Admin configuration and a distinct registered implementation remain usable
+# while withdrawals are halted; read-only state and both indexes stay intact.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderConfigUpdated"'
+stdout '"key":"prevAddr","value":"'$test1_user_addr
+stdout '"key":"prevRealm","value":""'
+stdout '"key":"key","value":"executionFeeBps"'
+stdout '"key":"prevValue","value":"50"'
+stdout '"key":"newValue","value":"20"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/testv1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
+stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(400 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RefundedInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFeeBps()"
+stdout '\(50 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"$user1_user_addr\", \"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(9000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
+stdout '\(0 int64\)'
+
+# Recovery remains available. A non-owner still cannot cancel; the owner can
+# reopen withdrawals and refund exactly the unfilled escrow.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-017'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(600 int64\)'
+stdout '"type":"LimitOrderCancelled"'
+stdout '(?s)"type":"LimitOrderCancelled".*"key":"orderId","value":"1".*"key":"refundIn","value":"600".*"key":"refundedInput","value":"600".*"key":"filledInput","value":"400".*"key":"remainingInput","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-010'
+
+-- upgrade/gnomod.toml --
+module = "gno.land/r/gnoswap/order/limit/impl/testv1"
+gno = "0.9"
+
+-- upgrade/upgrade.gno --
+package testv1
+
+import (
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    impl "gno.land/r/gnoswap/order/limit/impl/v0"
+)
+
+func init(cur realm) {
+    lo.RegisterInitializer(cross(cur), func(_ int, rlm realm, s plimit.ILimitOrderStore) plimit.ILimitOrder {
+        return impl.NewLimitOrderImpl(s)
+    })
+}
+
+-- relay/gnomod.toml --
+module = "gno.land/r/demo/limit_relay"
+gno = "0.9"
+
+-- relay/relay.gno --
+package limit_relay
+
+import (
+    "chain"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    pf "gno.land/r/gnoswap/protocol_fee"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const barPath = "gno.land/r/onbloc/bar.BAR"
+
+type ledger struct {
+    ownerFoo, ownerBar int64
+    proxyFoo, proxyBar int64
+    protocolBar int64
+    routerAllowanceFoo, routerAllowanceBar int64
+    protocolAllowanceFoo, protocolAllowanceBar int64
+    protocolFeeAccumulator int64
+    pendingProtocolFee int64
+}
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_relay")
+}
+
+func balances(owner address) ledger {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    return ledger{
+        ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
+        proxyFoo: foo.BalanceOf(proxy), proxyBar: bar.BalanceOf(proxy),
+        protocolBar: bar.BalanceOf(protocol),
+        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
+        protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
+        protocolFeeAccumulator: pf.GetAccuTransferToDevOpsByTokenPath(barPath) +
+            pf.GetAccuTransferToGovStakerByTokenPath(barPath),
+        pendingProtocolFee: lo.GetPendingProtocolFeeAmount(barPath),
+    }
+}
+
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+    order := lo.GetOrder(orderID)
+    if order == nil { panic("execution requires an existing order") }
+    owner := order.Owner()
+    beforeRemaining, beforeFilled, beforeRefunded := order.RemainingInput(), order.FilledInput(), order.RefundedInput()
+    beforeGross, beforeFee, feeBps := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeBps()
+    before := balances(owner)
+    actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, routeArr, quoteArr)
+    after := balances(owner)
+    cumulativeFee := (beforeGross+output)*feeBps/10000
+    incrementalFee := cumulativeFee-beforeFee
+    collectedFee := before.pendingProtocolFee+incrementalFee
+    if actualInput != amountIn || before.proxyFoo-after.proxyFoo != actualInput {
+        panic("execution must consume exactly the requested custody principal")
+    }
+    if after.ownerFoo != before.ownerFoo ||
+        after.ownerBar-before.ownerBar != output-incrementalFee ||
+        after.proxyBar-before.proxyBar != -before.pendingProtocolFee {
+        panic("owner payout and proxy output custody must exactly account for Router output")
+    }
+    if after.protocolBar-before.protocolBar != collectedFee ||
+        after.protocolFeeAccumulator-before.protocolFeeAccumulator != collectedFee ||
+        after.pendingProtocolFee != 0 {
+        panic("ProtocolFee must receive and accumulate the exact pending plus incremental fee")
+    }
+    if after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
+        after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 {
+        panic("settlement must clear token allowances")
+    }
+    remaining := lo.GetOrder(orderID)
+    if actualInput == beforeRemaining {
+        if remaining != nil || lo.GetOrders().Has(plimit.OrderKey(orderID)) ||
+            lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owner, orderID)) {
+            panic("completion must remove the order and both indexes")
+        }
+    } else if remaining == nil || remaining.FilledInput() != beforeFilled+actualInput ||
+        remaining.RefundedInput() != beforeRefunded ||
+        remaining.RemainingInput() != beforeRemaining-actualInput ||
+        remaining.GrossOutput() != beforeGross+output || remaining.ExecutionFee() != cumulativeFee {
+        panic("partial fill must preserve exact cumulative settlement")
+    }
+    return actualInput, output
+}
+
+-- grant_relay.gno --
+package main
+
+import (
+    relay "gno.land/r/demo/limit_relay"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, relay.Address())
+}

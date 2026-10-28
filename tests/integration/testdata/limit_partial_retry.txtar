@@ -1,0 +1,231 @@
+# A failed transaction after a partial fill preserves settlement and remains retryable.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_retry $WORK/observer
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 2000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "79228162514264337593543950336" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "3000" -args "79228162514264337593543950336" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "-10000" -args "10000" -args "10000000" -args "10000000" -args "0" -args "0" -args "9999999999" -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args "10000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "1000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args "50" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args "2" -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args "1000" -args "900" -args "0" -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '"type":"LimitOrderCreated"'
+
+# Commit the first partial settlement before the failed transaction.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_retry -func ExecuteChecked -args "1" -args "400" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(400 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFee()"
+stdout '\(1 int64\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_retry -func Capture -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# The empty pool aborts the second transaction, not the previous committed fill.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args "1" -args "300" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3000" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-020'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_retry.Unchanged()"
+stdout '\(true bool\)'
+
+# A corrected route succeeds and accumulates, rather than overwrites, the first fee.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_retry -func ExecuteChecked -args "1" -args "300" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(700 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
+stdout '\(300 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFee()"
+stdout '\(3 int64\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_retry -func Capture -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_retry.RefundMatches()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9300 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(3 int64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_retry.Settled()"
+stdout '\(true bool\)'
+
+-- observer/gnomod.toml --
+module = "gno.land/r/demo/limit_retry"
+gno = "0.9"
+
+-- observer/observer.gno --
+package limit_retry
+
+import (
+    "chain"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const fooPath = "gno.land/r/onbloc/foo.FOO"
+const barPath = "gno.land/r/onbloc/bar.BAR"
+
+var savedOrder *plimit.Order
+var savedConfig *plimit.Config
+var savedLedger ledger
+var savedGlobal, savedOwner int
+
+type ledger struct {
+    ownerFoo, ownerBar int64
+    escrowFoo, escrowBar int64
+    routerFoo, routerBar int64
+    protocolFoo, protocolBar int64
+    pendingFoo, pendingBar int64
+    routerAllowanceFoo, routerAllowanceBar int64
+    protocolAllowanceFoo, protocolAllowanceBar int64
+}
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_retry")
+}
+
+func balances(owner address) ledger {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    return ledger{
+        ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
+        escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
+        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
+        protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
+        pendingFoo: lo.GetPendingProtocolFeeAmount(fooPath),
+        pendingBar: lo.GetPendingProtocolFeeAmount(barPath),
+        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
+        protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
+    }
+}
+
+func Capture(cur realm, id uint64) {
+    savedOrder = lo.GetOrder(id)
+    if savedOrder == nil { panic("snapshot requires an existing order") }
+    savedConfig = lo.GetConfig()
+    savedLedger = balances(savedOrder.Owner())
+    savedGlobal = lo.GetOrders().Size()
+    savedOwner = lo.GetOrdersByOwner().Size()
+}
+
+func Unchanged() bool {
+    current := lo.GetOrder(savedOrder.ID())
+    return current != nil && *current == *savedOrder &&
+        *lo.GetConfig() == *savedConfig && balances(savedOrder.Owner()) == savedLedger &&
+        lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwner &&
+        lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOrder.Owner(), savedOrder.ID()))
+}
+
+func RefundMatches() bool {
+    expected := savedLedger
+    expected.ownerFoo += savedOrder.RemainingInput()
+    expected.escrowFoo -= savedOrder.RemainingInput()
+    return lo.GetOrder(savedOrder.ID()) == nil && balances(savedOrder.Owner()) == expected &&
+        *lo.GetConfig() == *savedConfig &&
+        lo.GetOrders().Size() == savedGlobal-1 && lo.GetOrdersByOwner().Size() == savedOwner-1 &&
+        !lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOrder.Owner(), savedOrder.ID()))
+}
+
+func ExecuteChecked(cur realm, id uint64, amount int64, route string) (int64, int64) {
+    order := lo.GetOrder(id)
+    if order == nil { panic("execution requires an existing order") }
+    before := balances(order.Owner())
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, "100")
+    after := balances(order.Owner())
+    cumulativeFee := (order.GrossOutput()+output)*order.ExecutionFeeBps()/10000
+    incrementalFee := cumulativeFee-order.ExecutionFee()
+    if actualInput != amount || before.escrowFoo-after.escrowFoo != actualInput {
+        panic("execution must consume exactly the requested custody principal")
+    }
+    if after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != output-incrementalFee {
+        panic("owner must receive actual output less the order's cumulative incremental fee")
+    }
+    remaining := lo.GetOrder(id)
+    if amount == order.RemainingInput() {
+        if remaining != nil || lo.GetOrders().Has(plimit.OrderKey(id)) ||
+            lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), id)) {
+            panic("full execution must delete the order and both indexes")
+        }
+    } else if remaining == nil || remaining.FilledInput() != order.FilledInput()+actualInput ||
+        remaining.GrossOutput() != order.GrossOutput()+output || remaining.ExecutionFee() != cumulativeFee {
+        panic("partial execution must retain exact cumulative settlement")
+    }
+    return actualInput, output
+}
+
+func Settled() bool {
+    current := balances(savedOrder.Owner())
+    return lo.GetOrders().Size() == 0 && lo.GetOrdersByOwner().Size() == 0 &&
+        current.escrowFoo == 0 && current.escrowBar == 0 &&
+        current.routerFoo == 0 && current.routerBar == 0 &&
+        current.pendingFoo == 0 && current.pendingBar == 0 &&
+        current.routerAllowanceFoo == 0 && current.routerAllowanceBar == 0 &&
+        current.protocolAllowanceFoo == 0 && current.protocolAllowanceBar == 0
+}
+
+-- grant_observer.gno --
+package main
+
+import (
+    observer "gno.land/r/demo/limit_retry"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, observer.Address())
+}
