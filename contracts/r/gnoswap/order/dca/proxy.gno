@@ -55,10 +55,14 @@ func Claim(cur realm, orderID uint64) int64 {
 }
 
 // ExecuteGroup runs the next round of a group once it is due.
-// Anyone may call it, unless admin or governance restricts the
-// ExecuteGroup selector to a keeper role in gno.land/r/gnoswap/order/keeper.
-// It returns the round input and the output received after the router fee.
-// The caller receives executionFeeBps of the round input, in tokenIn.
+// Only accounts holding the DCA keeper role in gno.land/r/gnoswap/order/keeper
+// may call it: the ExecuteGroup selector is assigned to DCAKeeperRole at
+// deployment, and admin or governance grants the role or reassigns it.
+// It returns the round input and the output credited to the orders,
+// after the router fee, the execution fee, and the protocol fee.
+// The whole round input is swapped; the caller receives executionFeeRate of
+// the swap output, in outputToken, and the protocol fee is protocolFeeRate of
+// the same output. See GetExecutionQuote for both fees.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.

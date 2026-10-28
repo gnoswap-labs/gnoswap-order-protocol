@@ -32,8 +32,8 @@ func (d *dcaOrderImpl) assertIsNotExecuting() {
 
 // assertIsAuthorizedKeeper rejects callers that gno.land/r/gnoswap/order/keeper
 // does not allow to run rounds on target, the DCA proxy package path.
-// Rounds are public until admin or governance restricts ExecuteGroup
-// to a keeper role.
+// ExecuteGroup is assigned to DCAKeeperRole at deployment; admin or
+// governance grants it to keepers or reassigns the selector.
 func assertIsAuthorizedKeeper(target string, caller address) {
 	if !keeper.IsAuthorized(target, keeper.SelectorExecuteGroup, caller) {
 		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s)", caller.String())).Error())

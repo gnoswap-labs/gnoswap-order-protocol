@@ -16,8 +16,10 @@ func init() {
 }
 
 // resetState registers the deployment roles and wires the order realm
-// selectors. DCA rounds stay permissionless until admin or governance
-// assigns ExecuteGroup to DCAKeeperRole.
+// selectors. DCA rounds are restricted to DCAKeeperRole from deployment:
+// a public round could be sandwiched in one transaction, since the
+// executor sets the swap's minimum output. Admin or governance grants the
+// role to keepers, or reassigns ExecuteGroup.
 func resetState() {
 	accessState = manager.NewState()
 	roleLabels = make(map[manager.RoleId]string)
@@ -25,8 +27,8 @@ func resetState() {
 	registerRole(DCAKeeperRole, DCAKeeperLabel)
 	registerRole(LimitKeeperRole, LimitKeeperLabel)
 
-	accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, manager.PublicRole)
-	emitTargetFunctionRoleUpdated(DCATarget, SelectorExecuteGroup, manager.PublicRole)
+	accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, DCAKeeperRole)
+	emitTargetFunctionRoleUpdated(DCATarget, SelectorExecuteGroup, DCAKeeperRole)
 }
 
 func registerRole(role manager.RoleId, label string) {
