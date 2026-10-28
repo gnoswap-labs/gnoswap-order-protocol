@@ -37,7 +37,7 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 	}
 }
 
-// Halt checks are shared by mutators and caller-agnostic execution quotes.
+// validateNotHalted reports the first operation halted for Limit orders.
 func validateNotHalted(operations ...string) error {
 	for _, operation := range operations {
 		if halt.IsHalted(halt.TargetLimit, operation) {
