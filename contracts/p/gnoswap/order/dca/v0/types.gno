@@ -43,7 +43,7 @@ type IDCAOrderManager interface {
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input through the router,
-	// on the pool with the best quote, and deducts the protocol fee
+	// on the pool with the best quote, and deducts the execution fee
 	// from the output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
@@ -61,9 +61,9 @@ type IDCAOrderExecutor interface {
 
 // IDCAOrderAdmin covers admin or governance operations.
 type IDCAOrderAdmin interface {
-	// SetProtocolFeeRate sets the share of each execution's output,
+	// SetExecutionFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
-	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
+	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
 
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.
@@ -82,7 +82,7 @@ type IDCAOrderGetter interface {
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error)
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error)
 	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
-	GetPendingProtocolFeeAmount(tokenPath string) int64
+	GetPendingExecutionFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
 }
 
@@ -119,9 +119,9 @@ type IDCAOrderStore interface {
 	GetOrdersByGroup() *bptree.BPTree
 	SetOrdersByGroup(_ int, rlm realm, ordersByGroup *bptree.BPTree) error
 
-	HasPendingProtocolFees() bool
-	GetPendingProtocolFees() *bptree.BPTree
-	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
+	HasPendingExecutionFees() bool
+	GetPendingExecutionFees() *bptree.BPTree
+	SetPendingExecutionFees(_ int, rlm realm, pendingExecutionFees *bptree.BPTree) error
 
 	HasExecutionLogs() bool
 	GetExecutionLogs() *bptree.BPTree

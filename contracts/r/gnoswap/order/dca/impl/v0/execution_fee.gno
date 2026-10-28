@@ -13,46 +13,46 @@ import (
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 )
 
-// SetProtocolFeeRate sets the protocol fee rate, in basis points,
+// SetExecutionFeeRate sets the execution fee rate, in basis points,
 // applied to the output of later executions.
 // Admin or governance only.
-func (d *dcaOrderImpl) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {
+func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
 	d.assertIsNotExecuting()
 
 	prev := rlm.Previous()
 	access.AssertIsAdminOrGovernance(prev.Address())
-	assertIsValidProtocolFeeRate(protocolFeeRate)
+	assertIsValidExecutionFeeRate(executionFeeRate)
 
 	config := d.store.GetConfig()
-	previousProtocolFeeRate := config.ProtocolFeeRate()
+	previousExecutionFeeRate := config.ExecutionFeeRate()
 
-	if err := config.SetProtocolFeeRate(protocolFeeRate); err != nil {
-		panic(makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error()).Error())
+	if err := config.SetExecutionFeeRate(executionFeeRate); err != nil {
+		panic(makeErrorWithDetails(errInvalidExecutionFeeRate, err.Error()).Error())
 	}
 
-	emitProtocolFeeRateChanged(prev.Address(), prev.PkgPath(), previousProtocolFeeRate, protocolFeeRate)
+	emitExecutionFeeRateChanged(prev.Address(), prev.PkgPath(), previousExecutionFeeRate, executionFeeRate)
 }
 
-// collectProtocolFee forwards protocolFeeAmount, plus anything already
+// collectExecutionFee forwards executionFeeAmount, plus anything already
 // pending for tokenPath, to the protocol fee realm.
 // When collection is halted or the protocol fee realm rejects it,
 // the total is held as pending and forwarded by a later execution
 // that collects the same token, so a halt never blocks execution.
 // It returns the amount forwarded and the amount left pending.
-func (d *dcaOrderImpl) collectProtocolFee(_ int, rlm realm, tokenPath string, protocolFeeAmount int64) (int64, int64) {
-	pendingProtocolFees := d.store.GetPendingProtocolFees()
+func (d *dcaOrderImpl) collectExecutionFee(_ int, rlm realm, tokenPath string, executionFeeAmount int64) (int64, int64) {
+	pendingExecutionFees := d.store.GetPendingExecutionFees()
 
-	pendingAmount := getPendingProtocolFeeAmount(pendingProtocolFees, tokenPath)
+	pendingAmount := getPendingExecutionFeeAmount(pendingExecutionFees, tokenPath)
 
-	totalAmount := gnsmath.SafeAddInt64(pendingAmount, protocolFeeAmount)
+	totalAmount := gnsmath.SafeAddInt64(pendingAmount, executionFeeAmount)
 	if totalAmount <= 0 {
 		return 0, 0
 	}
 
 	if halt.IsHaltedProtocolFee() {
-		pendingProtocolFees.Set(tokenPath, totalAmount)
+		pendingExecutionFees.Set(tokenPath, totalAmount)
 		return 0, totalAmount
 	}
 
@@ -63,22 +63,22 @@ func (d *dcaOrderImpl) collectProtocolFee(_ int, rlm realm, tokenPath string, pr
 	// On error nothing was pulled: withdraw the approval and keep it pending.
 	if err := pf.AddToProtocolFee(cross(rlm), tokenPath, totalAmount); err != nil {
 		common.SafeGRC20Approve(0, rlm, tokenPath, protocolFeeAddress, 0)
-		pendingProtocolFees.Set(tokenPath, totalAmount)
+		pendingExecutionFees.Set(tokenPath, totalAmount)
 
 		return 0, totalAmount
 	}
 
 	if pendingAmount > 0 {
-		pendingProtocolFees.Remove(tokenPath)
+		pendingExecutionFees.Remove(tokenPath)
 	}
 
 	return totalAmount, 0
 }
 
-// getPendingProtocolFeeAmount returns the protocol fee of tokenPath
+// getPendingExecutionFeeAmount returns the execution fee of tokenPath
 // held by this realm, 0 if none.
-func getPendingProtocolFeeAmount(pendingProtocolFees *bptree.BPTree, tokenPath string) int64 {
-	value := pendingProtocolFees.Get(tokenPath)
+func getPendingExecutionFeeAmount(pendingExecutionFees *bptree.BPTree, tokenPath string) int64 {
+	value := pendingExecutionFees.Get(tokenPath)
 	if value == nil {
 		return 0
 	}

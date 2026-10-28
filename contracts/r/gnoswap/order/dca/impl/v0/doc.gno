@@ -3,8 +3,8 @@
 //
 // Files:
 //   - order.gno: CreateOrder, CancelOrder, Claim
-//   - execute.gno: ExecuteGroup, the router swap, and the protocol fee deduction
-//   - protocol_fee.gno: SetProtocolFeeRate and forwarding to the protocol fee realm
+//   - execute.gno: ExecuteGroup, the router swap, and the execution fee deduction
+//   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
 //   - config.gno: SetSlotStep
 //   - pool_selection.gno: choosing the pool of a round
 //   - claim_group_orders.gno: ClaimGroupOrders

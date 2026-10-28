@@ -55,11 +55,11 @@ func Claim(cur realm, orderID uint64) int64 {
 // ExecuteGroup runs the next round of a group once it is due.
 // Anyone may call it.
 // It returns the round input and the output credited to the orders,
-// after the router fee and the protocol fee.
+// after the router fee and the execution fee.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
-//   - amountOutMin: minimum router output, before the protocol fee;
+//   - amountOutMin: minimum router output, before the execution fee;
 //     0 disables it.
 //   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
 //     If the orderAmount changed before execution,
@@ -88,13 +88,13 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
 }
 
-// SetProtocolFeeRate sets the share of each execution's output,
+// SetExecutionFeeRate sets the share of each execution's output,
 // in basis points (0 to 1000, the router's swap fee bound),
 // sent to the protocol fee realm.
 //
 // Admin or governance only.
-func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {
-	getImplementation().SetProtocolFeeRate(0, cur, protocolFeeRate)
+func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
+	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders

@@ -52,8 +52,8 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
-	if !s.HasPendingProtocolFees() {
-		if err := s.SetPendingProtocolFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
+	if !s.HasPendingExecutionFees() {
+		if err := s.SetPendingExecutionFees(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
 		}
 	}
@@ -80,7 +80,7 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 			}
 		}
 
-		if err := config.SetProtocolFeeRate(defaultProtocolFeeRate); err != nil {
+		if err := config.SetExecutionFeeRate(defaultExecutionFeeRate); err != nil {
 			return err
 		}
 

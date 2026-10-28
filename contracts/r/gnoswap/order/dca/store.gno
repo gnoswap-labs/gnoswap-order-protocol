@@ -33,19 +33,19 @@ func (s StoreKey) String() string {
 //	config               *Config
 //	executing            true while ExecuteGroup is inside its router swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
-//	pendingProtocolFees  tokenPath -> int64, fees not yet sent to protocol_fee
+//	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
 //	executionLogs        ExecutionLogKey -> *ExecutionLog, unreleased logs of active orders
 const (
-	StoreKeyOrders              StoreKey = "orders"
-	StoreKeyOrdersByOwner       StoreKey = "ordersByOwner"
-	StoreKeyGroups              StoreKey = "groups"
-	StoreKeyScheduledGroups     StoreKey = "scheduledGroups"
-	StoreKeyNextOrderID         StoreKey = "nextOrderID"
-	StoreKeyConfig              StoreKey = "config"
-	StoreKeyExecuting           StoreKey = "executing"
-	StoreKeyOrdersByGroup       StoreKey = "ordersByGroup"
-	StoreKeyPendingProtocolFees StoreKey = "pendingProtocolFees"
-	StoreKeyExecutionLogs       StoreKey = "executionLogs"
+	StoreKeyOrders               StoreKey = "orders"
+	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
+	StoreKeyGroups               StoreKey = "groups"
+	StoreKeyScheduledGroups      StoreKey = "scheduledGroups"
+	StoreKeyNextOrderID          StoreKey = "nextOrderID"
+	StoreKeyConfig               StoreKey = "config"
+	StoreKeyExecuting            StoreKey = "executing"
+	StoreKeyOrdersByGroup        StoreKey = "ordersByGroup"
+	StoreKeyPendingExecutionFees StoreKey = "pendingExecutionFees"
+	StoreKeyExecutionLogs        StoreKey = "executionLogs"
 )
 
 type dcaOrderStore struct {
@@ -201,16 +201,16 @@ func (s *dcaOrderStore) SetExecuting(_ int, rlm realm, executing bool) error {
 	return s.kvStore.Set(0, rlm, StoreKeyExecuting.String(), executing)
 }
 
-func (s *dcaOrderStore) HasPendingProtocolFees() bool {
-	return s.kvStore.Has(StoreKeyPendingProtocolFees.String())
+func (s *dcaOrderStore) HasPendingExecutionFees() bool {
+	return s.kvStore.Has(StoreKeyPendingExecutionFees.String())
 }
 
-func (s *dcaOrderStore) GetPendingProtocolFees() *bptree.BPTree {
-	return s.getTree(StoreKeyPendingProtocolFees)
+func (s *dcaOrderStore) GetPendingExecutionFees() *bptree.BPTree {
+	return s.getTree(StoreKeyPendingExecutionFees)
 }
 
-func (s *dcaOrderStore) SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error {
-	return s.setTree(0, rlm, StoreKeyPendingProtocolFees, pendingProtocolFees)
+func (s *dcaOrderStore) SetPendingExecutionFees(_ int, rlm realm, pendingExecutionFees *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyPendingExecutionFees, pendingExecutionFees)
 }
 
 func (s *dcaOrderStore) HasExecutionLogs() bool {

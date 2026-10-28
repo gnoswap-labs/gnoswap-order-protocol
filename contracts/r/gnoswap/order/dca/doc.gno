@@ -4,7 +4,7 @@
 // every interval, executionCount times, at a chosen slot of the interval
 // (e.g. 09:00 UTC daily). Orders of the same pair, interval, and slot
 // form a group that keepers execute in one router swap per round, on the
-// pair's best eligible pool. The protocol fee is deducted from each round's
+// pair's best eligible pool. The execution fee is deducted from each round's
 // output, and the rest accrues to orders and is paid by Claim, or by keepers
 // through ClaimGroupOrders.
 //

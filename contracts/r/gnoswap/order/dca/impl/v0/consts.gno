@@ -5,7 +5,7 @@ const (
 	defaultMinAmountPerExecution int64 = 1
 	defaultMaxExecutionCount     int64 = 1_000
 	defaultMaxClaimBatchSize     int64 = 50
-	defaultProtocolFeeRate       int64 = 15 // basis points, the router's default swap fee
+	defaultExecutionFeeRate      int64 = 15 // basis points, the router's default swap fee
 )
 
 // Intervals new orders may use after deployment, in seconds.

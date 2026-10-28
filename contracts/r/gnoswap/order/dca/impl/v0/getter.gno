@@ -164,10 +164,10 @@ func (d *dcaOrderImpl) GetExecutionLogs(orderID uint64, count int) ([]*pdca.Exec
 	return pdca.ExecutionLogs(d.store.GetExecutionLogs(), order, count), nil
 }
 
-// GetPendingProtocolFeeAmount returns the protocol fee of tokenPath
+// GetPendingExecutionFeeAmount returns the execution fee of tokenPath
 // held by this realm until the protocol fee realm accepts it.
-func (d *dcaOrderImpl) GetPendingProtocolFeeAmount(tokenPath string) int64 {
-	return getPendingProtocolFeeAmount(d.store.GetPendingProtocolFees(), tokenPath)
+func (d *dcaOrderImpl) GetPendingExecutionFeeAmount(tokenPath string) int64 {
+	return getPendingExecutionFeeAmount(d.store.GetPendingExecutionFees(), tokenPath)
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
@@ -180,10 +180,10 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	amountIn := group.OrderAmount()
-	protocolFeeRate := d.store.GetConfig().ProtocolFeeRate()
+	executionFeeRate := d.store.GetConfig().ExecutionFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
-	expectedProtocolFeeAmount := int64(0)
+	expectedExecutionFeeAmount := int64(0)
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
@@ -194,9 +194,9 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
 			selectedPoolPath = selectedPool.poolPath
 
-			expectedProtocolFeeAmount, err = pdca.CalculateProtocolFeeAmount(expectedAmountOut, protocolFeeRate)
+			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
 			if err != nil {
-				panic(makeErrorWithDetails(errInvalidProtocolFeeRate, err.Error()).Error())
+				panic(makeErrorWithDetails(errInvalidExecutionFeeRate, err.Error()).Error())
 			}
 		}
 
@@ -216,17 +216,17 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                   json.StringNode("", group.ID()),
-		"inputToken":                json.StringNode("", group.InputToken()),
-		"outputToken":               json.StringNode("", group.OutputToken()),
-		"amountIn":                  intNode(amountIn),
-		"executable":                json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":              json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":         intNode(expectedAmountOut),
-		"protocolFeeRate":           intNode(protocolFeeRate),
-		"expectedProtocolFeeAmount": intNode(expectedProtocolFeeAmount),
-		"expectedOrderAmountOut":    intNode(expectedAmountOut - expectedProtocolFeeAmount),
-		"candidates":                json.ArrayNode("", candidateNodes),
+		"groupId":                    json.StringNode("", group.ID()),
+		"inputToken":                 json.StringNode("", group.InputToken()),
+		"outputToken":                json.StringNode("", group.OutputToken()),
+		"amountIn":                   intNode(amountIn),
+		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
+		"selectedPool":               json.StringNode("", selectedPoolPath),
+		"expectedAmountOut":          intNode(expectedAmountOut),
+		"executionFeeRate":           intNode(executionFeeRate),
+		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
+		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
+		"candidates":                 json.ArrayNode("", candidateNodes),
 	})
 }
 

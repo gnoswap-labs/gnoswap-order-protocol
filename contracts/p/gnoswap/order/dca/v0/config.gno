@@ -4,9 +4,9 @@ package dca
 // rate in basis points.
 const BasisPointDenominator int64 = 10_000
 
-// MaxProtocolFeeRate is the largest protocol fee rate, in basis points (10%),
+// MaxExecutionFeeRate is the largest execution fee rate, in basis points (10%),
 // the same bound as the router's swap fee.
-const MaxProtocolFeeRate int64 = 1_000
+const MaxExecutionFeeRate int64 = 1_000
 
 // Config holds the DCA parameters.
 type Config struct {
@@ -23,9 +23,9 @@ type Config struct {
 
 	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
 
-	// protocolFeeRate is the share of each execution's output,
+	// executionFeeRate is the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
-	protocolFeeRate int64
+	executionFeeRate int64
 }
 
 // NewConfig returns a config that allows allowedIntervals, which must be
@@ -38,7 +38,7 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 		allowedIntervals:      cloneInt64s(allowedIntervals),
 		slotSteps:             cloneInt64s(allowedIntervals),
 		maxClaimBatchSize:     0,
-		protocolFeeRate:       0,
+		executionFeeRate:      0,
 	}
 }
 
@@ -50,7 +50,7 @@ func (c *Config) Clone() *Config {
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
 		slotSteps:             cloneInt64s(c.slotSteps),
 		maxClaimBatchSize:     c.maxClaimBatchSize,
-		protocolFeeRate:       c.protocolFeeRate,
+		executionFeeRate:      c.executionFeeRate,
 	}
 }
 
@@ -63,16 +63,16 @@ func (c *Config) SetMaxExecutionCount(v int64) { c.maxExecutionCount = v }
 func (c *Config) MaxClaimBatchSize() int64     { return c.maxClaimBatchSize }
 func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }
 
-func (c *Config) ProtocolFeeRate() int64 { return c.protocolFeeRate }
+func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
 
-// SetProtocolFeeRate sets the protocol fee rate in basis points.
-// It returns ErrInvalidInput outside [0, MaxProtocolFeeRate].
-func (c *Config) SetProtocolFeeRate(v int64) error {
-	if v < 0 || v > MaxProtocolFeeRate {
+// SetExecutionFeeRate sets the execution fee rate in basis points.
+// It returns ErrInvalidInput outside [0, MaxExecutionFeeRate].
+func (c *Config) SetExecutionFeeRate(v int64) error {
+	if v < 0 || v > MaxExecutionFeeRate {
 		return ErrInvalidInput
 	}
 
-	c.protocolFeeRate = v
+	c.executionFeeRate = v
 
 	return nil
 }

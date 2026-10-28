@@ -66,13 +66,13 @@ func assertIsOrderOwner(order *pdca.Order, caller address) {
 	}
 }
 
-// assertIsValidProtocolFeeRate checks that the rate is within
-// [0, pdca.MaxProtocolFeeRate] basis points.
-func assertIsValidProtocolFeeRate(protocolFeeRate int64) {
-	if protocolFeeRate < 0 || protocolFeeRate > pdca.MaxProtocolFeeRate {
+// assertIsValidExecutionFeeRate checks that the rate is within
+// [0, pdca.MaxExecutionFeeRate] basis points.
+func assertIsValidExecutionFeeRate(executionFeeRate int64) {
+	if executionFeeRate < 0 || executionFeeRate > pdca.MaxExecutionFeeRate {
 		panic(makeErrorWithDetails(
-			errInvalidProtocolFeeRate,
-			ufmt.Sprintf("protocolFeeRate(%d) must be in [0, %d]", protocolFeeRate, pdca.MaxProtocolFeeRate),
+			errInvalidExecutionFeeRate,
+			ufmt.Sprintf("executionFeeRate(%d) must be in [0, %d]", executionFeeRate, pdca.MaxExecutionFeeRate),
 		).Error())
 	}
 }

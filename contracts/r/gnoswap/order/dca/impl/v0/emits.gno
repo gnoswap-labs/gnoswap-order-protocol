@@ -63,9 +63,9 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"round", utils.FormatUint(group.Round()),
 		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
 		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
-		"protocolFeeAmount", utils.FormatInt(result.protocolFeeAmount),
+		"executionFeeAmount", utils.FormatInt(result.executionFeeAmount),
 		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
-		"protocolFeeRate", utils.FormatInt(result.protocolFeeRate),
+		"executionFeeRate", utils.FormatInt(result.executionFeeRate),
 		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
 		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
 		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
@@ -146,34 +146,34 @@ func emitOrderCancelled(
 	)
 }
 
-func emitProtocolFeeCollected(
+func emitExecutionFeeCollected(
 	prevAddr address,
 	prevRealm string,
 	group *pdca.Group,
-	protocolFeeAmount int64,
+	executionFeeAmount int64,
 	forwardedAmount int64,
 	pendingAmount int64,
 ) {
 	chain.Emit(
-		"DCAProtocolFeeCollected",
+		"DCAExecutionFeeCollected",
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
 		"groupId", group.ID(),
 		"tokenPath", group.OutputToken(),
 		"round", utils.FormatUint(group.Round()),
-		"protocolFeeAmount", utils.FormatInt(protocolFeeAmount),
+		"executionFeeAmount", utils.FormatInt(executionFeeAmount),
 		"forwardedAmount", utils.FormatInt(forwardedAmount),
 		"pendingAmount", utils.FormatInt(pendingAmount),
 	)
 }
 
-func emitProtocolFeeRateChanged(prevAddr address, prevRealm string, previousProtocolFeeRate int64, protocolFeeRate int64) {
+func emitExecutionFeeRateChanged(prevAddr address, prevRealm string, previousExecutionFeeRate int64, executionFeeRate int64) {
 	chain.Emit(
-		"DCAProtocolFeeRateChanged",
+		"DCAExecutionFeeRateChanged",
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
-		"previousProtocolFeeRate", utils.FormatInt(previousProtocolFeeRate),
-		"protocolFeeRate", utils.FormatInt(protocolFeeRate),
+		"previousExecutionFeeRate", utils.FormatInt(previousExecutionFeeRate),
+		"executionFeeRate", utils.FormatInt(executionFeeRate),
 	)
 }
 

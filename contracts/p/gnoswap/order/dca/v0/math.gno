@@ -78,22 +78,22 @@ func ScaleAmountOutMin(amountOutMin int64, amountIn int64, expectedAmountIn int6
 	))
 }
 
-// CalculateProtocolFeeAmount returns
-// amount * protocolFeeRate / BasisPointDenominator,
+// CalculateExecutionFeeAmount returns
+// amount * executionFeeRate / BasisPointDenominator,
 // rounded down, so the fee never exceeds the configured share.
-// protocolFeeRate is in basis points, within [0, MaxProtocolFeeRate].
-func CalculateProtocolFeeAmount(amount int64, protocolFeeRate int64) (int64, error) {
-	if amount < 0 || protocolFeeRate < 0 || protocolFeeRate > MaxProtocolFeeRate {
+// executionFeeRate is in basis points, within [0, MaxExecutionFeeRate].
+func CalculateExecutionFeeAmount(amount int64, executionFeeRate int64) (int64, error) {
+	if amount < 0 || executionFeeRate < 0 || executionFeeRate > MaxExecutionFeeRate {
 		return 0, ErrInvalidInput
 	}
 
-	if amount == 0 || protocolFeeRate == 0 {
+	if amount == 0 || executionFeeRate == 0 {
 		return 0, nil
 	}
 
 	return toInt64(u256.MulDiv(
 		u256.NewUint(uint64(amount)),
-		u256.NewUint(uint64(protocolFeeRate)),
+		u256.NewUint(uint64(executionFeeRate)),
 		u256.NewUint(uint64(BasisPointDenominator)),
 	))
 }
