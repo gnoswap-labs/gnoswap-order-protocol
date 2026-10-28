@@ -388,12 +388,12 @@ func keeperRaceMovePrice(h *scenarioHarness, target Order, _ Quote, evidence *ke
 	if err != nil {
 		return err
 	}
-	protocolFee, _, err := keeperExpectedProtocolFee(target, movedQuote.RouterNetOutput)
+	executionFee, _, err := keeperExpectedExecutionFee(target, movedQuote.RouterNetOutput)
 	if err != nil {
 		return err
 	}
-	if movedQuote.Error != "" || movedQuote.AmountIn != target.MakingAmount || movedQuote.RouterNetOutput-protocolFee >= minimum {
-		return fmt.Errorf("market move did not make the old fill quote fail the limit: quote=%+v minimumNet=%d protocolFee=%d", movedQuote, minimum, protocolFee)
+	if movedQuote.Error != "" || movedQuote.AmountIn != target.MakingAmount || movedQuote.RouterNetOutput-executionFee >= minimum {
+		return fmt.Errorf("market move did not make the old fill quote fail the limit: quote=%+v minimumNet=%d executionFee=%d", movedQuote, minimum, executionFee)
 	}
 	return nil
 }

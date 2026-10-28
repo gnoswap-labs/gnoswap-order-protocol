@@ -17,17 +17,17 @@ const (
 )
 
 type Fill struct {
-	OrderID                       uint64   `json:"orderId"`
-	SelectedInput                 int64    `json:"selectedInput"`
-	QuotedOut                     int64    `json:"quotedOut"`
-	ExpectedUserNet               int64    `json:"expectedUserNet"`
-	ExpectedProtocolFee           int64    `json:"expectedProtocolFee"`
-	ExpectedCumulativeProtocolFee int64    `json:"expectedCumulativeProtocolFee"`
-	RouteArr                      string   `json:"routeArr"`
-	QuoteArr                      string   `json:"quoteArr"`
-	TxHash                        string   `json:"txHash"`
-	Height                        int64    `json:"height"`
-	Receipt                       TxResult `json:"receipt"`
+	OrderID                        uint64   `json:"orderId"`
+	SelectedInput                  int64    `json:"selectedInput"`
+	QuotedOut                      int64    `json:"quotedOut"`
+	ExpectedUserNet                int64    `json:"expectedUserNet"`
+	ExpectedExecutionFee           int64    `json:"expectedExecutionFee"`
+	ExpectedCumulativeExecutionFee int64    `json:"expectedCumulativeExecutionFee"`
+	RouteArr                       string   `json:"routeArr"`
+	QuoteArr                       string   `json:"quoteArr"`
+	TxHash                         string   `json:"txHash"`
+	Height                         int64    `json:"height"`
+	Receipt                        TxResult `json:"receipt"`
 }
 
 type priorityOrder struct {
@@ -89,7 +89,7 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 			candidate = min(candidate, maxInput)
 		}
 		var chosen Quote
-		var expectedProtocolFee, expectedCumulativeProtocolFee, expectedUserNet int64
+		var expectedExecutionFee, expectedCumulativeExecutionFee, expectedUserNet int64
 		lastRejection := ""
 		for attempt := 1; attempt <= keeperMaxCandidateAttempts && candidate > 0; attempt++ {
 			quote, err := chain.QueryQuote(order.ID, int64(candidate))
@@ -100,24 +100,24 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 			if err != nil {
 				return fills, fmt.Errorf("calculate order %d minimum net: %w", order.ID, err)
 			}
-			protocolFee, cumulativeProtocolFee, err := keeperExpectedProtocolFee(*order, quote.RouterNetOutput)
+			executionFee, cumulativeExecutionFee, err := keeperExpectedExecutionFee(*order, quote.RouterNetOutput)
 			if err != nil {
-				return fills, fmt.Errorf("calculate order %d protocol fee: %w", order.ID, err)
+				return fills, fmt.Errorf("calculate order %d execution fee: %w", order.ID, err)
 			}
-			userNet := quote.RouterNetOutput - protocolFee
+			userNet := quote.RouterNetOutput - executionFee
 			reason := "executable"
 			switch {
 			case quote.Error != "":
 				reason = "quote_error"
 			case quote.AmountIn != int64(candidate):
 				reason = "quote_amount_mismatch"
-			case quote.RouterNetOutput <= protocolFee || userNet < minimum:
+			case quote.RouterNetOutput <= executionFee || userNet < minimum:
 				reason = "minimum_net_not_met"
 			}
-			log.Printf("event=candidate_quote orderId=%d candidateInput=%d quotedOutput=%d minimumNet=%d protocolFee=%d cumulativeProtocolFee=%d reason=%q",
-				order.ID, candidate, quote.RouterNetOutput, minimum, protocolFee, cumulativeProtocolFee, reason)
+			log.Printf("event=candidate_quote orderId=%d candidateInput=%d quotedOutput=%d minimumNet=%d executionFee=%d cumulativeExecutionFee=%d reason=%q",
+				order.ID, candidate, quote.RouterNetOutput, minimum, executionFee, cumulativeExecutionFee, reason)
 			if reason == "executable" {
-				chosen, expectedProtocolFee, expectedCumulativeProtocolFee, expectedUserNet = quote, protocolFee, cumulativeProtocolFee, userNet
+				chosen, expectedExecutionFee, expectedCumulativeExecutionFee, expectedUserNet = quote, executionFee, cumulativeExecutionFee, userNet
 				break
 			}
 			lastRejection = reason
@@ -147,15 +147,15 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 		}
 		fill := Fill{
 			OrderID: order.ID, SelectedInput: chosen.AmountIn, QuotedOut: chosen.RouterNetOutput,
-			ExpectedUserNet:               expectedUserNet,
-			ExpectedProtocolFee:           expectedProtocolFee,
-			ExpectedCumulativeProtocolFee: expectedCumulativeProtocolFee,
-			RouteArr:                      chosen.RouteArr,
-			QuoteArr:                      chosen.QuoteArr, TxHash: tx.TxHash, Height: tx.Height, Receipt: tx,
+			ExpectedUserNet:                expectedUserNet,
+			ExpectedExecutionFee:           expectedExecutionFee,
+			ExpectedCumulativeExecutionFee: expectedCumulativeExecutionFee,
+			RouteArr:                       chosen.RouteArr,
+			QuoteArr:                       chosen.QuoteArr, TxHash: tx.TxHash, Height: tx.Height, Receipt: tx,
 		}
 		fills = append(fills, fill)
-		log.Printf("event=fill orderId=%d selectedInput=%d quotedOut=%d userNet=%d protocolFee=%d cumulativeProtocolFee=%d txHash=%q height=%d",
-			fill.OrderID, fill.SelectedInput, fill.QuotedOut, fill.ExpectedUserNet, fill.ExpectedProtocolFee, fill.ExpectedCumulativeProtocolFee, fill.TxHash, fill.Height)
+		log.Printf("event=fill orderId=%d selectedInput=%d quotedOut=%d userNet=%d executionFee=%d cumulativeExecutionFee=%d txHash=%q height=%d",
+			fill.OrderID, fill.SelectedInput, fill.QuotedOut, fill.ExpectedUserNet, fill.ExpectedExecutionFee, fill.ExpectedCumulativeExecutionFee, fill.TxHash, fill.Height)
 	}
 	return fills, nil
 }
@@ -228,20 +228,20 @@ func keeperMinimumNet(order Order, amountIn int64) (int64, error) {
 	return quotient.Int64(), nil
 }
 
-func keeperExpectedProtocolFee(order Order, routerOutput int64) (int64, int64, error) {
-	if routerOutput < 0 || order.ProtocolFeeRate < 0 || order.ProtocolFeeRate > 1_000 {
-		return 0, 0, fmt.Errorf("invalid protocol fee terms for order %d", order.ID)
+func keeperExpectedExecutionFee(order Order, routerOutput int64) (int64, int64, error) {
+	if routerOutput < 0 || order.ExecutionFeeRate < 0 || order.ExecutionFeeRate > 1_000 {
+		return 0, 0, fmt.Errorf("invalid execution fee terms for order %d", order.ID)
 	}
-	var cumulativeGross, cumulativeProtocolFee, protocolFee big.Int
+	var cumulativeGross, cumulativeExecutionFee, executionFee big.Int
 	cumulativeGross.Add(big.NewInt(order.GrossOutput), big.NewInt(routerOutput))
-	cumulativeProtocolFee.Mul(&cumulativeGross, big.NewInt(order.ProtocolFeeRate))
-	cumulativeProtocolFee.Quo(&cumulativeProtocolFee, big.NewInt(keeperBPS))
-	protocolFee.Sub(&cumulativeProtocolFee, big.NewInt(order.ProtocolFee))
-	if !cumulativeProtocolFee.IsInt64() || cumulativeProtocolFee.Sign() < 0 ||
-		!protocolFee.IsInt64() || protocolFee.Sign() < 0 {
-		return 0, 0, fmt.Errorf("invalid cumulative protocol fee for order %d", order.ID)
+	cumulativeExecutionFee.Mul(&cumulativeGross, big.NewInt(order.ExecutionFeeRate))
+	cumulativeExecutionFee.Quo(&cumulativeExecutionFee, big.NewInt(keeperBPS))
+	executionFee.Sub(&cumulativeExecutionFee, big.NewInt(order.ExecutionFee))
+	if !cumulativeExecutionFee.IsInt64() || cumulativeExecutionFee.Sign() < 0 ||
+		!executionFee.IsInt64() || executionFee.Sign() < 0 {
+		return 0, 0, fmt.Errorf("invalid cumulative execution fee for order %d", order.ID)
 	}
-	return protocolFee.Int64(), cumulativeProtocolFee.Int64(), nil
+	return executionFee.Int64(), cumulativeExecutionFee.Int64(), nil
 }
 
 const (
@@ -337,14 +337,14 @@ func keeperCommittedRace(chain *Chain, orderID uint64, attemptedInput int64, tx 
 		if err != nil {
 			return false, "", fmt.Errorf("recalculate minimum output for order %d: %w", orderID, err)
 		}
-		protocolFee, _, err := keeperExpectedProtocolFee(*order, quote.RouterNetOutput)
+		executionFee, _, err := keeperExpectedExecutionFee(*order, quote.RouterNetOutput)
 		if err != nil {
-			return false, "", fmt.Errorf("recalculate protocol fee for order %d: %w", orderID, err)
+			return false, "", fmt.Errorf("recalculate execution fee for order %d: %w", orderID, err)
 		}
-		if quote.RouterNetOutput-protocolFee < minimum {
+		if quote.RouterNetOutput-executionFee < minimum {
 			return true, "market_slippage", nil
 		}
-		return false, "", fmt.Errorf("receipt reports slippage for order %d but refreshed user net %d still meets minimum %d", orderID, quote.RouterNetOutput-protocolFee, minimum)
+		return false, "", fmt.Errorf("receipt reports slippage for order %d but refreshed user net %d still meets minimum %d", orderID, quote.RouterNetOutput-executionFee, minimum)
 	}
 	return false, "", nil
 }

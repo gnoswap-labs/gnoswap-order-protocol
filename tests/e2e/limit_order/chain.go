@@ -28,22 +28,22 @@ const (
 )
 
 type Order struct {
-	ID              uint64 `json:"id"`
-	Owner           string `json:"owner"`
-	TokenIn         string `json:"tokenIn"`
-	TokenOut        string `json:"tokenOut"`
-	MakingAmount    int64  `json:"makingAmount"`
-	TakingAmount    int64  `json:"takingAmount"`
-	SlippageBps     int64  `json:"slippageBps"`
-	ProtocolFeeRate int64  `json:"protocolFeeRate"`
-	CreatedAt       int64  `json:"createdAt"`
-	ExpiresAt       int64  `json:"expiresAt"`
-	FilledInput     int64  `json:"filledInput"`
-	RefundedInput   int64  `json:"refundedInput"`
-	RemainingInput  int64  `json:"remainingInput"`
-	GrossOutput     int64  `json:"grossOutput"`
-	ProtocolFee     int64  `json:"protocolFee"`
-	Status          string `json:"status"`
+	ID               uint64 `json:"id"`
+	Owner            string `json:"owner"`
+	TokenIn          string `json:"tokenIn"`
+	TokenOut         string `json:"tokenOut"`
+	MakingAmount     int64  `json:"makingAmount"`
+	TakingAmount     int64  `json:"takingAmount"`
+	SlippageBps      int64  `json:"slippageBps"`
+	ExecutionFeeRate int64  `json:"executionFeeRate"`
+	CreatedAt        int64  `json:"createdAt"`
+	ExpiresAt        int64  `json:"expiresAt"`
+	FilledInput      int64  `json:"filledInput"`
+	RefundedInput    int64  `json:"refundedInput"`
+	RemainingInput   int64  `json:"remainingInput"`
+	GrossOutput      int64  `json:"grossOutput"`
+	ExecutionFee     int64  `json:"executionFee"`
+	Status           string `json:"status"`
 }
 
 type OrderPage struct {
@@ -66,17 +66,17 @@ type Balances struct {
 }
 
 type Info struct {
-	FooPath         string `json:"fooPath"`
-	BarPath         string `json:"barPath"`
-	PoolPath        string `json:"poolPath"`
-	LimitAddress    string `json:"limitAddress"`
-	Escrow          string `json:"escrow"`
-	PoolAddress     string `json:"poolAddress"`
-	RouterAddress   string `json:"routerAddress"`
-	AdapterAddress  string `json:"adapterAddress"`
-	PoolCreationFee int64  `json:"poolCreationFee"`
-	ProtocolFeeRate int64  `json:"protocolFeeRate"`
-	Now             int64  `json:"now"`
+	FooPath          string `json:"fooPath"`
+	BarPath          string `json:"barPath"`
+	PoolPath         string `json:"poolPath"`
+	LimitAddress     string `json:"limitAddress"`
+	Escrow           string `json:"escrow"`
+	PoolAddress      string `json:"poolAddress"`
+	RouterAddress    string `json:"routerAddress"`
+	AdapterAddress   string `json:"adapterAddress"`
+	PoolCreationFee  int64  `json:"poolCreationFee"`
+	ExecutionFeeRate int64  `json:"executionFeeRate"`
+	Now              int64  `json:"now"`
 }
 
 type TxResult struct {

@@ -196,7 +196,7 @@ func (h *scenarioHarness) createOrder(owner *Chain, tokenIn, tokenOut string, ma
 		return Order{}, tx, err
 	}
 	if !tx.hasEvent("LimitOrderCreated",
-		eventAttribute{Key: "protocolFeeRate", Value: strconv.FormatInt(h.info.ProtocolFeeRate, 10)}) {
+		eventAttribute{Key: "executionFeeRate", Value: strconv.FormatInt(h.info.ExecutionFeeRate, 10)}) {
 		return Order{}, tx, errors.New("order creation receipt lacks LimitOrderCreated")
 	}
 	id := h.nextOrderID
@@ -207,7 +207,7 @@ func (h *scenarioHarness) createOrder(owner *Chain, tokenIn, tokenOut string, ma
 	}
 	if order == nil || order.ID != id || order.Owner != owner.Address.String() || order.TokenIn != tokenIn || order.TokenOut != tokenOut ||
 		order.MakingAmount != making || order.TakingAmount != taking || order.SlippageBps != slippage ||
-		order.ProtocolFeeRate != h.info.ProtocolFeeRate || order.Status != "OPEN" || order.RemainingInput != making {
+		order.ExecutionFeeRate != h.info.ExecutionFeeRate || order.Status != "OPEN" || order.RemainingInput != making {
 		return Order{}, tx, fmt.Errorf("created order %d does not match the submitted API terms: %+v", id, order)
 	}
 	h.transactions = append(h.transactions, tx)
@@ -222,14 +222,14 @@ func (h *scenarioHarness) quote(order Order, amount int64) (Quote, int64, error)
 	if quote.Error != "" || quote.AmountIn != amount || quote.RouteArr == "" || quote.QuoteArr == "" {
 		return quote, 0, fmt.Errorf("invalid executable route quote for order %d: %+v", order.ID, quote)
 	}
-	protocolFee, _, err := keeperExpectedProtocolFee(order, quote.RouterNetOutput)
+	executionFee, _, err := keeperExpectedExecutionFee(order, quote.RouterNetOutput)
 	if err != nil {
 		return Quote{}, 0, err
 	}
-	if quote.RouterNetOutput < protocolFee {
-		return Quote{}, 0, fmt.Errorf("quote output %d is below protocol fee %d", quote.RouterNetOutput, protocolFee)
+	if quote.RouterNetOutput < executionFee {
+		return Quote{}, 0, fmt.Errorf("quote output %d is below execution fee %d", quote.RouterNetOutput, executionFee)
 	}
-	return quote, quote.RouterNetOutput - protocolFee, nil
+	return quote, quote.RouterNetOutput - executionFee, nil
 }
 
 func (h *scenarioHarness) keeperPass(maxInput uint64) ([]Fill, error) {
@@ -417,9 +417,9 @@ func runPartialCancelScenario(h *scenarioHarness) (map[string]any, error) {
 	}
 	if !cancel.hasEvent("LimitOrderCancelled",
 		eventAttribute{Key: "refundIn", Value: "400000"},
-		eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(partial.ProtocolFee, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ProtocolFee, 10)}) {
-		return nil, fmt.Errorf("cancel receipt lacks the expected refund and cumulative protocol-fee events: %s", cancel.Events)
+		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(partial.ExecutionFee, 10)},
+		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ExecutionFee, 10)}) {
+		return nil, fmt.Errorf("cancel receipt lacks the expected refund and cumulative execution-fee events: %s", cancel.Events)
 	}
 	h.transactions = append(h.transactions, cancel)
 	terminal, err := h.admin.QueryOrder(order.ID)
@@ -436,7 +436,7 @@ func runPartialCancelScenario(h *scenarioHarness) (map[string]any, error) {
 	if err := requireBalanceDelta("partial cancel owner input", before["alice"].Foo, after["alice"].Foo, -partial.FilledInput); err != nil {
 		return nil, err
 	}
-	if err := requireBalanceDelta("partial cancel owner output", before["alice"].Bar, after["alice"].Bar, partial.GrossOutput-partial.ProtocolFee); err != nil {
+	if err := requireBalanceDelta("partial cancel owner output", before["alice"].Bar, after["alice"].Bar, partial.GrossOutput-partial.ExecutionFee); err != nil {
 		return nil, err
 	}
 	if err := requireBalanceDelta("partial cancel refund transfer", beforeCancel["alice"].Foo, after["alice"].Foo, partial.RemainingInput); err != nil {
@@ -540,8 +540,8 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	if !tx.hasEvent("LimitOrderExpired",
 		eventAttribute{Key: "refundIn", Value: "400000"},
 		eventAttribute{Key: "refundedInput", Value: "400000"},
-		eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(partial.ProtocolFee, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ProtocolFee, 10)}) {
+		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(partial.ExecutionFee, 10)},
+		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(partial.GrossOutput-partial.ExecutionFee, 10)}) {
 		return nil, fmt.Errorf("expiry receipt lacks remaining-input refund event: %s", tx.Events)
 	}
 	h.transactions = append(h.transactions, tx)
@@ -559,7 +559,7 @@ func runExpiredRefundScenario(ctx context.Context, h *scenarioHarness) (map[stri
 	if err := requireBalanceDelta("expired refund owner input", before["alice"].Foo, after["alice"].Foo, -partial.FilledInput); err != nil {
 		return nil, err
 	}
-	if err := requireBalanceDelta("expired refund owner output", before["alice"].Bar, after["alice"].Bar, partial.GrossOutput-partial.ProtocolFee); err != nil {
+	if err := requireBalanceDelta("expired refund owner output", before["alice"].Bar, after["alice"].Bar, partial.GrossOutput-partial.ExecutionFee); err != nil {
 		return nil, err
 	}
 	if err := requireBalanceDelta("expired refund escrow", before["escrow"].Foo, after["escrow"].Foo, 0); err != nil {
@@ -972,21 +972,21 @@ func validFillReceipt(fill Fill, mustComplete bool) error {
 		eventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
 		eventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
 		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
-		eventAttribute{Key: "protocolFee", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
-		eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(fill.ExpectedCumulativeProtocolFee, 10)}) {
-		return fmt.Errorf("fill %d receipt does not confirm route, quote, amounts, and snapshotted protocol fee: %+v", fill.OrderID, fill.Receipt)
+		eventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
+		return fmt.Errorf("fill %d receipt does not confirm route, quote, amounts, and snapshotted execution fee: %+v", fill.OrderID, fill.Receipt)
 	}
-	if fill.ExpectedProtocolFee > 0 && !fill.Receipt.hasEvent("LimitProtocolFeeCollected",
+	if fill.ExpectedExecutionFee > 0 && !fill.Receipt.hasEvent("LimitExecutionFeeCollected",
 		eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-		eventAttribute{Key: "protocolFeeAmount", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
-		eventAttribute{Key: "forwardedAmount", Value: strconv.FormatInt(fill.ExpectedProtocolFee, 10)},
+		eventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		eventAttribute{Key: "forwardedAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
 		eventAttribute{Key: "pendingAmount", Value: "0"}) {
-		return fmt.Errorf("fill %d receipt does not confirm protocol fee settlement: %+v", fill.OrderID, fill.Receipt)
+		return fmt.Errorf("fill %d receipt does not confirm execution fee settlement: %+v", fill.OrderID, fill.Receipt)
 	}
 	if mustComplete && !fill.Receipt.hasEvent("LimitOrderCompleted",
 		eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-		eventAttribute{Key: "cumulativeProtocolFee", Value: strconv.FormatInt(fill.ExpectedCumulativeProtocolFee, 10)}) {
-		return fmt.Errorf("final fill receipt lacks LimitOrderCompleted with the cumulative protocol fee: %+v", fill.Receipt)
+		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
+		return fmt.Errorf("final fill receipt lacks LimitOrderCompleted with the cumulative execution fee: %+v", fill.Receipt)
 	}
 	return nil
 }
