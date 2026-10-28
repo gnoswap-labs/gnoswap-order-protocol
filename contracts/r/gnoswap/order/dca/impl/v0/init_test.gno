@@ -128,6 +128,14 @@ func (s *failingStore) SetScheduledGroups(_ int, rlm realm, v *bptree.BPTree) er
 	return s.mockDCAOrderStore.SetScheduledGroups(0, rlm, v)
 }
 
+func (s *failingStore) SetPendingCreationFees(_ int, rlm realm, v *bptree.BPTree) error {
+	if err := s.fail("pendingCreationFees"); err != nil {
+		return err
+	}
+
+	return s.mockDCAOrderStore.SetPendingCreationFees(0, rlm, v)
+}
+
 func (s *failingStore) SetOrdersByGroup(_ int, rlm realm, v *bptree.BPTree) error {
 	if err := s.fail("ordersByGroup"); err != nil {
 		return err
@@ -177,6 +185,7 @@ func TestInitStoreDataFailures(cur realm, t *testing.T) {
 		{name: "orders by owner", failOn: "ordersByOwner"},
 		{name: "groups", failOn: "groups"},
 		{name: "scheduled groups", failOn: "scheduledGroups"},
+		{name: "pending creation fees", failOn: "pendingCreationFees"},
 		{name: "orders by group", failOn: "ordersByGroup"},
 		{name: "pending protocol fees", failOn: "pendingExecutionFees"},
 		{name: "execution logs", failOn: "executionLogs"},

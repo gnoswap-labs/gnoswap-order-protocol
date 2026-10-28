@@ -400,3 +400,112 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 	})
 	markClock()
 }
+
+func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name             string
+		executionFeeRate int64
+		orderAmount      int64
+		executor         address
+		expectedFee      int64
+	}{
+		{name: "no fee", executionFeeRate: 0, orderAmount: 10_000, executor: testKeeperAddr, expectedFee: 0},
+		{name: "fee of the round input", executionFeeRate: 30, orderAmount: 10_000, executor: testKeeperAddr, expectedFee: 30},
+		{name: "max fee rate", executionFeeRate: maxExecutionFeeRate, orderAmount: 10_000, executor: testKeeperAddr, expectedFee: 50},
+		{name: "fee rounds down to zero", executionFeeRate: maxExecutionFeeRate, orderAmount: 199, executor: testKeeperAddr, expectedFee: 0},
+		{name: "fee of one unit", executionFeeRate: maxExecutionFeeRate, orderAmount: 200, executor: testKeeperAddr, expectedFee: 1},
+		{name: "any caller earns the fee", executionFeeRate: 30, orderAmount: 10_000, executor: testBobAddr, expectedFee: 30},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
+			createFundedOrder(cur, d, testAliceAddr, tt.orderAmount, 1)
+			skipToDue(d, testGroupID)
+
+			quote := d.GetExecutionQuote(testGroupID)
+			uassert.Equal(t, tt.orderAmount, quoteInt(quote, "amountIn"))
+			uassert.Equal(t, tt.expectedFee, quoteInt(quote, "executionFeeAmount"))
+			uassert.Equal(t, tt.orderAmount-tt.expectedFee, quoteInt(quote, "swapAmountIn"))
+
+			executorBefore := foo.BalanceOf(tt.executor)
+			escrowBefore := foo.BalanceOf(testImplAddr)
+			executedAmountIn, executedAmountOut := int64(0), int64(0)
+
+			callAs(cur, tt.executor, func(_ int, rlm realm) {
+				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+			})
+			markClock()
+
+			// The orders give the full round input: the fee to the executor,
+			// the rest to the router, which quoted that rest in the same block.
+			uassert.Equal(t, tt.orderAmount, executedAmountIn)
+			uassert.Equal(t, tt.expectedFee, foo.BalanceOf(tt.executor)-executorBefore)
+			uassert.Equal(t, tt.orderAmount, escrowBefore-foo.BalanceOf(testImplAddr))
+			uassert.Equal(t, quoteInt(quote, "expectedAmountOut"), executedAmountOut)
+
+			// The output is credited per unit of the full input.
+			outputPerAmount, _ := pdca.CalculateOutputPerAmountX128(executedAmountOut, tt.orderAmount)
+			uassert.Equal(t, outputPerAmount.ToString(), mustGroup(d, testGroupID).AccumulatedOutputPerAmountX128().ToString())
+		})
+	}
+}
+
+func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	const slotOffset int64 = 30 // a half-minute slot keeps the gap off the boundary
+
+	tests := []struct {
+		name                string
+		minExecutionGapRate int64
+		lateBlocks          int64 // 5s blocks past the slot
+		expectedNextSlots   int64 // slots from the executed slot to the next one
+	}{
+		{name: "no gap on time", minExecutionGapRate: 0, lateBlocks: 0, expectedNextSlots: 1},
+		{name: "no gap late keeps the next slot", minExecutionGapRate: 0, lateBlocks: 11, expectedNextSlots: 1},
+		{name: "half gap on time", minExecutionGapRate: 5_000, lateBlocks: 0, expectedNextSlots: 1},
+		{name: "half gap with the next slot exactly a gap away", minExecutionGapRate: 5_000, lateBlocks: 6, expectedNextSlots: 1},
+		{name: "half gap late skips the next slot", minExecutionGapRate: 5_000, lateBlocks: 7, expectedNextSlots: 2},
+		{name: "full gap on time keeps the next slot", minExecutionGapRate: pdca.BasisPointDenominator, lateBlocks: 0, expectedNextSlots: 1},
+		{name: "full gap late skips the next slot", minExecutionGapRate: pdca.BasisPointDenominator, lateBlocks: 1, expectedNextSlots: 2},
+		{name: "full gap after a missed slot", minExecutionGapRate: pdca.BasisPointDenominator, lateBlocks: 13, expectedNextSlots: 3},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			config := d.store.GetConfig()
+			config.SetMinExecutionGapRate(tt.minExecutionGapRate)
+			uassert.NoError(t, config.SetSlotStep(intervalMinute, slotOffset))
+
+			// Block times and the slot are multiples of 5s,
+			// so the round runs exactly lateBlocks blocks after its slot.
+			syncClock()
+			fund(cur, testAliceAddr, 3000)
+			callAs(cur, testAliceAddr, func(_ int, rlm realm) {
+				d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, slotOffset, 1000, 3)
+			})
+
+			groupID := pdca.MakeGroupID(testFooPath, testBarPath, intervalMinute, slotOffset)
+			scheduled := mustGroup(d, groupID).NextExecutionTimestamp()
+			testing.SkipHeights((scheduled-time.Now().Unix())/5 + tt.lateBlocks)
+			uassert.Equal(t, scheduled+5*tt.lateBlocks, time.Now().Unix())
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, groupID, 0, 0) })
+			markClock()
+
+			now := time.Now().Unix()
+			next := mustGroup(d, groupID).NextExecutionTimestamp()
+			gap, _ := pdca.CalculateMinExecutionGap(intervalMinute, tt.minExecutionGapRate)
+
+			uassert.Equal(t, scheduled+tt.expectedNextSlots*intervalMinute, next)
+			uassert.Equal(t, slotOffset, next%intervalMinute, "the next round stays on the slot")
+			uassert.True(t, next > now, "the next round is in the future")
+			uassert.True(t, next-now >= gap, "the next round is at least the gap away")
+		})
+	}
+}

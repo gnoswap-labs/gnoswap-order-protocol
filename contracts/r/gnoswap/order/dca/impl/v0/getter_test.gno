@@ -533,3 +533,31 @@ func TestIsGroupExecutable(t *testing.T) {
 		})
 	}
 }
+
+func TestGetExecutionQuoteOfIdleGroupWithExecutionFee(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	d := newTestDCAOrder(cur)
+	d.store.GetConfig().SetExecutionFeeRate(maxExecutionFeeRate)
+	groupID := seedGroup(d, testFooPath, testBarPath, 0, 0)
+
+	quote := d.GetExecutionQuote(groupID)
+
+	tests := []struct {
+		name     string
+		key      string
+		expected string
+	}{
+		{name: "no input", key: "amountIn", expected: "0"},
+		{name: "no execution fee", key: "executionFeeAmount", expected: "0"},
+		{name: "nothing to swap", key: "swapAmountIn", expected: "0"},
+		{name: "no pool selected", key: "selectedPool", expected: ""},
+		{name: "not executable", key: "expectedAmountOut", expected: "0"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, quoteField(quote, tt.key))
+		})
+	}
+}

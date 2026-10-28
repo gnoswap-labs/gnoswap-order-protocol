@@ -32,7 +32,8 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "next order id", has: func(s pdca.IDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s pdca.IDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "executing flag", has: func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() }},
-		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() }},
+		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
+		{name: "pending creation fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingCreationFees() }},
 		{name: "execution logs", has: func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() }},
 	}
 
@@ -85,6 +86,24 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingCreationFees(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingCreationFees() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingCreationFees() },
+		},
+		{
+			name: "pending protocol fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingProtocolFees() },
+		},
+		{
+			name: "pending creation fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingCreationFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingCreationFees() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingCreationFees() },
+		},
+		{
+			name: "execution logs",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExecutionLogs(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetExecutionLogs() },
 		},
 	}
 
@@ -209,6 +228,11 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() },
 		},
 		{
+			name: "pending creation fees",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingCreationFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingCreationFees() },
+		},
+		{
 			name: "execution logs",
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExecutionLogs(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() },
@@ -243,6 +267,7 @@ func TestStoreKeys(t *testing.T) {
 		{key: StoreKeyScheduledGroups, expected: "scheduledGroups"},
 		{key: StoreKeyNextOrderID, expected: "nextOrderID"},
 		{key: StoreKeyConfig, expected: "config"},
+		{key: StoreKeyPendingCreationFees, expected: "pendingCreationFees"},
 		{key: StoreKeyExecuting, expected: "executing"},
 		{key: StoreKeyOrdersByGroup, expected: "ordersByGroup"},
 		{key: StoreKeyPendingExecutionFees, expected: "pendingExecutionFees"},
@@ -314,6 +339,13 @@ func storeTreeGetters() []struct {
 			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingExecutionFees() },
 			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
 				return s.SetPendingExecutionFees(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyPendingCreationFees,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingCreationFees() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetPendingCreationFees(0, rlm, tree)
 			},
 		},
 		{
@@ -497,6 +529,39 @@ func TestStoreValueBounds(cur realm, t *testing.T) {
 
 			urequire.NoError(t, tt.set(s, cur))
 			uassert.Equal(t, tt.expected, tt.actual(s))
+		})
+	}
+}
+
+func TestPendingFeeTreesAreSeparate(cur realm, t *testing.T) {
+	tests := []struct {
+		name            string
+		protocolFee     int64
+		creationFee     int64
+		expectedProtFee any
+		expectedCreaFee any
+	}{
+		{name: "creation fee only", creationFee: 5, expectedProtFee: nil, expectedCreaFee: int64(5)},
+		{name: "protocol fee only", protocolFee: 7, expectedProtFee: int64(7), expectedCreaFee: nil},
+		{name: "both fees of the same token", protocolFee: 7, creationFee: 5, expectedProtFee: int64(7), expectedCreaFee: int64(5)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			s := newTestStore(cur)
+			urequire.NoError(t, s.SetPendingProtocolFees(0, cur, newTree()))
+			urequire.NoError(t, s.SetPendingCreationFees(0, cur, newTree()))
+
+			if tt.protocolFee != 0 {
+				s.GetPendingProtocolFees().Set("tok", tt.protocolFee)
+			}
+
+			if tt.creationFee != 0 {
+				s.GetPendingCreationFees().Set("tok", tt.creationFee)
+			}
+
+			uassert.Equal(t, tt.expectedProtFee, s.GetPendingProtocolFees().Get("tok"))
+			uassert.Equal(t, tt.expectedCreaFee, s.GetPendingCreationFees().Get("tok"))
 		})
 	}
 }
