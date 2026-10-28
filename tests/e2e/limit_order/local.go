@@ -51,6 +51,7 @@ const pocPaths = "gno.land/p/nt/bptree/v0,gno.land/p/nt/bptree/rotree/v0," +
 type pocAccounts struct {
 	Alice  string `json:"alice"`
 	Keeper string `json:"keeper"`
+	Bob    string `json:"bob"`
 }
 
 func preparePOC(root, state string) error {
@@ -91,7 +92,7 @@ func preparePOCAccounts(state string) error {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("accounts file %q is not regular", accountsPath)
 		}
-		ids, err := readPOCAccounts(state)
+		ids, err := readPOCAccountsLegacy(state)
 		if err != nil {
 			return err
 		}
@@ -105,6 +106,23 @@ func preparePOCAccounts(state string) error {
 		}
 		if err := validatePOCKey(keybase, "keeper", ids.Keeper); err != nil {
 			return err
+		}
+		bob, err := ensurePOCKey(keybase, "bob")
+		if err != nil {
+			return err
+		}
+		if ids.Bob != "" {
+			if err := validatePOCKey(keybase, "bob", ids.Bob); err != nil {
+				return err
+			}
+		} else {
+			if bob == ids.Alice || bob == ids.Keeper {
+				return errors.New("Alice, keeper, and Bob keys must be distinct")
+			}
+			ids.Bob = bob
+			if err := savePOCAccounts(accountsPath, ids); err != nil {
+				return fmt.Errorf("migrate E2E account addresses: %w", err)
+			}
 		}
 		return os.Chmod(accountsPath, 0o600)
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -124,10 +142,14 @@ func preparePOCAccounts(state string) error {
 	if err != nil {
 		return err
 	}
-	if alice == keeper {
-		return errors.New("Alice and keeper keys must be distinct")
+	bob, err := ensurePOCKey(keybase, "bob")
+	if err != nil {
+		return err
 	}
-	return savePOCAccounts(accountsPath, pocAccounts{Alice: alice, Keeper: keeper})
+	if alice == keeper || alice == bob || keeper == bob {
+		return errors.New("Alice, keeper, and Bob keys must be distinct")
+	}
+	return savePOCAccounts(accountsPath, pocAccounts{Alice: alice, Keeper: keeper, Bob: bob})
 }
 
 func ensurePOCKey(keybase keys.Keybase, name string) (string, error) {
@@ -174,6 +196,21 @@ func validatePOCKey(keybase keys.Keybase, name, expectedAddress string) error {
 }
 
 func readPOCAccounts(state string) (pocAccounts, error) {
+	ids, err := readPOCAccountsFile(state)
+	if err != nil {
+		return pocAccounts{}, err
+	}
+	if ids.Bob == "" {
+		return pocAccounts{}, errors.New("accounts file has no Bob address")
+	}
+	return ids, nil
+}
+
+func readPOCAccountsLegacy(state string) (pocAccounts, error) {
+	return readPOCAccountsFile(state)
+}
+
+func readPOCAccountsFile(state string) (pocAccounts, error) {
 	path := filepath.Join(state, "accounts.json")
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -200,10 +237,15 @@ func readPOCAccounts(state string) (pocAccounts, error) {
 		}
 		return pocAccounts{}, fmt.Errorf("decode accounts file trailer: %w", err)
 	}
-	if ids.Alice == "" || ids.Keeper == "" || ids.Alice == ids.Keeper {
-		return pocAccounts{}, errors.New("accounts file must contain distinct Alice and keeper public addresses")
+	if ids.Alice == "" || ids.Keeper == "" || ids.Alice == ids.Keeper ||
+		(ids.Bob != "" && (ids.Bob == ids.Alice || ids.Bob == ids.Keeper)) {
+		return pocAccounts{}, errors.New("accounts file must contain distinct Alice and keeper addresses, and a distinct Bob address when present")
 	}
-	for name, address := range map[string]string{"alice": ids.Alice, "keeper": ids.Keeper} {
+	addresses := map[string]string{"alice": ids.Alice, "keeper": ids.Keeper}
+	if ids.Bob != "" {
+		addresses["bob"] = ids.Bob
+	}
+	for name, address := range addresses {
 		parsed, err := crypto.AddressFromBech32(address)
 		if err != nil || parsed.String() != address {
 			return pocAccounts{}, fmt.Errorf("accounts file has invalid public address for %q", name)
@@ -310,6 +352,9 @@ func setupPOC(remote, root, state string) ([]TxResult, error) {
 		path string
 	}{{"foo", pocTokenFoo}, {"bar", pocTokenBar}} {
 		if err := setupCall(&transactions, "fund Alice with "+token.name, admin, token.path, "Transfer", ids.Alice, pocAmount); err != nil {
+			return nil, err
+		}
+		if err := setupCall(&transactions, "fund Bob with "+token.name, admin, token.path, "Transfer", ids.Bob, pocAmount); err != nil {
 			return nil, err
 		}
 	}

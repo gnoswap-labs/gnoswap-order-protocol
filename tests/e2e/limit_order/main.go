@@ -39,7 +39,7 @@ func run() error {
 	maxInput := flags.Uint64("max-input", 0, "maximum input per fill, zero means remaining input")
 	listen := flags.String("listen", "127.0.0.1:26657", "local node RPC listen address")
 	runs := flags.Int("runs", 1, "number of fresh-chain suite repetitions")
-	scenario := flags.String("scenario", "conditional-book", "conditional-book, full-fill, multi-fill, partial-cancel, expired-refund, minimum-net, unauthorized, or all")
+	scenario := flags.String("scenario", "conditional-book", "conditional-book, full-fill, multi-fill, partial-cancel, expired-refund, minimum-net, unauthorized, keeper-races, shared-custody, or all")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}

@@ -9,8 +9,10 @@ import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	"gno.land/r/gnoswap/access/v1"
+	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/pool"
+	pf "gno.land/r/gnoswap/protocol_fee"
 	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -101,6 +103,37 @@ func Render(path string) string {
 		return "{\"foo\":" + strconv.FormatInt(foo.BalanceOf(addr), 10) +
 			",\"bar\":" + strconv.FormatInt(bar.BalanceOf(addr), 10) + "}"
 
+	case len(parts) == 5 && parts[0] == "custody":
+		alice := address(parts[1])
+		bob := address(parts[2])
+		if !alice.IsValid() || !bob.IsValid() {
+			return errorJSON("invalid owner address")
+		}
+		aliceOrderID, message := parseUint("aliceOrderID", parts[3])
+		if message != "" {
+			return errorJSON(message)
+		}
+		bobOrderID, message := parseUint("bobOrderID", parts[4])
+		if message != "" {
+			return errorJSON(message)
+		}
+		return formatCustodySnapshot(alice, bob, aliceOrderID, bobOrderID)
+
+	case len(parts) == 4 && parts[0] == "allowance":
+		owner := address(parts[2])
+		spender := address(parts[3])
+		if !owner.IsValid() || !spender.IsValid() {
+			return errorJSON("invalid allowance address")
+		}
+		switch parts[1] {
+		case "foo":
+			return "{\"allowance\":" + strconv.FormatInt(foo.Allowance(owner, spender), 10) + "}"
+		case "bar":
+			return "{\"allowance\":" + strconv.FormatInt(bar.Allowance(owner, spender), 10) + "}"
+		default:
+			return errorJSON("token selector must be foo or bar")
+		}
+
 	case path == "info":
 		return formatInfo()
 
@@ -130,6 +163,35 @@ func quoteOrder(order *plimit.Order, amount uint64) string {
 		",\"routeArr\":" + strconv.Quote(route) +
 		",\"quoteArr\":" + strconv.Quote(quoteRoute) +
 		",\"error\":\"\"}"
+}
+func formatCustodySnapshot(alice, bob address, aliceOrderID, bobOrderID uint64) string {
+	orders := limit.GetOrders()
+	ownerOrders := limit.GetOrdersByOwner()
+	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	return "{" + strings.Join([]string{
+		"\"fooCustody\":" + strconv.FormatInt(foo.BalanceOf(limit.Address()), 10),
+		"\"barCustody\":" + strconv.FormatInt(bar.BalanceOf(limit.Address()), 10),
+		"\"fooPending\":" + strconv.FormatInt(limit.GetPendingProtocolFeeAmount(fooTokenPath), 10),
+		"\"barPending\":" + strconv.FormatInt(limit.GetPendingProtocolFeeAmount(barTokenPath), 10),
+		"\"fooProtocolFeeDevOps\":" + strconv.FormatInt(pf.GetAccuTransferToDevOpsByTokenPath(fooTokenPath), 10),
+		"\"fooProtocolFeeGovStaker\":" + strconv.FormatInt(pf.GetAccuTransferToGovStakerByTokenPath(fooTokenPath), 10),
+		"\"barProtocolFeeDevOps\":" + strconv.FormatInt(pf.GetAccuTransferToDevOpsByTokenPath(barTokenPath), 10),
+		"\"barProtocolFeeGovStaker\":" + strconv.FormatInt(pf.GetAccuTransferToGovStakerByTokenPath(barTokenPath), 10),
+		"\"fooProtocolFeeBalance\":" + strconv.FormatInt(foo.BalanceOf(protocolFeeAddress), 10),
+		"\"barProtocolFeeBalance\":" + strconv.FormatInt(bar.BalanceOf(protocolFeeAddress), 10),
+		"\"globalIndexSize\":" + strconv.FormatInt(int64(orders.Size()), 10),
+		"\"ownerIndexSize\":" + strconv.FormatInt(int64(ownerOrders.Size()), 10),
+		"\"aliceGlobal\":" + strconv.FormatBool(orders.Has(plimit.OrderKey(aliceOrderID))),
+		"\"bobGlobal\":" + strconv.FormatBool(orders.Has(plimit.OrderKey(bobOrderID))),
+		"\"aliceOwner\":" + strconv.FormatBool(ownerOrders.Has(plimit.OwnerOrderKey(alice, aliceOrderID))),
+		"\"bobOwner\":" + strconv.FormatBool(ownerOrders.Has(plimit.OwnerOrderKey(bob, bobOrderID))),
+		"\"fooRouterAllowance\":" + strconv.FormatInt(foo.Allowance(limit.Address(), routerAddress), 10),
+		"\"barRouterAllowance\":" + strconv.FormatInt(bar.Allowance(limit.Address(), routerAddress), 10),
+		"\"fooProtocolFeeAllowance\":" + strconv.FormatInt(foo.Allowance(limit.Address(), protocolFeeAddress), 10),
+		"\"barProtocolFeeAllowance\":" + strconv.FormatInt(bar.Allowance(limit.Address(), protocolFeeAddress), 10),
+		"\"protocolFeeHalted\":" + strconv.FormatBool(protocolHalt.IsHaltedProtocolFee()),
+	}, ",") + "}"
 }
 
 func formatOrder(order *plimit.Order, now int64) string {

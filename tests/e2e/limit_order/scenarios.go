@@ -26,6 +26,8 @@ var scenarioNames = []string{
 	"expired-refund",
 	"minimum-net",
 	"unauthorized",
+	"keeper-races",
+	"shared-custody",
 }
 
 type scenarioHarness struct {
@@ -68,6 +70,10 @@ func runScenario(ctx context.Context, name, remote, state string) (map[string]an
 		report, err = runMinimumNetScenario(h)
 	case "unauthorized":
 		report, err = runUnauthorizedScenario(h)
+	case "keeper-races":
+		report, err = runKeeperRacesScenario(h)
+	case "shared-custody":
+		report, err = runSharedCustodyScenario(h)
 	default:
 		return nil, fmt.Errorf("unknown limit-order scenario %q", name)
 	}
@@ -78,7 +84,7 @@ func runScenario(ctx context.Context, name, remote, state string) (map[string]an
 	report["scenario"] = name
 	report["passed"] = true
 	report["chainId"] = chainID
-	report["accounts"] = map[string]string{"alice": h.accounts.Alice, "keeper": h.accounts.Keeper, "admin": h.admin.Address.String()}
+	report["accounts"] = map[string]string{"alice": h.accounts.Alice, "bob": h.accounts.Bob, "keeper": h.accounts.Keeper, "admin": h.admin.Address.String()}
 	report["transactions"] = h.transactions
 	if err := saveJSON(filepath.Join(state, "report.json"), report); err != nil {
 		return nil, err
@@ -151,7 +157,7 @@ func newScenarioHarness(remote, state string) (*scenarioHarness, error) {
 		remote: remote, state: state, accounts: accounts, info: info,
 		admin: admin, alice: alice, keeper: keeper,
 		addresses: map[string]string{
-			"alice": accounts.Alice, "admin": admin.Address.String(), "keeper": accounts.Keeper,
+			"alice": accounts.Alice, "bob": accounts.Bob, "admin": admin.Address.String(), "keeper": accounts.Keeper,
 			"escrow": info.Escrow, "pool": info.PoolAddress, "router": info.RouterAddress,
 		},
 		transactions: setupTransactions, nextOrderID: 1,
