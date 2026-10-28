@@ -146,6 +146,7 @@ func TestClaimGroupOrdersRejects(cur realm, t *testing.T) {
 func TestClaimGroupOrders(cur realm, t *testing.T) {
 	ensureStack(cur)
 
+	// Each order sells 4 rounds, so it holds the logs 1-3 and 4-4.
 	tests := []struct {
 		name              string
 		executedRounds    int
@@ -164,16 +165,24 @@ func TestClaimGroupOrders(cur realm, t *testing.T) {
 			expectedLogsLeft: []int64{2, 2, 2},
 		},
 		{
-			name:             "first page after a round",
+			name:             "a round into a log pays but releases nothing",
 			executedRounds:   1,
+			maxOrderCount:    2,
+			expectedClaimed:  2,
+			expectedCursor:   2,
+			expectedLogsLeft: []int64{2, 2, 2},
+		},
+		{
+			name:             "first page after a full log",
+			executedRounds:   3,
 			maxOrderCount:    2,
 			expectedClaimed:  2,
 			expectedCursor:   2,
 			expectedLogsLeft: []int64{1, 1, 2},
 		},
 		{
-			name:              "last page after a round",
-			executedRounds:    1,
+			name:              "last page after a full log",
+			executedRounds:    3,
 			startAfterOrderID: 2,
 			maxOrderCount:     2,
 			expectedClaimed:   1,
@@ -182,7 +191,7 @@ func TestClaimGroupOrders(cur realm, t *testing.T) {
 		},
 		{
 			name:              "the batch size caps the page",
-			executedRounds:    1,
+			executedRounds:    3,
 			maxClaimBatchSize: 1,
 			maxOrderCount:     10,
 			expectedClaimed:   1,
@@ -191,7 +200,7 @@ func TestClaimGroupOrders(cur realm, t *testing.T) {
 		},
 		{
 			name:             "finished orders complete and leave the index",
-			executedRounds:   2,
+			executedRounds:   4,
 			maxOrderCount:    10,
 			expectedClaimed:  3,
 			expectedCursor:   0,
@@ -208,7 +217,7 @@ func TestClaimGroupOrders(cur realm, t *testing.T) {
 
 			owners := []address{testAliceAddr, testBobAddr, testAliceAddr}
 			for _, owner := range owners {
-				createFundedOrder(cur, d, owner, 1000, 2)
+				createFundedOrder(cur, d, owner, 1000, 4)
 			}
 
 			for i := 0; i < tt.executedRounds; i++ {

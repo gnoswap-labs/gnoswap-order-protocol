@@ -81,10 +81,11 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	expected, _ := strconv.ParseInt(field(quote, "expectedAmountOut"), 10, 64)
+	expectedOrderOut, _ := strconv.ParseInt(field(quote, "expectedOrderAmountOut"), 10, 64)
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
 	// Only the deep pool quoted this output (the shallow pool quotes less).
-	eq(expected, out1)
+	eq(expectedOrderOut, out1) // the router output less the default protocol fee
 
 	println("[SCENARIO] done")
 }
@@ -164,6 +165,6 @@ func ok(cond bool, msg string) {
 
 // Output:
 // [SCENARIO] 1. The quote ranks pools by output, not by fee tier
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","protocolFeeRate":"0","expectedProtocolFeeAmount":"0","expectedOrderAmountOut":"9951","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"9951"}]}
+// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","protocolFeeRate":"15","expectedProtocolFeeAmount":"14","expectedOrderAmountOut":"9937","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"9951"}]}
 // [SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output
 // [SCENARIO] done

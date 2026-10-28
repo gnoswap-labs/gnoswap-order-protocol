@@ -76,8 +76,8 @@ func main(cur realm) {
 	eq(int64(0), group.NextExecutionTimestamp()%minute) // rounds run on minute boundaries
 	eq(int64(1000), group.OrderAmount())
 	eq(int64(1), group.ActiveOrderCount())
-	// The order allocated the logs of its three rounds.
-	eq(int64(3), logCount(orderID))
+	// One log covers the order's three rounds.
+	eq(int64(1), logCount(orderID))
 
 	println("[SCENARIO] 2. Keeper executes round 1 at the group's first slot")
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
@@ -90,8 +90,8 @@ func main(cur realm) {
 	ok(out1 > 0, "round 1 must produce output")
 	eq(int64(2_000), foo.BalanceOf(dca.Address()))
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
-	// Executing releases nothing; the round's log waits for a claim.
-	eq(int64(3), logCount(orderID))
+	// Executing releases nothing; the log waits for a claim.
+	eq(int64(1), logCount(orderID))
 
 	println("[SCENARIO] 3. Executing again before the interval reverts")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
@@ -108,13 +108,13 @@ func main(cur realm) {
 	eq(claimed1, bar.BalanceOf(aliceAddr))
 	eq(int64(0), bar.BalanceOf(keeperAddr))
 	eq(int64(0), dca.GetClaimableAmount(orderID))
-	// The claim released the order's log of round 1.
-	eq(int64(2), logCount(orderID))
+	// Rounds 2 and 3 have not run, so the claim keeps the log of rounds 1-3.
+	eq(int64(1), logCount(orderID))
 	logs, err := dca.GetExecutionLogs(orderID, 10)
-	ok(err == nil && len(logs) == 2, "rounds 2 and 3 must keep their logs")
-	eq(uint64(2), logs[0].Round())
+	ok(err == nil && len(logs) == 1, "the log of rounds 1-3 must remain")
+	eq(uint64(1), logs[0].FirstRound())
+	eq(uint64(3), logs[0].LastRound())
 	eq(int64(1000), logs[0].AmountIn())
-	eq(uint64(3), logs[1].Round())
 
 	println("[SCENARIO] 5. Rounds 2 and 3 run on schedule")
 	testing.SkipHeights(minute / 5)
@@ -139,7 +139,7 @@ func main(cur realm) {
 	println("[SCENARIO] 7. Final claim completes the order and deletes it")
 
 	order := mustOrder(dca.GetOrder(orderID))
-	eq(int64(2), logCount(orderID))
+	eq(int64(1), logCount(orderID))
 	println("[INFO] order:", order.ID(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
 
 	claimable2 := dca.GetClaimableAmount(orderID)
@@ -313,7 +313,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
 // [SCENARIO] 6. A group without active order amount cannot execute
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: 1 996 339261519820175648072984483609472906821
+// [INFO] order: 1 995 338921237453254709609521109002041138610
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one
 // [SCENARIO] done

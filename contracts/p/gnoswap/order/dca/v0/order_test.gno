@@ -110,7 +110,8 @@ func TestNewOrderRounds(t *testing.T) {
 			uassert.Equal(t, tt.expectedStartRound, order.StartRound())
 			uassert.Equal(t, tt.expectedEndRound, order.EndRound())
 			uassert.Equal(t, tt.executionCount, order.ExecutionCount())
-			uassert.Equal(t, tt.executionCount, order.ExecutionLogCount())
+			// One log covers up to ExecutionLogRoundCount rounds.
+			uassert.Equal(t, (tt.executionCount+2)/3, order.ExecutionLogCount())
 		})
 	}
 }
@@ -230,7 +231,7 @@ func TestOrderClone(t *testing.T) {
 
 			uassert.Equal(t, "42", order.DebtX128().ToString())
 			uassert.Equal(t, "0", order.ClaimedAmount().ToString())
-			uassert.Equal(t, int64(3), order.ExecutionLogCount())
+			uassert.Equal(t, int64(1), order.ExecutionLogCount())
 		})
 	}
 }
@@ -255,7 +256,7 @@ func TestOrderCloneCopiesFields(t *testing.T) {
 		{name: "end round", actual: clone.EndRound(), expected: uint64(8)},
 		{name: "debt", actual: clone.DebtX128().ToString(), expected: "42"},
 		{name: "claimed amount", actual: clone.ClaimedAmount().ToString(), expected: "5"},
-		{name: "unreleased logs", actual: clone.ExecutionLogCount(), expected: int64(2)},
+		{name: "unreleased logs", actual: clone.ExecutionLogCount(), expected: int64(1)},
 		{name: "created timestamp", actual: clone.CreatedTimestamp(), expected: int64(1_234)},
 		{name: "created height", actual: clone.CreatedHeight(), expected: int64(10)},
 	}

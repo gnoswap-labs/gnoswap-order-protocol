@@ -306,6 +306,7 @@ func TestExecuteGroupProtocolFee(cur realm, t *testing.T) {
 		expectPending   bool
 	}{
 		{name: "no fee", protocolFeeRate: 0},
+		{name: "default fee", protocolFeeRate: defaultProtocolFeeRate},
 		{name: "fee forwarded", protocolFeeRate: 100},
 		{name: "maximum fee", protocolFeeRate: pdca.MaxProtocolFeeRate},
 		{name: "fee held while halted", protocolFeeRate: 100, halted: true, expectPending: true},
@@ -321,7 +322,7 @@ func TestExecuteGroupProtocolFee(cur realm, t *testing.T) {
 			quote := d.GetExecutionQuote(testGroupID)
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
 			protocolFeeAmount := quoteInt(quote, "expectedProtocolFeeAmount")
-			uassert.Equal(t, swapAmountOut*tt.protocolFeeRate/pdca.MaxProtocolFeeRate, protocolFeeAmount)
+			uassert.Equal(t, swapAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, protocolFeeAmount)
 
 			setHalted(cur, tt.halted)
 			defer setHalted(cur, false)

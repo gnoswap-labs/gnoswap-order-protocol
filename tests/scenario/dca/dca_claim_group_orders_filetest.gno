@@ -1,8 +1,8 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - keeper claims: ClaimGroupOrders pays owners without Claim,
-// in pages bounded by maxOrderCount, and releases the execution logs of
-// executed rounds. Orders added or cancelled between pages are neither
+// in pages bounded by maxOrderCount, and releases the execution logs whose
+// rounds all executed. Orders added or cancelled between pages are neither
 // skipped nor paid twice, and finished orders leave the group index.
 
 package main
@@ -82,9 +82,10 @@ func main(cur realm) {
 
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
-	println("[SCENARIO] 1. Page 1 claims the first two orders and releases their logs of round 1")
-	eq(int64(2), logCount(id1))
-	eq(int64(2), logCount(id2))
+	println("[SCENARIO] 1. Page 1 pays the first two orders; their logs wait for round 2")
+	// A 2-round order holds a single log of rounds 1-2.
+	eq(int64(1), logCount(id1))
+	eq(int64(1), logCount(id2))
 	expectOwed(id1, owners)
 	expectOwed(id2, owners)
 
@@ -93,9 +94,9 @@ func main(cur realm) {
 	eq(id2, cursor)
 	eq(int64(0), dca.GetClaimableAmount(id1))
 	eq(int64(0), dca.GetClaimableAmount(id2))
-	eq(int64(1), logCount(id1))
+	eq(int64(1), logCount(id1)) // round 2 has not run
 	eq(int64(1), logCount(id2))
-	eq(int64(2), logCount(id4)) // not on the page yet
+	eq(int64(1), logCount(id4)) // not on the page yet
 
 	println("[SCENARIO] 2. Between pages: carol cancels, dave joins")
 	testing.SetRealm(carolRealm)
@@ -123,7 +124,7 @@ func main(cur realm) {
 	eq(0, claimedOrderCount)
 	eq(uint64(0), cursor)
 	assertBalances()
-	eq(int64(2), logCount(id6)) // rounds 2 and 3, neither executed
+	eq(int64(1), logCount(id6)) // rounds 2 and 3, neither executed
 
 	println("[SCENARIO] 5. Claimed orders have nothing left to claim or release")
 	testing.SetRealm(aliceRealm)
@@ -162,7 +163,7 @@ func main(cur realm) {
 	}
 
 	ok(orderExists(id6), "dave's order is still running")
-	eq(int64(1), logCount(id6)) // round 2 log released, round 3 left
+	eq(int64(1), logCount(id6)) // its log of rounds 2-3 waits for round 3
 	eq("6", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 7. Paid output never exceeds what the rounds received")
@@ -320,12 +321,12 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
-// [SCENARIO] 1. Page 1 claims the first two orders and releases their logs of round 1
+// [SCENARIO] 1. Page 1 pays the first two orders; their logs wait for round 2
 // [SCENARIO] 2. Between pages: carol cancels, dave joins
 // [SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating
 // [SCENARIO] 4. Dave joined after round 1, so the last page pays and releases nothing
 // [SCENARIO] 5. Claimed orders have nothing left to claim or release
 // [SCENARIO] 6. Finished orders are completed and leave the index
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
-// [INFO] rounds out: 5687 6182 paid: 11864 left in escrow: 5
+// [INFO] rounds out: 5679 6173 paid: 11847 left in escrow: 5
 // [SCENARIO] done

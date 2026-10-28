@@ -77,8 +77,8 @@ func TestCreateOrderNewGroup(cur realm, t *testing.T) {
 		{name: "owner", actual: order.Owner(), expected: testAliceAddr},
 		{name: "joins at round 0", actual: order.StartRound(), expected: uint64(0)},
 		{name: "ends after its rounds", actual: order.EndRound(), expected: uint64(3)},
-		{name: "one log per round", actual: order.ExecutionLogCount(), expected: int64(3)},
-		{name: "logs stored", actual: d.store.GetExecutionLogs().Size(), expected: 3},
+		{name: "one log covers the three rounds", actual: order.ExecutionLogCount(), expected: int64(1)},
+		{name: "logs stored", actual: d.store.GetExecutionLogs().Size(), expected: 1},
 		{name: "group order amount", actual: group.OrderAmount(), expected: int64(1000)},
 		{name: "active order count", actual: group.ActiveOrderCount(), expected: int64(1)},
 		{name: "first round waits for the slot", actual: group.NextExecutionTimestamp() >= now, expected: true},
@@ -353,7 +353,8 @@ func TestCancelOrderKeepsOtherOrders(cur realm, t *testing.T) {
 	uassert.Equal(t, int64(1), group.ActiveOrderCount())
 	uassert.Equal(t, int64(500), group.GetRoundMark(2).OrderAmount())
 	uassert.Equal(t, int64(1), group.GetRoundMark(2).OrderCount())
-	uassert.Equal(t, int64(2), mustOrder(d, bobID).ExecutionLogCount())
+	uassert.Equal(t, int64(1), mustOrder(d, bobID).ExecutionLogCount())
+	uassert.Equal(t, 1, d.store.GetExecutionLogs().Size()) // only bob's log is left
 	uassert.Equal(t, 1, d.store.GetScheduledGroups().Size())
 }
 
@@ -472,16 +473,18 @@ func TestClaim(cur realm, t *testing.T) {
 		expectDeleted    bool
 		expectedLogsLeft int64
 	}{
-		{name: "nothing executed pays nothing", executedRounds: 0, caller: testAliceAddr, expectPaid: false, expectedLogsLeft: 3},
-		{name: "owner claims one round", executedRounds: 1, caller: testAliceAddr, expectPaid: true, expectedLogsLeft: 2},
-		{name: "keeper delivers to the owner", executedRounds: 2, caller: testKeeperAddr, expectPaid: true, expectedLogsLeft: 1},
-		{name: "last round completes the order", executedRounds: 3, caller: testKeeperAddr, expectPaid: true, expectDeleted: true},
+		// A 4-round order holds the logs 1-3 and 4-4.
+		{name: "nothing executed pays nothing", executedRounds: 0, caller: testAliceAddr, expectPaid: false, expectedLogsLeft: 2},
+		{name: "a round into a log keeps it", executedRounds: 1, caller: testAliceAddr, expectPaid: true, expectedLogsLeft: 2},
+		{name: "keeper delivers before the log is done", executedRounds: 2, caller: testKeeperAddr, expectPaid: true, expectedLogsLeft: 2},
+		{name: "a finished log is released", executedRounds: 3, caller: testKeeperAddr, expectPaid: true, expectedLogsLeft: 1},
+		{name: "last round completes the order", executedRounds: 4, caller: testKeeperAddr, expectPaid: true, expectDeleted: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 3)
+			orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 4)
 
 			for i := 0; i < tt.executedRounds; i++ {
 				executeDue(cur, d, testGroupID)
@@ -523,10 +526,13 @@ func TestClaim(cur realm, t *testing.T) {
 func TestClaimReleasesLogsWithoutPayout(cur realm, t *testing.T) {
 	ensureStack(cur)
 	d := newTestDCAOrder(cur)
-	orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 3)
-	executeDue(cur, d, testGroupID)
 
-	// As if the round paid out already: nothing to pay, one log to release.
+	orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 4)
+	for i := 0; i < 3; i++ {
+		executeDue(cur, d, testGroupID)
+	}
+
+	// As if rounds 1-3 paid out already: nothing to pay, their log to release.
 	order := mustOrder(d, orderID)
 	order.SetDebtX128(mustGroup(d, testGroupID).AccumulatedOutputPerAmountX128())
 
@@ -535,7 +541,7 @@ func TestClaimReleasesLogsWithoutPayout(cur realm, t *testing.T) {
 	callAs(cur, testKeeperAddr, func(_ int, rlm realm) { claimed = d.Claim(0, rlm, orderID) })
 
 	uassert.Equal(t, int64(0), claimed)
-	uassert.Equal(t, int64(2), order.ExecutionLogCount())
+	uassert.Equal(t, int64(1), order.ExecutionLogCount())
 	uassert.Equal(t, "0", order.ClaimedAmount().ToString())
 }
 
@@ -610,8 +616,11 @@ func TestReleaseExecutionLogs(cur realm, t *testing.T) {
 		expectedCount int64
 		expectedLeft  int64
 	}{
+		// A 7-round order holds the logs 1-3, 4-6, and 7-7.
 		{name: "no executed round", groupRound: 0, expectedCount: 0, expectedLeft: 3},
-		{name: "executed rounds", groupRound: 2, expectedCount: 2, expectedLeft: 1},
+		{name: "a log with a round still to run stays", groupRound: 2, expectedCount: 0, expectedLeft: 3},
+		{name: "a finished log", groupRound: 3, expectedCount: 1, expectedLeft: 2},
+		{name: "two finished logs", groupRound: 6, expectedCount: 2, expectedLeft: 1},
 		{name: "rounds past the order are capped", groupRound: 10, expectedCount: 3, expectedLeft: 0},
 		{name: "finalized releases every log", groupRound: 1, isFinalized: true, expectedCount: 3, expectedLeft: 0},
 	}
@@ -620,7 +629,7 @@ func TestReleaseExecutionLogs(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 			group := newTestGroup()
-			order := newTestOrder(group, 100, 3)
+			order := newTestOrder(group, 100, 7)
 			pdca.AllocateExecutionLogs(d.store.GetExecutionLogs(), order)
 			group.SetRound(tt.groupRound)
 

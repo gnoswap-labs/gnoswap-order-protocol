@@ -98,13 +98,15 @@ func main(cur realm) {
 	eq(int64(0), dca.GetClaimableAmount(carolID))
 	// Claiming nothing pays nothing and leaves the order unchanged;
 	// none of Bob's rounds ran, so no log is released either.
-	eq(int64(2), logCount(bobID))
+	// Bob's 2 rounds and Carol's first 3 rounds each share one log.
+	eq(int64(1), logCount(bobID))
 	bobDebt := mustOrder(dca.GetOrder(bobID)).DebtX128().ToString()
 	eq(int64(0), dca.Claim(cross(cur), bobID))
 	eq(bobDebt, mustOrder(dca.GetOrder(bobID)).DebtX128().ToString())
-	eq(int64(2), logCount(bobID))
-	// Alice's round 1 log stays until someone claims her order.
-	eq(int64(3), logCount(aliceID))
+	eq(int64(1), logCount(bobID))
+	eq(int64(2), logCount(carolID))
+	// Alice's log covers rounds 1-3, so it stays until round 3 runs.
+	eq(int64(1), logCount(aliceID))
 
 	println("[SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3")
 	testing.SetRealm(keeperRealm)
@@ -354,7 +356,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3
 // [SCENARIO] 4. Late keeper: one round per call, fixed cadence keeps
 // [SCENARIO] 5. Claims match the per-round pro-rata split exactly
-// [INFO] rounds out: 997 4489 4488 498 498 paid: 10968
+// [INFO] rounds out: 996 4483 4482 498 498 paid: 10956
 // [SCENARIO] 6. Executable group IDs page with a cursor, oldest due first
 // [SCENARIO] 7. Idle group restarts at its next slot for a new order
 // [SCENARIO] done

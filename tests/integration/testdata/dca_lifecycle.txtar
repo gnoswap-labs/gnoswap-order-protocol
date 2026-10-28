@@ -119,16 +119,15 @@ stdout '"type":"DCAGroupExecuted"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(2000 int64\)'
 
-## A keeper claims the group's orders; output goes to the owner without Claim,
-## and releasing the executed round's log refunds its storage to the keeper
+## A keeper claims the group's orders; output goes to the owner without Claim.
+## One log covers the order's three rounds, so nothing is released after round 1
+## (dca_claim_group_orders_refund.txtar checks the refund of released logs)
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1 int\)'
 stdout '\(0 uint64\)'
 stdout '"type":"DCAOrderClaimed"'
 stdout '"type":"DCAGroupOrdersClaimed"'
-stdout '"key":"releasedExecutionLogCount","value":"1"'
-stdout 'STORAGE DELTA:  -[0-9]+ bytes'
-stdout 'STORAGE REFUND: [0-9]+ugnot'
+stdout '"key":"releasedExecutionLogCount","value":"0"'
 
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
 stdout '\(99[0-9] int64\)'

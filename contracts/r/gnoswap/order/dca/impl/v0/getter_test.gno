@@ -340,20 +340,21 @@ func TestGetExecutableGroupsMissingGroup(cur realm, t *testing.T) {
 }
 
 func TestGetExecutionLogs(cur realm, t *testing.T) {
+	// An order of 7 rounds has the logs 1-3, 4-6, and 7-7.
 	tests := []struct {
 		name           string
 		count          int
-		expectedRounds []uint64
+		expectedRounds [][2]uint64
 	}{
-		{name: "all logs", count: 10, expectedRounds: []uint64{1, 2, 3}},
-		{name: "first page", count: 2, expectedRounds: []uint64{1, 2}},
-		{name: "zero count", count: 0, expectedRounds: []uint64{}},
+		{name: "all logs", count: 10, expectedRounds: [][2]uint64{{1, 3}, {4, 6}, {7, 7}}},
+		{name: "first page", count: 2, expectedRounds: [][2]uint64{{1, 3}, {4, 6}}},
+		{name: "zero count", count: 0, expectedRounds: [][2]uint64{}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			order := newTestOrder(newTestGroup(), 100, 3)
+			order := newTestOrder(newTestGroup(), 100, 7)
 			d.store.GetOrders().Set(pdca.OrderKey(order.ID()), order)
 			pdca.AllocateExecutionLogs(d.store.GetExecutionLogs(), order)
 
@@ -361,8 +362,9 @@ func TestGetExecutionLogs(cur realm, t *testing.T) {
 			uassert.NoError(t, err)
 			uassert.Equal(t, len(tt.expectedRounds), len(logs))
 
-			for i, round := range tt.expectedRounds {
-				uassert.Equal(t, round, logs[i].Round())
+			for i, rounds := range tt.expectedRounds {
+				uassert.Equal(t, rounds[0], logs[i].FirstRound())
+				uassert.Equal(t, rounds[1], logs[i].LastRound())
 				uassert.Equal(t, int64(100), logs[i].AmountIn())
 			}
 		})
@@ -466,7 +468,7 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			expectedFee := quoteInt(quote, "expectedProtocolFeeAmount")
 
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*tt.protocolFeeRate/pdca.MaxProtocolFeeRate, expectedFee)
+			uassert.Equal(t, expectedAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, expectedFee)
 			uassert.Equal(t, expectedAmountOut-expectedFee, quoteInt(quote, "expectedOrderAmountOut"))
 			uassert.Equal(t, utils.FormatInt(tt.protocolFeeRate), quoteField(quote, "protocolFeeRate"))
 		})

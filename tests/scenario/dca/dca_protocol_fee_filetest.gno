@@ -68,11 +68,16 @@ func main(cur realm) {
 	setupPoolAndLiquidity(cur)
 
 	println("[SCENARIO] 1. Only admin or governance sets a valid protocol fee rate")
+	// The fee follows the router's swap fee: 15 bps by default, at most 10%.
+	eq(int64(15), mustConfig(dca.GetConfig()).ProtocolFeeRate())
+	eq(int64(1_000), pdca.MaxProtocolFeeRate)
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "unauthorized", func() { dca.SetProtocolFeeRate(cross(cur), protocolFeeRate) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), pdca.MaxProtocolFeeRate+1) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), 1_001) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), -1) })
+	dca.SetProtocolFeeRate(cross(cur), pdca.MaxProtocolFeeRate)
+	eq(pdca.MaxProtocolFeeRate, mustConfig(dca.GetConfig()).ProtocolFeeRate())
 	dca.SetProtocolFeeRate(cross(cur), protocolFeeRate)
 	eq(protocolFeeRate, mustConfig(dca.GetConfig()).ProtocolFeeRate())
 
@@ -92,7 +97,7 @@ func main(cur realm) {
 	// The quote and the round run in the same block, so they match exactly.
 	swapOut1 := parseInt(field(quote, "expectedAmountOut"))
 	fee1 := parseInt(field(quote, "expectedProtocolFeeAmount"))
-	eq(swapOut1*protocolFeeRate/pdca.MaxProtocolFeeRate, fee1)
+	eq(swapOut1*protocolFeeRate/pdca.BasisPointDenominator, fee1)
 	eq(swapOut1-fee1, parseInt(field(quote, "expectedOrderAmountOut")))
 
 	testing.SetRealm(keeperRealm)
