@@ -1,0 +1,104 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+)
+
+// orderTerms names the on-chain amounts, tolerance and expiry at each scenario's declaration.
+type orderTerms struct {
+	tokenIn      string
+	tokenOut     string
+	makingAmount int64
+	takingAmount int64
+	slippageBps  int64
+	expiresAt    int64
+}
+
+func (h *scenarioHarness) balances() (map[string]Balances, error) {
+	balances := make(map[string]Balances, len(h.addresses))
+	for name, address := range h.addresses {
+		if _, exists := balances[name]; exists {
+			continue
+		}
+		var value Balances
+		if err := h.admin.Query("balances/"+address, &value); err != nil {
+			return nil, fmt.Errorf("query %s token balances: %w", name, err)
+		}
+		balances[name] = value
+	}
+	return balances, nil
+}
+
+func (h *scenarioHarness) createOrder(owner *Chain, terms orderTerms) (Order, TxResult, error) {
+	tx, err := owner.Call(orderPath, "CreateOrder", terms.tokenIn, terms.tokenOut,
+		strconv.FormatInt(terms.makingAmount, 10), strconv.FormatInt(terms.takingAmount, 10),
+		strconv.FormatInt(terms.slippageBps, 10), strconv.FormatInt(terms.expiresAt, 10))
+	if err != nil {
+		return Order{}, tx, fmt.Errorf("create order: %w", err)
+	}
+	if err := validReceipt(tx); err != nil {
+		return Order{}, tx, err
+	}
+	if !tx.hasEvent("LimitOrderCreated",
+		eventAttribute{Key: "executionFeeRate", Value: strconv.FormatInt(h.info.ExecutionFeeRate, 10)}) {
+		return Order{}, tx, errors.New("order creation receipt lacks LimitOrderCreated")
+	}
+	id := h.nextOrderID
+	h.nextOrderID++
+	order, err := h.admin.QueryOrder(id)
+	if err != nil {
+		return Order{}, tx, fmt.Errorf("query created pending order %d: %w", id, err)
+	}
+	if order == nil || order.ID != id || order.Owner != owner.Address.String() || order.TokenIn != terms.tokenIn || order.TokenOut != terms.tokenOut ||
+		order.MakingAmount != terms.makingAmount || order.TakingAmount != terms.takingAmount || order.SlippageBps != terms.slippageBps ||
+		order.ExecutionFeeRate != h.info.ExecutionFeeRate || order.Status != "OPEN" || order.RemainingInput != terms.makingAmount {
+		return Order{}, tx, fmt.Errorf("created order %d does not match the submitted API terms: %+v", id, order)
+	}
+	h.transactions = append(h.transactions, tx)
+	return *order, tx, nil
+}
+
+func (h *scenarioHarness) quote(order Order, amount int64) (Quote, int64, error) {
+	quote, err := h.admin.QueryQuote(order.ID, amount)
+	if err != nil {
+		return Quote{}, 0, fmt.Errorf("query order %d router quote: %w", order.ID, err)
+	}
+	if quote.Error != "" || quote.AmountIn != amount || quote.RouteArr == "" || quote.QuoteArr == "" {
+		return quote, 0, fmt.Errorf("invalid executable route quote for order %d: %+v", order.ID, quote)
+	}
+	executionFee, _, err := keeperExpectedExecutionFee(order, quote.RouterNetOutput)
+	if err != nil {
+		return Quote{}, 0, err
+	}
+	if quote.RouterNetOutput < executionFee {
+		return Quote{}, 0, fmt.Errorf("quote output %d is below execution fee %d", quote.RouterNetOutput, executionFee)
+	}
+	return quote, quote.RouterNetOutput - executionFee, nil
+}
+
+func (h *scenarioHarness) keeperPass(maxInput uint64) ([]Fill, error) {
+	fills, err := runKeeperOnce(h.keeper, maxInput)
+	if err != nil {
+		return fills, err
+	}
+	for _, fill := range fills {
+		h.transactions = append(h.transactions, fill.Receipt)
+	}
+	return fills, nil
+}
+
+func (h *scenarioHarness) pendingOrders() ([]Order, error) {
+	return allKeeperOrders(h.admin)
+}
+
+func mustBalancesAfterCreate(before map[string]Balances, h *scenarioHarness, order Order) map[string]Balances {
+	balances := make(map[string]Balances, len(before))
+	for key, value := range before {
+		balances[key] = value
+	}
+	balances["alice"] = Balances{Foo: before["alice"].Foo - order.MakingAmount, Bar: before["alice"].Bar}
+	balances["escrow"] = Balances{Foo: before["escrow"].Foo + order.MakingAmount, Bar: before["escrow"].Bar}
+	return balances
+}
