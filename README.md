@@ -261,7 +261,7 @@ Every test target runs `make setup` first, so edits are picked up without extra 
 | `make test-pkg PKG=gno.land/r/gnoswap/dca_order/impl/v0 RUN=TestSetOrderLimits` | one package, optional test filter                            |
 | `make test-scenario`                                                            | filetests in `tests/scenario/dca_order` (`RUN=<file regex>`) |
 | `make update-scenario`                                                          | rewrite filetest golden output (review the diff)             |
-| `make test-integration`                                                         | all txtar tests                                              |
+| `make test-integration`                                                         | all txtar tests, in parallel                                 |
 | `make test-integration TEST=dca_order_lifecycle`                                | one txtar test                                               |
 | `make list-integration`                                                         | txtar test names                                             |
 | `make test` / `make test-all`                                                   | unit + scenario / everything                                 |
@@ -350,6 +350,22 @@ the printed scenario.
 GnoSwap stack and the DCA packages loaded at genesis, then drive it with real
 `gnokey` transactions. Files are linked into
 `tmp/gno/gno.land/pkg/integration/testdata` as `dca_order_<name>.txtar`.
+
+`make test-integration` runs every selected txtar in a single `go test`
+invocation. The gno testscript harness starts one node per txtar and runs them in
+parallel, so the total time is about that of the slowest txtar rather than the
+sum. Node block time follows the wall clock, so a txtar that waits for an
+execution slot (`exec sleep 61`) takes at least that long. Environment overrides
+of `misc/integration/run.sh`:
+
+| Variable     | Effect                                                              |
+| ------------ | ------------------------------------------------------------------- |
+| `PARALLEL=N` | run at most N txtars at once (`go test -parallel`, default GOMAXPROCS) |
+| `SEQ=1`      | run them one after another (`SEQ_TS`)                               |
+| `UPDATE=1`   | rewrite expected output in the txtar files (`UPDATE_SCRIPTS`)       |
+
+The runner prints a per-test summary and fails if any selected test fails or
+does not run.
 
 In the harness `test1` (`g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5`) is the GnoSwap
 admin and the owner of the `foo`/`bar` test tokens. The DCA escrow address is

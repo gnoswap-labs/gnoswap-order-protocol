@@ -90,7 +90,7 @@ update-scenario: check-env setup ## Rewrite scenario filetest golden output (rev
 	@$(foreach p,$(SCENARIO_PKGS),$(LOGRUN) update-scenario $(GNO_TEST) --update-golden-tests ./$(p) &&) true
 
 .PHONY: test-integration
-test-integration: check-env setup ## Run txtar integration tests with full node logs (TEST=<name> for one)
+test-integration: check-env setup ## Run txtar integration tests in parallel with full node logs (TEST=<name> for one, PARALLEL=N, SEQ=1)
 	@$(LOGRUN) integration bash misc/integration/run.sh $(TEST)
 
 .PHONY: list-integration
