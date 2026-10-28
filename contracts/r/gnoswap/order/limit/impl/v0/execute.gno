@@ -72,7 +72,7 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddress, amountIn)
 	actualInputString, routerOutputString := router.ExactInSwapRoute(
 		cross(rlm), order.TokenIn(), order.TokenOut(), strconv.FormatInt(amountIn, 10),
-		routeArr, quoteArr, strconv.FormatInt(minOutput, 10), now+300, "",
+		routeArr, quoteArr, strconv.FormatInt(minOutput, 10), now, "",
 	)
 	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddress, 0)
 
