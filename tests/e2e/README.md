@@ -54,7 +54,7 @@ rollback, cancellation rollback, fee snapshots, pending fees, Keeper/halt
 boundaries and implementation upgrades. These execute real node transactions;
 filetest `revive` is not used as evidence of transaction rollback.
 
-`limit_native_refund_transfer_failure` first commits a partial fill, then uses
+`limit_refund_transfer_failure` first commits a partial fill, then uses
 the real token issuer's `Burn` to leave escrow one unit short. The canonical
 token rejects the refund transfer; order state, both indexes, balances and
 allowances must match the post-burn snapshot. Restoring that unit with real
@@ -73,7 +73,7 @@ Select a live scenario or an integration fixture:
 
 ```sh
 make test-e2e SCENARIO=minimum-net
-make test-e2e SCENARIO=full-fill TEST=order_limit_native_wallet_creation
+make test-e2e SCENARIO=full-fill TEST=order_limit_wallet_creation
 ```
 
 `SCENARIO` narrows only the live suite. `TEST` narrows only the txtar fixtures;
