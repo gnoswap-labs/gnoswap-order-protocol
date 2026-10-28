@@ -48,7 +48,8 @@ type Order struct {
 }
 
 // NewOrder creates an order with executionFeeRate snapshotted for its lifetime.
-// Token and deadline policy are validated by the implementation.
+// Domain terms, including a positive expiry, are validated here;
+// token registration and configured duration bounds belong to the implementation.
 func NewOrder(
 	id uint64,
 	owner address,
@@ -77,7 +78,7 @@ func NewOrder(
 		return nil, ErrInvalidExecutionFeeRate
 	}
 
-	if expiresAt < 0 {
+	if expiresAt <= 0 {
 		return nil, ErrInvalidExpiresAt
 	}
 
@@ -137,7 +138,7 @@ func (o *Order) RemainingInput() int64 {
 
 // IsExpired reports whether the deadline has been reached at now.
 func (o *Order) IsExpired(now int64) bool {
-	return o.expiresAt != 0 && now >= o.expiresAt
+	return now >= o.expiresAt
 }
 
 // IsActive reports whether unfilled input can accept a fill at now.

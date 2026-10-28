@@ -2,7 +2,8 @@ package limit
 
 // CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 // Each fill supplies its own routing plan.
-// slippageBps=0 enforces the making/taking ratio or better; expiresAt=0 means no expiry.
+// slippageBps=0 enforces the making/taking ratio or better.
+// expiresAt must be positive and within the configured duration bounds.
 // The execution fee rate is snapshotted into each new order.
 // The caller must first approve Address() for makingAmount.
 func CreateOrder(

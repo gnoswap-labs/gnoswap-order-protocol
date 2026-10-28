@@ -12,7 +12,7 @@ const (
 	errInvalidMakingAmount     = "[GNOSWAP-ORDER-LIMIT-004] invalid making amount (must be > 0)"
 	errInvalidTakingAmount     = "[GNOSWAP-ORDER-LIMIT-005] invalid taking amount (must be > 0)"
 	errInvalidSlippage         = "[GNOSWAP-ORDER-LIMIT-006] invalid slippage (max 1000 bps)"
-	errInvalidExpiresAt        = "[GNOSWAP-ORDER-LIMIT-007] invalid expiresAt (must be >= 0)"
+	errInvalidExpiresAt        = "[GNOSWAP-ORDER-LIMIT-007] invalid expiresAt (must be > 0)"
 	errDeadlineTooShort        = "[GNOSWAP-ORDER-LIMIT-008] deadline too short"
 	errDeadlineTooLong         = "[GNOSWAP-ORDER-LIMIT-009] deadline too long"
 	errOrderNotFound           = "[GNOSWAP-ORDER-LIMIT-010] order not found"

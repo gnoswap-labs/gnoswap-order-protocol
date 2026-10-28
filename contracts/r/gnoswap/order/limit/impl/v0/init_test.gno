@@ -48,7 +48,7 @@ func createTestOrder(cur realm, implementation plimit.ILimitOrder, tokenIn, toke
 
 func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 	orderStore := newInitializedLimitOrderStore(cur)
-	order, err := plimit.NewOrder(7, address("g1owner"), initTestTokenPath, "gno.land/r/onbloc/bar.BAR", 20, 3, 0, 0, 100, 0)
+	order, err := plimit.NewOrder(7, address("g1owner"), initTestTokenPath, "gno.land/r/onbloc/bar.BAR", 20, 3, 0, 0, 100, 200)
 	urequire.NoError(t, err)
 
 	orderStore.GetOrders().Set(plimit.OrderKey(7), order)

@@ -2,6 +2,7 @@ package impl
 
 import (
 	"testing"
+	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	testutils "gno.land/p/nt/testutils/v0"
@@ -31,7 +32,7 @@ func TestCleanupExpiredOrdersCursorOrderingAndBatchBounds(cur realm, t *testing.
 
 			owner := testutils.TestAddress("limit-cleanup-owner")
 			for _, id := range []uint64{10, 2, 7} {
-				order, err := plimit.NewOrder(id, owner, "in", "out", 20, 1, 0, 0, 100, 0)
+				order, err := plimit.NewOrder(id, owner, "in", "out", 20, 1, 0, 0, 100, time.Now().Unix()+3600)
 				if err != nil {
 					t.Fatalf("NewOrder(%d) error = %v", id, err)
 				}

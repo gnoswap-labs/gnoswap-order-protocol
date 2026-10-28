@@ -2,6 +2,7 @@ package impl
 
 import (
 	"testing"
+	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	testutils "gno.land/p/nt/testutils/v0"
@@ -32,7 +33,7 @@ func TestCreateOrderRejectsInvalidTokenTermsWithoutChangingStore(cur realm, t *t
 			testing.SetRealm(testing.NewUserRealm(owner))
 
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				createTestOrder(cross(cur), implementation, tt.tokenIn, tt.tokenOut, 10, 5, 0, 0)
+				createTestOrder(cross(cur), implementation, tt.tokenIn, tt.tokenOut, 10, 5, 0, time.Now().Unix()+3600)
 			})
 
 			if orderStore.GetNextOrderID() != 1 || orderStore.GetOrders().Get(plimit.OrderKey(1)) != nil || orderStore.GetOrdersByOwner().Get(plimit.OwnerOrderKey(owner, 1)) != nil {

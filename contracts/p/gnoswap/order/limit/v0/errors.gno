@@ -14,8 +14,8 @@ var (
 	// ErrInvalidSlippage is returned when slippageBps is not in [0, MaxSlippageBps].
 	ErrInvalidSlippage = errors.New("invalid slippage (max 1000 bps)")
 
-	// ErrInvalidExpiresAt is returned when expiresAt is negative.
-	ErrInvalidExpiresAt = errors.New("invalid expiresAt (must be >= 0)")
+	// ErrInvalidExpiresAt is returned when expiresAt is not positive.
+	ErrInvalidExpiresAt = errors.New("invalid expiresAt (must be > 0)")
 
 	// ErrOrderNotActive is returned when no input remains to fill.
 	ErrOrderNotActive = errors.New("order is not active")

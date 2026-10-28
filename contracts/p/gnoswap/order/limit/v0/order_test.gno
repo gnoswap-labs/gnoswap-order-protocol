@@ -49,12 +49,14 @@ func TestNewOrderAcceptsMaximumExecutionFeeRate(t *testing.T) {
 	}
 }
 
-func TestNewOrderRejectsNegativeExpiry(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", 1, 1, 0, 0, 100, -1)
-	assertModelError(t, err, ErrInvalidExpiresAt)
+func TestNewOrderRejectsNonpositiveExpiry(t *testing.T) {
+	for _, expiresAt := range []int64{-1, 0} {
+		order, err := NewOrder(1, address("g1owner"), "in", "out", 1, 1, 0, 0, 100, expiresAt)
+		assertModelError(t, err, ErrInvalidExpiresAt)
 
-	if order != nil {
-		t.Fatalf("NewOrder() returned an order with negative expiry")
+		if order != nil {
+			t.Fatalf("NewOrder() returned an order with nonpositive expiry %d", expiresAt)
+		}
 	}
 }
 
@@ -93,7 +95,7 @@ func TestOwnerNetRatioAndSlippageBoundaries(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			order, err := NewOrder(1, address("g1owner"), "in", "out", 100, 100, tt.slippageBps, 0, 100, 0)
+			order, err := NewOrder(1, address("g1owner"), "in", "out", 100, 100, tt.slippageBps, 0, 100, 200)
 			if err != nil {
 				t.Fatalf("NewOrder() error = %v", err)
 			}
@@ -174,7 +176,7 @@ func TestRejectedFillsPreservePriorAccounting(t *testing.T) {
 }
 
 func TestRefundConservesPrincipalAfterSplitFills(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", 23, 10, 0, 50, 100, 0)
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 23, 10, 0, 50, 100, 200)
 	if err != nil {
 		t.Fatalf("NewOrder() error = %v", err)
 	}
@@ -345,33 +347,6 @@ func TestOrderStatusUsesExplicitTimeAndDeadlinePrecedence(t *testing.T) {
 	err := order.ApplyFill(1, 1, 3_700)
 	assertModelError(t, err, ErrOrderExpired)
 	assertOrderAccounting(t, order, before)
-}
-
-func TestOrderWithoutExpiryNeverExpires(t *testing.T) {
-	order, err := NewOrder(1, address("g1owner"), "in", "out", 10, 1, 0, 0, 100, 0)
-	if err != nil {
-		t.Fatalf("NewOrder() error = %v", err)
-	}
-
-	if order.ExpiresAt() != 0 || order.IsExpired(-1) || order.IsExpired(100) || order.IsExpired(math.MaxInt64) {
-		t.Fatalf("order with no expiry was marked expired")
-	}
-
-	if got := order.Status(math.MaxInt64); got != OrderStatusOpen {
-		t.Fatalf("Status before fill at MaxInt64 = %s, want %s", got, OrderStatusOpen)
-	}
-
-	if !order.IsActive(math.MaxInt64) {
-		t.Fatalf("order with no expiry is not active at MaxInt64")
-	}
-
-	if err := order.ApplyFill(1, 1, math.MaxInt64); err != nil {
-		t.Fatalf("ApplyFill() at MaxInt64 error = %v", err)
-	}
-
-	if got := order.Status(math.MaxInt64); got != OrderStatusPartiallyFilled {
-		t.Fatalf("Status after fill at MaxInt64 = %s, want %s", got, OrderStatusPartiallyFilled)
-	}
 }
 
 func TestRefundInputAfterPartialFillIsIdempotent(t *testing.T) {

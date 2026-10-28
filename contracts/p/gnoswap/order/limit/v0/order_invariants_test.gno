@@ -10,7 +10,7 @@ func TestInvariantPrincipalConservationAcrossBoundedPartitions(t *testing.T) {
 	for total := int64(1); total <= 12; total++ {
 		for firstFill := int64(0); firstFill <= total; firstFill++ {
 			for secondFill := int64(0); secondFill <= total-firstFill; secondFill++ {
-				order := newOrderInvariantCase(t, total, total, 0, 0, 0)
+				order := newOrderInvariantCase(t, total, total, 0, 0, 200)
 				if firstFill > 0 {
 					if err := order.ApplyFill(firstFill, firstFill, 101); err != nil {
 						t.Fatalf("first ApplyFill(%d, %d) error = %v", firstFill, firstFill, err)
@@ -114,7 +114,7 @@ func TestInvariantMinimumGrossOutputIsSufficientAndMinimal(t *testing.T) {
 		for takingAmount := int64(1); takingAmount <= 6; takingAmount++ {
 			for _, slippageBps := range []int64{0, 1, 1_000} {
 				for _, executionFeeRate := range []int64{0, 1, 49, 50} {
-					order := newOrderInvariantCase(t, makingAmount, takingAmount, slippageBps, executionFeeRate, 0)
+					order := newOrderInvariantCase(t, makingAmount, takingAmount, slippageBps, executionFeeRate, 200)
 					for fillInput := int64(1); fillInput <= makingAmount; fillInput++ {
 						assertInvariantMinimumOutput(t, order, fillInput, 101)
 					}
@@ -128,7 +128,7 @@ func TestInvariantMinimumOutputIncludesPriorExecutionFeeRoundingCarry(t *testing
 	for _, executionFeeRate := range []int64{0, 1, 49, 50} {
 		for _, priorGross := range []int64{2, 3, 99, 100, 101, 198, 199, 200, 203, 204, 205, 9_998, 9_999, 10_000, 10_001} {
 			for _, slippageBps := range []int64{0, 1, 1_000} {
-				order := newOrderInvariantCase(t, 2, 4, slippageBps, executionFeeRate, 0)
+				order := newOrderInvariantCase(t, 2, 4, slippageBps, executionFeeRate, 200)
 				if err := order.ApplyFill(1, priorGross, 101); err != nil {
 					t.Fatalf("prior ApplyFill(1, %d) with execution fee rate %d error = %v", priorGross, executionFeeRate, err)
 				}
@@ -153,7 +153,7 @@ func newOrderInvariantCase(t *testing.T, makingAmount, takingAmount, slippageBps
 func newFilledInvariantOrder(t *testing.T, totalGross, executionFeeRate int64) *Order {
 	t.Helper()
 
-	order := newOrderInvariantCase(t, totalGross, 1, 0, executionFeeRate, 0)
+	order := newOrderInvariantCase(t, totalGross, 1, 0, executionFeeRate, 200)
 	if err := order.ApplyFill(totalGross, totalGross, 101); err != nil {
 		t.Fatalf("baseline ApplyFill(%d, %d) error = %v", totalGross, totalGross, err)
 	}
@@ -165,7 +165,7 @@ func assertInvariantExecutionFeePartition(t *testing.T, totalGross, executionFee
 	t.Helper()
 	// Each part is at least two output units: an execution-fee-rounding carry may consume
 	// one unit, but every accepted fill must still deliver positive owner output.
-	partitioned := newOrderInvariantCase(t, totalGross, 1, 0, executionFeeRate, 0)
+	partitioned := newOrderInvariantCase(t, totalGross, 1, 0, executionFeeRate, 200)
 
 	var cumulativeGross int64
 

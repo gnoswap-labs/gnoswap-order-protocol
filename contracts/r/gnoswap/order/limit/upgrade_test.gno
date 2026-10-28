@@ -76,7 +76,7 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 
 	orderStore := NewLimitOrderStore(kvStore)
 	owner := address("g1upgradeowner")
-	order, err := plimit.NewOrder(7, owner, "in", "out", 20, 3, 0, 4, 100, 0)
+	order, err := plimit.NewOrder(7, owner, "in", "out", 20, 3, 0, 4, 100, 200)
 	urequire.NoError(t, err)
 
 	orders := newTree()

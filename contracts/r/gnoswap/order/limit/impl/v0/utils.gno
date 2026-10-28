@@ -21,7 +21,8 @@ func (l *limitOrderImpl) getOrder(orderID uint64) (*plimit.Order, error) {
 	return order, nil
 }
 
-func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt, now int64) error {
+// validateCreateOrder checks realm policy after NewOrder validates domain terms.
+func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, expiresAt, now int64) error {
 	if tokenIn == "" {
 		return makeErrorWithDetails(errInvalidTokenIn, "empty registry key")
 	}
@@ -42,31 +43,13 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, makingAmo
 		return makeErrorWithDetails(errInvalidTokenOut, err.Error())
 	}
 
-	if makingAmount <= 0 {
-		return plimit.ErrInvalidMakingAmount
+	config := l.store.GetConfig()
+	if expiresAt <= now || expiresAt-now < config.MinOrderDuration() {
+		return makeErrorWithDetails(errDeadlineTooShort, "order expires before minimum duration")
 	}
 
-	if takingAmount <= 0 {
-		return plimit.ErrInvalidTakingAmount
-	}
-
-	if slippageBps < 0 || slippageBps > plimit.MaxSlippageBps {
-		return plimit.ErrInvalidSlippage
-	}
-
-	if expiresAt < 0 {
-		return plimit.ErrInvalidExpiresAt
-	}
-
-	if expiresAt != 0 {
-		config := l.store.GetConfig()
-		if expiresAt <= now || expiresAt-now < config.MinOrderDuration() {
-			return makeErrorWithDetails(errDeadlineTooShort, "order expires before minimum duration")
-		}
-
-		if expiresAt-now > config.MaxOrderDuration() {
-			return makeErrorWithDetails(errDeadlineTooLong, "order exceeds maximum duration")
-		}
+	if expiresAt-now > config.MaxOrderDuration() {
+		return makeErrorWithDetails(errDeadlineTooLong, "order exceeds maximum duration")
 	}
 
 	return nil

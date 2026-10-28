@@ -2,6 +2,7 @@ package impl
 
 import (
 	"testing"
+	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
@@ -20,9 +21,9 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 		expiresAt     int64
 		expectedError string
 	}{
-		{name: "zero input", amountIn: 0, expectedError: errInvalidFillAmount},
-		{name: "negative input", amountIn: -1, expectedError: errInvalidFillAmount},
-		{name: "input exceeds remaining principal", amountIn: 21, expectedError: errInvalidFillAmount},
+		{name: "zero input", amountIn: 0, expiresAt: time.Now().Unix() + 3600, expectedError: errInvalidFillAmount},
+		{name: "negative input", amountIn: -1, expiresAt: time.Now().Unix() + 3600, expectedError: errInvalidFillAmount},
+		{name: "input exceeds remaining principal", amountIn: 21, expiresAt: time.Now().Unix() + 3600, expectedError: errInvalidFillAmount},
 		{name: "expired order", amountIn: 1, expiresAt: 1, expectedError: errOrderExpired},
 	}
 	caller := testutils.TestAddress("limit-exec-caller")

@@ -9,7 +9,7 @@ import (
 
 func TestOrderGettersReturnDetachedAccounting(cur realm, t *testing.T) {
 	orderStore := newInitializedLimitOrderStore(cur)
-	stored, err := plimit.NewOrder(4, address("g1owner"), "in", "out", 20, 1, 0, 0, 100, 0)
+	stored, err := plimit.NewOrder(4, address("g1owner"), "in", "out", 20, 1, 0, 0, 100, 200)
 	urequire.NoError(t, err)
 	orderStore.GetOrders().Set(plimit.OrderKey(4), stored)
 

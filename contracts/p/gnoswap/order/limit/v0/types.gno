@@ -21,7 +21,8 @@ type ILimitOrder interface {
 // ILimitOrderManager covers owner-facing order operations.
 type ILimitOrderManager interface {
 	// CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
-	// slippageBps=0 enforces the making/taking ratio or better; expiresAt=0 means no expiry.
+	// slippageBps=0 enforces the making/taking ratio or better.
+	// expiresAt must be positive and within the configured duration bounds.
 	// The execution fee rate is snapshotted from configuration.
 	CreateOrder(
 		_ int,

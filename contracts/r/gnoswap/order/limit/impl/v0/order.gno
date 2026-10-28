@@ -23,9 +23,6 @@ func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string,
 
 func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) (*plimit.Order, error) {
 	now := time.Now().Unix()
-	if err := l.validateCreateOrder(tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt, now); err != nil {
-		return nil, err
-	}
 
 	orderID := l.store.GetNextOrderID()
 	if orderID == ^uint64(0) {
@@ -34,6 +31,10 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 
 	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, l.store.GetConfig().ExecutionFeeRate(), now, expiresAt)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := l.validateCreateOrder(tokenIn, tokenOut, expiresAt, now); err != nil {
 		return nil, err
 	}
 
