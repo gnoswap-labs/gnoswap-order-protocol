@@ -7,9 +7,10 @@ A user escrows `amountPerExecution * executionCount` of a token and the realm se
 `interval` seconds, at a chosen slot of the interval (e.g. 09:00 UTC daily).
 The pool is not fixed by the order: each round trades on the
 pair's best pool at execution time.
-Rounds are executed by permissionless keepers; like the router's swap fee, the
-execution fee is deducted from each round's swap output, and the rest of the
-bought token accrues to the order and can be claimed at any time.
+Rounds are executed by keepers holding the DCA keeper role, who earn an execution fee; like the
+router's swap fee, the execution and protocol fees are deducted from each round's
+swap output, and the rest of the bought token accrues to the order and can be
+claimed at any time.
 
 ## Contents
 
@@ -346,14 +347,17 @@ assigned the role allowed to call it, or `PublicRole` for anyone.
 - Admin or governance calls `GrantRole`, `RevokeRole`, `SetRoleGrantDelay`,
   `SetTargetFunctionRole(s)`, `SetTargetClosed`, and `SetRoleLabel`; members can
   `RenounceRole`.
-- DCA's `ExecuteGroup` selector is `PublicRole` at deployment. To restrict
-  rounds, assign it to `DCA_ORDER_KEEPER` (or a custom role) and grant the
-  role to keeper addresses:
+- DCA's `ExecuteGroup` selector is assigned to `DCA_ORDER_KEEPER` at
+  deployment, so only granted keepers run rounds. A public round could be
+  sandwiched in one transaction, since the executor sets `amountOutMin`.
+  Grant the role to keeper addresses:
 
 ```
-keeper.SetTargetFunctionRole("gno.land/r/gnoswap/order/dca", "ExecuteGroup", 1)
 keeper.GrantRole(1, <keeper address>)
 ```
+
+  Admin or governance can move the selector to a custom role, or to
+  `PublicRole`, with `SetTargetFunctionRole`.
 
 - The caller checked is the account calling `ExecuteGroup` (`MsgCall` signer).
   Unauthorized calls fail with `025`.
@@ -677,10 +681,11 @@ the printed scenario.
 | `dca_basic_lifecycle_filetest.gno`       | create, scheduled execution, partial and final claim |
 | `dca_cancel_fee_validation_filetest.gno` | cancel/refund, exact escrow of the order input, admin-only limits, validation errors |
 | `dca_allowed_interval_filetest.gno` | removing an interval blocks new orders but keeps existing ones running; added intervals open new groups |
-| `dca_settlement_filetest.gno` | paged `SettleGroup`, cancel/join between pages, `maxSettleBatch` cap, completion and index cleanup, dust bound |
-| `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution, manipulated pool skipped, no eligible pool reverts |
-| `dca_execution_guard_filetest.gno` | in-block sandwich blocked by the TWAP guard, fail-closed oracle, execution gap |
-| `dca_keeper_filetest.gno` | keeper roles restrict `ExecuteGroup`, custom roles, revocation, public again |
+| `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, per-order execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
+| `dca_protocol_fee_filetest.gno` | `SetProtocolFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
+| `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
+| `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
+| `dca_keeper_filetest.gno` | `ExecuteGroup` restricted to DCA keepers from deployment, custom roles, revocation, public again |
 | `dca_multi_user_filetest.gno`            | multiple orders sharing a group, pro-rata output     |
 | `dca_execution_slot_filetest.gno` | slot validation, one group per slot, first round waits for its slot, late keepers keep the slot, weekly slot weekday, `SetSlotStep` access and effect |
 
