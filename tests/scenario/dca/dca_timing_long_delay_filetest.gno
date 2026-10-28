@@ -89,5 +89,5 @@ func main(cur realm) {
 // [SCENARIO] 3. Ten intervals late
 // [SCENARIO] 4. A day late; the last round still sells only 1000
 // [SCENARIO] 5. Claims: each order was paid for its rounds only
-// [INFO] alice paid 4925 bob paid 1477 dust 2
+// [INFO] alice paid 4927 bob paid 1477 dust 2
 // [SCENARIO] done

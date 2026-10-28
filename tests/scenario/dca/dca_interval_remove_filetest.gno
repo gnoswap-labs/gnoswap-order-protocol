@@ -107,8 +107,8 @@ func main(cur realm) {
 // [SCENARIO] 1. Three 60s orders, round 1 runs
 // [SCENARIO] 2. Admin removes 60s; new 60s orders are rejected
 // [SCENARIO] 3. The existing group keeps running and paying
-// [INFO] order 1 paid 3936 refund 0 pro-rata floor 3937
-// [INFO] order 2 paid 8862 refund 0 pro-rata floor 8862
+// [INFO] order 1 paid 3937 refund 0 pro-rata floor 3938
+// [INFO] order 2 paid 8863 refund 0 pro-rata floor 8863
 // [INFO] order 3 paid 984 refund 1000 pro-rata floor 984
 // [SCENARIO] 4. The idle group cannot be revived by a new 60s order
 // [SCENARIO] 5. The last allowed interval cannot be removed

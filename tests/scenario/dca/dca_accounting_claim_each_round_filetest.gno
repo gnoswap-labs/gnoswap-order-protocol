@@ -1,9 +1,10 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - every owner claims after every round. Each claim pays exactly
-// the output accrued since the previous claim and releases that round's
-// log, a second claim in the same round pays and releases nothing, and a
-// third party may trigger a claim (the output still goes to the owner).
+// the output accrued since the previous claim and releases each execution
+// log once its three rounds executed, a second claim in the same round pays
+// and releases nothing, and a third party may trigger a claim (the output
+// still goes to the owner).
 
 package main
 
@@ -70,7 +71,7 @@ func main(cur realm) {
 
 			// A second claim in the same round pays and releases nothing.
 			if o.Active {
-				h.Eq(int64(o.End-g.Round), h.MustOrder(dca.GetOrder(o.ID)).ExecutionLogCount())
+				h.Eq(o.LogCount(), h.MustOrder(dca.GetOrder(o.ID)).ExecutionLogCount())
 				debt := h.MustOrder(dca.GetOrder(o.ID)).DebtX128().ToString()
 				h.Eq(int64(0), h.Claim(0, cur, o))
 				h.Eq(debt, h.MustOrder(dca.GetOrder(o.ID)).DebtX128().ToString())
@@ -101,15 +102,15 @@ func main(cur realm) {
 // Output:
 // [SCENARIO] 1. Four orders, different sizes and lengths
 // [SCENARIO] 2. After every round each owner claims exactly the new output
-// [INFO] round 1 out 28229 claimed 28227
-// [INFO] round 2 out 28164 claimed 28161
-// [INFO] round 3 out 4161 claimed 4159
+// [INFO] round 1 out 28225 claimed 28222
+// [INFO] round 2 out 28160 claimed 28157
+// [INFO] round 3 out 4160 claimed 4158
 // [INFO] round 4 out 966 claimed 965
-// [INFO] round 5 out 958 claimed 957
+// [INFO] round 5 out 959 claimed 958
 // [SCENARIO] 3. Every order completed; per-order totals match the pro-rata split
 // [INFO] order 1 paid 4795 pro-rata floor 4796 claims 5
-// [INFO] order 2 paid 9600 pro-rata floor 9600 claims 3
+// [INFO] order 2 paid 9598 pro-rata floor 9598 claims 3
 // [INFO] order 3 paid 24 pro-rata floor 24 claims 4
-// [INFO] order 4 paid 48050 pro-rata floor 48050 claims 2
-// [INFO] total out 62478 paid 62469 dust 9
+// [INFO] order 4 paid 48043 pro-rata floor 48043 claims 2
+// [INFO] total out 62470 paid 62460 dust 10
 // [SCENARIO] done

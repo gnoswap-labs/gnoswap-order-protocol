@@ -127,5 +127,5 @@ func main(cur realm) {
 // [SCENARIO] 3. Cap 7: round 2 in 9 pages; the cursor order cancels between pages
 // [SCENARIO] 4. maxOrderCount 5 below the cap: round 3 in 13 pages, originals complete
 // [SCENARIO] 5. The late order finishes; one page completes it
-// [INFO] total out 223180 paid 223088 dust 92 orders 63
+// [INFO] total out 223178 paid 223087 dust 91 orders 63
 // [SCENARIO] done

@@ -3,8 +3,9 @@
 // DCA order - admin setter matrix. Every admin entry point rejects a
 // non-admin caller ("unauthorized") before validating its input, rejects
 // out-of-bound values with its error code, accepts both bounds, and leaves
-// the config unchanged when it rejects. The order limits take effect on new
-// orders.
+// the config unchanged when it rejects. Both fee rates share the router
+// swap fee's bounds [0, 1000] and default 15. The order limits take effect
+// on new orders.
 
 package main
 
@@ -27,11 +28,13 @@ func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
 
+	println("[SCENARIO] 0. Deployment defaults")
+	h.Eq("execution 15 protocol 15 min 1 max 1000 intervals [60 3600 86400 604800 2592000] gap 5000 batch 50 slotStep(day) 3600 slotStep(week) 86400", config())
+
 	println("[SCENARIO] 1. Non-admin callers are rejected by every admin entry point")
 
 	nonAdmin := map[string]func(){
 		"SetProtocolFeeRate":     func() { dca.SetProtocolFeeRate(cross(cur), 1) },
-		"SetCreationFeeRate":     func() { dca.SetCreationFeeRate(cross(cur), 1) },
 		"SetExecutionFeeRate":    func() { dca.SetExecutionFeeRate(cross(cur), 1) },
 		"SetOrderLimits":         func() { dca.SetOrderLimits(cross(cur), 1, 1) },
 		"AddAllowedInterval":     func() { dca.AddAllowedInterval(cross(cur), 120) },
@@ -39,11 +42,10 @@ func main(cur realm) {
 		"SetMinExecutionGapRate": func() { dca.SetMinExecutionGapRate(cross(cur), 1) },
 		"SetMaxClaimBatchSize":   func() { dca.SetMaxClaimBatchSize(cross(cur), 1) },
 		"SetSlotStep":            func() { dca.SetSlotStep(cross(cur), h.Day, h.Day) },
-		"WithdrawCreationFee":    func() { dca.WithdrawCreationFee(cross(cur), h.FooPath, h.KeeperAddr, 1) },
 		"UpgradeImpl":            func() { dca.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/dca/impl/v0") },
 		// An invalid value still reports the caller first.
-		"SetProtocolFeeRate(-1)": func() { dca.SetProtocolFeeRate(cross(cur), -1) },
-		"SetCreationFeeRate(-1)": func() { dca.SetCreationFeeRate(cross(cur), -1) },
+		"SetProtocolFeeRate(-1)":  func() { dca.SetProtocolFeeRate(cross(cur), -1) },
+		"SetExecutionFeeRate(-1)": func() { dca.SetExecutionFeeRate(cross(cur), -1) },
 	}
 
 	before := config()
@@ -61,14 +63,12 @@ func main(cur realm) {
 
 	bad := []badValue{
 		{"protocolFeeRate -1", "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), -1) }},
-		{"protocolFeeRate 10001", "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), 10_001) }},
-		{"creationFeeRate -1", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetCreationFeeRate(cross(cur), -1) }},
-		{"creationFeeRate 1001", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetCreationFeeRate(cross(cur), 1001) }},
+		{"protocolFeeRate 1001", "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), 1001) }},
 		{"executionFeeRate -1", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetExecutionFeeRate(cross(cur), -1) }},
-		{"executionFeeRate 51", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetExecutionFeeRate(cross(cur), 51) }},
+		{"executionFeeRate 1001", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetExecutionFeeRate(cross(cur), 1001) }},
 		{"minAmountPerExecution 0", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 10) }},
 		{"maxExecutionCount 0", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 0) }},
-		{"maxExecutionCount 1000001", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 1_000_001) }},
+		{"maxExecutionCount 10001", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) }},
 		{"interval 59", "[GNOSWAP-ORDER-DCA-003]", func() { dca.AddAllowedInterval(cross(cur), 59) }},
 		{"interval 1y+1", "[GNOSWAP-ORDER-DCA-003]", func() { dca.AddAllowedInterval(cross(cur), 365*h.Day+1) }},
 		{"interval duplicate", "[GNOSWAP-ORDER-DCA-003]", func() { dca.AddAllowedInterval(cross(cur), h.Hour) }},
@@ -92,11 +92,9 @@ func main(cur realm) {
 	}
 
 	println("[SCENARIO] 3. Both bounds are accepted")
-	h.SetProtocolFeeRate(0, cur, 10_000)
+	h.SetProtocolFeeRate(0, cur, 1000)
 	h.SetProtocolFeeRate(0, cur, 0)
-	h.SetCreationFeeRate(0, cur, 1000)
-	h.SetCreationFeeRate(0, cur, 0)
-	h.SetExecutionFeeRate(0, cur, 50)
+	h.SetExecutionFeeRate(0, cur, 1000)
 	h.SetExecutionFeeRate(0, cur, 0)
 	h.SetMinExecutionGapRate(0, cur, 10_000)
 	h.SetMinExecutionGapRate(0, cur, 0)
@@ -109,8 +107,8 @@ func main(cur realm) {
 	h.Eq(h.Day, h.Config().SlotStep(h.Day))
 	dca.SetSlotStep(cross(cur), h.Day, 1)
 	h.Eq(int64(1), h.Config().SlotStep(h.Day))
-	dca.SetOrderLimits(cross(cur), 1, 1_000_000)
-	h.Eq(int64(1_000_000), h.Config().MaxExecutionCount())
+	dca.SetOrderLimits(cross(cur), 1, 10_000)
+	h.Eq(int64(10_000), h.Config().MaxExecutionCount())
 	println("[INFO] config:", config())
 
 	println("[SCENARIO] 4. Order limits apply to new orders")
@@ -132,15 +130,15 @@ func main(cur realm) {
 func config() string {
 	c := h.Config()
 
-	return ufmt.Sprintf("creation %d execution %d protocol %d min %d max %d intervals %s gap %d batch %d slotStep(day) %d slotStep(week) %d",
-		c.CreationFeeRate(), c.ExecutionFeeRate(), c.ProtocolFeeRate(), c.MinAmountPerExecution(), c.MaxExecutionCount(),
+	return ufmt.Sprintf("execution %d protocol %d min %d max %d intervals %s gap %d batch %d slotStep(day) %d slotStep(week) %d",
+		c.ExecutionFeeRate(), c.ProtocolFeeRate(), c.MinAmountPerExecution(), c.MaxExecutionCount(),
 		h.JoinInt64s(c.AllowedIntervals()), c.MinExecutionGapRate(), c.MaxClaimBatchSize(), c.SlotStep(h.Day), c.SlotStep(7*h.Day))
 }
 
 // Output:
+// [SCENARIO] 0. Deployment defaults
 // [SCENARIO] 1. Non-admin callers are rejected by every admin entry point
 // [INFO] SetProtocolFeeRate rejected for non-admin
-// [INFO] SetCreationFeeRate rejected for non-admin
 // [INFO] SetExecutionFeeRate rejected for non-admin
 // [INFO] SetOrderLimits rejected for non-admin
 // [INFO] AddAllowedInterval rejected for non-admin
@@ -148,20 +146,17 @@ func config() string {
 // [INFO] SetMinExecutionGapRate rejected for non-admin
 // [INFO] SetMaxClaimBatchSize rejected for non-admin
 // [INFO] SetSlotStep rejected for non-admin
-// [INFO] WithdrawCreationFee rejected for non-admin
 // [INFO] UpgradeImpl rejected for non-admin
 // [INFO] SetProtocolFeeRate(-1) rejected for non-admin
-// [INFO] SetCreationFeeRate(-1) rejected for non-admin
+// [INFO] SetExecutionFeeRate(-1) rejected for non-admin
 // [SCENARIO] 2. Out-of-bound values are rejected with their error code; the config is unchanged
 // [INFO] protocolFeeRate -1 -> [GNOSWAP-ORDER-DCA-027]
-// [INFO] protocolFeeRate 10001 -> [GNOSWAP-ORDER-DCA-027]
-// [INFO] creationFeeRate -1 -> [GNOSWAP-ORDER-DCA-012]
-// [INFO] creationFeeRate 1001 -> [GNOSWAP-ORDER-DCA-012]
+// [INFO] protocolFeeRate 1001 -> [GNOSWAP-ORDER-DCA-027]
 // [INFO] executionFeeRate -1 -> [GNOSWAP-ORDER-DCA-012]
-// [INFO] executionFeeRate 51 -> [GNOSWAP-ORDER-DCA-012]
+// [INFO] executionFeeRate 1001 -> [GNOSWAP-ORDER-DCA-012]
 // [INFO] minAmountPerExecution 0 -> [GNOSWAP-ORDER-DCA-012]
 // [INFO] maxExecutionCount 0 -> [GNOSWAP-ORDER-DCA-012]
-// [INFO] maxExecutionCount 1000001 -> [GNOSWAP-ORDER-DCA-012]
+// [INFO] maxExecutionCount 10001 -> [GNOSWAP-ORDER-DCA-012]
 // [INFO] interval 59 -> [GNOSWAP-ORDER-DCA-003]
 // [INFO] interval 1y+1 -> [GNOSWAP-ORDER-DCA-003]
 // [INFO] interval duplicate -> [GNOSWAP-ORDER-DCA-003]
@@ -177,6 +172,6 @@ func config() string {
 // [INFO] slotStep above interval -> [GNOSWAP-ORDER-DCA-029]
 // [INFO] upgrade unknown version -> initializer not found
 // [SCENARIO] 3. Both bounds are accepted
-// [INFO] config: creation 0 execution 0 protocol 0 min 1 max 1000000 intervals [60 3600 86400 604800 2592000 31536000] gap 0 batch 1 slotStep(day) 1 slotStep(week) 86400
+// [INFO] config: execution 0 protocol 0 min 1 max 10000 intervals [60 3600 86400 604800 2592000 31536000] gap 0 batch 1 slotStep(day) 1 slotStep(week) 86400
 // [SCENARIO] 4. Order limits apply to new orders
 // [SCENARIO] done

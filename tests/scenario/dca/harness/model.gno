@@ -13,7 +13,7 @@ type Order struct {
 	Ape      int64 // amountPerExecution
 	Start    uint64
 	End      uint64
-	Released uint64 // last round whose execution log was released
+	Released uint64 // last round of the last released execution log
 	Paid     int64  // output paid to the owner
 	Refunded int64  // input refunded by CancelOrder
 	Settled  int64  // payouts that moved the debt
@@ -47,16 +47,13 @@ var (
 	orders    = map[uint64]*Order{}
 	orderList = []*Order{}
 
-	creationFees  = map[string]int64{} // pending creation fees by token
-	pendingPF     = map[string]int64{} // DCA pending protocol fee by token
-	routerPendPF  = map[string]int64{} // router pending fee by token
-	paid          = map[string]int64{} // output paid to owners by token
-	withdrawnFees = map[string]int64{}
-	pfHalted      = false
-	tokens        = []string{FooPath, BarPath}
-	creationRate  int64
-	executionRate int64
-	protocolRate  int64
+	pendingPF           = map[string]int64{} // DCA pending protocol fee by token
+	routerPendPF        = map[string]int64{} // router pending fee by token
+	paid                = map[string]int64{} // output paid to owners by token
+	pfHalted            = false
+	tokens              = []string{FooPath, BarPath}
+	executionRate int64 = 15 // the deployment defaults
+	protocolRate  int64 = 15
 	gapRate       int64 = 5000
 	maxClaimBatch int64 = 50
 	q128                = u256.Zero().Lsh(u256.One(), 128)
@@ -84,12 +81,6 @@ func OrderOf(orderID uint64) *Order {
 
 	return o
 }
-
-// CreationFees returns the modeled pending creation fee of a token.
-func CreationFees(token string) int64 { return creationFees[token] }
-
-// WithdrawnCreationFees returns the creation fee withdrawn through the harness.
-func WithdrawnCreationFees(token string) int64 { return withdrawnFees[token] }
 
 // PendingProtocolFee returns the modeled DCA pending protocol fee of a token.
 func PendingProtocolFee(token string) int64 { return pendingPF[token] }
@@ -141,8 +132,37 @@ func (o *Order) Owed() int64 {
 // Debt returns the modeled debt.
 func (o *Order) Debt() *u256.Uint { return o.debt.Clone() }
 
+// LogRounds is the number of rounds one execution log covers
+// (pdca.ExecutionLogRoundCount).
+const LogRounds uint64 = 3
+
+// LogBlock is the round range of one modeled execution log.
+type LogBlock struct{ First, Last uint64 }
+
+// Logs returns the order's unreleased logs: blocks of three rounds from the
+// first unreleased round, the last block ending at the order's end round.
+func (o *Order) Logs() []LogBlock {
+	blocks := []LogBlock{}
+
+	for first := o.Released + 1; first <= o.End; {
+		last := lastRoundOfLog(first, o.End)
+		blocks = append(blocks, LogBlock{first, last})
+		first = last + 1
+	}
+
+	return blocks
+}
+
 // LogCount is the number of unreleased execution logs.
-func (o *Order) LogCount() int64 { return int64(o.End - o.Released) }
+func (o *Order) LogCount() int64 { return int64(len(o.Logs())) }
+
+func lastRoundOfLog(first uint64, end uint64) uint64 {
+	if end-first < LogRounds {
+		return end
+	}
+
+	return first + LogRounds - 1
+}
 
 func (o *Order) endAcc() *u256.Uint {
 	g := ModelGroup(o.GroupID)
@@ -153,16 +173,20 @@ func (o *Order) endAcc() *u256.Uint {
 	return g.accs[o.End]
 }
 
-// releaseLogs releases the order's logs of executed rounds, as every claim
-// path does.
+// releaseLogs releases the order's logs whose rounds all executed, as every
+// claim path does: a log one or two rounds into its block stays.
 func (o *Order) releaseLogs() {
 	executed := ModelGroup(o.GroupID).Round
 	if executed > o.End {
 		executed = o.End
 	}
 
-	if executed > o.Released {
-		o.Released = executed
+	for _, b := range o.Logs() {
+		if b.Last > executed {
+			break
+		}
+
+		o.Released = b.Last
 	}
 }
 

@@ -92,5 +92,5 @@ func main(cur realm) {
 // [SCENARIO] 3. Gap rate 0: a round 55s late is followed 5s later
 // [SCENARIO] 4. Gap rate 2500 (15s): 45s late runs again 15s later, 50s late skips a slot
 // [SCENARIO] 5. Every round sold exactly the order amount
-// [INFO] alice paid 19758 over 10 rounds; pro-rata floor 19759
+// [INFO] alice paid 19738 over 10 rounds; pro-rata floor 19739
 // [SCENARIO] done

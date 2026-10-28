@@ -24,7 +24,6 @@ func main(cur realm) {
 	h.Setup(0, cur)
 	h.SetExecutionFeeRate(0, cur, 30)
 	h.SetProtocolFeeRate(0, cur, 100)
-	h.SetCreationFeeRate(0, cur, 20)
 
 	println("[SCENARIO] 1. 90s is not allowed yet")
 
@@ -97,9 +96,7 @@ func main(cur realm) {
 		println("[INFO] order", o.ID, "group", o.GroupID, "paid", o.Paid, "pro-rata floor", o.FloorSum)
 	}
 
-	h.Eq(h.CreationFees(h.FooPath), h.Escrow(h.FooPath))
-	testing.SetRealm(h.AdminRealm)
-	h.WithdrawAllCreationFees(0, cur)
+	h.Eq(int64(0), h.Escrow(h.FooPath))
 
 	println("[SCENARIO] done")
 }
@@ -117,6 +114,6 @@ func main(cur realm) {
 // [INFO] t 1234568040 group 60 round 3 in 2000
 // [INFO] t 1234568070 group 90 round 3 in 1000
 // [SCENARIO] 5. Both orders are paid exactly
-// [INFO] order 1 group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:90:0 paid 2954 pro-rata floor 2955
-// [INFO] order 2 group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0 paid 5911 pro-rata floor 5912
+// [INFO] order 1 group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:90:0 paid 2957 pro-rata floor 2958
+// [INFO] order 2 group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0 paid 5914 pro-rata floor 5915
 // [SCENARIO] done

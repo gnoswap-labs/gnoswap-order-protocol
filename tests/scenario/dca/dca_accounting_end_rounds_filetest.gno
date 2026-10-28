@@ -112,18 +112,18 @@ func main(cur realm) {
 // [INFO] round 1 order 1 ended; claimable 975
 // [INFO] round 2 order 2 ended; claimable 2956
 // [INFO] round 3 order 3 ended; claimable 5943
-// [INFO] round 4 order 4 ended; claimable 9934
+// [INFO] round 4 order 4 ended; claimable 9933
 // [INFO] round 4 order 7 ended; claimable 6482
-// [INFO] round 5 order 5 ended; claimable 14927
-// [INFO] round 6 order 6 ended; claimable 20924
+// [INFO] round 5 order 5 ended; claimable 14926
+// [INFO] round 6 order 6 ended; claimable 20922
 // [SCENARIO] 3. Remaining orders claim their frozen amounts
 // [INFO] order 1 ape 1000 rounds 1 paid 975 pro-rata floor 975
 // [INFO] order 2 ape 1517 rounds 2 paid 2956 pro-rata floor 2956
 // [INFO] order 3 ape 2034 rounds 3 paid 5943 pro-rata floor 5943
-// [INFO] order 4 ape 2551 rounds 4 paid 9934 pro-rata floor 9932
-// [INFO] order 5 ape 3068 rounds 5 paid 14927 pro-rata floor 14926
-// [INFO] order 6 ape 3585 rounds 6 paid 20924 pro-rata floor 20921
-// [INFO] order 7 ape 3333 rounds 2 paid 6482 pro-rata floor 6482
+// [INFO] order 4 ape 2551 rounds 4 paid 9933 pro-rata floor 9932
+// [INFO] order 5 ape 3068 rounds 5 paid 14926 pro-rata floor 14924
+// [INFO] order 6 ape 3585 rounds 6 paid 20922 pro-rata floor 20921
+// [INFO] order 7 ape 3333 rounds 2 paid 6482 pro-rata floor 6481
 // [SCENARIO] 4. Final escrow: no input left, BAR dust only
-// [INFO] total out 62145 paid 62141 dust 4
+// [INFO] total out 62140 paid 62137 dust 3
 // [SCENARIO] done

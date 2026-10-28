@@ -22,6 +22,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
 	dca "gno.land/r/gnoswap/order/dca"
+	"gno.land/r/gnoswap/order/keeper"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -76,10 +77,12 @@ func FooBar(interval int64) string { return GroupID(FooPath, BarPath, interval, 
 // BarFoo is the ID of the BAR -> FOO group of an interval at slot 0.
 func BarFoo(interval int64) string { return GroupID(BarPath, FooPath, interval, 0) }
 
-// Setup, called as admin, funds the users' faucet and creates the BAR/FOO
-// 0.05% pool at tick 0 with 10M liquidity in [-10000, 10000].
+// Setup, called as admin, funds the users' faucet, grants KeeperAddr the
+// DCA keeper role (rounds are keeper-only from deployment), and creates the
+// BAR/FOO 0.05% pool at tick 0 with 10M liquidity in [-10000, 10000].
 func Setup(_ int, rlm realm) {
 	SetupFaucet(0, rlm)
+	GrantKeeper(0, rlm, KeeperAddr)
 	CreatePool(0, rlm, Fee500)
 	Mint(0, rlm, Fee500, "10000000", -10000, 10000)
 }
@@ -88,6 +91,12 @@ func Setup(_ int, rlm realm) {
 func SetupFaucet(_ int, rlm realm) {
 	foo.Transfer(cross(rlm), self, faucetFunds)
 	bar.Transfer(cross(rlm), self, faucetFunds)
+}
+
+// GrantKeeper, called as admin, grants the DCA keeper role.
+func GrantKeeper(_ int, rlm realm, addr address) {
+	keeper.GrantRole(cross(rlm), keeper.DCAKeeperRole, addr)
+	Ok(keeper.HasRole(keeper.DCAKeeperRole, addr), "keeper role granted")
 }
 
 // CreatePool, called as admin, creates the BAR/FOO pool of a fee tier at tick 0.

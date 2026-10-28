@@ -9,9 +9,8 @@ import (
 )
 
 // CheckAll checks the realm against the model:
-//   - per token: escrow == pending creation fees + input of the unexecuted
-//     rounds of active orders + output credited - output paid + pending
-//     protocol fees
+//   - per token: escrow == input of the unexecuted rounds of active orders
+//   - output credited - output paid + pending protocol fees
 //   - every group's round, orderAmount, active count, accumulator, and
 //     next execution time
 //   - every active order's debt, claimed amount, claimable output, and
@@ -64,9 +63,8 @@ func CheckAll() {
 	}
 
 	for _, token := range tokens {
-		Eq(creationFees[token], dca.GetPendingCreationFeeAmount(token))
 		Eq(pendingPF[token], dca.GetPendingProtocolFeeAmount(token))
-		Eq(creationFees[token]+unexecuted[token]+credited[token]-paid[token]+pendingPF[token], Escrow(token))
+		Eq(unexecuted[token]+credited[token]-paid[token]+pendingPF[token], Escrow(token))
 
 		Ok(paid[token] <= credited[token], "paid more than the rounds received in "+token)
 
@@ -76,14 +74,17 @@ func CheckAll() {
 	}
 }
 
-// checkLogs checks that an order's unreleased logs are exactly its rounds
-// after the last release, each selling its amountPerExecution.
+// checkLogs checks that an order's unreleased logs are exactly the
+// three-round blocks after the last release, each selling its
+// amountPerExecution.
 func checkLogs(o *Order) {
 	logs := ExecutionLogs(o.ID)
-	Eq(int(o.LogCount()), len(logs))
+	blocks := o.Logs()
+	Eq(len(blocks), len(logs))
 
 	for i, l := range logs {
-		Eq(o.Released+uint64(i)+1, l.Round())
+		Eq(blocks[i].First, l.FirstRound())
+		Eq(blocks[i].Last, l.LastRound())
 		Eq(o.Ape, l.AmountIn())
 	}
 }

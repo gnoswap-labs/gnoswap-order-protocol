@@ -42,7 +42,6 @@ func main(cur realm) {
 	h.Aborts(msg, func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
 	testing.SetRealm(h.AdminRealm)
 	h.Aborts(msg, func() { dca.SetProtocolFeeRate(cross(cur), 1) })
-	h.Aborts(msg, func() { dca.SetCreationFeeRate(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetExecutionFeeRate(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetOrderLimits(cross(cur), 1, 10) })
 	h.Aborts(msg, func() { dca.AddAllowedInterval(cross(cur), 120) })
@@ -50,9 +49,8 @@ func main(cur realm) {
 	h.Aborts(msg, func() { dca.SetMinExecutionGapRate(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetMaxClaimBatchSize(cross(cur), 1) })
 	h.Aborts(msg, func() { dca.SetSlotStep(cross(cur), h.Day, h.Day) })
-	h.Aborts(msg, func() { dca.WithdrawCreationFee(cross(cur), h.FooPath, h.AdminAddr, 1) })
 	h.CheckAll()
-	h.Eq(int64(0), h.Config().ProtocolFeeRate())
+	h.Eq(int64(15), h.Config().ProtocolFeeRate()) // the default, unchanged
 
 	println("[SCENARIO] 2. Without the send the same calls go through")
 	testing.SetOriginSend(nil)

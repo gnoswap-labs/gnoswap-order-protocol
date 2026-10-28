@@ -5,9 +5,13 @@
 //
 // It keeps an independent model of every DCA order and group and checks the
 // realm against it after each state change: escrow balances per token,
-// claimable output, debt, execution logs, round, accumulator, orderAmount,
-// schedule, and every transfer of a round (execution fee to the caller,
-// router and protocol fee to protocol_fee, output to orders).
+// claimable output, debt, three-round execution logs, round, accumulator,
+// orderAmount, schedule, and every transfer of a round (the whole input
+// swapped; from the swap output, the execution fee to the caller and the
+// protocol fee to protocol_fee with the router fee; the rest to orders).
+//
+// Setup grants the DCA keeper role to KeeperAddr: rounds are keeper-only
+// from deployment.
 //
 // # Caller identity
 //

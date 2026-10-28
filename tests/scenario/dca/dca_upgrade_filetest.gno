@@ -4,8 +4,8 @@
 // (gno.land/r/gnoswap/order/dca/impl/testonly, delegating to the v0 logic)
 // registers with the proxy. Only admin can switch to it; an unknown path and
 // a switch while the execution lock is held are rejected. After the switch
-// every stored item (orders, execution logs, groups, pending creation and
-// protocol fees, config, indexes) reads back unchanged, and orders can be
+// every stored item (orders, execution logs, groups, pending protocol
+// fees, config, indexes) reads back unchanged, and orders can be
 // created, executed, claimed, and cancelled with exact amounts; switching
 // back to v0 works the same way.
 
@@ -38,7 +38,6 @@ func main(cur realm) {
 	h.Eq(v0Path, dca.GetImplementationPackagePath())
 
 	println("[SCENARIO] 1. Build state under v0: config, two groups, logs, pending fees")
-	h.SetCreationFeeRate(0, cur, 40)
 	h.SetExecutionFeeRate(0, cur, 20)
 	h.SetProtocolFeeRate(0, cur, 100)
 	h.SetMinExecutionGapRate(0, cur, 4000)
@@ -75,11 +74,10 @@ func main(cur realm) {
 	testing.SetRealm(h.KeeperRealm)
 	h.Execute(0, cur, minuteID)
 	h.Ok(dca.GetPendingProtocolFeeAmount(h.BarPath) > 0, "pending protocol fee")
-	h.Ok(dca.GetPendingCreationFeeAmount(h.FooPath) > 0, "pending creation fee")
 
 	before := snapshot()
 	h.Ok(!strings.Contains(before, "%!"), before)
-	println("[INFO] pending protocol fee", h.PendingProtocolFee(h.BarPath), "pending creation fee", h.CreationFees(h.FooPath))
+	println("[INFO] pending protocol fee", h.PendingProtocolFee(h.BarPath))
 
 	println("[SCENARIO] 2. Only admin upgrades; unknown paths are rejected")
 	testing.SetRealm(alice)
@@ -123,10 +121,9 @@ func main(cur realm) {
 	h.SkipToNext(minuteID)
 	h.Execute(0, cur, minuteID)
 	h.ClaimGroupAll(0, cur, minuteID, 0, 10)
-	testing.SetRealm(h.AdminRealm)
-	h.WithdrawAllCreationFees(0, cur)
 
 	println("[SCENARIO] 5. The execution lock blocks UpgradeImpl (021) and entry points (017)")
+	testing.SetRealm(h.AdminRealm)
 	dca.SetMaxClaimBatchSize(cross(cur), testonly.LockHook)
 	h.Aborts("[GNOSWAP-ORDER-DCA-021]", func() { dca.UpgradeImpl(cross(cur), v0Path) })
 	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.SetProtocolFeeRate(cross(cur), 0) })
@@ -175,11 +172,10 @@ func main(cur realm) {
 // snapshot serializes everything the getters expose.
 func snapshot() string {
 	config := h.Config()
-	s := ufmt.Sprintf("config %d %d %d %d %d %d %d %s slotStep(day) %d\n", config.CreationFeeRate(), config.ExecutionFeeRate(),
+	s := ufmt.Sprintf("config %d %d %d %d %d %d %s slotStep(day) %d\n", config.ExecutionFeeRate(),
 		config.ProtocolFeeRate(), config.MinAmountPerExecution(), config.MaxExecutionCount(),
 		config.MinExecutionGapRate(), config.MaxClaimBatchSize(), h.JoinInt64s(config.AllowedIntervals()), config.SlotStep(h.Day))
-	s += ufmt.Sprintf("pending creation %d protocol %d\n", dca.GetPendingCreationFeeAmount(h.FooPath),
-		dca.GetPendingProtocolFeeAmount(h.BarPath))
+	s += ufmt.Sprintf("pending protocol %d\n", dca.GetPendingProtocolFeeAmount(h.BarPath))
 	s += "groups " + h.GroupIDs(100) + "\n"
 	s += "due " + h.DueIDs(dca.GetExecutableGroups("", 100)) + "\n"
 
@@ -207,7 +203,7 @@ func snapshot() string {
 				o.CreatedTimestamp(), o.CreatedHeight(), o.ExecutionLogCount(), dca.GetClaimableAmount(id), h.JoinUint64s(ownerIDs))
 
 			for _, l := range h.ExecutionLogs(id) {
-				s += ufmt.Sprintf("    log %d %d\n", l.Round(), l.AmountIn())
+				s += ufmt.Sprintf("    log %d-%d %d\n", l.FirstRound(), l.LastRound(), l.AmountIn())
 			}
 		}
 	}
@@ -217,11 +213,11 @@ func snapshot() string {
 
 // Output:
 // [SCENARIO] 1. Build state under v0: config, two groups, logs, pending fees
-// [INFO] pending protocol fee 34 pending creation fee 55
+// [INFO] pending protocol fee 34
 // [SCENARIO] 2. Only admin upgrades; unknown paths are rejected
 // [SCENARIO] 3. Admin upgrades to testonly; all stored data reads back unchanged
 // [SCENARIO] 4. Under testonly: rounds, claims, cancels, new orders, fees all exact
 // [SCENARIO] 5. The execution lock blocks UpgradeImpl (021) and entry points (017)
 // [SCENARIO] 6. Roll back to v0: data unchanged, orders keep working
-// [INFO] total paid 13342 dust 5
+// [INFO] total paid 13346 dust 4
 // [SCENARIO] done

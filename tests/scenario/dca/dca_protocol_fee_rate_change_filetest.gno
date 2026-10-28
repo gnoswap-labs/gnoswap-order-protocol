@@ -2,7 +2,9 @@
 
 // DCA order - SetProtocolFeeRate between rounds: each round collects exactly
 // floor(swapAmountOut * rate / 10000) at the rate in effect when it executes
-// (0, 1%, 2.5%, 100%, 0), a change never alters output already earned, and
+// (0, 1%, 2.5%, the 10% maximum, 0), independently of the execution fee
+// taken from the same swap output; a change never alters output already
+// earned, and
 // while GnoSwap protocol fee collection is halted the DCA fee and the router
 // fee are held pending and forwarded in full by the next round.
 
@@ -36,14 +38,14 @@ func main(cur realm) {
 
 	println("[SCENARIO] 1. Invalid rates and non-admin callers are rejected")
 	testing.SetRealm(h.AdminRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), 10_001) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), 1001) })
 	h.Aborts("[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), -1) })
 	testing.SetRealm(alice)
 	h.Aborts("unauthorized", func() { dca.SetProtocolFeeRate(cross(cur), 100) })
 
 	println("[SCENARIO] 2. Each round collects exactly the rate in effect")
 
-	for i, rate := range []int64{0, 100, 250, 10_000, 0} {
+	for i, rate := range []int64{0, 100, 250, 1000, 0} {
 		claimableBefore := dca.GetClaimableAmount(aliceOrder.ID)
 
 		testing.SetRealm(h.AdminRealm)
@@ -58,11 +60,11 @@ func main(cur realm) {
 		testing.SetRealm(h.KeeperRealm)
 		_, out := h.Execute(0, cur, groupID)
 		h.Eq(r.RouterFee+r.ProtocolFee, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr)-pfBefore)
-		h.Eq(r.SwapOut-r.ProtocolFee, out)
+		h.Eq(r.SwapOut*20/h.BPS, r.ExecutionFee) // both fees on the same base
+		h.Eq(r.SwapOut-r.ExecutionFee-r.ProtocolFee, out)
 
-		if rate == 10_000 {
-			h.Eq(int64(0), out)
-			h.Eq(claimableBefore, dca.GetClaimableAmount(aliceOrder.ID)) // a 100% round credits nothing
+		if rate == 1000 {
+			h.Eq(r.SwapOut/10, r.ProtocolFee) // the 10% maximum
 		}
 
 		println(ufmt.Sprintf("[INFO] round %d rate %d swapOut %d protocolFee %d routerFee %d out %d",
@@ -118,14 +120,14 @@ func main(cur realm) {
 // Output:
 // [SCENARIO] 1. Invalid rates and non-admin callers are rejected
 // [SCENARIO] 2. Each round collects exactly the rate in effect
-// [INFO] round 1 rate 0 swapOut 12941 protocolFee 0 routerFee 19 out 12941
-// [INFO] round 2 rate 100 swapOut 12928 protocolFee 129 routerFee 19 out 12799
-// [INFO] round 3 rate 250 swapOut 12914 protocolFee 322 routerFee 19 out 12592
-// [INFO] round 4 rate 10000 swapOut 12901 protocolFee 12901 routerFee 19 out 0
-// [INFO] round 5 rate 0 swapOut 12888 protocolFee 0 routerFee 19 out 12888
+// [INFO] round 1 rate 0 swapOut 12967 protocolFee 0 routerFee 19 out 12942
+// [INFO] round 2 rate 100 swapOut 12954 protocolFee 129 routerFee 19 out 12800
+// [INFO] round 3 rate 250 swapOut 12940 protocolFee 323 routerFee 19 out 12592
+// [INFO] round 4 rate 1000 swapOut 12927 protocolFee 1292 routerFee 19 out 11610
+// [INFO] round 5 rate 0 swapOut 12914 protocolFee 0 routerFee 19 out 12889
 // [SCENARIO] 3. GnoSwap protocol fee halt: the 5% fee is held pending
-// [INFO] pending after the halted round: 643 router pending: 19
+// [INFO] pending after the halted round: 645 router pending: 19
 // [SCENARIO] 4. The unhalted round at 3% forwards the pending fees and its own
 // [SCENARIO] 5. Claims pay the net output of every round
-// [INFO] alice paid 68290 bob paid 20487 dust 1
+// [INFO] alice paid 77223 bob paid 23166 dust 1
 // [SCENARIO] done

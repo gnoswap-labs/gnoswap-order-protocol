@@ -3,8 +3,8 @@
 // DCA order - one order is cancelled every round. Each cancel refunds
 // exactly the input of the order's unexecuted rounds, pays its accrued
 // output, lowers the group orderAmount by its amount, deletes its execution
-// logs, and leaves the other orders' claimable output unchanged. The
-// prepaid creation fee is kept.
+// logs, and leaves the other orders' claimable output unchanged. With no
+// creation fee, a cancel before any round returns the whole deposit.
 
 package main
 
@@ -23,7 +23,6 @@ var groupID = h.FooBar(h.Minute)
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetCreationFeeRate(0, cur, 30)
 	h.SetExecutionFeeRate(0, cur, 10)
 	h.SetProtocolFeeRate(0, cur, 150)
 
@@ -45,11 +44,11 @@ func main(cur realm) {
 	refund, claimed := h.Cancel(0, cur, orders[0])
 	h.Eq(orders[0].Ape*6, refund)
 	h.Eq(int64(0), claimed)
-	// The creation fee is not refunded: the owner gets back the input only.
+	// The owner gets back the whole deposit.
 	h.Eq(orders[0].Ape*6, h.BalanceOf(h.FooPath, orders[0].Owner))
 	_, err := dca.GetExecutionLogs(orders[0].ID, 10)
 	h.Ok(err != nil, "a cancelled order's logs are gone with it")
-	println("[INFO] order", orders[0].ID, "refund", refund, "kept creation fee", (orders[0].Ape*6*30+h.BPS-1)/h.BPS)
+	println("[INFO] order", orders[0].ID, "refund", refund)
 
 	println("[SCENARIO] 2. Each round executes, then the next order is cancelled")
 
@@ -104,25 +103,22 @@ func main(cur realm) {
 	h.Aborts("[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), last.ID) })
 	println("[INFO] order", last.ID, "refund", refund, "claimed", claimed, "pro-rata floor", last.FloorSum)
 
-	println("[SCENARIO] 4. Escrow: only creation fees (FOO) and rounding dust (BAR) remain")
-	h.Eq(h.CreationFees(h.FooPath), h.Escrow(h.FooPath))
+	println("[SCENARIO] 4. Escrow: no FOO left, only rounding dust in BAR")
+	h.Eq(int64(0), h.Escrow(h.FooPath))
 
 	dust := h.Escrow(h.BarPath)
 	h.Eq(g.TotalOut-h.TotalPaid(h.BarPath), dust)
 	h.Ok(dust <= int64(len(orders)), "dust bounded")
 
-	testing.SetRealm(h.AdminRealm)
-	h.WithdrawAllCreationFees(0, cur)
 	h.Eq(int64(0), h.Escrow(h.FooPath))
-	println("[INFO] total out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", dust,
-		"creation fees", h.WithdrawnCreationFees(h.FooPath))
+	println("[INFO] total out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", dust)
 
 	println("[SCENARIO] done")
 }
 
 // Output:
 // [SCENARIO] 1. Seven 6-round orders; one is cancelled before any round
-// [INFO] order 1 refund 7200 kept creation fee 22
+// [INFO] order 1 refund 7200
 // [SCENARIO] 2. Each round executes, then the next order is cancelled
 // [INFO] round 1 order 2 refund 7555 claimed 1483 group orderAmount 12220
 // [INFO] round 2 order 3 refund 7288 claimed 3574 group orderAmount 10398
@@ -130,7 +126,7 @@ func main(cur realm) {
 // [INFO] round 4 order 5 refund 4888 claimed 9581 group orderAmount 5821
 // [INFO] round 5 order 6 refund 2755 claimed 13497 group orderAmount 3066
 // [SCENARIO] 3. The last order runs to the end; cancelling it completes it with no refund
-// [INFO] order 7 refund 0 claimed 18020 pro-rata floor 18018
-// [SCENARIO] 4. Escrow: only creation fees (FOO) and rounding dust (BAR) remain
-// [INFO] total out 52432 paid 52429 dust 3 creation fees 272
+// [INFO] order 7 refund 0 claimed 18019 pro-rata floor 18018
+// [SCENARIO] 4. Escrow: no FOO left, only rounding dust in BAR
+// [INFO] total out 52431 paid 52428 dust 3
 // [SCENARIO] done

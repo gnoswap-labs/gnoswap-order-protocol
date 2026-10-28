@@ -6,7 +6,8 @@
 // group keeps its own round, schedule, accumulator, and orders, and the
 // escrow of each token always equals what the model owes in that token
 // (input of unexecuted rounds of the groups selling it, plus output credited
-// and unpaid to the groups buying it, plus creation fees).
+// and unpaid to the groups buying it). The executor earns its fee in each
+// round's output token.
 
 package main
 
@@ -31,7 +32,6 @@ var (
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetCreationFeeRate(0, cur, 25)
 	h.SetExecutionFeeRate(0, cur, 30)
 	h.SetProtocolFeeRate(0, cur, 100)
 	dca.AddAllowedInterval(cross(cur), 120)
@@ -106,14 +106,12 @@ func main(cur realm) {
 		h.Ok(!h.OrderExists(o.ID), "settled")
 	}
 
-	println("[SCENARIO] 4. Escrow: creation fees in both tokens, dust only otherwise")
-	h.Ok(h.CreationFees(h.FooPath) > 0, "FOO sellers prepaid creation fees in FOO")
-	h.Ok(h.CreationFees(h.BarPath) > 0, "BAR sellers prepaid creation fees in BAR")
-	testing.SetRealm(h.AdminRealm)
-	h.WithdrawAllCreationFees(0, cur)
+	println("[SCENARIO] 4. Escrow: only rounding dust in both tokens; the keeper earned fees in both")
+	h.Ok(h.BalanceOf(h.FooPath, h.KeeperAddr) > 0, "fees from BAR -> FOO rounds are paid in FOO")
+	h.Ok(h.BalanceOf(h.BarPath, h.KeeperAddr) > 0, "fees from FOO -> BAR rounds are paid in BAR")
 	h.Ok(h.Escrow(h.FooPath) <= 8 && h.Escrow(h.BarPath) <= 8, "dust bounded")
 	println("[INFO] dust FOO", h.Escrow(h.FooPath), "BAR", h.Escrow(h.BarPath),
-		"creation fees FOO", h.WithdrawnCreationFees(h.FooPath), "BAR", h.WithdrawnCreationFees(h.BarPath))
+		"keeper fees FOO", h.BalanceOf(h.FooPath, h.KeeperAddr), "BAR", h.BalanceOf(h.BarPath, h.KeeperAddr))
 
 	println("[SCENARIO] done")
 }
@@ -138,24 +136,24 @@ func create(cur realm, name string, in string, out string, interval int64, ape i
 // [INFO] order 7 alice 800 x 2 in gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:60:0
 // [SCENARIO] 2. Rounds interleave until every group is idle; each group's input is its own
 // [INFO] t 1234567920 foo.FOO -> bar.BAR 60 round 1 in 3500 out 3448
-// [INFO] t 1234567920 bar.BAR -> foo.FOO 60 round 1 in 3000 out 2956
-// [INFO] t 1234567920 foo.FOO -> bar.BAR 120 round 1 in 4000 out 3941
+// [INFO] t 1234567920 bar.BAR -> foo.FOO 60 round 1 in 3000 out 2957
+// [INFO] t 1234567920 foo.FOO -> bar.BAR 120 round 1 in 4000 out 3942
 // [INFO] t 1234567980 foo.FOO -> bar.BAR 60 round 2 in 3500 out 3447
-// [INFO] t 1234567980 bar.BAR -> foo.FOO 60 round 2 in 3000 out 2957
-// [INFO] t 1234567980 bar.BAR -> foo.FOO 180 round 1 in 3000 out 2956
-// [INFO] t 1234568040 foo.FOO -> bar.BAR 60 round 3 in 1000 out 985
+// [INFO] t 1234567980 bar.BAR -> foo.FOO 60 round 2 in 3000 out 2958
+// [INFO] t 1234567980 bar.BAR -> foo.FOO 180 round 1 in 3000 out 2957
+// [INFO] t 1234568040 foo.FOO -> bar.BAR 60 round 3 in 1000 out 986
 // [INFO] t 1234568040 bar.BAR -> foo.FOO 60 round 3 in 2200 out 2168
-// [INFO] t 1234568040 foo.FOO -> bar.BAR 120 round 2 in 4000 out 3941
-// [INFO] t 1234568100 foo.FOO -> bar.BAR 60 round 4 in 1000 out 985
+// [INFO] t 1234568040 foo.FOO -> bar.BAR 120 round 2 in 4000 out 3942
+// [INFO] t 1234568100 foo.FOO -> bar.BAR 60 round 4 in 1000 out 986
 // [INFO] t 1234568100 bar.BAR -> foo.FOO 60 round 4 in 1500 out 1479
 // [INFO] t 1234568160 bar.BAR -> foo.FOO 60 round 5 in 1500 out 1479
-// [INFO] t 1234568160 foo.FOO -> bar.BAR 120 round 3 in 4000 out 3940
-// [INFO] t 1234568160 bar.BAR -> foo.FOO 180 round 2 in 3000 out 2957
+// [INFO] t 1234568160 foo.FOO -> bar.BAR 120 round 3 in 4000 out 3941
+// [INFO] t 1234568160 bar.BAR -> foo.FOO 180 round 2 in 3000 out 2958
 // [SCENARIO] 3. Keeper pages per group pay each group's owners in its output token
-// [INFO] group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0 out 8865
-// [INFO] group gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:60:0 out 11039
-// [INFO] group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:120:0 out 11822
-// [INFO] group gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:180:0 out 5913
-// [SCENARIO] 4. Escrow: creation fees in both tokens, dust only otherwise
-// [INFO] dust FOO 4 BAR 3 creation fees FOO 53 BAR 44
+// [INFO] group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0 out 8867
+// [INFO] group gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:60:0 out 11041
+// [INFO] group gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:120:0 out 11825
+// [INFO] group gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:180:0 out 5915
+// [SCENARIO] 4. Escrow: only rounding dust in both tokens; the keeper earned fees in both
+// [INFO] dust FOO 4 BAR 3 keeper fees FOO 46 BAR 57
 // [SCENARIO] done

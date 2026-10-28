@@ -10,12 +10,6 @@ import (
 // The setters below are called as admin; they update the realm and the
 // model together and check the stored config.
 
-func SetCreationFeeRate(_ int, rlm realm, rate int64) {
-	dca.SetCreationFeeRate(cross(rlm), rate)
-	creationRate = rate
-	Eq(rate, Config().CreationFeeRate())
-}
-
 func SetExecutionFeeRate(_ int, rlm realm, rate int64) {
 	dca.SetExecutionFeeRate(cross(rlm), rate)
 	executionRate = rate

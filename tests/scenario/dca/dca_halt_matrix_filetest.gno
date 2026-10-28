@@ -3,7 +3,7 @@
 // DCA order - order halt switches (gno.land/r/gnoswap/order/halt) for
 // targets dca and all, operations execute and withdraw. For each switch
 // every DCA entry point (CreateOrder, ExecuteGroup, Claim, CancelOrder,
-// ClaimGroupOrders, WithdrawCreationFee) is either rejected with
+// ClaimGroupOrders) is either rejected with
 // [GNOSWAP-ORDER-DCA-031] and no state change, or runs with exact amounts.
 // Halting the limit target has no effect; lifting a halt resumes rounds.
 
@@ -32,7 +32,6 @@ var (
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetCreationFeeRate(0, cur, 100)
 	h.SetExecutionFeeRate(0, cur, 30)
 	h.SetProtocolFeeRate(0, cur, 100)
 
@@ -48,7 +47,7 @@ func main(cur realm) {
 	testing.SetRealm(h.KeeperRealm)
 	h.Execute(0, cur, groupID)
 
-	every := []string{"create", "execute", "claim", "cancel", "claimGroup", "withdrawFee"}
+	every := []string{"create", "execute", "claim", "cancel", "claimGroup"}
 	cases := []struct {
 		target, operation string
 		blocked           []string
@@ -132,8 +131,6 @@ func main(cur realm) {
 		h.Ok(!h.OrderExists(o.ID), "settled")
 	}
 
-	testing.SetRealm(h.AdminRealm)
-	h.WithdrawAllCreationFees(0, cur)
 	h.Eq(int64(0), h.Escrow(h.FooPath))
 	println("[INFO] total out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", h.Escrow(h.BarPath))
 
@@ -181,9 +178,6 @@ func attemptBlocked(cur realm, op string, msg string) {
 	case "claimGroup":
 		testing.SetRealm(h.KeeperRealm)
 		h.Aborts(msg, func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
-	case "withdrawFee":
-		testing.SetRealm(h.AdminRealm)
-		h.Aborts(msg, func() { dca.WithdrawCreationFee(cross(cur), h.FooPath, h.AdminAddr, 1) })
 	}
 }
 
@@ -205,25 +199,22 @@ func runAllowed(cur realm, op string) {
 	case "claimGroup":
 		testing.SetRealm(h.KeeperRealm)
 		h.ClaimGroupAll(0, cur, groupID, 0, 50)
-	case "withdrawFee":
-		testing.SetRealm(h.AdminRealm)
-		h.WithdrawCreationFee(0, cur, h.FooPath, h.AdminAddr, 7)
 	}
 }
 
 // Output:
 // [SCENARIO] 1. halt dca/execute blocks [execute]
-// [INFO] round 1 active orders 4 escrow FOO 26811 BAR 2
-// [SCENARIO] 2. halt dca/withdraw blocks [create,execute,claim,cancel,claimGroup,withdrawFee]
-// [INFO] round 2 active orders 4 escrow FOO 21801 BAR 4935
+// [INFO] round 1 active orders 4 escrow FOO 26454 BAR 2
+// [SCENARIO] 2. halt dca/withdraw blocks [create,execute,claim,cancel,claimGroup]
+// [INFO] round 2 active orders 4 escrow FOO 21444 BAR 4936
 // [SCENARIO] 3. halt all/execute blocks [execute]
-// [INFO] round 3 active orders 4 escrow FOO 22602 BAR 4
-// [SCENARIO] 4. halt all/withdraw blocks [create,execute,claim,cancel,claimGroup,withdrawFee]
-// [INFO] round 4 active orders 4 escrow FOO 17188 BAR 5330
+// [INFO] round 3 active orders 4 escrow FOO 22161 BAR 4
+// [SCENARIO] 4. halt all/withdraw blocks [create,execute,claim,cancel,claimGroup]
+// [INFO] round 4 active orders 4 escrow FOO 16747 BAR 5330
 // [SCENARIO] 5. halt limit/execute blocks []
-// [INFO] round 6 active orders 3 escrow FOO 14480 BAR 8
+// [INFO] round 6 active orders 3 escrow FOO 13949 BAR 5
 // [SCENARIO] 6. halt limit/withdraw blocks []
-// [INFO] round 7 active orders 2 escrow FOO 15586 BAR 10
+// [INFO] round 7 active orders 2 escrow FOO 14959 BAR 7
 // [SCENARIO] 7. Settle everything after the halts
-// [INFO] total out 52754 paid 52743 dust 11
+// [INFO] total out 52756 paid 52748 dust 8
 // [SCENARIO] done

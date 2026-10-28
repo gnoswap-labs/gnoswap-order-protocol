@@ -1,8 +1,9 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - accounting when a new order joins one group every round until
-// every order ends: deposits, escrow, keeper execution fee, protocol fee
-// (router fee included at protocol_fee), per-order claims (Q128
+// every order ends: deposits (exactly the input), escrow, the keeper's
+// execution fee and the protocol fee taken from the swap output (router fee
+// included at protocol_fee), per-order claims (Q128
 // accumulator), and final dust, all checked exactly by the harness model.
 
 package main
@@ -21,8 +22,7 @@ var groupID = h.FooBar(h.Minute)
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	h.SetCreationFeeRate(0, cur, 50)  // 0.5%
-	h.SetExecutionFeeRate(0, cur, 30) // 0.3%
+	h.SetExecutionFeeRate(0, cur, 30) // 0.3% of the swap output
 	h.SetProtocolFeeRate(0, cur, 100) // 1%
 
 	apes := []int64{1000, 2500, 700, 3000, 1234}
@@ -61,24 +61,20 @@ func main(cur realm) {
 		println("[INFO] order", o.ID, "ape", o.Ape, "rounds", o.Rounds, "paid", paid, "pro-rata floor", o.FloorSum)
 	}
 
-	println("[SCENARIO] 4. Escrow keeps only creation fees (FOO) and rounding dust (BAR)")
-	h.Eq(h.CreationFees(h.FooPath), h.Escrow(h.FooPath))
+	println("[SCENARIO] 4. Escrow keeps no FOO and only rounding dust in BAR")
+	h.Eq(int64(0), h.Escrow(h.FooPath))
 
 	dust := h.Escrow(h.BarPath)
 	h.Ok(dust <= int64(len(orders)), "dust at most one unit per order")
-
-	testing.SetRealm(h.AdminRealm)
-	h.WithdrawAllCreationFees(0, cur)
-	h.Eq(int64(0), h.Escrow(h.FooPath))
 	println("[INFO] total out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", dust,
-		"creation fees", h.WithdrawnCreationFees(h.FooPath))
+		"keeper fees", h.BalanceOf(h.BarPath, h.KeeperAddr))
 
 	println("[SCENARIO] done")
 }
 
 // Output:
 // [SCENARIO] 1. One order joins per round, each round executes
-// [INFO] round 1 in 1000 out 985
+// [INFO] round 1 in 1000 out 986
 // [INFO] round 2 in 3500 out 3448
 // [INFO] round 3 in 4200 out 4135
 // [INFO] round 4 in 3700 out 3642
@@ -86,11 +82,11 @@ func main(cur realm) {
 // [SCENARIO] 2. Rounds keep running until every order ended
 // [INFO] round 6 in 3700 out 3640
 // [SCENARIO] 3. Every owner claims; each order is paid its exact share and deleted
-// [INFO] order 1 ape 1000 rounds 3 paid 2954 pro-rata floor 2954
+// [INFO] order 1 ape 1000 rounds 3 paid 2955 pro-rata floor 2955
 // [INFO] order 2 ape 2500 rounds 2 paid 4924 pro-rata floor 4923
 // [INFO] order 3 ape 700 rounds 4 paid 2755 pro-rata floor 2754
 // [INFO] order 4 ape 3000 rounds 3 paid 8856 pro-rata floor 8854
 // [INFO] order 5 ape 1234 rounds 1 paid 1214 pro-rata floor 1214
-// [SCENARIO] 4. Escrow keeps only creation fees (FOO) and rounding dust (BAR)
-// [INFO] total out 20705 paid 20703 dust 2 creation fees 106
+// [SCENARIO] 4. Escrow keeps no FOO and only rounding dust in BAR
+// [INFO] total out 20706 paid 20704 dust 2 keeper fees 60
 // [SCENARIO] done

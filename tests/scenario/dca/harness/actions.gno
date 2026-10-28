@@ -25,15 +25,13 @@ func BalanceOf(token string, addr address) int64 { return common.BalanceOf(token
 func Escrow(token string) int64 { return common.BalanceOf(token, dca.Address()) }
 
 // Create, called as the order owner, funds the owner with exactly the
-// deposit, creates the order, and checks the deposit, escrow, creation fee,
-// the new order, its execution logs, and that no existing order's claimable
-// output changes.
+// order input, creates the order, and checks that exactly the input is
+// escrowed, the new order, its execution logs, and that no existing order's
+// claimable output changes.
 func Create(_ int, rlm realm, inputToken string, outputToken string, interval int64, slotOffset int64, ape int64, count int64) *Order {
 	owner := rlm.Address()
 	gid := GroupID(inputToken, outputToken, interval, slotOffset)
-	input := ape * count
-	cfee := ceilDiv(input*creationRate, BPS)
-	deposit := input + cfee
+	deposit := ape * count // no creation fee: the deposit is the input
 
 	Fund(0, rlm, inputToken, deposit)
 
@@ -59,14 +57,11 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 
 	ownerBalance := BalanceOf(inputToken, owner)
 	escrow := Escrow(inputToken)
-	pendingCF := dca.GetPendingCreationFeeAmount(inputToken)
 
 	id := dca.CreateOrder(cross(rlm), inputToken, outputToken, interval, slotOffset, ape, count)
 
 	Eq(ownerBalance-deposit, BalanceOf(inputToken, owner))
 	Eq(escrow+deposit, Escrow(inputToken))
-	Eq(pendingCF+cfee, dca.GetPendingCreationFeeAmount(inputToken))
-	creationFees[inputToken] += cfee
 
 	if g.OrderAmount() == 0 {
 		g.Next = firstSlot(now, interval, slotOffset) // a new or idle group waits for its slot
@@ -101,30 +96,35 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 // RoundQuote holds the fields of GetExecutionQuote and the router fee
 // computed from an independent pool dry swap.
 type RoundQuote struct {
-	AmountIn, ExecutionFee, SwapIn, SwapOut, RouterFee, ProtocolFee, OrderOut int64
-	PoolFee                                                                   uint32
-	JSON                                                                      string
+	AmountIn     int64 // the whole round input, all of it swapped
+	SwapOut      int64 // router output, after the router fee
+	RouterFee    int64 // router swap fee, sent to protocol_fee
+	ExecutionFee int64 // floor(SwapOut * executionFeeRate / 10000), to the executor
+	ProtocolFee  int64 // floor(SwapOut * protocolFeeRate / 10000), to protocol_fee
+	OrderOut     int64 // SwapOut - ExecutionFee - ProtocolFee, to the orders
+	PoolFee      uint32
+	JSON         string
 }
 
 // Quote reads GetExecutionQuote and checks it against the model and an
-// independent DrySwap of the selected pool.
+// independent DrySwap of the selected pool. Both DCA fees are taken from
+// the swap output, like the router's swap fee.
 func Quote(groupID string) RoundQuote {
 	g := ModelGroup(groupID)
 	q := dca.GetExecutionQuote(groupID)
 	r := RoundQuote{JSON: q}
 	r.AmountIn = ParseInt(Field(q, "amountIn"))
-	r.ExecutionFee = ParseInt(Field(q, "executionFeeAmount"))
-	r.SwapIn = ParseInt(Field(q, "swapAmountIn"))
 	r.SwapOut = ParseInt(Field(q, "expectedAmountOut"))
+	r.ExecutionFee = ParseInt(Field(q, "expectedExecutionFeeAmount"))
 	r.ProtocolFee = ParseInt(Field(q, "expectedProtocolFeeAmount"))
 	r.OrderOut = ParseInt(Field(q, "expectedOrderAmountOut"))
 
 	Eq(g.OrderAmount(), r.AmountIn)
-	Eq(r.AmountIn*executionRate/BPS, r.ExecutionFee)
-	Eq(r.AmountIn-r.ExecutionFee, r.SwapIn)
-	Eq(r.SwapOut*protocolRate/BPS, r.ProtocolFee)
-	Eq(r.SwapOut-r.ProtocolFee, r.OrderOut)
+	Eq(executionRate, ParseInt(Field(q, "executionFeeRate")))
 	Eq(protocolRate, ParseInt(Field(q, "protocolFeeRate")))
+	Eq(r.SwapOut*executionRate/BPS, r.ExecutionFee)
+	Eq(r.SwapOut*protocolRate/BPS, r.ProtocolFee)
+	Eq(r.SwapOut-r.ExecutionFee-r.ProtocolFee, r.OrderOut)
 
 	selected := Field(q, "selectedPool")
 	if selected == "" {
@@ -132,7 +132,7 @@ func Quote(groupID string) RoundQuote {
 	}
 
 	r.PoolFee = uint32(ParseInt(selected[strings.LastIndex(selected, ":")+1:]))
-	poolOut := DryPoolOut(g.InputToken, g.OutputToken, r.PoolFee, r.SwapIn)
+	poolOut := DryPoolOut(g.InputToken, g.OutputToken, r.PoolFee, r.AmountIn)
 	r.RouterFee = poolOut * int64(router.GetSwapFee()) / BPS
 	Eq(poolOut-r.RouterFee, r.SwapOut)
 
@@ -147,9 +147,10 @@ func Execute(_ int, rlm realm, groupID string) (int64, int64) {
 }
 
 // ExecuteWith, called as the executor, runs the group's next round and
-// checks every transfer: the execution fee to the caller, the router and
-// protocol fee to protocol_fee (pending while GnoSwap halts collection),
-// the input sold, and the output credited to orders.
+// checks every transfer: the whole input sold, the execution fee to the
+// caller in the output token, the router and protocol fee to protocol_fee
+// (pending while GnoSwap halts collection), and the output credited to
+// orders.
 func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	g := ModelGroup(groupID)
 	r := Quote(groupID)
@@ -159,6 +160,7 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	executor := rlm.Address()
 	in, out := g.InputToken, g.OutputToken
 	executorIn := BalanceOf(in, executor)
+	executorOut := BalanceOf(out, executor)
 	pfOut := BalanceOf(out, ProtocolFeeAddr)
 	escrowIn := Escrow(in)
 	escrowOut := Escrow(out)
@@ -166,8 +168,9 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	executedIn, executedOut := dca.ExecuteGroup(cross(rlm), groupID, expectedAmountIn, amountOutMin)
 
 	Eq(r.AmountIn, executedIn)
-	Eq(r.SwapOut-r.ProtocolFee, executedOut)
-	Eq(executorIn+r.ExecutionFee, BalanceOf(in, executor))
+	Eq(r.OrderOut, executedOut)
+	Eq(executorIn, BalanceOf(in, executor))
+	Eq(executorOut+r.ExecutionFee, BalanceOf(out, executor))
 	Eq(escrowIn-executedIn, Escrow(in))
 
 	if pfHalted {
@@ -326,32 +329,6 @@ func ClaimGroupAll(_ int, rlm realm, groupID string, startAfter uint64, maxCount
 
 		if cursor == 0 {
 			return pages
-		}
-	}
-}
-
-// WithdrawCreationFee, called as admin, withdraws a creation fee and checks
-// the recipient, the pending fee, and the escrow.
-func WithdrawCreationFee(_ int, rlm realm, token string, recipient address, amount int64) {
-	recipientBalance := BalanceOf(token, recipient)
-	escrow := Escrow(token)
-
-	dca.WithdrawCreationFee(cross(rlm), token, recipient, amount)
-
-	Eq(recipientBalance+amount, BalanceOf(token, recipient))
-	Eq(escrow-amount, Escrow(token))
-	creationFees[token] -= amount
-	withdrawnFees[token] += amount
-	Eq(creationFees[token], dca.GetPendingCreationFeeAmount(token))
-	CheckAll()
-}
-
-// WithdrawAllCreationFees, called as admin, withdraws every pending
-// creation fee to the admin.
-func WithdrawAllCreationFees(_ int, rlm realm) {
-	for _, token := range tokens {
-		if creationFees[token] > 0 {
-			WithdrawCreationFee(0, rlm, token, rlm.Address(), creationFees[token])
 		}
 	}
 }

@@ -52,7 +52,7 @@ func main(cur realm) {
 
 	for _, o := range orders {
 		h.Eq(int64(0), h.BalanceOf(h.BarPath, o.Owner))
-		h.Eq(int64(o.End-o.Start), h.MustOrder(dca.GetOrder(o.ID)).ExecutionLogCount()) // nothing released
+		h.Eq(int64(o.End-o.Start+2)/3, h.MustOrder(dca.GetOrder(o.ID)).ExecutionLogCount()) // one log per 3 rounds, none released
 		println("[INFO] order", o.ID, "rounds", o.Start+1, "-", o.End, "claimable", dca.GetClaimableAmount(o.ID))
 	}
 
@@ -138,13 +138,13 @@ func main(cur realm) {
 // [INFO] order 2 rounds 1 - 3 claimable 5306
 // [INFO] order 3 rounds 1 - 4 claimable 10992
 // [INFO] order 4 rounds 1 - 5 claimable 18634
-// [INFO] order 5 rounds 1 - 2 claimable 9432
+// [INFO] order 5 rounds 1 - 2 claimable 9433
 // [INFO] order 6 rounds 1 - 3 claimable 17082
 // [INFO] order 7 rounds 3 - 5 claimable 6202
 // [INFO] order 8 rounds 3 - 5 claimable 6205
 // [SCENARIO] 2. A joiner restarts the idle group while ended orders are unclaimed
 // [SCENARIO] 3. One ClaimGroupOrders page pays every order exactly
-// [INFO] group 60 out 79670 paid 79664 dust 6
+// [INFO] group 60 out 79670 paid 79665 dust 5
 // [SCENARIO] 4. Hourly group: four rounds without claims, then one Claim per order by a third party
-// [INFO] group 3600 out 55970 paid 55968
+// [INFO] group 3600 out 55968 paid 55967
 // [SCENARIO] done

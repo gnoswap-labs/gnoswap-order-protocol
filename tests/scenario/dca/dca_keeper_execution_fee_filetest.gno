@@ -1,11 +1,12 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - keeper-restricted rounds with an execution fee. While
-// ExecuteGroup is restricted to the DCA keeper role, other callers fail with
-// [GNOSWAP-ORDER-DCA-025] and change nothing; the authorized keeper that
-// runs a round receives exactly floor(orderAmount * executionFeeRate /
-// 10000) of the input token. Revoking, re-granting, and making rounds public
-// again move the fee to whoever is allowed to run the round.
+// DCA order - keeper-only rounds and the execution fee. From deployment
+// ExecuteGroup is assigned to the DCA keeper role: any caller without it,
+// the order owner included, fails with [GNOSWAP-ORDER-DCA-025] and changes
+// nothing. The granted keeper that runs a round receives exactly
+// floor(swapAmountOut * executionFeeRate / 10000) in the output token and
+// nothing in the input token. Revoking, granting, a rate change, and
+// making rounds public move the fee to whoever may run the round.
 
 package main
 
@@ -24,9 +25,9 @@ var groupID = h.FooBar(h.Minute)
 
 func main(cur realm) {
 	testing.SetRealm(h.AdminRealm)
-	h.Setup(0, cur)
-	h.SetExecutionFeeRate(0, cur, 50) // the 0.5% cap
-	h.SetProtocolFeeRate(0, cur, 100)
+	h.SetupFaucet(0, cur) // no keeper granted yet
+	h.CreatePool(0, cur, h.Fee500)
+	h.Mint(0, cur, h.Fee500, "10000000", -10000, 10000)
 
 	alice := h.User("alice")
 	testing.SetRealm(alice)
@@ -35,38 +36,41 @@ func main(cur realm) {
 
 	keeperA, keeperB, stranger := h.User("keeperA"), h.User("keeperB"), h.User("stranger")
 
-	println("[SCENARIO] 1. Rounds restricted to the DCA keeper role; keeper A granted")
+	println("[SCENARIO] 1. Rounds are keeper-only from deployment; nobody holds the role yet")
+	h.Eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
+	rejected(cur, keeperA, keeperB, stranger, alice, h.AdminRealm)
+
+	println("[SCENARIO] 2. Keeper A is granted, runs the round, and earns the fee in BAR")
 	testing.SetRealm(h.AdminRealm)
-	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
-	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperA.Address())
+	h.GrantKeeper(0, cur, keeperA.Address())
 	rejected(cur, keeperB, stranger, alice)
-
-	println("[SCENARIO] 2. Keeper A runs the round and receives the exact execution fee")
-
 	feeA := run(cur, keeperA)
-	h.Eq(int64(12_345*50/10_000), feeA) // 61
+	h.Ok(feeA > 0, "the default 15 bps fee is paid")
 
 	println("[SCENARIO] 3. Keeper A revoked, keeper B granted: B runs and earns the fee")
 	testing.SetRealm(h.AdminRealm)
 	keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, keeperA.Address())
-	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperB.Address())
+	h.GrantKeeper(0, cur, keeperB.Address())
 	h.SkipToNext(groupID)
 	rejected(cur, keeperA, stranger)
 	run(cur, keeperB)
-	h.Eq(feeA, h.BalanceOf(h.FooPath, keeperA.Address())) // A keeps only its first fee
+	h.Eq(feeA, h.BalanceOf(h.BarPath, keeperA.Address())) // A keeps only its first fee
 
-	println("[SCENARIO] 4. A rate change applies from the next round: B earns the new 0.1% fee")
+	println("[SCENARIO] 4. A rate change applies from the next round: B earns the 10% maximum")
 	testing.SetRealm(h.AdminRealm)
-	h.SetExecutionFeeRate(0, cur, 10)
+	h.SetExecutionFeeRate(0, cur, 1000)
 	h.SkipToNext(groupID)
-	h.Eq(int64(12_345*10/10_000), run(cur, keeperB))
+	r := h.Quote(groupID)
+	h.Eq(r.SwapOut/10, run(cur, keeperB))
 
-	println("[SCENARIO] 5. Rounds public again: anyone runs the round and earns the fee")
+	println("[SCENARIO] 5. Rounds made public: anyone runs the round and earns the fee")
 	testing.SetRealm(h.AdminRealm)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 	h.SkipToNext(groupID)
+	r = h.Quote(groupID)
+
 	run(cur, stranger)
-	h.Eq(int64(12_345*10/10_000), h.BalanceOf(h.FooPath, stranger.Address()))
+	h.Eq(r.ExecutionFee, h.BalanceOf(h.BarPath, stranger.Address()))
 
 	println("[SCENARIO] done")
 }
@@ -75,34 +79,41 @@ func main(cur realm) {
 func rejected(cur realm, callers ...runtime.Realm) {
 	for _, caller := range callers {
 		testing.SetRealm(caller)
-		balance := h.BalanceOf(h.FooPath, caller.Address())
+		foo := h.BalanceOf(h.FooPath, caller.Address())
+		bar := h.BalanceOf(h.BarPath, caller.Address())
 		h.Aborts("[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper", func() {
 			dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 		})
-		h.Eq(balance, h.BalanceOf(h.FooPath, caller.Address()))
+		h.Eq(foo, h.BalanceOf(h.FooPath, caller.Address()))
+		h.Eq(bar, h.BalanceOf(h.BarPath, caller.Address()))
 		h.CheckAll()
 	}
 }
 
-// run executes the round as caller and returns the execution fee it earned.
+// run executes the round as caller and returns the execution fee it earned,
+// paid in the output token; its input token balance does not move.
 func run(cur realm, caller runtime.Realm) int64 {
 	testing.SetRealm(caller)
-	before := h.BalanceOf(h.FooPath, caller.Address())
+	fooBefore := h.BalanceOf(h.FooPath, caller.Address())
+	barBefore := h.BalanceOf(h.BarPath, caller.Address())
+	r := h.Quote(groupID)
 	h.Execute(0, cur, groupID) // checks the fee against the quote and the model
-	fee := h.BalanceOf(h.FooPath, caller.Address()) - before
-	println("[INFO] round", h.ModelGroup(groupID).Round, "executor fee", fee)
+	fee := h.BalanceOf(h.BarPath, caller.Address()) - barBefore
+	h.Eq(r.ExecutionFee, fee)
+	h.Eq(fooBefore, h.BalanceOf(h.FooPath, caller.Address()))
+	println("[INFO] round", h.ModelGroup(groupID).Round, "swap out", r.SwapOut, "executor fee", fee)
 
 	return fee
 }
 
 // Output:
-// [SCENARIO] 1. Rounds restricted to the DCA keeper role; keeper A granted
-// [SCENARIO] 2. Keeper A runs the round and receives the exact execution fee
-// [INFO] round 1 executor fee 61
+// [SCENARIO] 1. Rounds are keeper-only from deployment; nobody holds the role yet
+// [SCENARIO] 2. Keeper A is granted, runs the round, and earns the fee in BAR
+// [INFO] round 1 swap out 12314 executor fee 18
 // [SCENARIO] 3. Keeper A revoked, keeper B granted: B runs and earns the fee
-// [INFO] round 2 executor fee 61
-// [SCENARIO] 4. A rate change applies from the next round: B earns the new 0.1% fee
-// [INFO] round 3 executor fee 12
-// [SCENARIO] 5. Rounds public again: anyone runs the round and earns the fee
-// [INFO] round 4 executor fee 12
+// [INFO] round 2 swap out 12302 executor fee 18
+// [SCENARIO] 4. A rate change applies from the next round: B earns the 10% maximum
+// [INFO] round 3 swap out 12290 executor fee 1229
+// [SCENARIO] 5. Rounds made public: anyone runs the round and earns the fee
+// [INFO] round 4 swap out 12278 executor fee 1227
 // [SCENARIO] done

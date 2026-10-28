@@ -25,6 +25,7 @@ func main(cur realm) {
 	println("[SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)")
 	testing.SetRealm(h.AdminRealm)
 	h.SetupFaucet(0, cur)
+	h.GrantKeeper(0, cur, h.KeeperAddr)
 	h.CreatePool(0, cur, h.Fee500)
 	h.CreatePool(0, cur, h.Fee3000)
 	h.SetExecutionFeeRate(0, cur, 30)
@@ -39,12 +40,12 @@ func main(cur realm) {
 	h.Eq("", h.Field(quote, "selectedPool"))
 	h.Eq("0", h.Field(quote, "expectedAmountOut"))
 	h.Ok(strings.Count(quote, `"eligible":false`) == 2, quote)
-	h.Ok(strings.Contains(quote, "quote consumed 0 of 49850 input"), quote)
+	h.Ok(strings.Contains(quote, "quote consumed 0 of 50000 input"), quote)
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 	h.Eq(int64(150_000), h.Escrow(h.FooPath))
-	h.Eq(int64(0), h.BalanceOf(h.FooPath, h.KeeperAddr))
+	h.Eq(int64(0), h.BalanceOf(h.BarPath, h.KeeperAddr))
 	h.Eq(groupID, h.DueIDs(dca.GetExecutableGroups("", 10))) // still due
 	h.CheckAll()
 
@@ -54,7 +55,7 @@ func main(cur realm) {
 	h.Mint(0, cur, h.Fee3000, "1000", -120, 120)
 
 	quote = dca.GetExecutionQuote(groupID)
-	h.Ok(strings.Contains(quote, "quote consumed 1007 of 49850 input"), quote)
+	h.Ok(strings.Count(quote, "of 50000 input") == 2, quote) // both pools consume part only
 	testing.SetRealm(h.KeeperRealm)
 	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 	h.CheckAll()
@@ -81,6 +82,6 @@ func main(cur realm) {
 // Output:
 // [SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)
 // [SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes
-// [INFO] thin quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executionFeeAmount":"150","swapAmountIn":"49850","executable":true,"selectedPool":"","expectedAmountOut":"0","protocolFeeRate":"0","expectedProtocolFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 49850 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 49850 input","amountOut":"0"}]}
+// [INFO] thin quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","protocolFeeRate":"15","expectedProtocolFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
 // [SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts
 // [SCENARIO] done
