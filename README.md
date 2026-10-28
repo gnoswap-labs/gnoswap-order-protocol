@@ -359,7 +359,8 @@ keeper.GrantRole(1, <keeper address>)
   Admin or governance can move the selector to a custom role, or to
   `PublicRole`, with `SetTargetFunctionRole`.
 
-- The caller checked is the account calling `ExecuteGroup` (`MsgCall` signer).
+- The caller checked is the immediate caller of `ExecuteGroup`: the signer for a
+  direct `MsgCall`, or the calling realm's address when a realm relays the call.
   Unauthorized calls fail with `025`.
 - Getters: `IsAuthorized`, `HasRole`, `GetRoleMemberSince`, `GetRoleGrantDelay`,
   `GetRoleLabel`, `GetRolesJSON`, `GetTargetFunctionRole`, `IsTargetClosed`.
