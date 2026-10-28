@@ -1,0 +1,386 @@
+package impl
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	u256 "gno.land/p/gnoswap/uint256/v1"
+	uassert "gno.land/p/nt/uassert/v0"
+
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/foo"
+)
+
+const testMaxUint256 = "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+
+// seedGroup stores a scheduled group of a pair without any order,
+// due at nextExecutionTimestamp. No funds back its order amount.
+func seedGroup(d *dcaOrderImpl, inputToken string, outputToken string, orderAmount int64, nextExecutionTimestamp int64) string {
+	groupID := pdca.MakeGroupID(inputToken, outputToken, intervalMinute, 0)
+	group := pdca.NewGroup(groupID, inputToken, outputToken, intervalMinute, 0, nextExecutionTimestamp)
+	d.store.GetGroups().Set(groupID, group)
+
+	if err := d.rescheduleGroup(group, orderAmount, nextExecutionTimestamp); err != nil {
+		panic(err.Error())
+	}
+
+	return groupID
+}
+
+// quoteField reads a string field of GetExecutionQuote's JSON.
+func quoteField(quote string, key string) string {
+	marker := `"` + key + `":"`
+
+	start := strings.Index(quote, marker)
+	if start < 0 {
+		return ""
+	}
+
+	start += len(marker)
+
+	return quote[start : start+strings.Index(quote[start:], `"`)]
+}
+
+func quoteInt(quote string, key string) int64 {
+	value, err := strconv.ParseInt(quoteField(quote, key), 10, 64)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return value
+}
+
+func TestExecuteGroupRejects(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name             string
+		setup            func(cur realm, d *dcaOrderImpl) string // returns the group ID
+		expectedAmountIn int64
+		amountOutMin     int64
+		expectedError    string
+	}{
+		{
+			name:          "negative amountOutMin",
+			setup:         func(_ realm, _ *dcaOrderImpl) string { return testGroupID },
+			amountOutMin:  -1,
+			expectedError: errInvalidAmount,
+		},
+		{
+			name:             "negative expectedAmountIn",
+			setup:            func(_ realm, _ *dcaOrderImpl) string { return testGroupID },
+			expectedAmountIn: -1,
+			expectedError:    errInvalidAmount,
+		},
+		{
+			name:          "missing group",
+			setup:         func(_ realm, _ *dcaOrderImpl) string { return "missing" },
+			expectedError: errGroupNotFound,
+		},
+		{
+			name: "idle group",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				return seedGroup(d, testFooPath, testBarPath, 0, time.Now().Unix())
+			},
+			expectedError: errGroupNotExecutable,
+		},
+		{
+			name: "not due yet",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				return seedGroup(d, testFooPath, testBarPath, 1000, time.Now().Unix()+1)
+			},
+			expectedError: errGroupNotExecutable,
+		},
+		{
+			name: "pair without a pool",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				return seedGroup(d, testFooPath, testBazPath, 1000, time.Now().Unix())
+			},
+			expectedError: errNoEligiblePool,
+		},
+		{
+			name: "no pool can fill the round",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				return seedGroup(d, testFooPath, testBarPath, 10_000_000_000_000, time.Now().Unix())
+			},
+			expectedError: "quote consumed",
+		},
+		{
+			name: "group without an interval",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				groupID := pdca.MakeGroupID(testFooPath, testBarPath, 0, 0)
+				group := pdca.NewGroup(groupID, testFooPath, testBarPath, 0, 0, time.Now().Unix())
+				d.store.GetGroups().Set(groupID, group)
+				d.rescheduleGroup(group, 1000, time.Now().Unix())
+
+				return groupID
+			},
+			expectedError: "invalid input",
+		},
+		{
+			name: "ended amount above the group amount",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				groupID := seedGroup(d, testFooPath, testBarPath, 1000, time.Now().Unix())
+				mustGroup(d, groupID).GetOrCreateRoundMark(1).SetOrderAmount(2000)
+
+				return groupID
+			},
+			expectedError: "negative order amount",
+		},
+		{
+			name: "output below the minimum",
+			setup: func(cur realm, d *dcaOrderImpl) string {
+				createFundedOrder(cur, d, testAliceAddr, 1000, 1)
+				skipToDue(d, testGroupID)
+
+				return testGroupID
+			},
+			amountOutMin:  1_000_000,
+			expectedError: "slippage",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			groupID := tt.setup(cur, d)
+
+			uassert.AbortsContains(t, cur, tt.expectedError, func() {
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+					d.ExecuteGroup(0, rlm, groupID, tt.expectedAmountIn, tt.amountOutMin)
+				})
+			})
+			markClock()
+		})
+	}
+}
+
+func TestExecuteGroup(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name               string
+		executionCounts    []int64 // orders of 1000 each
+		executedRounds     int     // rounds run before the measured one
+		lateSlots          int64   // whole slots the keeper is late
+		expectedAmountIn   int64
+		expectedNextAmount int64
+		expectEndMark      bool
+	}{
+		{name: "first round", executionCounts: []int64{3}, expectedAmountIn: 1000, expectedNextAmount: 1000},
+		{name: "two orders sell together", executionCounts: []int64{3, 2}, expectedAmountIn: 2000, expectedNextAmount: 2000},
+		{name: "an order's last round leaves the next round", executionCounts: []int64{1, 3}, expectedAmountIn: 2000, expectedNextAmount: 1000, expectEndMark: true},
+		{name: "the last order's last round idles the group", executionCounts: []int64{2}, executedRounds: 1, expectedAmountIn: 1000, expectedNextAmount: 0, expectEndMark: true},
+		{name: "late keeper skips missed slots", executionCounts: []int64{3}, lateSlots: 3, expectedAmountIn: 1000, expectedNextAmount: 1000},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			endRound := uint64(0)
+
+			for _, executionCount := range tt.executionCounts {
+				orderID := createFundedOrder(cur, d, testAliceAddr, 1000, executionCount)
+				if endRound == 0 {
+					endRound = mustOrder(d, orderID).EndRound()
+				}
+			}
+
+			for i := 0; i < tt.executedRounds; i++ {
+				executeDue(cur, d, testGroupID)
+			}
+
+			skipToDue(d, testGroupID)
+			testing.SkipHeights(tt.lateSlots * intervalMinute / 5)
+
+			group := mustGroup(d, testGroupID)
+			scheduled := group.NextExecutionTimestamp()
+			roundBefore := group.Round()
+			accBefore := group.AccumulatedOutputPerAmountX128()
+			fooBefore, barBefore := foo.BalanceOf(testImplAddr), bar.BalanceOf(testImplAddr)
+
+			executedAmountIn, executedAmountOut := int64(0), int64(0)
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+			})
+			markClock()
+
+			group = mustGroup(d, testGroupID)
+			outputPerAmount, _ := pdca.CalculateOutputPerAmountX128(executedAmountOut, executedAmountIn)
+
+			uassert.Equal(t, tt.expectedAmountIn, executedAmountIn)
+			uassert.True(t, executedAmountOut > 0, "the round must buy output")
+			uassert.Equal(t, roundBefore+1, group.Round())
+			uassert.Equal(t, tt.expectedNextAmount, group.OrderAmount())
+			uassert.Equal(t, scheduled+(tt.lateSlots+1)*intervalMinute, group.NextExecutionTimestamp())
+			uassert.True(t, group.NextExecutionTimestamp() > time.Now().Unix(), "the next slot is in the future")
+			uassert.Equal(t, u256.Zero().Add(accBefore, outputPerAmount).ToString(), group.AccumulatedOutputPerAmountX128().ToString())
+			uassert.Equal(t, executedAmountIn, fooBefore-foo.BalanceOf(testImplAddr))
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-barBefore)
+			uassert.False(t, d.store.IsExecuting(), "the lock is released")
+			uassert.Equal(t, tt.expectedNextAmount > 0, d.store.GetScheduledGroups().Size() == 1)
+
+			if tt.expectEndMark {
+				mark := group.GetRoundMark(endRound)
+				uassert.True(t, mark.IsExecuted())
+				uassert.Equal(t, group.AccumulatedOutputPerAmountX128().ToString(), mark.AccumulatedOutputPerAmountX128().ToString())
+			}
+		})
+	}
+}
+
+func TestExecuteGroupScalesAmountOutMin(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name             string
+		expectedAmountIn func(amountIn int64) int64
+		amountOutMin     func(expectedOut int64) int64
+		expectedError    string
+	}{
+		{
+			name:             "floor quoted for the actual input",
+			expectedAmountIn: func(amountIn int64) int64 { return amountIn },
+			amountOutMin:     func(expectedOut int64) int64 { return expectedOut },
+		},
+		{
+			name:             "unscaled when expectedAmountIn is 0",
+			expectedAmountIn: func(int64) int64 { return 0 },
+			amountOutMin:     func(expectedOut int64) int64 { return expectedOut },
+		},
+		{
+			name:             "floor for a larger quote is scaled down",
+			expectedAmountIn: func(amountIn int64) int64 { return amountIn * 2 },
+			amountOutMin:     func(expectedOut int64) int64 { return expectedOut * 2 },
+		},
+		{
+			name:             "floor for a smaller quote is scaled up",
+			expectedAmountIn: func(amountIn int64) int64 { return amountIn / 2 },
+			amountOutMin:     func(expectedOut int64) int64 { return expectedOut * 6 / 10 },
+			expectedError:    "slippage",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			createFundedOrder(cur, d, testAliceAddr, 1000, 1)
+			skipToDue(d, testGroupID)
+
+			quote := d.GetExecutionQuote(testGroupID)
+			expectedAmountIn := tt.expectedAmountIn(quoteInt(quote, "amountIn"))
+			amountOutMin := tt.amountOutMin(quoteInt(quote, "expectedAmountOut"))
+
+			execute := func() {
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+					d.ExecuteGroup(0, rlm, testGroupID, expectedAmountIn, amountOutMin)
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, execute)
+				markClock()
+
+				return
+			}
+
+			uassert.NotAborts(t, cur, execute)
+			markClock()
+			uassert.Equal(t, uint64(1), mustGroup(d, testGroupID).Round())
+		})
+	}
+}
+
+func TestExecuteGroupProtocolFee(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name            string
+		protocolFeeRate int64
+		halted          bool
+		expectPending   bool
+	}{
+		{name: "no fee", protocolFeeRate: 0},
+		{name: "fee forwarded", protocolFeeRate: 100},
+		{name: "maximum fee", protocolFeeRate: pdca.MaxProtocolFeeRate},
+		{name: "fee held while halted", protocolFeeRate: 100, halted: true, expectPending: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
+			createFundedOrder(cur, d, testAliceAddr, 1000, 1)
+			skipToDue(d, testGroupID)
+
+			quote := d.GetExecutionQuote(testGroupID)
+			swapAmountOut := quoteInt(quote, "expectedAmountOut")
+			protocolFeeAmount := quoteInt(quote, "expectedProtocolFeeAmount")
+			uassert.Equal(t, swapAmountOut*tt.protocolFeeRate/pdca.MaxProtocolFeeRate, protocolFeeAmount)
+
+			setHalted(cur, tt.halted)
+			defer setHalted(cur, false)
+
+			pendingBefore := d.GetPendingProtocolFeeAmount(testBarPath)
+			escrowBefore := bar.BalanceOf(testImplAddr)
+
+			executedAmountOut := int64(0)
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+				_, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+			})
+			markClock()
+
+			uassert.Equal(t, swapAmountOut-protocolFeeAmount, executedAmountOut)
+
+			if tt.expectPending {
+				uassert.Equal(t, pendingBefore+protocolFeeAmount, d.GetPendingProtocolFeeAmount(testBarPath))
+				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
+
+				return
+			}
+
+			uassert.Equal(t, int64(0), d.GetPendingProtocolFeeAmount(testBarPath))
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
+		})
+	}
+}
+
+func TestExecuteGroupForwardsPendingFee(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+	d.store.GetConfig().SetProtocolFeeRate(100)
+	createFundedOrder(cur, d, testAliceAddr, 1000, 2)
+
+	setHalted(cur, true)
+	executeDue(cur, d, testGroupID)
+	setHalted(cur, false)
+
+	pending := d.GetPendingProtocolFeeAmount(testBarPath)
+	uassert.True(t, pending > 0, "the halted round's fee is pending")
+
+	feeRealmBefore := bar.BalanceOf(testProtocolFeeAddr)
+
+	executeDue(cur, d, testGroupID)
+
+	uassert.Equal(t, int64(0), d.GetPendingProtocolFeeAmount(testBarPath))
+	uassert.True(t, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore > pending, "pending and new fee are forwarded")
+}
+
+func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+	createFundedOrder(cur, d, testAliceAddr, 1000, 1)
+	mustGroup(d, testGroupID).SetAccumulatedOutputPerAmountX128(u256.MustFromDecimal(testMaxUint256))
+	skipToDue(d, testGroupID)
+
+	uassert.AbortsContains(t, cur, errOverflow, func() {
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+	})
+	markClock()
+}

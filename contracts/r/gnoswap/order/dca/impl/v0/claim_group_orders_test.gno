@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/utils/v1"
 	uassert "gno.land/p/nt/uassert/v0"
 )
@@ -89,4 +90,152 @@ func formatOrderIDs(orderIDs []uint64) string {
 	}
 
 	return strings.Join(formatted, ",")
+}
+
+func TestClaimGroupOrdersRejects(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name          string
+		groupID       string
+		maxOrderCount int
+		mutate        func(d *dcaOrderImpl)
+		expectedError string
+	}{
+		{name: "zero page size", groupID: testGroupID, maxOrderCount: 0, expectedError: errInvalidAmount},
+		{name: "negative page size", groupID: testGroupID, maxOrderCount: -1, expectedError: errInvalidAmount},
+		{name: "missing group", groupID: "missing", maxOrderCount: 10, expectedError: errGroupNotFound},
+		{
+			name:          "index entry without its order",
+			groupID:       testGroupID,
+			maxOrderCount: 10,
+			mutate: func(d *dcaOrderImpl) {
+				d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(testGroupID, 99), uint64(99))
+			},
+			expectedError: errOrderNotFound,
+		},
+		{
+			name:          "order with an invalid payout state",
+			groupID:       testGroupID,
+			maxOrderCount: 10,
+			mutate: func(d *dcaOrderImpl) {
+				mustOrder(d, 1).SetDebtX128(u256.One())
+			},
+			expectedError: errInvalidState,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			createFundedOrder(cur, d, testAliceAddr, 1000, 2)
+
+			if tt.mutate != nil {
+				tt.mutate(d)
+			}
+
+			uassert.AbortsContains(t, cur, tt.expectedError, func() {
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+					d.ClaimGroupOrders(0, rlm, tt.groupID, 0, tt.maxOrderCount)
+				})
+			})
+		})
+	}
+}
+
+func TestClaimGroupOrders(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name              string
+		executedRounds    int
+		maxClaimBatchSize int64
+		startAfterOrderID uint64
+		maxOrderCount     int
+		expectedClaimed   int
+		expectedCursor    uint64
+		expectedLogsLeft  []int64 // per order 1-3; -1 when deleted
+	}{
+		{
+			name:             "nothing executed pays and releases nothing",
+			maxOrderCount:    10,
+			expectedClaimed:  0,
+			expectedCursor:   0,
+			expectedLogsLeft: []int64{2, 2, 2},
+		},
+		{
+			name:             "first page after a round",
+			executedRounds:   1,
+			maxOrderCount:    2,
+			expectedClaimed:  2,
+			expectedCursor:   2,
+			expectedLogsLeft: []int64{1, 1, 2},
+		},
+		{
+			name:              "last page after a round",
+			executedRounds:    1,
+			startAfterOrderID: 2,
+			maxOrderCount:     2,
+			expectedClaimed:   1,
+			expectedCursor:    0,
+			expectedLogsLeft:  []int64{2, 2, 1},
+		},
+		{
+			name:              "the batch size caps the page",
+			executedRounds:    1,
+			maxClaimBatchSize: 1,
+			maxOrderCount:     10,
+			expectedClaimed:   1,
+			expectedCursor:    1,
+			expectedLogsLeft:  []int64{1, 2, 2},
+		},
+		{
+			name:             "finished orders complete and leave the index",
+			executedRounds:   2,
+			maxOrderCount:    10,
+			expectedClaimed:  3,
+			expectedCursor:   0,
+			expectedLogsLeft: []int64{-1, -1, -1},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			if tt.maxClaimBatchSize > 0 {
+				d.store.GetConfig().SetMaxClaimBatchSize(tt.maxClaimBatchSize)
+			}
+
+			owners := []address{testAliceAddr, testBobAddr, testAliceAddr}
+			for _, owner := range owners {
+				createFundedOrder(cur, d, owner, 1000, 2)
+			}
+
+			for i := 0; i < tt.executedRounds; i++ {
+				executeDue(cur, d, testGroupID)
+			}
+
+			claimedOrderCount, nextCursor := 0, uint64(0)
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+				claimedOrderCount, nextCursor = d.ClaimGroupOrders(0, rlm, testGroupID, tt.startAfterOrderID, tt.maxOrderCount)
+			})
+
+			uassert.Equal(t, tt.expectedClaimed, claimedOrderCount)
+			uassert.Equal(t, tt.expectedCursor, nextCursor)
+
+			for i, expectedLogs := range tt.expectedLogsLeft {
+				orderID := uint64(i + 1)
+				if expectedLogs < 0 {
+					_, err := d.getOrder(orderID)
+					uassert.ErrorContains(t, err, errOrderNotFound)
+
+					continue
+				}
+
+				// A claimed order keeps only the log of its unexecuted round.
+				uassert.Equal(t, expectedLogs, mustOrder(d, orderID).ExecutionLogCount())
+			}
+		})
+	}
 }

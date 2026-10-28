@@ -60,3 +60,81 @@ func getTestConfig(cur realm) *pdca.Config {
 
 	return config
 }
+
+func TestSetSlotStep(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		caller        address
+		interval      int64
+		slotStep      int64
+		expectedStep  int64
+		expectedError string
+	}{
+		{name: "finer daily slots", caller: testAdminAddr, interval: intervalDay, slotStep: 30 * intervalMinute, expectedStep: 30 * intervalMinute},
+		{name: "single daily slot", caller: testAdminAddr, interval: intervalDay, slotStep: intervalDay, expectedStep: intervalDay},
+		{name: "split a single-slot interval", caller: testAdminAddr, interval: intervalHour, slotStep: 15 * intervalMinute, expectedStep: 15 * intervalMinute},
+		{name: "not admin or governance", caller: testAliceAddr, interval: intervalDay, slotStep: 30 * intervalMinute, expectedStep: intervalHour, expectedError: "unauthorized"},
+		{name: "interval not allowed", caller: testAdminAddr, interval: 120, slotStep: intervalMinute, expectedStep: 0, expectedError: errInvalidInterval},
+		{name: "step not dividing the interval", caller: testAdminAddr, interval: intervalDay, slotStep: 7 * intervalHour, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+		{name: "step longer than the interval", caller: testAdminAddr, interval: intervalDay, slotStep: 2 * intervalDay, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+		{name: "zero step", caller: testAdminAddr, interval: intervalDay, slotStep: 0, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+		{name: "negative step", caller: testAdminAddr, interval: intervalDay, slotStep: -intervalHour, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			call := func() {
+				callAs(cur, tt.caller, func(_ int, rlm realm) { d.SetSlotStep(0, rlm, tt.interval, tt.slotStep) })
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, call)
+			} else {
+				call()
+			}
+
+			uassert.Equal(t, tt.expectedStep, d.store.GetConfig().SlotStep(tt.interval))
+		})
+	}
+}
+
+func TestSlotStepAppliesToNewOrdersOnly(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name          string
+		slotStep      int64
+		slotOffset    int64
+		expectedError string
+	}{
+		{name: "finer step opens a half-hour slot", slotStep: 30 * intervalMinute, slotOffset: 9*intervalHour + 30*intervalMinute},
+		{name: "coarser step closes an hourly slot", slotStep: 12 * intervalHour, slotOffset: 9 * intervalHour, expectedError: errInvalidSlotOffset},
+		{name: "coarser step keeps its own slots", slotStep: 12 * intervalHour, slotOffset: 12 * intervalHour},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, tt.slotStep) })
+			fund(cur, testAliceAddr, 1000)
+
+			create := func() {
+				callAs(cur, testAliceAddr, func(_ int, rlm realm) {
+					d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalDay, tt.slotOffset, 1000, 1)
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, create)
+				return
+			}
+
+			create()
+
+			groupID := pdca.MakeGroupID(testFooPath, testBarPath, intervalDay, tt.slotOffset)
+			uassert.Equal(t, tt.slotOffset, mustGroup(d, groupID).NextExecutionTimestamp()%intervalDay)
+		})
+	}
+}

@@ -230,21 +230,278 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 	}
 }
 
-func TestImplementationNotInitialized(cur realm, t *testing.T) {
-	// Without a registered version the proxy refuses every call.
+// newTestStoreWithKV returns a store and the KV store it wraps,
+// so tests can write values the store API never writes.
+func newTestStoreWithKV(cur realm) (pdca.IDCAOrderStore, store.KVStore) {
+	kv := store.NewKVStore(cur.Address())
+	return NewDCAOrderStore(kv), kv
+}
+
+func TestStoreKeys(t *testing.T) {
 	tests := []struct {
-		name string
-		call func()
+		key      StoreKey
+		expected string
 	}{
-		{name: "config getter", call: func() { GetConfig() }},
-		{name: "order getter", call: func() { GetOrder(1) }},
-		{name: "group ids getter", call: func() { GetGroupIDs(0, 10) }},
-		{name: "executable groups getter", call: func() { GetExecutableGroups("", 10) }},
+		{key: StoreKeyOrders, expected: "orders"},
+		{key: StoreKeyOrdersByOwner, expected: "ordersByOwner"},
+		{key: StoreKeyGroups, expected: "groups"},
+		{key: StoreKeyScheduledGroups, expected: "scheduledGroups"},
+		{key: StoreKeyNextOrderID, expected: "nextOrderID"},
+		{key: StoreKeyConfig, expected: "config"},
+		{key: StoreKeyExecuting, expected: "executing"},
+		{key: StoreKeyOrdersByGroup, expected: "ordersByGroup"},
+		{key: StoreKeyPendingProtocolFees, expected: "pendingProtocolFees"},
+		{key: StoreKeyExecutionLogs, expected: "executionLogs"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.expected, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.key.String())
+		})
+	}
+}
+
+func TestNewBPTreeN(t *testing.T) {
+	tree := NewBPTreeN(4)
+	for _, key := range []string{"c", "a", "e", "b", "d"} {
+		tree.Set(key, key)
+	}
+
+	uassert.Equal(t, 5, tree.Size())
+	key, _ := tree.GetByIndex(0)
+	uassert.Equal(t, "a", key)
+}
+
+// storeTreeGetters lists every tree getter with the key it reads.
+func storeTreeGetters() []struct {
+	key StoreKey
+	get func(s pdca.IDCAOrderStore) *bptree.BPTree
+	set func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error
+} {
+	return []struct {
+		key StoreKey
+		get func(s pdca.IDCAOrderStore) *bptree.BPTree
+		set func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error
+	}{
+		{
+			key: StoreKeyOrders,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetOrders() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error { return s.SetOrders(0, rlm, tree) },
+		},
+		{
+			key: StoreKeyOrdersByOwner,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetOrdersByOwner() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetOrdersByOwner(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyOrdersByGroup,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetOrdersByGroup() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetOrdersByGroup(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyGroups,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetGroups() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error { return s.SetGroups(0, rlm, tree) },
+		},
+		{
+			key: StoreKeyScheduledGroups,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetScheduledGroups() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetScheduledGroups(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyPendingProtocolFees,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingProtocolFees() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetPendingProtocolFees(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyExecutionLogs,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetExecutionLogs() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetExecutionLogs(0, rlm, tree)
+			},
+		},
+	}
+}
+
+func TestStoreTreeEdgeCases(cur realm, t *testing.T) {
+	for _, tree := range storeTreeGetters() {
+		t.Run(tree.key.String()+" missing", func(cur realm, t *testing.T) {
+			s, _ := newTestStoreWithKV(cur)
+
+			uassert.PanicsContains(t, cur, "key not found", func() { tree.get(s) })
+		})
+
+		t.Run(tree.key.String()+" of another type", func(cur realm, t *testing.T) {
+			s, kv := newTestStoreWithKV(cur)
+			urequire.NoError(t, kv.Set(0, cur, tree.key.String(), "not a tree"))
+
+			uassert.PanicsContains(t, cur, "cast string to *bptree.BPTree", func() { tree.get(s) })
+		})
+
+		t.Run(tree.key.String()+" stored as nil", func(cur realm, t *testing.T) {
+			s, kv := newTestStoreWithKV(cur)
+			urequire.NoError(t, kv.Set(0, cur, tree.key.String(), (*bptree.BPTree)(nil)))
+
+			uassert.PanicsWithMessage(t, cur, tree.key.String()+" is nil", func() { tree.get(s) })
+		})
+
+		t.Run(tree.key.String()+" nil", func(cur realm, t *testing.T) {
+			s, _ := newTestStoreWithKV(cur)
+
+			uassert.ErrorContains(t, tree.set(s, cur, nil), tree.key.String()+" is nil")
+		})
+
+		t.Run(tree.key.String()+" spoofed realm", func(cur realm, t *testing.T) {
+			s, kv := newTestStoreWithKV(cur)
+
+			uassert.ErrorContains(t, tree.set(s, cur.Previous(), newTree()), ErrSpoofedRealm)
+			uassert.False(t, kv.Has(tree.key.String()))
+		})
+
+		t.Run(tree.key.String()+" replaced", func(cur realm, t *testing.T) {
+			s, _ := newTestStoreWithKV(cur)
+			first := newTree()
+			second := newTree()
+			second.Set("k", 1)
+
+			urequire.NoError(t, tree.set(s, cur, first))
+			urequire.NoError(t, tree.set(s, cur, second))
+			uassert.Equal(t, 1, tree.get(s).Size())
+		})
+	}
+}
+
+func TestStoreValueEdgeCases(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		key           StoreKey
+		value         any
+		read          func(s pdca.IDCAOrderStore)
+		expectedPanic string
+	}{
+		{
+			name:          "missing next order id",
+			read:          func(s pdca.IDCAOrderStore) { s.GetNextOrderID() },
+			expectedPanic: "key not found",
+		},
+		{
+			name:          "next order id of another type",
+			key:           StoreKeyNextOrderID,
+			value:         "1",
+			read:          func(s pdca.IDCAOrderStore) { s.GetNextOrderID() },
+			expectedPanic: "cast string to uint64",
+		},
+		{
+			name:          "next order id of a signed type",
+			key:           StoreKeyNextOrderID,
+			value:         int64(1),
+			read:          func(s pdca.IDCAOrderStore) { s.GetNextOrderID() },
+			expectedPanic: "failed to cast",
+		},
+		{
+			name:          "missing config",
+			read:          func(s pdca.IDCAOrderStore) { s.GetConfig() },
+			expectedPanic: "key not found",
+		},
+		{
+			name:          "config of another type",
+			key:           StoreKeyConfig,
+			value:         "config",
+			read:          func(s pdca.IDCAOrderStore) { s.GetConfig() },
+			expectedPanic: "failed to cast config: string",
+		},
+		{
+			name:          "nil config",
+			key:           StoreKeyConfig,
+			value:         (*pdca.Config)(nil),
+			read:          func(s pdca.IDCAOrderStore) { s.GetConfig() },
+			expectedPanic: "failed to cast config",
+		},
+		{
+			name:          "executing flag of another type",
+			key:           StoreKeyExecuting,
+			value:         "true",
+			read:          func(s pdca.IDCAOrderStore) { s.IsExecuting() },
+			expectedPanic: "cast string to bool",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			uassert.PanicsWithMessage(t, cur, "implementation is not initialized", tt.call)
+			s, kv := newTestStoreWithKV(cur)
+			if tt.key != "" {
+				urequire.NoError(t, kv.Set(0, cur, tt.key.String(), tt.value))
+			}
+
+			uassert.PanicsContains(t, cur, tt.expectedPanic, func() { tt.read(s) })
+		})
+	}
+}
+
+func TestStoreValueBounds(cur realm, t *testing.T) {
+	tests := []struct {
+		name     string
+		set      func(s pdca.IDCAOrderStore, rlm realm) error
+		actual   func(s pdca.IDCAOrderStore) any
+		expected any
+	}{
+		{
+			name:     "next order id zero",
+			set:      func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetNextOrderID(0, rlm, 0) },
+			actual:   func(s pdca.IDCAOrderStore) any { return s.GetNextOrderID() },
+			expected: uint64(0),
+		},
+		{
+			name:     "next order id max",
+			set:      func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetNextOrderID(0, rlm, ^uint64(0)) },
+			actual:   func(s pdca.IDCAOrderStore) any { return s.GetNextOrderID() },
+			expected: ^uint64(0),
+		},
+		{
+			name: "next order id overwritten",
+			set: func(s pdca.IDCAOrderStore, rlm realm) error {
+				if err := s.SetNextOrderID(0, rlm, 5); err != nil {
+					return err
+				}
+
+				return s.SetNextOrderID(0, rlm, 6)
+			},
+			actual:   func(s pdca.IDCAOrderStore) any { return s.GetNextOrderID() },
+			expected: uint64(6),
+		},
+		{
+			name:     "executing flag stored as false",
+			set:      func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExecuting(0, rlm, false) },
+			actual:   func(s pdca.IDCAOrderStore) any { return s.HasNextOrderID() || s.IsExecuting() },
+			expected: false,
+		},
+		{
+			name: "config stores the given object",
+			set: func(s pdca.IDCAOrderStore, rlm realm) error {
+				config := pdca.NewConfig(1, 2, []int64{60, 3600})
+				config.SetMaxClaimBatchSize(9)
+
+				return s.SetConfig(0, rlm, config)
+			},
+			actual:   func(s pdca.IDCAOrderStore) any { return s.GetConfig().MaxClaimBatchSize() },
+			expected: int64(9),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			s := newTestStore(cur)
+
+			urequire.NoError(t, tt.set(s, cur))
+			uassert.Equal(t, tt.expected, tt.actual(s))
 		})
 	}
 }

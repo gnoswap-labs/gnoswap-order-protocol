@@ -1,0 +1,233 @@
+package impl
+
+import (
+	"chain"
+	"testing"
+	"time"
+
+	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	prbac "gno.land/p/gnoswap/rbac/v1"
+	testutils "gno.land/p/nt/testutils/v0"
+
+	_ "gno.land/r/gnoswap/pool/v1"
+	_ "gno.land/r/gnoswap/position/v1"
+	_ "gno.land/r/gnoswap/protocol_fee/v1"
+	_ "gno.land/r/gnoswap/rbac/v1"
+	_ "gno.land/r/gnoswap/router/v1"
+
+	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/halt/v1"
+	pool "gno.land/r/gnoswap/pool"
+	position "gno.land/r/gnoswap/position"
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/baz"
+	"gno.land/r/onbloc/foo"
+)
+
+// The GnoSwap stack used by entry-point tests: pools at tick 0, see ensureStack.
+// Calls into the implementation cross into this realm through asCaller,
+// so rlm.Previous() is the user set by callAs and the escrow is
+// testImplAddr, the realm's own address.
+
+const (
+	testFee500     uint32 = 500
+	testFee3000    uint32 = 3000
+	testMaxApprove int64  = 9223372036854775806
+	testBazPath           = "gno.land/r/onbloc/baz.BAZ" // pooled with BAR only
+)
+
+var (
+	testImplAddr           = chain.PackageAddress("gno.land/r/gnoswap/order/dca/impl/v0")
+	testAdminAddr, _       = access.GetAddress(prbac.ROLE_ADMIN.String())
+	testPoolAddr, _        = access.GetAddress(prbac.ROLE_POOL.String())
+	testProtocolFeeAddr, _ = access.GetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	testAliceAddr          = testutils.TestAddress("alice")
+	testBobAddr            = testutils.TestAddress("bob")
+	testKeeperAddr         = testutils.TestAddress("keeper")
+	testLPAddr             = testutils.TestAddress("lp")
+)
+
+// testLastTimestamp is the latest block time a pool was touched at.
+// Pools outlive a test function but block time restarts with each one,
+// and a pool rejects an observation older than its last.
+var testLastTimestamp int64
+
+// syncClock skips blocks past testLastTimestamp.
+func syncClock() {
+	now := time.Now().Unix()
+	if now <= testLastTimestamp {
+		testing.SkipHeights((testLastTimestamp-now)/5 + 1)
+	}
+}
+
+// markClock records the current block time as touching the pools.
+func markClock() {
+	if now := time.Now().Unix(); now > testLastTimestamp {
+		testLastTimestamp = now
+	}
+}
+
+// ensureStack creates the pools of the entry-point tests once:
+// a thin 0.05% and a deep 0.3% BAR/FOO pool, so rounds pick the deep pool
+// by output, and a single 0.05% BAR/BAZ pool.
+func ensureStack(cur realm) {
+	syncClock()
+	ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
+	ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
+	ensurePool(cur, testBarPath, testBazPath, testFee500, "1000000")
+}
+
+// ensurePool creates the token0/token1 pool of fee at tick 0 with liquidity
+// on ticks [-12000, 12000] unless it exists, and returns its path.
+// token0 must sort before token1.
+func ensurePool(cur realm, token0 string, token1 string, fee uint32, liquidity string) string {
+	poolPath := pool.GetPoolPath(token0, token1, fee)
+	if pool.ExistsPoolPath(poolPath) {
+		return poolPath
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	gns.Approve(cross(cur), testPoolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(cross(cur), token0, token1, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	transferToken(cur, token0, testLPAddr, 50_000_000)
+	transferToken(cur, token1, testLPAddr, 50_000_000)
+
+	testing.SetRealm(testing.NewUserRealm(testLPAddr))
+	approveToken(cur, token0, testPoolAddr)
+	approveToken(cur, token1, testPoolAddr)
+	position.Mint(
+		cross(cur),
+		token0,
+		token1,
+		fee,
+		-12000,
+		12000,
+		liquidity,
+		liquidity,
+		"0",
+		"0",
+		time.Now().Unix()+3600,
+		testLPAddr,
+		"",
+	)
+	markClock()
+
+	return poolPath
+}
+
+// transferToken sends amount of a test token from the current realm.
+func transferToken(cur realm, tokenPath string, to address, amount int64) {
+	switch tokenPath {
+	case testFooPath:
+		foo.Transfer(cross(cur), to, amount)
+	case testBarPath:
+		bar.Transfer(cross(cur), to, amount)
+	case testBazPath:
+		baz.Transfer(cross(cur), to, amount)
+	}
+}
+
+// approveToken lets spender move any amount of a test token.
+func approveToken(cur realm, tokenPath string, spender address) {
+	switch tokenPath {
+	case testFooPath:
+		foo.Approve(cross(cur), spender, testMaxApprove)
+	case testBarPath:
+		bar.Approve(cross(cur), spender, testMaxApprove)
+	case testBazPath:
+		baz.Approve(cross(cur), spender, testMaxApprove)
+	}
+}
+
+// fund gives user amount FOO and approves the implementation for it.
+func fund(cur realm, user address, amount int64) {
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	foo.Transfer(cross(cur), user, amount)
+
+	testing.SetRealm(testing.NewUserRealm(user))
+	foo.Approve(cross(cur), testImplAddr, testMaxApprove)
+}
+
+// callAs runs fn as a call from user into this realm.
+func callAs(cur realm, user address, fn func(_ int, rlm realm)) {
+	testing.SetRealm(testing.NewUserRealm(user))
+	asCaller(cross(cur), fn)
+}
+
+func asCaller(cur realm, fn func(_ int, rlm realm)) {
+	fn(0, cur)
+}
+
+// setHalted halts or resumes protocol fee collection.
+func setHalted(cur realm, halted bool) {
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, halted)
+}
+
+// createFundedOrder funds owner and creates an order of the FOO->BAR minute
+// group at slot 0, and returns its ID.
+func createFundedOrder(cur realm, d *dcaOrderImpl, owner address, amountPerExecution int64, executionCount int64) uint64 {
+	fund(cur, owner, amountPerExecution*executionCount)
+
+	orderID := uint64(0)
+
+	callAs(cur, owner, func(_ int, rlm realm) {
+		orderID = d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, amountPerExecution, executionCount)
+	})
+
+	return orderID
+}
+
+// skipToDue skips blocks (5s each) until the group's next round is due,
+// and at least one block: pools reject two swaps at the same time.
+func skipToDue(d *dcaOrderImpl, groupID string) {
+	syncClock()
+
+	group, err := d.getGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait < 5 {
+		wait = 5
+	}
+
+	testing.SkipHeights((wait + 4) / 5)
+}
+
+// executeDue waits for the group's next round and executes it as the keeper.
+func executeDue(cur realm, d *dcaOrderImpl, groupID string) (int64, int64) {
+	skipToDue(d, groupID)
+
+	executedAmountIn, executedAmountOut := int64(0), int64(0)
+
+	callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+		executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, groupID, 0, 0)
+	})
+	markClock()
+
+	return executedAmountIn, executedAmountOut
+}
+
+// mustOrder returns a stored order.
+func mustOrder(d *dcaOrderImpl, orderID uint64) *pdca.Order {
+	order, err := d.getOrder(orderID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return order
+}
+
+// mustGroup returns a stored group.
+func mustGroup(d *dcaOrderImpl, groupID string) *pdca.Group {
+	group, err := d.getGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group
+}

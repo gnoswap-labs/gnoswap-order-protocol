@@ -1,0 +1,162 @@
+package dca
+
+import (
+	"testing"
+
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	"gno.land/p/gnoswap/store/v1"
+	"gno.land/p/gnoswap/version_manager/v1"
+	ufmt "gno.land/p/nt/ufmt/v0"
+)
+
+const testDomainPath = "gno.land/r/gnoswap/order/dca"
+
+// resetTestState replaces the realm state with an empty store and
+// version manager, as init does, and clears the implementation.
+func resetTestState(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(testDomainPath))
+
+	kvStore = store.NewKVStore(cur.Address())
+	versionManager = version_manager.NewVersionManager(testDomainPath, kvStore, initializeDomainStore)
+	implementation = nil
+}
+
+// registerMock registers a mock implementation from the version package
+// testDomainPath + "/" + version.
+func registerMock(cur realm, version string) {
+	testing.SetRealm(testing.NewCodeRealm(testDomainPath + "/" + version))
+	RegisterInitializer(cross(cur), makeMockInitializer(version))
+}
+
+// makeMockInitializer returns an initializer of a mock implementation
+// that records the store it was given.
+func makeMockInitializer(version string) func(_ int, rlm realm, s pdca.IDCAOrderStore) pdca.IDCAOrder {
+	return func(_ int, rlm realm, s pdca.IDCAOrderStore) pdca.IDCAOrder {
+		return &mockDCAOrder{version: version, store: s}
+	}
+}
+
+// registerRawInitializer registers initializer on the version manager
+// directly, bypassing RegisterInitializer and its IDCAOrder typing.
+func registerRawInitializer(cur realm, initializer func(_ int, rlm realm, s any) any) error {
+	return versionManager.RegisterInitializer(0, cur, initializer)
+}
+
+// invokeInitializer calls a registered initializer with rlm.
+func invokeInitializer(cur realm, rlm realm, initializer func(_ int, rlm realm, s any) any, s any) any {
+	return initializer(0, rlm, s)
+}
+
+// mockImplementation returns the active implementation as a mock.
+func mockImplementation() *mockDCAOrder {
+	return implementation.(*mockDCAOrder)
+}
+
+// mockDCAOrder records the last call it received, formatted as
+// "Name(args)", and returns fixed results.
+type mockDCAOrder struct {
+	version  string
+	store    pdca.IDCAOrderStore
+	lastCall string
+}
+
+func (m *mockDCAOrder) record(format string, args ...any) {
+	m.lastCall = ufmt.Sprintf(format, args...)
+}
+
+func (m *mockDCAOrder) CreateOrder(
+	_ int,
+	rlm realm,
+	inputToken string,
+	outputToken string,
+	interval int64,
+	slotOffset int64,
+	amountPerExecution int64,
+	executionCount int64,
+) uint64 {
+	m.record("CreateOrder(%s,%s,%d,%d,%d,%d)", inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount)
+	return 11
+}
+
+func (m *mockDCAOrder) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int64) {
+	m.record("CancelOrder(%d)", orderID)
+	return 12, 13
+}
+
+func (m *mockDCAOrder) Claim(_ int, rlm realm, orderID uint64) int64 {
+	m.record("Claim(%d)", orderID)
+	return 14
+}
+
+func (m *mockDCAOrder) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
+	m.record("ExecuteGroup(%s,%d,%d)", groupID, expectedAmountIn, amountOutMin)
+	return 15, 16
+}
+
+func (m *mockDCAOrder) ClaimGroupOrders(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64) {
+	m.record("ClaimGroupOrders(%s,%d,%d)", groupID, startAfterOrderID, maxOrderCount)
+	return 17, 18
+}
+
+func (m *mockDCAOrder) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {
+	m.record("SetProtocolFeeRate(%d)", protocolFeeRate)
+}
+
+func (m *mockDCAOrder) SetSlotStep(_ int, rlm realm, interval int64, slotStep int64) {
+	m.record("SetSlotStep(%d,%d)", interval, slotStep)
+}
+
+func (m *mockDCAOrder) GetOrder(orderID uint64) (*pdca.Order, error) {
+	m.record("GetOrder(%d)", orderID)
+	return nil, ufmt.Errorf("order %d", orderID)
+}
+
+func (m *mockDCAOrder) GetGroup(groupID string) (*pdca.Group, error) {
+	m.record("GetGroup(%s)", groupID)
+	return nil, ufmt.Errorf("group %s", groupID)
+}
+
+func (m *mockDCAOrder) GetConfig() (*pdca.Config, error) {
+	m.record("GetConfig()")
+	return pdca.NewConfig(3, 30, []int64{60}), nil
+}
+
+func (m *mockDCAOrder) GetClaimableAmount(orderID uint64) int64 {
+	m.record("GetClaimableAmount(%d)", orderID)
+	return 19
+}
+
+func (m *mockDCAOrder) GetGroupIDs(offset int, count int) ([]string, error) {
+	m.record("GetGroupIDs(%d,%d)", offset, count)
+	return []string{"a", "b"}, nil
+}
+
+func (m *mockDCAOrder) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
+	m.record("GetExecutableGroups(%s,%d)", cursor, count)
+	return []*pdca.Group{}, nil
+}
+
+func (m *mockDCAOrder) GetOrderIDsByOwner(owner address, startAfterID uint64, count int) ([]uint64, error) {
+	m.record("GetOrderIDsByOwner(%s,%d,%d)", owner.String(), startAfterID, count)
+	return []uint64{1, 2}, nil
+}
+
+func (m *mockDCAOrder) GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) ([]uint64, error) {
+	m.record("GetOrderIDsByGroup(%s,%d,%d)", groupID, startAfterID, count)
+	return []uint64{3}, nil
+}
+
+func (m *mockDCAOrder) GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
+	m.record("GetExecutionLogs(%d,%d)", orderID, count)
+	return []*pdca.ExecutionLog{}, nil
+}
+
+func (m *mockDCAOrder) GetPendingProtocolFeeAmount(tokenPath string) int64 {
+	m.record("GetPendingProtocolFeeAmount(%s)", tokenPath)
+	return 20
+}
+
+func (m *mockDCAOrder) GetExecutionQuote(groupID string) string {
+	m.record("GetExecutionQuote(%s)", groupID)
+	return "quote"
+}

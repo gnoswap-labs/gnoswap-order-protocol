@@ -52,7 +52,10 @@ func TestCalculateNextExecutionTimestamp(t *testing.T) {
 		{name: "several slots late skips missed slots", scheduledTimestamp: 1000, currentTimestamp: 1210, interval: 60, expected: 1240},
 		{name: "early call is defensive", scheduledTimestamp: 1000, currentTimestamp: 990, interval: 60, expected: 1060},
 		{name: "daily interval", scheduledTimestamp: 0, currentTimestamp: testDay*3 + 1, interval: testDay, expected: testDay * 4},
+		{name: "first slot at time zero", scheduledTimestamp: 0, currentTimestamp: 0, interval: testMinute, expected: testMinute},
+		{name: "one second before the next slot", scheduledTimestamp: 1000, currentTimestamp: 1059, interval: 60, expected: 1060},
 		{name: "zero interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: 0, expectedError: ErrInvalidInput},
+		{name: "negative interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: -60, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
@@ -87,6 +90,15 @@ func TestCalculateFirstSlotTimestamp(t *testing.T) {
 		{name: "negative offset", currentTimestamp: 1_000, interval: testMinute, slotOffset: -1, expectedError: ErrInvalidInput},
 		{name: "offset of a full interval", currentTimestamp: 1_000, interval: testMinute, slotOffset: testMinute, expectedError: ErrInvalidInput},
 		{name: "negative timestamp", currentTimestamp: -1, interval: testMinute, slotOffset: 0, expectedError: ErrInvalidInput},
+		{name: "time zero on offset 0", currentTimestamp: 0, interval: testDay, slotOffset: 0, expected: 0},
+		{name: "one second after the slot waits a full interval", currentTimestamp: 1, interval: testMinute, slotOffset: 0, expected: testMinute},
+		{name: "weekly slot", currentTimestamp: 0, interval: 7 * testDay, slotOffset: 4 * testDay, expected: 4 * testDay},
+		{name: "negative interval", currentTimestamp: 1_000, interval: -testMinute, slotOffset: 0, expectedError: ErrInvalidInput},
+		{name: "offset above the interval", currentTimestamp: 1_000, interval: testMinute, slotOffset: testMinute + 1, expectedError: ErrInvalidInput},
+		// math.MaxInt64 % 60 == 7.
+		{name: "largest timestamp on its slot", currentTimestamp: math.MaxInt64, interval: testMinute, slotOffset: 7, expected: math.MaxInt64},
+		{name: "largest timestamp one second before the slot", currentTimestamp: math.MaxInt64 - 1, interval: testMinute, slotOffset: 7, expected: math.MaxInt64},
+		{name: "overflow past the largest timestamp", currentTimestamp: math.MaxInt64, interval: testMinute, slotOffset: 8, expectedError: ErrOverflow},
 		{name: "overflow", currentTimestamp: math.MaxInt64 - 1, interval: testDay, slotOffset: 0, expectedError: ErrOverflow},
 	}
 
@@ -119,7 +131,12 @@ func TestCalculateProtocolFeeAmount(t *testing.T) {
 		{name: "full rate", amount: 1_000, protocolFeeRate: MaxProtocolFeeRate, expected: 1_000},
 		{name: "large amount stays exact", amount: math.MaxInt64, protocolFeeRate: 5_000, expected: math.MaxInt64 / 2},
 		{name: "negative amount", amount: -1, protocolFeeRate: 30, expectedError: ErrInvalidInput},
+		{name: "largest amount at the full rate", amount: math.MaxInt64, protocolFeeRate: MaxProtocolFeeRate, expected: math.MaxInt64},
+		{name: "fee below one unit rounds to zero", amount: 3, protocolFeeRate: 1, expected: 0},
+		{name: "zero amount and rate", amount: 0, protocolFeeRate: 0, expected: 0},
 		{name: "rate above maximum", amount: 1_000, protocolFeeRate: MaxProtocolFeeRate + 1, expectedError: ErrInvalidInput},
+		{name: "negative rate", amount: 1_000, protocolFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "invalid input is checked before a zero amount", amount: 0, protocolFeeRate: -1, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
@@ -151,8 +168,16 @@ func TestScaleAmountOutMin(t *testing.T) {
 		{name: "input grew", amountOutMin: 900, amountIn: 2_000, expectedAmountIn: 1_000, expected: 1_800},
 		{name: "input shrank rounds up", amountOutMin: 999, amountIn: 1_000, expectedAmountIn: 3_000, expected: 333},
 		{name: "input shrank with remainder", amountOutMin: 1_000, amountIn: 1_000, expectedAmountIn: 3_000, expected: 334},
+		{name: "negative floor is returned unchanged", amountOutMin: -5, amountIn: 2_000, expectedAmountIn: 1_000, expected: -5},
+		{name: "negative expected input is unscaled", amountOutMin: 900, amountIn: 2_000, expectedAmountIn: -1, expected: 900},
+		{name: "zero input scales the floor to zero", amountOutMin: 900, amountIn: 0, expectedAmountIn: 1_000, expected: 0},
+		// math.MaxInt64 == 7 * 1317624576693539401.
+		{name: "result of exactly the largest int64", amountOutMin: math.MaxInt64 / 7, amountIn: 7, expectedAmountIn: 1, expected: math.MaxInt64},
+		{name: "result one past the largest int64", amountOutMin: math.MaxInt64/7 + 1, amountIn: 7, expectedAmountIn: 1, expectedError: ErrOverflow},
 		{name: "overflow", amountOutMin: math.MaxInt64, amountIn: math.MaxInt64, expectedAmountIn: 1, expectedError: ErrOverflow},
+		{name: "largest values at the same ratio", amountOutMin: math.MaxInt64, amountIn: math.MaxInt64, expectedAmountIn: math.MaxInt64, expected: math.MaxInt64},
 		{name: "negative input", amountOutMin: 1, amountIn: -1, expectedAmountIn: 1, expectedError: ErrInvalidInput},
+		{name: "negative input is checked before a disabled floor", amountOutMin: 0, amountIn: -1, expectedAmountIn: 1, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
@@ -179,7 +204,11 @@ func TestCalculateOutputPerAmountX128(t *testing.T) {
 	}{
 		{name: "1:1 adds 2^128 per unit", amountOut: 1_000, amountIn: 1_000, expected: Q128().ToString()},
 		{name: "no output", amountOut: 0, amountIn: 1_000, expected: "0"},
+		{name: "rounds down", amountOut: 1, amountIn: 3, expected: "113427455640312821154458202477256070485"},
+		{name: "largest output per unit", amountOut: math.MaxInt64, amountIn: 1, expected: "3138550867693340381577612344682894744587803114800249044992"},
+		{name: "smallest output per largest input", amountOut: 1, amountIn: math.MaxInt64, expected: "36893488147419103236"},
 		{name: "zero input", amountOut: 1, amountIn: 0, expectedError: ErrInvalidInput},
+		{name: "negative input", amountOut: 1, amountIn: -1, expectedError: ErrInvalidInput},
 		{name: "negative output", amountOut: -1, amountIn: 1, expectedError: ErrInvalidInput},
 	}
 
@@ -214,6 +243,11 @@ func TestCalculateOwedAmount(t *testing.T) {
 		{name: "rounds down", rate: 1_000, endAccX128: acc, debtX128: u256.Zero(), expected: "996"},
 		{name: "nothing since the debt", rate: 1_000, endAccX128: acc, debtX128: acc, expected: "0"},
 		{name: "zero rate", rate: 0, endAccX128: acc, debtX128: u256.Zero(), expected: "0"},
+		{name: "negative rate", rate: -1, endAccX128: acc, debtX128: u256.Zero(), expected: "0"},
+		{name: "partial unit rounds to zero", rate: 1, endAccX128: u256.Zero().Sub(Q128(), u256.One()), debtX128: u256.Zero(), expected: "0"},
+		{name: "one unit per accumulator step", rate: 1, endAccX128: Q128(), debtX128: u256.Zero(), expected: "1"},
+		{name: "only the delta since the debt", rate: 10, endAccX128: u256.Zero().Mul(Q128(), u256.NewUint(5)), debtX128: u256.Zero().Mul(Q128(), u256.NewUint(3)), expected: "20"},
+		{name: "owed above int64 stays exact", rate: math.MaxInt64, endAccX128: u256.Zero().Mul(Q128(), u256.NewUint(4)), debtX128: u256.Zero(), expected: "36893488147419103228"},
 		{name: "large values stay exact", rate: 1_000, endAccX128: largeAcc, debtX128: u256.Zero(), expected: "4000000000000000"},
 		{name: "accumulator below the debt", rate: 1, endAccX128: u256.Zero(), debtX128: u256.One(), expectedError: ErrAccumulatorBackwards},
 	}
@@ -300,6 +334,42 @@ func TestCalculatePayoutAndDebt(t *testing.T) {
 			expectedDebtAtEnd: false,
 		},
 		{
+			name:              "nothing owed",
+			rate:              1_000,
+			endAccX128:        smallAcc,
+			debtX128:          smallAcc,
+			expectedPayout:    0,
+			expectedFullyPaid: true,
+			expectedDebtAtEnd: true,
+		},
+		{
+			name:              "owed of exactly the largest int64 is one transfer",
+			rate:              1,
+			endAccX128:        u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64)),
+			debtX128:          u256.Zero(),
+			expectedPayout:    math.MaxInt64,
+			expectedFullyPaid: true,
+			expectedDebtAtEnd: true,
+		},
+		{
+			name:              "owed one past the largest int64 needs another transfer",
+			rate:              1,
+			endAccX128:        u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64+1)),
+			debtX128:          u256.Zero(),
+			expectedPayout:    math.MaxInt64,
+			expectedFullyPaid: false,
+			expectedDebtAtEnd: false,
+		},
+		{
+			name:              "oversized output from a non-zero debt",
+			rate:              4,
+			endAccX128:        oversizedAcc,
+			debtX128:          Q128(),
+			expectedPayout:    math.MaxInt64,
+			expectedFullyPaid: false,
+			expectedDebtAtEnd: false,
+		},
+		{
 			name:          "accumulator below the debt",
 			rate:          1,
 			endAccX128:    u256.Zero(),
@@ -321,6 +391,42 @@ func TestCalculatePayoutAndDebt(t *testing.T) {
 			uassert.Equal(t, tt.expectedFullyPaid, isFullyPaid)
 			uassert.Equal(t, tt.expectedDebtAtEnd, debt.Eq(tt.endAccX128))
 			uassert.True(t, debt.Lte(tt.endAccX128))
+		})
+	}
+}
+
+func TestCalculatePayoutAndDebtAdvancesDebt(t *testing.T) {
+	tests := []struct {
+		name         string
+		rate         int64
+		endAccX128   *u256.Uint
+		debtX128     *u256.Uint
+		expectedDebt string
+	}{
+		{
+			name:         "exact debt step for one unit per execution",
+			rate:         1,
+			endAccX128:   u256.Zero().Mul(Q128(), u256.NewUint(math.MaxInt64+1)),
+			debtX128:     u256.Zero(),
+			expectedDebt: "3138550867693340381577612344682894744587803114800249044992", // MaxInt64 * 2^128
+		},
+		{
+			name:         "debt step rounds up from the previous debt",
+			rate:         3,
+			endAccX128:   u256.Zero().Mul(Q128(), u256.NewUint(1<<62)),
+			debtX128:     Q128(),
+			expectedDebt: "1046183622564446794199486481815236711659308979031851226454", // 2^128 + ceil(MaxInt64 * 2^128 / 3)
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			payout, debt, isFullyPaid, err := CalculatePayoutAndDebt(tt.rate, tt.endAccX128, tt.debtX128)
+			urequire.NoError(t, err)
+
+			uassert.Equal(t, int64(math.MaxInt64), payout)
+			uassert.False(t, isFullyPaid)
+			uassert.Equal(t, tt.expectedDebt, debt.ToString())
 		})
 	}
 }

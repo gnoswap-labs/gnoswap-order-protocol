@@ -1,6 +1,7 @@
 package dca
 
 import (
+	"math"
 	"testing"
 
 	u256 "gno.land/p/gnoswap/uint256/v1"
@@ -76,6 +77,82 @@ func TestOrderDebtIsSnapshot(t *testing.T) {
 	}
 }
 
+func TestNewOrderRounds(t *testing.T) {
+	tests := []struct {
+		name               string
+		groupRound         uint64
+		executionCount     int64
+		expectedStartRound uint64
+		expectedEndRound   uint64
+	}{
+		{name: "fresh group", groupRound: 0, executionCount: 3, expectedStartRound: 0, expectedEndRound: 3},
+		{name: "single round", groupRound: 9, executionCount: 1, expectedStartRound: 9, expectedEndRound: 10},
+		{name: "no round", groupRound: 9, executionCount: 0, expectedStartRound: 9, expectedEndRound: 9},
+		{name: "many rounds", groupRound: 1, executionCount: 10_000, expectedStartRound: 1, expectedEndRound: 10_001},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group := newTestGroup()
+			group.SetRound(tt.groupRound)
+
+			order := NewOrder(1, testOwner, group, 100, tt.executionCount, 0, 0)
+			uassert.Equal(t, tt.expectedStartRound, order.StartRound())
+			uassert.Equal(t, tt.expectedEndRound, order.EndRound())
+			uassert.Equal(t, tt.executionCount, order.ExecutionCount())
+			uassert.Equal(t, tt.executionCount, order.ExecutionLogCount())
+		})
+	}
+}
+
+func TestOrderSetters(t *testing.T) {
+	maxU256 := u256.Zero().Sub(u256.Zero(), u256.One())
+
+	tests := []struct {
+		name     string
+		set      func(o *Order, v *u256.Uint)
+		get      func(o *Order) *u256.Uint
+		value    *u256.Uint
+		expected string
+	}{
+		{
+			name:     "debt",
+			set:      func(o *Order, v *u256.Uint) { o.SetDebtX128(v) },
+			get:      func(o *Order) *u256.Uint { return o.DebtX128() },
+			value:    u256.NewUint(77),
+			expected: "77",
+		},
+		{
+			name:     "claimed amount",
+			set:      func(o *Order, v *u256.Uint) { o.SetClaimedAmount(v) },
+			get:      func(o *Order) *u256.Uint { return o.ClaimedAmount() },
+			value:    u256.NewUint(math.MaxInt64),
+			expected: "9223372036854775807",
+		},
+		{
+			name:     "claimed amount above int64",
+			set:      func(o *Order, v *u256.Uint) { o.SetClaimedAmount(v) },
+			get:      func(o *Order) *u256.Uint { return o.ClaimedAmount() },
+			value:    maxU256,
+			expected: maxU256.ToString(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, order := newTestOrder()
+			tt.set(order, tt.value)
+
+			// The setter copies its input and the getter returns a copy.
+			tt.value.Add(tt.value, u256.One())
+			value := tt.get(order)
+			value.Add(value, u256.One())
+
+			uassert.Equal(t, tt.expected, tt.get(order).ToString())
+		})
+	}
+}
+
 func TestOrderStatusString(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -101,6 +178,7 @@ func TestOrderClone(t *testing.T) {
 	}{
 		{name: "debt", mutate: func(clone *Order) { clone.SetDebtX128(u256.NewUint(9)) }},
 		{name: "claimed amount", mutate: func(clone *Order) { clone.SetClaimedAmount(u256.NewUint(9)) }},
+		{name: "released round", mutate: func(clone *Order) { clone.releasedRound = clone.EndRound() }},
 	}
 
 	for _, tt := range tests {
@@ -115,6 +193,39 @@ func TestOrderClone(t *testing.T) {
 
 			uassert.Equal(t, "42", order.DebtX128().ToString())
 			uassert.Equal(t, "0", order.ClaimedAmount().ToString())
+			uassert.Equal(t, int64(3), order.ExecutionLogCount())
+		})
+	}
+}
+
+func TestOrderCloneCopiesFields(t *testing.T) {
+	_, order := newTestOrder()
+	order.SetClaimedAmount(u256.NewUint(5))
+	order.releasedRound = 6
+
+	clone := order.Clone()
+
+	tests := []struct {
+		name     string
+		actual   any
+		expected any
+	}{
+		{name: "id", actual: clone.ID(), expected: uint64(1)},
+		{name: "owner", actual: clone.Owner().String(), expected: testOwner.String()},
+		{name: "group id", actual: clone.GroupID(), expected: order.GroupID()},
+		{name: "amount per execution", actual: clone.AmountPerExecution(), expected: int64(100)},
+		{name: "start round", actual: clone.StartRound(), expected: uint64(5)},
+		{name: "end round", actual: clone.EndRound(), expected: uint64(8)},
+		{name: "debt", actual: clone.DebtX128().ToString(), expected: "42"},
+		{name: "claimed amount", actual: clone.ClaimedAmount().ToString(), expected: "5"},
+		{name: "unreleased logs", actual: clone.ExecutionLogCount(), expected: int64(2)},
+		{name: "created timestamp", actual: clone.CreatedTimestamp(), expected: int64(1_234)},
+		{name: "created height", actual: clone.CreatedHeight(), expected: int64(10)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual)
 		})
 	}
 }

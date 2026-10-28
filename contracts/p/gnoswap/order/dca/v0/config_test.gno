@@ -1,6 +1,7 @@
 package dca
 
 import (
+	"math"
 	"testing"
 
 	uassert "gno.land/p/nt/uassert/v0"
@@ -33,6 +34,50 @@ func assertIntervals(t *testing.T, expected []int64, config *Config) {
 	}
 }
 
+func TestNewConfig(t *testing.T) {
+	tests := []struct {
+		name     string
+		actual   func(c *Config) any
+		expected any
+	}{
+		{name: "min amount per execution", actual: func(c *Config) any { return c.MinAmountPerExecution() }, expected: int64(1)},
+		{name: "max execution count", actual: func(c *Config) any { return c.MaxExecutionCount() }, expected: int64(10)},
+		{name: "max claim batch size starts at zero", actual: func(c *Config) any { return c.MaxClaimBatchSize() }, expected: int64(0)},
+		{name: "protocol fee rate starts at zero", actual: func(c *Config) any { return c.ProtocolFeeRate() }, expected: int64(0)},
+		{name: "allowed interval count", actual: func(c *Config) any { return len(c.AllowedIntervals()) }, expected: 5},
+		{name: "minute has a single slot", actual: func(c *Config) any { return c.SlotStep(testMinute) }, expected: testMinute},
+		{name: "day has a single slot", actual: func(c *Config) any { return c.SlotStep(testDay) }, expected: testDay},
+		{name: "month has a single slot", actual: func(c *Config) any { return c.SlotStep(30 * testDay) }, expected: 30 * testDay},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual(newTestConfig(testIntervals())))
+		})
+	}
+}
+
+func TestEmptyConfig(t *testing.T) {
+	tests := []struct {
+		name     string
+		actual   func(c *Config) any
+		expected any
+	}{
+		{name: "no allowed interval", actual: func(c *Config) any { return len(c.AllowedIntervals()) }, expected: 0},
+		{name: "interval not allowed", actual: func(c *Config) any { return c.IsAllowedInterval(testMinute) }, expected: false},
+		{name: "no slot step", actual: func(c *Config) any { return c.SlotStep(testMinute) }, expected: int64(0)},
+		{name: "no slot allowed", actual: func(c *Config) any { return c.IsAllowedSlot(testMinute, 0) }, expected: false},
+		{name: "slot step cannot be set", actual: func(c *Config) any { return c.SetSlotStep(testMinute, testMinute) == ErrInvalidInput }, expected: true},
+		{name: "clone has no interval", actual: func(c *Config) any { return len(c.Clone().AllowedIntervals()) }, expected: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual(newTestConfig([]int64{})))
+		})
+	}
+}
+
 func TestConfigSetters(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -57,6 +102,18 @@ func TestConfigSetters(t *testing.T) {
 			set:      func(c *Config) { c.SetMaxClaimBatchSize(30) },
 			get:      func(c *Config) int64 { return c.MaxClaimBatchSize() },
 			expected: 30,
+		},
+		{
+			name:     "min amount per execution at the int64 limit",
+			set:      func(c *Config) { c.SetMinAmountPerExecution(math.MaxInt64) },
+			get:      func(c *Config) int64 { return c.MinAmountPerExecution() },
+			expected: math.MaxInt64,
+		},
+		{
+			name:     "max execution count set to zero",
+			set:      func(c *Config) { c.SetMaxExecutionCount(0) },
+			get:      func(c *Config) int64 { return c.MaxExecutionCount() },
+			expected: 0,
 		},
 	}
 
@@ -158,6 +215,10 @@ func TestConfigSetSlotStep(t *testing.T) {
 		{name: "zero step", interval: testDay, step: 0, expected: testDay, expectedError: ErrInvalidInput},
 		{name: "negative step", interval: testDay, step: -testHour, expected: testDay, expectedError: ErrInvalidInput},
 		{name: "interval not allowed", interval: 120, step: testMinute, expected: 0, expectedError: ErrInvalidInput},
+		{name: "one-second slots", interval: testMinute, step: 1, expected: 1},
+		{name: "daily slots of a month", interval: 30 * testDay, step: testDay, expected: testDay},
+		{name: "step above the interval", interval: testHour, step: 2 * testHour, expected: testHour, expectedError: ErrInvalidInput},
+		{name: "zero interval", interval: 0, step: testMinute, expected: 0, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
@@ -192,6 +253,10 @@ func TestConfigIsAllowedSlot(t *testing.T) {
 		{name: "single-slot interval rejects other offsets", interval: testHour, slotOffset: testMinute, expected: false},
 		{name: "single-slot interval allows offset 0", interval: testHour, slotOffset: 0, expected: true},
 		{name: "interval not allowed", interval: 120, slotOffset: 0, expected: false},
+		{name: "minute slot at offset 0", interval: testMinute, slotOffset: 0, expected: true},
+		{name: "minute slot at another second", interval: testMinute, slotOffset: 30, expected: false},
+		{name: "offset one step past the last slot", interval: testDay, slotOffset: 24 * testHour, expected: false},
+		{name: "largest offset", interval: testDay, slotOffset: math.MaxInt64, expected: false},
 	}
 
 	for _, tt := range tests {
@@ -200,6 +265,33 @@ func TestConfigIsAllowedSlot(t *testing.T) {
 			uassert.NoError(t, config.SetSlotStep(testDay, testHour))
 
 			uassert.Equal(t, tt.expected, config.IsAllowedSlot(tt.interval, tt.slotOffset))
+		})
+	}
+}
+
+func TestConfigSlotStepsAreCopied(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(input []int64, config *Config)
+	}{
+		{
+			name:   "input slice changed after NewConfig",
+			mutate: func(input []int64, _ *Config) { input[2] = 1 },
+		},
+		{
+			name:   "clone changed",
+			mutate: func(_ []int64, config *Config) { config.Clone().SetSlotStep(testDay, testHour) },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := testIntervals()
+			config := newTestConfig(input)
+			tt.mutate(input, config)
+
+			uassert.Equal(t, testDay, config.SlotStep(testDay))
+			uassert.True(t, config.IsAllowedInterval(testDay))
 		})
 	}
 }

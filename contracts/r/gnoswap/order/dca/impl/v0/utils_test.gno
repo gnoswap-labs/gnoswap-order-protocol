@@ -147,6 +147,12 @@ func TestReleaseRoundMark(t *testing.T) {
 			executed:      false,
 			expectedError: errInvalidState,
 		},
+		{
+			name:            "unexecuted mark without order amount",
+			orderAmounts:    []int64{0},
+			executed:        false,
+			expectedRemoved: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -174,6 +180,101 @@ func TestReleaseRoundMark(t *testing.T) {
 			if mark != nil {
 				uassert.Equal(t, tt.expectedOrderCount, mark.OrderCount())
 			}
+		})
+	}
+}
+
+func TestReleaseRoundMarkWithoutReferences(t *testing.T) {
+	group := newTestGroup()
+	group.GetOrCreateRoundMark(2) // no order references it
+
+	uassert.ErrorContains(t, releaseRoundMark(group, 2), "negative order count")
+	uassert.True(t, group.GetRoundMark(2) != nil, "the mark is kept")
+}
+
+func TestRescheduleGroup(cur realm, t *testing.T) {
+	tests := []struct {
+		name              string
+		orderAmount       int64 // before
+		newOrderAmount    int64
+		nextTimestamp     int64
+		expectedError     string
+		expectedScheduled string // schedule key, "" when unscheduled
+	}{
+		{name: "schedules an idle group", orderAmount: 0, newOrderAmount: 100, nextTimestamp: 2_000, expectedScheduled: pdca.ScheduleKey(2_000, testGroupID)},
+		{name: "moves a scheduled group", orderAmount: 100, newOrderAmount: 300, nextTimestamp: 3_000, expectedScheduled: pdca.ScheduleKey(3_000, testGroupID)},
+		{name: "unschedules a group left idle", orderAmount: 100, newOrderAmount: 0, nextTimestamp: 3_000},
+		{name: "idle stays unscheduled", orderAmount: 0, newOrderAmount: 0, nextTimestamp: 3_000},
+		{name: "negative order amount", orderAmount: 100, newOrderAmount: -1, nextTimestamp: 3_000, expectedError: errInvalidState, expectedScheduled: pdca.ScheduleKey(1_000, testGroupID)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			group := newTestGroup() // due at 1000
+			d.store.GetGroups().Set(group.ID(), group)
+			uassert.NoError(t, d.rescheduleGroup(group, tt.orderAmount, 1_000))
+
+			err := d.rescheduleGroup(group, tt.newOrderAmount, tt.nextTimestamp)
+			if tt.expectedError != "" {
+				uassert.ErrorContains(t, err, tt.expectedError)
+				uassert.Equal(t, tt.orderAmount, group.OrderAmount())
+			} else {
+				uassert.NoError(t, err)
+				uassert.Equal(t, tt.newOrderAmount, group.OrderAmount())
+				uassert.Equal(t, tt.nextTimestamp, group.NextExecutionTimestamp())
+			}
+
+			scheduled := d.store.GetScheduledGroups()
+			if tt.expectedScheduled == "" {
+				uassert.Equal(t, 0, scheduled.Size())
+				return
+			}
+
+			uassert.Equal(t, 1, scheduled.Size())
+			uassert.Equal(t, testGroupID, scheduled.Get(tt.expectedScheduled))
+			uassert.Equal(t, getScheduleKey(group), tt.expectedScheduled)
+		})
+	}
+}
+
+func TestGetOrderWithGroup(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		storeOrder    bool
+		storeGroup    bool
+		expectedError string
+	}{
+		{name: "order and group", storeOrder: true, storeGroup: true},
+		{name: "missing order", storeOrder: false, storeGroup: true, expectedError: errOrderNotFound},
+		{name: "missing group", storeOrder: true, storeGroup: false, expectedError: errGroupNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			group := newTestGroup()
+			order := newTestOrder(group, 100, 1)
+
+			if tt.storeOrder {
+				d.store.GetOrders().Set(pdca.OrderKey(order.ID()), order)
+			}
+
+			if tt.storeGroup {
+				d.store.GetGroups().Set(group.ID(), group)
+			}
+
+			gotOrder, gotGroup, err := d.getOrderWithGroup(order.ID())
+			if tt.expectedError != "" {
+				uassert.ErrorContains(t, err, tt.expectedError)
+				uassert.True(t, gotOrder == nil && gotGroup == nil)
+
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.True(t, gotOrder == order, "the stored order")
+			uassert.True(t, gotGroup == group, "the stored group")
 		})
 	}
 }
