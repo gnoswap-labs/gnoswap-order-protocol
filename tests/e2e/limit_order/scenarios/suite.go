@@ -1,4 +1,4 @@
-package main
+package scenarios
 
 import (
 	"context"
@@ -7,6 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/environment"
 )
 
 type suiteCaseReport struct {
@@ -29,7 +33,7 @@ type suiteSummary struct {
 	FinishedAt time.Time         `json:"finishedAt"`
 }
 
-func runSuite(ctx context.Context, root, baseState string, runs int, scenario string) (map[string]any, error) {
+func RunSuite(ctx context.Context, root, baseState string, runs int, scenario string) (map[string]any, error) {
 	if runs <= 0 {
 		return nil, fmt.Errorf("suite runs must be positive")
 	}
@@ -44,11 +48,11 @@ func runSuite(ctx context.Context, root, baseState string, runs int, scenario st
 	if err != nil {
 		return nil, fmt.Errorf("resolve suite state: %w", err)
 	}
-	if err := ensurePrivateDir(baseState); err != nil {
+	if err := environment.EnsurePrivateDir(baseState); err != nil {
 		return nil, fmt.Errorf("prepare suite state: %w", err)
 	}
 	startedAt := time.Now().UTC()
-	summary := suiteSummary{ChainID: chainID, Scenario: scenario, Runs: runs, Passed: true, StartedAt: startedAt}
+	summary := suiteSummary{ChainID: chainclient.ChainID, Scenario: scenario, Runs: runs, Passed: true, StartedAt: startedAt}
 	summary.Cases = make([]suiteCaseReport, 0, runs*len(selected))
 	var caseErrors []error
 	for run := range runs {
@@ -91,14 +95,14 @@ func runSuite(ctx context.Context, root, baseState string, runs int, scenario st
 }
 
 func runSuiteCase(ctx context.Context, root, state, scenario string) (map[string]any, error) {
-	node, err := prepareScenarioEnvironment(ctx, root, state)
+	node, err := environment.PrepareScenario(ctx, root, state)
 	if err != nil {
 		return nil, err
 	}
-	defer node.stop()
+	defer node.Stop()
 
-	report, runErr := runScenario(ctx, scenario, node.remote, state)
-	stopErr := node.stop()
+	report, runErr := Run(ctx, scenario, node.Remote, state)
+	stopErr := node.Stop()
 	if runErr != nil || stopErr != nil {
 		return report, errors.Join(runErr, stopErr)
 	}

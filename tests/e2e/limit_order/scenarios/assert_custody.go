@@ -1,20 +1,24 @@
-package main
+package scenarios
 
 import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
-func requireCustodyOrderCreated(receipt TxResult, order Order) error {
+func requireCustodyOrderCreated(receipt chainclient.TxResult, order chainclient.Order) error {
 	return requireCustodyEvent(receipt, "LimitOrderCreated",
-		eventAttribute{Key: "orderId", Value: strconv.FormatUint(order.ID, 10)},
-		eventAttribute{Key: "owner", Value: order.Owner},
-		eventAttribute{Key: "executionFeeRate", Value: strconv.FormatInt(order.ExecutionFeeRate, 10)},
+		chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(order.ID, 10)},
+		chainclient.EventAttribute{Key: "owner", Value: order.Owner},
+		chainclient.EventAttribute{Key: "executionFeeRate", Value: strconv.FormatInt(order.ExecutionFeeRate, 10)},
 	)
 }
 
-func custodyRequireOrderQuote(fill Fill, order Order) error {
+func custodyRequireOrderQuote(fill keeperrun.Fill, order chainclient.Order) error {
 	expectedRoute := order.TokenIn + ":" + order.TokenOut + ":500"
 	if fill.RouteArr != expectedRoute || fill.QuoteArr != "100" {
 		return fmt.Errorf("Keeper fill for order %d did not use its real direction-specific route and quote: route=%q quote=%q expectedRoute=%q expectedQuote=%q",
@@ -23,7 +27,7 @@ func custodyRequireOrderQuote(fill Fill, order Order) error {
 	return nil
 }
 
-func requireDeferredCustodyFill(fill Fill, order Order, pendingBefore, pendingAfter int64) error {
+func requireDeferredCustodyFill(fill keeperrun.Fill, order chainclient.Order, pendingBefore, pendingAfter int64) error {
 	if err := validReceipt(fill.Receipt); err != nil {
 		return fmt.Errorf("deferred fill %d: %w", fill.OrderID, err)
 	}
@@ -33,39 +37,39 @@ func requireDeferredCustodyFill(fill Fill, order Order, pendingBefore, pendingAf
 	if err := custodyRequireOrderQuote(fill, order); err != nil {
 		return err
 	}
-	if !fill.Receipt.hasEvent("LimitOrderFilled",
-		eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-		eventAttribute{Key: "routeArr", Value: fill.RouteArr},
-		eventAttribute{Key: "quoteArr", Value: fill.QuoteArr},
-		eventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
-		eventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
-		eventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
-		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
+	if !fill.Receipt.HasEvent("LimitOrderFilled",
+		chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
+		chainclient.EventAttribute{Key: "routeArr", Value: fill.RouteArr},
+		chainclient.EventAttribute{Key: "quoteArr", Value: fill.QuoteArr},
+		chainclient.EventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
+		chainclient.EventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
+		chainclient.EventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
+		chainclient.EventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		chainclient.EventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
 		return fmt.Errorf("deferred fill %d receipt does not match its route and amounts: %+v", fill.OrderID, fill.Receipt)
 	}
-	if err := requireCustodyEvent(fill.Receipt, "LimitOrderFilled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}); err != nil {
+	if err := requireCustodyEvent(fill.Receipt, "LimitOrderFilled", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}); err != nil {
 		return err
 	}
 	if pendingAfter != pendingBefore+fill.ExpectedExecutionFee {
 		return fmt.Errorf("deferred fill %d pending-execution-fee arithmetic mismatch: before=%d executionFee=%d after=%d", fill.OrderID, pendingBefore, fill.ExpectedExecutionFee, pendingAfter)
 	}
 	if err := requireCustodyEvent(fill.Receipt, "LimitExecutionFeeCollected",
-		eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-		eventAttribute{Key: "tokenPath", Value: order.TokenOut},
-		eventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
-		eventAttribute{Key: "forwardedAmount", Value: "0"},
-		eventAttribute{Key: "pendingAmount", Value: strconv.FormatInt(pendingAfter, 10)},
+		chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
+		chainclient.EventAttribute{Key: "tokenPath", Value: order.TokenOut},
+		chainclient.EventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		chainclient.EventAttribute{Key: "forwardedAmount", Value: "0"},
+		chainclient.EventAttribute{Key: "pendingAmount", Value: strconv.FormatInt(pendingAfter, 10)},
 	); err != nil {
 		return err
 	}
-	if fill.Receipt.hasEvent("LimitOrderCompleted", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
+	if fill.Receipt.HasEvent("LimitOrderCompleted", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
 		return fmt.Errorf("deferred partial fill %d unexpectedly completed the order", fill.OrderID)
 	}
 	return nil
 }
 
-func requireCollectedCustodyFill(fill Fill, order Order, forwarded int64, mustComplete bool) error {
+func requireCollectedCustodyFill(fill keeperrun.Fill, order chainclient.Order, forwarded int64, mustComplete bool) error {
 	if err := validReceipt(fill.Receipt); err != nil {
 		return fmt.Errorf("collected fill %d: %w", fill.OrderID, err)
 	}
@@ -75,50 +79,50 @@ func requireCollectedCustodyFill(fill Fill, order Order, forwarded int64, mustCo
 	if err := custodyRequireOrderQuote(fill, order); err != nil {
 		return err
 	}
-	if !fill.Receipt.hasEvent("LimitOrderFilled",
-		eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-		eventAttribute{Key: "routeArr", Value: fill.RouteArr},
-		eventAttribute{Key: "quoteArr", Value: fill.QuoteArr},
-		eventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
-		eventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
-		eventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
-		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
+	if !fill.Receipt.HasEvent("LimitOrderFilled",
+		chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
+		chainclient.EventAttribute{Key: "routeArr", Value: fill.RouteArr},
+		chainclient.EventAttribute{Key: "quoteArr", Value: fill.QuoteArr},
+		chainclient.EventAttribute{Key: "amountIn", Value: strconv.FormatInt(fill.SelectedInput, 10)},
+		chainclient.EventAttribute{Key: "routerNetOutput", Value: strconv.FormatInt(fill.QuotedOut, 10)},
+		chainclient.EventAttribute{Key: "userOutput", Value: strconv.FormatInt(fill.ExpectedUserNet, 10)},
+		chainclient.EventAttribute{Key: "executionFee", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+		chainclient.EventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}) {
 		return fmt.Errorf("collected fill %d receipt does not match its route and amounts: %+v", fill.OrderID, fill.Receipt)
 	}
-	if err := requireCustodyEvent(fill.Receipt, "LimitOrderFilled", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}); err != nil {
+	if err := requireCustodyEvent(fill.Receipt, "LimitOrderFilled", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}); err != nil {
 		return err
 	}
 	if forwarded > 0 {
 		if err := requireCustodyEvent(fill.Receipt, "LimitExecutionFeeCollected",
-			eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-			eventAttribute{Key: "tokenPath", Value: order.TokenOut},
-			eventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
-			eventAttribute{Key: "forwardedAmount", Value: strconv.FormatInt(forwarded, 10)},
-			eventAttribute{Key: "pendingAmount", Value: "0"},
+			chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
+			chainclient.EventAttribute{Key: "tokenPath", Value: order.TokenOut},
+			chainclient.EventAttribute{Key: "executionFeeAmount", Value: strconv.FormatInt(fill.ExpectedExecutionFee, 10)},
+			chainclient.EventAttribute{Key: "forwardedAmount", Value: strconv.FormatInt(forwarded, 10)},
+			chainclient.EventAttribute{Key: "pendingAmount", Value: "0"},
 		); err != nil {
 			return err
 		}
-	} else if fill.Receipt.hasEvent("LimitExecutionFeeCollected", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
+	} else if fill.Receipt.HasEvent("LimitExecutionFeeCollected", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
 		return fmt.Errorf("zero-fee resumed fill %d emitted an unexpected execution-fee collection event", fill.OrderID)
 	}
 	if mustComplete {
 		if err := requireCustodyEvent(fill.Receipt, "LimitOrderCompleted",
-			eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
-			eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}); err != nil {
+			chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)},
+			chainclient.EventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(fill.ExpectedCumulativeExecutionFee, 10)}); err != nil {
 			return err
 		}
-	} else if fill.Receipt.hasEvent("LimitOrderCompleted", eventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
+	} else if fill.Receipt.HasEvent("LimitOrderCompleted", chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(fill.OrderID, 10)}) {
 		return fmt.Errorf("nonterminal resumed fill %d unexpectedly completed the order", fill.OrderID)
 	}
 	return nil
 }
 
-func requireCustodyEvent(receipt TxResult, eventType string, identity eventAttribute, expected ...eventAttribute) error {
+func requireCustodyEvent(receipt chainclient.TxResult, eventType string, identity chainclient.EventAttribute, expected ...chainclient.EventAttribute) error {
 	if err := validReceipt(receipt); err != nil {
 		return err
 	}
-	var events []receiptEvent
+	var events []chainclient.ReceiptEvent
 	if err := json.Unmarshal(receipt.Events, &events); err != nil {
 		return fmt.Errorf("decode %s receipt events: %w", eventType, err)
 	}
@@ -134,7 +138,7 @@ func requireCustodyEvent(receipt TxResult, eventType string, identity eventAttri
 			}
 		}
 	}
-	if count != 1 || !receipt.hasEvent(eventType, expected...) {
+	if count != 1 || !receipt.HasEvent(eventType, expected...) {
 		return fmt.Errorf("receipt must contain exactly one %s event for %s=%s with expected attributes %v: %+v", eventType, identity.Key, identity.Value, expected, receipt)
 	}
 	return nil
@@ -157,9 +161,9 @@ func custodyNoTransientAllowances(snapshot custodySnapshot) error {
 	return nil
 }
 
-func assertCustodyBalanceEquation(initial, current custodySnapshot, alice, bob *Order) error {
+func assertCustodyBalanceEquation(initial, current custodySnapshot, alice, bob *chainclient.Order) error {
 	fooPrincipal, barPrincipal := int64(0), int64(0)
-	for _, order := range []*Order{alice, bob} {
+	for _, order := range []*chainclient.Order{alice, bob} {
 		if order == nil {
 			continue
 		}
@@ -220,7 +224,7 @@ func custodyProtocolFeeLedger(snapshot custodySnapshot, token string) int64 {
 	return snapshot.BarProtocolFeeDevOps + snapshot.BarProtocolFeeGovStaker
 }
 
-func custodyAssertKeeperUnchanged(h *scenarioHarness, before Balances) error {
+func custodyAssertKeeperUnchanged(h *scenarioHarness, before chainclient.Balances) error {
 	keeperAfter, err := custodyAccountBalances(h.admin, h.accounts.Keeper)
 	if err != nil {
 		return err

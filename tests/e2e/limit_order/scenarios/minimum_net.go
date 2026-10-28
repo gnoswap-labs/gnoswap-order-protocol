@@ -1,4 +1,4 @@
-package main
+package scenarios
 
 import (
 	"context"
@@ -7,6 +7,10 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 // Minimum net: with an empty book, create an under-minimum order and expect rollback, unchanged state, and full refund.
@@ -39,7 +43,7 @@ func runMinimumNetScenario(_ context.Context, h *scenarioHarness) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	minimum, err := keeperMinimumNet(order, order.MakingAmount)
+	minimum, err := keeperrun.MinimumNet(order, order.MakingAmount)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +52,7 @@ func runMinimumNetScenario(_ context.Context, h *scenarioHarness) (map[string]an
 	}
 
 	// 2. Submit execution and require a committed Router slippage failure with no fill event.
-	failed, err := h.alice.CallReceipt(adapterPath, "ExecuteOrder", strconv.FormatUint(order.ID, 10), strconv.FormatInt(order.MakingAmount, 10), quote.RouteArr, quote.QuoteArr)
+	failed, err := h.alice.CallReceipt(chainclient.AdapterPath, "ExecuteOrder", strconv.FormatUint(order.ID, 10), strconv.FormatInt(order.MakingAmount, 10), quote.RouteArr, quote.QuoteArr)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +62,7 @@ func runMinimumNetScenario(_ context.Context, h *scenarioHarness) (map[string]an
 	if !strings.Contains(failed.Log, "[GNOSWAP-ROUTER-001] slippage check failed") {
 		return nil, fmt.Errorf("rejected execution did not fail on the Router minimum-output guard: %s", failed.Log)
 	}
-	if failed.hasEvent("LimitOrderFilled") {
+	if failed.HasEvent("LimitOrderFilled") {
 		return nil, fmt.Errorf("rejected minimum-net transaction emitted a fill event: %s", failed.Events)
 	}
 	h.transactions = append(h.transactions, failed)
@@ -77,14 +81,14 @@ func runMinimumNetScenario(_ context.Context, h *scenarioHarness) (map[string]an
 	}
 
 	// 4. Cancel after rollback and require the complete input refund and terminal order removal.
-	refundTx, err := h.alice.Call(orderPath, "CancelOrder", strconv.FormatUint(order.ID, 10))
+	refundTx, err := h.alice.Call(chainclient.OrderPath, "CancelOrder", strconv.FormatUint(order.ID, 10))
 	if err != nil {
 		return nil, fmt.Errorf("order was not refundable after minimum-net rollback: %w", err)
 	}
 	if err := validReceipt(refundTx); err != nil {
 		return nil, err
 	}
-	if !refundTx.hasEvent("LimitOrderCancelled", eventAttribute{Key: "refundIn", Value: "1000000"}) {
+	if !refundTx.HasEvent("LimitOrderCancelled", chainclient.EventAttribute{Key: "refundIn", Value: "1000000"}) {
 		return nil, errors.New("post-rejection cancellation receipt lacks refund event")
 	}
 	h.transactions = append(h.transactions, refundTx)

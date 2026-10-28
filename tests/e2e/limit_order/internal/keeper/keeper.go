@@ -1,4 +1,4 @@
-package main
+package keeper
 
 import (
 	"cmp"
@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
 )
 
 const (
@@ -17,34 +19,34 @@ const (
 )
 
 type Fill struct {
-	OrderID                        uint64   `json:"orderId"`
-	SelectedInput                  int64    `json:"selectedInput"`
-	QuotedOut                      int64    `json:"quotedOut"`
-	ExpectedUserNet                int64    `json:"expectedUserNet"`
-	ExpectedExecutionFee           int64    `json:"expectedExecutionFee"`
-	ExpectedCumulativeExecutionFee int64    `json:"expectedCumulativeExecutionFee"`
-	RouteArr                       string   `json:"routeArr"`
-	QuoteArr                       string   `json:"quoteArr"`
-	TxHash                         string   `json:"txHash"`
-	Height                         int64    `json:"height"`
-	Receipt                        TxResult `json:"receipt"`
+	OrderID                        uint64               `json:"orderId"`
+	SelectedInput                  int64                `json:"selectedInput"`
+	QuotedOut                      int64                `json:"quotedOut"`
+	ExpectedUserNet                int64                `json:"expectedUserNet"`
+	ExpectedExecutionFee           int64                `json:"expectedExecutionFee"`
+	ExpectedCumulativeExecutionFee int64                `json:"expectedCumulativeExecutionFee"`
+	RouteArr                       string               `json:"routeArr"`
+	QuoteArr                       string               `json:"quoteArr"`
+	TxHash                         string               `json:"txHash"`
+	Height                         int64                `json:"height"`
+	Receipt                        chainclient.TxResult `json:"receipt"`
 }
 
 type priorityOrder struct {
-	order      Order
+	order      chainclient.Order
 	ratioNum   *big.Int
 	ratioDenom *big.Int
 }
 
-func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
+func RunOnce(chain *chainclient.Chain, maxInput uint64) ([]Fill, error) {
 	if chain == nil {
 		return nil, fmt.Errorf("run keeper: chain is nil")
 	}
-	orders, err := allKeeperOrders(chain)
+	orders, err := Orders(chain)
 	if err != nil {
 		return nil, err
 	}
-	var info Info
+	var info chainclient.Info
 	if err := chain.Query("info", &info); err != nil {
 		return nil, fmt.Errorf("query chain time: %w", err)
 	}
@@ -76,7 +78,7 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 		if order == nil || order.RemainingInput <= 0 || order.Status == "EXPIRED" {
 			continue
 		}
-		var currentInfo Info
+		var currentInfo chainclient.Info
 		if err := chain.Query("info", &currentInfo); err != nil {
 			return fills, fmt.Errorf("refresh chain time for order %d: %w", order.ID, err)
 		}
@@ -88,7 +90,7 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 		if maxInput != 0 {
 			candidate = min(candidate, maxInput)
 		}
-		var chosen Quote
+		var chosen chainclient.Quote
 		var expectedExecutionFee, expectedCumulativeExecutionFee, expectedUserNet int64
 		lastRejection := ""
 		for attempt := 1; attempt <= keeperMaxCandidateAttempts && candidate > 0; attempt++ {
@@ -96,11 +98,11 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 			if err != nil {
 				return fills, fmt.Errorf("quote order %d input %d: %w", order.ID, candidate, err)
 			}
-			minimum, err := keeperMinimumNet(*order, int64(candidate))
+			minimum, err := MinimumNet(*order, int64(candidate))
 			if err != nil {
 				return fills, fmt.Errorf("calculate order %d minimum net: %w", order.ID, err)
 			}
-			executionFee, cumulativeExecutionFee, err := keeperExpectedExecutionFee(*order, quote.RouterNetOutput)
+			executionFee, cumulativeExecutionFee, err := ExpectedExecutionFee(*order, quote.RouterNetOutput)
 			if err != nil {
 				return fills, fmt.Errorf("calculate order %d execution fee: %w", order.ID, err)
 			}
@@ -127,7 +129,7 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 			log.Printf("event=skip orderId=%d reason=no_executable_candidate rejection=%q", order.ID, lastRejection)
 			continue
 		}
-		tx, err := chain.CallReceipt(adapterPath, "ExecuteOrder", strconv.FormatUint(order.ID, 10), strconv.FormatInt(chosen.AmountIn, 10), chosen.RouteArr, chosen.QuoteArr)
+		tx, err := chain.CallReceipt(chainclient.AdapterPath, "ExecuteOrder", strconv.FormatUint(order.ID, 10), strconv.FormatInt(chosen.AmountIn, 10), chosen.RouteArr, chosen.QuoteArr)
 		if err != nil {
 			return fills, fmt.Errorf("execute order %d input %d: %w", order.ID, chosen.AmountIn, err)
 		}
@@ -142,7 +144,7 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 			}
 			return fills, fmt.Errorf("execute order %d input %d failed in unrecognized committed transaction txHash=%q height=%d log=%q", order.ID, chosen.AmountIn, tx.TxHash, tx.Height, tx.Log)
 		}
-		if !tx.hasEvent("LimitOrderFilled") {
+		if !tx.HasEvent("LimitOrderFilled") {
 			return fills, fmt.Errorf("execute order %d receipt lacks LimitOrderFilled event", order.ID)
 		}
 		fill := Fill{
@@ -160,11 +162,11 @@ func runKeeperOnce(chain *Chain, maxInput uint64) ([]Fill, error) {
 	return fills, nil
 }
 
-func allKeeperOrders(chain *Chain) ([]Order, error) {
-	orders := make([]Order, 0)
+func Orders(chain *chainclient.Chain) ([]chainclient.Order, error) {
+	orders := make([]chainclient.Order, 0)
 	var cursor uint64
 	for {
-		var page OrderPage
+		var page chainclient.OrderPage
 		if err := chain.Query(fmt.Sprintf("orders/%d/%d", cursor, keeperPageSize), &page); err != nil {
 			return nil, fmt.Errorf("query pending order page at %d: %w", cursor, err)
 		}
@@ -179,7 +181,7 @@ func allKeeperOrders(chain *Chain) ([]Order, error) {
 	}
 }
 
-func newPriorityOrder(order Order) (priorityOrder, error) {
+func newPriorityOrder(order chainclient.Order) (priorityOrder, error) {
 	if order.MakingAmount <= 0 || order.TakingAmount <= 0 {
 		return priorityOrder{}, fmt.Errorf("order amounts must be positive")
 	}
@@ -210,7 +212,19 @@ func comparePriorityOrder(a, b priorityOrder) int {
 	return cmp.Compare(a.order.ID, b.order.ID)
 }
 
-func keeperMinimumNet(order Order, amountIn int64) (int64, error) {
+func ComparePriority(left, right chainclient.Order) (int, error) {
+	leftPriority, err := newPriorityOrder(left)
+	if err != nil {
+		return 0, err
+	}
+	rightPriority, err := newPriorityOrder(right)
+	if err != nil {
+		return 0, err
+	}
+	return comparePriorityOrder(leftPriority, rightPriority), nil
+}
+
+func MinimumNet(order chainclient.Order, amountIn int64) (int64, error) {
 	if order.MakingAmount <= 0 || order.TakingAmount <= 0 || amountIn <= 0 || order.SlippageBps < 0 || order.SlippageBps > keeperBPS {
 		return 0, fmt.Errorf("invalid terms for order %d", order.ID)
 	}
@@ -228,7 +242,7 @@ func keeperMinimumNet(order Order, amountIn int64) (int64, error) {
 	return quotient.Int64(), nil
 }
 
-func keeperExpectedExecutionFee(order Order, routerOutput int64) (int64, int64, error) {
+func ExpectedExecutionFee(order chainclient.Order, routerOutput int64) (int64, int64, error) {
 	if routerOutput < 0 || order.ExecutionFeeRate < 0 || order.ExecutionFeeRate > 1_000 {
 		return 0, 0, fmt.Errorf("invalid execution fee terms for order %d", order.ID)
 	}
@@ -253,12 +267,12 @@ const (
 	keeperCodeRouterSlippage = "[GNOSWAP-ROUTER-001]"
 )
 
-func keeperOrderIsPending(order *Order) bool {
+func keeperOrderIsPending(order *chainclient.Order) bool {
 	return order != nil && order.RemainingInput > 0 &&
 		(order.Status == "OPEN" || order.Status == "PARTIALLY_FILLED")
 }
 
-func keeperCommittedRace(chain *Chain, orderID uint64, attemptedInput int64, tx TxResult) (bool, string, error) {
+func keeperCommittedRace(chain *chainclient.Chain, orderID uint64, attemptedInput int64, tx chainclient.TxResult) (bool, string, error) {
 	if tx.Success || tx.TxHash == "" || tx.Height <= 0 {
 		return false, "", fmt.Errorf("receipt lacks committed failed-transaction evidence")
 	}
@@ -292,7 +306,7 @@ func keeperCommittedRace(chain *Chain, orderID uint64, attemptedInput int64, tx 
 		if order == nil || order.Status == "EXPIRED" {
 			return true, "order_expired", nil
 		}
-		var info Info
+		var info chainclient.Info
 		if err := chain.Query("info", &info); err != nil {
 			return false, "", fmt.Errorf("refresh time for expired order %d: %w", orderID, err)
 		}
@@ -319,7 +333,7 @@ func keeperCommittedRace(chain *Chain, orderID uint64, attemptedInput int64, tx 
 		if !keeperOrderIsPending(order) || order.RemainingInput < attemptedInput || attemptedInput <= 0 {
 			return false, "", fmt.Errorf("receipt reports slippage for order %d but refreshed order state does not match the attempted fill (attempted=%d order=%+v)", orderID, attemptedInput, order)
 		}
-		var info Info
+		var info chainclient.Info
 		if err := chain.Query("info", &info); err != nil {
 			return false, "", fmt.Errorf("refresh time for slippage-rejected order %d: %w", orderID, err)
 		}
@@ -333,11 +347,11 @@ func keeperCommittedRace(chain *Chain, orderID uint64, attemptedInput int64, tx 
 		if quote.Error != "" || quote.AmountIn != attemptedInput {
 			return false, "", fmt.Errorf("receipt reports slippage for order %d but refreshed quote is not an exact-input market quote: %+v", orderID, quote)
 		}
-		minimum, err := keeperMinimumNet(*order, attemptedInput)
+		minimum, err := MinimumNet(*order, attemptedInput)
 		if err != nil {
 			return false, "", fmt.Errorf("recalculate minimum output for order %d: %w", orderID, err)
 		}
-		executionFee, _, err := keeperExpectedExecutionFee(*order, quote.RouterNetOutput)
+		executionFee, _, err := ExpectedExecutionFee(*order, quote.RouterNetOutput)
 		if err != nil {
 			return false, "", fmt.Errorf("recalculate execution fee for order %d: %w", orderID, err)
 		}
@@ -349,6 +363,6 @@ func keeperCommittedRace(chain *Chain, orderID uint64, attemptedInput int64, tx 
 	return false, "", nil
 }
 
-func keeperReceiptHasCode(tx TxResult, code string) bool {
+func keeperReceiptHasCode(tx chainclient.TxResult, code string) bool {
 	return !tx.Success && tx.TxHash != "" && tx.Height > 0 && strings.Contains(tx.Log, code)
 }

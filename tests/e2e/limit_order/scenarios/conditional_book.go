@@ -1,4 +1,4 @@
-package main
+package scenarios
 
 import (
 	"context"
@@ -7,6 +7,12 @@ import (
 	"reflect"
 	"strconv"
 	"time"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
+
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/environment"
 )
 
 // Conditional book: an initially ineligible order waits untouched, then fills after an independent market swap.
@@ -31,7 +37,7 @@ func runConditionalBookScenario(ctx context.Context, h *scenarioHarness) (report
 	if err != nil {
 		return nil, err
 	}
-	minimum, err := keeperMinimumNet(order, order.MakingAmount)
+	minimum, err := keeperrun.MinimumNet(order, order.MakingAmount)
 	if err != nil {
 		return nil, err
 	}
@@ -40,12 +46,12 @@ func runConditionalBookScenario(ctx context.Context, h *scenarioHarness) (report
 	}
 
 	// 2. Start the real keeper and confirm an idle pass leaves order and balances unchanged.
-	keeper, err := startBookKeeper(ctx, h.remote, h.state)
+	keeper, err := environment.StartKeeper(ctx, h.remote, h.state)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { runErr = errors.Join(runErr, keeper.stop()) }()
-	idle, err := keeper.nextPass()
+	defer func() { runErr = errors.Join(runErr, keeper.Stop()) }()
+	idle, err := keeper.NextPass()
 	if err != nil {
 		return nil, err
 	}
@@ -66,22 +72,22 @@ func runConditionalBookScenario(ctx context.Context, h *scenarioHarness) (report
 
 	// 3. Move the independent market price and require the real keeper to fill this order.
 	const marketInput = int64(10_000_000)
-	approval, err := h.admin.Call(barPath, "Approve", h.info.RouterAddress, strconv.FormatInt(marketInput, 10))
+	approval, err := h.admin.Call(chainclient.BarPath, "Approve", h.info.RouterAddress, strconv.FormatInt(marketInput, 10))
 	if err != nil {
 		return nil, fmt.Errorf("approve independent market trader: %w", err)
 	}
 	route := h.info.BarPath + ":" + h.info.FooPath + ":500"
 	market, err := h.admin.Call("gno.land/r/gnoswap/router", "ExactInSwapRoute",
 		h.info.BarPath, h.info.FooPath, strconv.FormatInt(marketInput, 10), route, "100", "1",
-		strconv.FormatInt(time.Now().Unix()+pocLifetime, 10), "")
+		strconv.FormatInt(time.Now().Unix()+environment.OrderLifetime, 10), "")
 	if err != nil {
 		return nil, fmt.Errorf("move live market price through Router: %w", err)
 	}
-	if !market.hasEvent("ExactInSwap") {
+	if !market.HasEvent("ExactInSwap") {
 		return nil, fmt.Errorf("independent market swap receipt lacks swap event: %s", market.Events)
 	}
 	h.transactions = append(h.transactions, approval, market)
-	fills, err := keeper.awaitFills(order.ID)
+	fills, err := keeper.AwaitFills(order.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +100,7 @@ func runConditionalBookScenario(ctx context.Context, h *scenarioHarness) (report
 	h.transactions = append(h.transactions, fills[0].Receipt)
 
 	// 4. Confirm an idle follow-up pass, terminal removal, and exact owner settlement.
-	if err := keeper.awaitIdle(); err != nil {
+	if err := keeper.AwaitIdle(); err != nil {
 		return nil, err
 	}
 	terminal, err := h.admin.QueryOrder(order.ID)
@@ -117,8 +123,8 @@ func runConditionalBookScenario(ctx context.Context, h *scenarioHarness) (report
 	return map[string]any{
 		"createdOrder": order, "creationReceipt": creation, "initialQuote": initialQuote,
 		"minimumUserOutput": minimum, "waitingOrder": waiting, "waitingBalances": waitingBalances,
-		"keeperPID": keeper.cmd.Process.Pid, "keeperLogPath": keeper.logs.Name(), "keeperPassesPath": keeper.output.Name(),
-		"keeperPasses": keeper.passes, "fills": fills, "marketApproval": approval,
+		"keeperPID": keeper.PID(), "keeperLogPath": keeper.LogPath(), "keeperPassesPath": keeper.PassesPath(),
+		"keeperPasses": keeper.Passes(), "fills": fills, "marketApproval": approval,
 		"marketSwapReceipt": market, "terminalOrder": terminal, "balancesBefore": before, "balancesAfter": after,
 	}, nil
 }

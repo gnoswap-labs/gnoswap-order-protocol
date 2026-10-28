@@ -1,9 +1,13 @@
-package main
+package scenarios
 
 import (
 	"context"
 	"fmt"
 	"strconv"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 const (
@@ -204,7 +208,7 @@ func aliceDepositsAndPartiallyFillsWhileFeesHalted(story *sharedCustodyStory) er
 // Bob deposits the opposite BAR principal, then one Keeper pass partially fills both directions.
 func bobDepositsAndBothOrdersPartiallyFill(story *sharedCustodyStory) error {
 	h := story.h
-	bobApproval, err := story.bob.Call(barPath, "Approve", h.info.Escrow, strconv.FormatInt(custodyOrderInput, 10))
+	bobApproval, err := story.bob.Call(chainclient.BarPath, "Approve", h.info.Escrow, strconv.FormatInt(custodyOrderInput, 10))
 	if err != nil {
 		return fmt.Errorf("approve Bob's BAR principal for Limit custody: %w", err)
 	}
@@ -298,12 +302,12 @@ func bobDepositsAndBothOrdersPartiallyFill(story *sharedCustodyStory) error {
 	if len(story.mixedBookFills) != 2 {
 		return fmt.Errorf("mixed-owner Keeper pass must process both eligible reverse-direction orders, got %+v", story.mixedBookFills)
 	}
-	ordersByID := map[uint64]Order{story.aliceOrder.ID: story.aliceOrder, story.bobOrder.ID: story.bobOrder}
+	ordersByID := map[uint64]chainclient.Order{story.aliceOrder.ID: story.aliceOrder, story.bobOrder.ID: story.bobOrder}
 	pendingExecutionFeeByToken := map[string]int64{
 		h.info.FooPath: story.bothOrders.FooPendingExecutionFee,
 		h.info.BarPath: story.bothOrders.BarPendingExecutionFee,
 	}
-	fillsByID := make(map[uint64]Fill, len(story.mixedBookFills))
+	fillsByID := make(map[uint64]keeperrun.Fill, len(story.mixedBookFills))
 	for _, fill := range story.mixedBookFills {
 		order, exists := ordersByID[fill.OrderID]
 		if !exists {
@@ -396,18 +400,18 @@ func bobCancelsWithoutChangingAliceOrFees(story *sharedCustodyStory) error {
 		return err
 	}
 	cancelRefund := bobActive.RemainingInput
-	cancelReceipt, err := story.bob.Call(orderPath, "CancelOrder", strconv.FormatUint(story.bobOrder.ID, 10))
+	cancelReceipt, err := story.bob.Call(chainclient.OrderPath, "CancelOrder", strconv.FormatUint(story.bobOrder.ID, 10))
 	if err != nil {
 		return fmt.Errorf("cancel Bob's partially filled remainder: %w", err)
 	}
 	if err := requireCustodyEvent(cancelReceipt, "LimitOrderCancelled",
-		eventAttribute{Key: "orderId", Value: strconv.FormatUint(story.bobOrder.ID, 10)},
-		eventAttribute{Key: "refundIn", Value: strconv.FormatInt(cancelRefund, 10)},
-		eventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(bobActive.ExecutionFee, 10)},
-		eventAttribute{Key: "userOutput", Value: strconv.FormatInt(bobActive.GrossOutput-bobActive.ExecutionFee, 10)}); err != nil {
+		chainclient.EventAttribute{Key: "orderId", Value: strconv.FormatUint(story.bobOrder.ID, 10)},
+		chainclient.EventAttribute{Key: "refundIn", Value: strconv.FormatInt(cancelRefund, 10)},
+		chainclient.EventAttribute{Key: "cumulativeExecutionFee", Value: strconv.FormatInt(bobActive.ExecutionFee, 10)},
+		chainclient.EventAttribute{Key: "userOutput", Value: strconv.FormatInt(bobActive.GrossOutput-bobActive.ExecutionFee, 10)}); err != nil {
 		return err
 	}
-	if cancelReceipt.hasEvent("LimitExecutionFeeCollected") {
+	if cancelReceipt.HasEvent("LimitExecutionFeeCollected") {
 		return fmt.Errorf("Bob's principal refund unexpectedly collected execution fees: %+v", cancelReceipt)
 	}
 	story.bobCancelReceipt = cancelReceipt
@@ -672,13 +676,13 @@ func sharedCustodyReport(story *sharedCustodyStory) map[string]any {
 		"aliceExecutionFee":             story.aliceExecutionFee,
 		"aliceBarExecutionFeeForwarded": story.aliceBarExecutionFeeForwarded,
 		"bobPendingFooExecutionFee":     story.completed.FooPendingExecutionFee,
-		"explicitDonations":             Balances{},
+		"explicitDonations":             chainclient.Balances{},
 		"states": map[string]custodySnapshot{
 			"initial": story.initial, "alicePartial": story.alicePartial, "bothOrders": story.bothOrders,
 			"mixedOwnerPartials": story.mixedOwnerPartials, "afterBobCancel": story.afterBobCancel,
 			"afterResume": story.afterResume, "completed": story.completed, "afterNoOpKeeperPass": story.afterNoOpKeeperPass,
 		},
-		"balancesBefore": map[string]Balances{"alice": story.aliceBefore, "bob": story.bobBefore, "keeper": story.keeperBefore},
-		"balancesAfter":  map[string]Balances{"alice": story.aliceAfter, "bob": story.bobAfter, "keeper": story.keeperAfter},
+		"balancesBefore": map[string]chainclient.Balances{"alice": story.aliceBefore, "bob": story.bobBefore, "keeper": story.keeperBefore},
+		"balancesAfter":  map[string]chainclient.Balances{"alice": story.aliceAfter, "bob": story.bobAfter, "keeper": story.keeperAfter},
 	}
 }

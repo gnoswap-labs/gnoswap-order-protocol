@@ -1,8 +1,12 @@
-package main
+package scenarios
 
 import (
 	"context"
 	"fmt"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 // Multi-fill: with an empty book, create an executable order under a 300000-input cap and expect staged completion.
@@ -23,8 +27,8 @@ func runMultiFillScenario(_ context.Context, h *scenarioHarness) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	fills := make([]Fill, 0, 4)
-	progress := make([]*Order, 0, 5)
+	fills := make([]keeperrun.Fill, 0, 4)
+	progress := make([]*chainclient.Order, 0, 5)
 	progress = append(progress, &order)
 
 	// 2. Run capped keeper passes, retaining each intermediate order state until it completes.

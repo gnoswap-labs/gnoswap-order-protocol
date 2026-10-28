@@ -1,7 +1,11 @@
-package main
+package scenarios
 
 import (
 	"fmt"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
 type custodySnapshot struct {
@@ -30,14 +34,14 @@ type custodySnapshot struct {
 
 type sharedCustodyStory struct {
 	h   *scenarioHarness
-	bob *Chain
+	bob *chainclient.Chain
 
-	aliceBefore  Balances
-	bobBefore    Balances
-	keeperBefore Balances
-	aliceAfter   Balances
-	bobAfter     Balances
-	keeperAfter  Balances
+	aliceBefore  chainclient.Balances
+	bobBefore    chainclient.Balances
+	keeperBefore chainclient.Balances
+	aliceAfter   chainclient.Balances
+	bobAfter     chainclient.Balances
+	keeperAfter  chainclient.Balances
 
 	initial             custodySnapshot
 	alicePartial        custodySnapshot
@@ -48,21 +52,21 @@ type sharedCustodyStory struct {
 	completed           custodySnapshot
 	afterNoOpKeeperPass custodySnapshot
 
-	aliceOrder Order
-	bobOrder   Order
+	aliceOrder chainclient.Order
+	bobOrder   chainclient.Order
 
-	aliceCreationReceipt TxResult
-	bobApprovalReceipt   TxResult
-	bobCreationReceipt   TxResult
-	bobCancelReceipt     TxResult
-	protocolFeeHalt      TxResult
-	protocolFeeResume    TxResult
+	aliceCreationReceipt chainclient.TxResult
+	bobApprovalReceipt   chainclient.TxResult
+	bobCreationReceipt   chainclient.TxResult
+	bobCancelReceipt     chainclient.TxResult
+	protocolFeeHalt      chainclient.TxResult
+	protocolFeeResume    chainclient.TxResult
 
-	aliceFirstFill  Fill
-	mixedBookFills  []Fill
-	aliceMixedFill  Fill
-	bobMixedFill    Fill
-	postResumeFills []Fill
+	aliceFirstFill  keeperrun.Fill
+	mixedBookFills  []keeperrun.Fill
+	aliceMixedFill  keeperrun.Fill
+	bobMixedFill    keeperrun.Fill
+	postResumeFills []keeperrun.Fill
 
 	aliceGrossOutput              int64
 	aliceNetOutput                int64
@@ -70,7 +74,7 @@ type sharedCustodyStory struct {
 	aliceBarExecutionFeeForwarded int64
 }
 
-func queryCustodySnapshot(chain *Chain, alice, bob string, aliceOrderID, bobOrderID uint64) (custodySnapshot, error) {
+func queryCustodySnapshot(chain *chainclient.Chain, alice, bob string, aliceOrderID, bobOrderID uint64) (custodySnapshot, error) {
 	var snapshot custodySnapshot
 	route := fmt.Sprintf("custody/%s/%s/%d/%d", alice, bob, aliceOrderID, bobOrderID)
 	if err := chain.Query(route, &snapshot); err != nil {
@@ -79,7 +83,7 @@ func queryCustodySnapshot(chain *Chain, alice, bob string, aliceOrderID, bobOrde
 	return snapshot, nil
 }
 
-func queryCustodyAllowance(chain *Chain, token, owner, spender string) (int64, error) {
+func queryCustodyAllowance(chain *chainclient.Chain, token, owner, spender string) (int64, error) {
 	var result struct {
 		Allowance int64 `json:"allowance"`
 	}
@@ -89,10 +93,10 @@ func queryCustodyAllowance(chain *Chain, token, owner, spender string) (int64, e
 	return result.Allowance, nil
 }
 
-func custodyAccountBalances(chain *Chain, address string) (Balances, error) {
-	var balances Balances
+func custodyAccountBalances(chain *chainclient.Chain, address string) (chainclient.Balances, error) {
+	var balances chainclient.Balances
 	if err := chain.Query("balances/"+address, &balances); err != nil {
-		return Balances{}, fmt.Errorf("query token balances for %s: %w", address, err)
+		return chainclient.Balances{}, fmt.Errorf("query token balances for %s: %w", address, err)
 	}
 	return balances, nil
 }

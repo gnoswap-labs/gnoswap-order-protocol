@@ -1,4 +1,4 @@
-package main
+package chain
 
 import (
 	"context"
@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	chainID     = "limit-order-e2e"
-	adapterPath = "gno.land/r/gnoswap/limit_order_e2e"
-	orderPath   = "gno.land/r/gnoswap/order/limit"
-	keeperPath  = "gno.land/r/gnoswap/order/keeper"
-	fooPath     = "gno.land/r/onbloc/foo"
-	barPath     = "gno.land/r/onbloc/bar"
+	ChainID     = "limit-order-e2e"
+	AdapterPath = "gno.land/r/gnoswap/limit_order_e2e"
+	OrderPath   = "gno.land/r/gnoswap/order/limit"
+	KeeperPath  = "gno.land/r/gnoswap/order/keeper"
+	FooPath     = "gno.land/r/onbloc/foo"
+	BarPath     = "gno.land/r/onbloc/bar"
 )
 
 type Order struct {
@@ -87,18 +87,18 @@ type TxResult struct {
 	Events  json.RawMessage `json:"events,omitempty"`
 }
 
-type receiptEvent struct {
+type ReceiptEvent struct {
 	Type       string           `json:"type"`
-	Attributes []eventAttribute `json:"attrs"`
+	Attributes []EventAttribute `json:"attrs"`
 }
 
-type eventAttribute struct {
+type EventAttribute struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 }
 
-func (tx TxResult) hasEvent(eventType string, expected ...eventAttribute) bool {
-	var events []receiptEvent
+func (tx TxResult) HasEvent(eventType string, expected ...EventAttribute) bool {
+	var events []ReceiptEvent
 	if json.Unmarshal(tx.Events, &events) != nil {
 		return false
 	}
@@ -133,7 +133,7 @@ type Chain struct {
 	keybase keys.Keybase
 }
 
-func newChain(remote, home, key string) (*Chain, error) {
+func New(remote, home, key string) (*Chain, error) {
 	u, err := url.Parse(remote)
 	if err != nil {
 		return nil, fmt.Errorf("parse local RPC URL: %w", err)
@@ -166,7 +166,7 @@ func newChain(remote, home, key string) (*Chain, error) {
 			return nil, fmt.Errorf("open keybase: %w", err)
 		}
 	}
-	signer := gnoclient.SignerFromKeybase{Keybase: keybase, Account: key, Password: "", ChainID: chainID}
+	signer := gnoclient.SignerFromKeybase{Keybase: keybase, Account: key, Password: "", ChainID: ChainID}
 	info, err := signer.Info()
 	if err != nil {
 		keybase.CloseDB()
@@ -192,14 +192,14 @@ func (c *Chain) CheckChain() error {
 	if err != nil {
 		return fmt.Errorf("read node status: %w", err)
 	}
-	if status.NodeInfo.Network != chainID {
-		return fmt.Errorf("refusing chain %q; E2E requires %q", status.NodeInfo.Network, chainID)
+	if status.NodeInfo.Network != ChainID {
+		return fmt.Errorf("refusing chain %q; E2E requires %q", status.NodeInfo.Network, ChainID)
 	}
 	return nil
 }
 
 func (c *Chain) render(route string) ([]byte, error) {
-	body, _, err := c.Client.Render(adapterPath, route)
+	body, _, err := c.Client.Render(AdapterPath, route)
 	if err != nil {
 		return nil, fmt.Errorf("query %s: %w", route, err)
 	}

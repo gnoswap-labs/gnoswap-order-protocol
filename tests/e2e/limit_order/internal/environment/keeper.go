@@ -1,4 +1,4 @@
-package main
+package environment
 
 import (
 	"context"
@@ -12,18 +12,20 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
 )
 
-type liveBookKeeper struct {
+type LiveKeeper struct {
 	cmd     *exec.Cmd
 	decoder *json.Decoder
 	logs    *os.File
 	output  *os.File
-	passes  [][]Fill
+	passes  [][]keeperrun.Fill
 	stopped bool
 }
 
-func startBookKeeper(ctx context.Context, remote, state string) (*liveBookKeeper, error) {
+func StartKeeper(ctx context.Context, remote, state string) (*LiveKeeper, error) {
 	binary, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -46,11 +48,11 @@ func startBookKeeper(ctx context.Context, remote, state string) (*liveBookKeeper
 	if err := cmd.Start(); err != nil {
 		return nil, errors.Join(err, logs.Close(), output.Close())
 	}
-	return &liveBookKeeper{cmd: cmd, decoder: json.NewDecoder(io.TeeReader(stdout, output)), logs: logs, output: output, passes: make([][]Fill, 0)}, nil
+	return &LiveKeeper{cmd: cmd, decoder: json.NewDecoder(io.TeeReader(stdout, output)), logs: logs, output: output, passes: make([][]keeperrun.Fill, 0)}, nil
 }
 
-func (k *liveBookKeeper) nextPass() ([]Fill, error) {
-	var fills []Fill
+func (k *LiveKeeper) NextPass() ([]keeperrun.Fill, error) {
+	var fills []keeperrun.Fill
 	if err := k.decoder.Decode(&fills); err != nil {
 		return nil, fmt.Errorf("live keeper stopped before reporting a pass: %w (see %s)", err, k.logs.Name())
 	}
@@ -58,23 +60,23 @@ func (k *liveBookKeeper) nextPass() ([]Fill, error) {
 	return fills, nil
 }
 
-func (k *liveBookKeeper) awaitFills(ids ...uint64) ([]Fill, error) {
+func (k *LiveKeeper) AwaitFills(ids ...uint64) ([]keeperrun.Fill, error) {
 	pending := make(map[uint64]bool, len(ids))
 	for _, id := range ids {
 		pending[id] = true
 	}
-	all := make([]Fill, 0, len(ids))
+	all := make([]keeperrun.Fill, 0, len(ids))
 	deadline := time.NewTimer(time.Minute)
 	defer deadline.Stop()
 	for len(pending) != 0 {
 		pass := make(chan struct {
-			fills []Fill
+			fills []keeperrun.Fill
 			err   error
 		}, 1)
 		go func() {
-			fills, err := k.nextPass()
+			fills, err := k.NextPass()
 			pass <- struct {
-				fills []Fill
+				fills []keeperrun.Fill
 				err   error
 			}{fills: fills, err: err}
 		}()
@@ -97,8 +99,8 @@ func (k *liveBookKeeper) awaitFills(ids ...uint64) ([]Fill, error) {
 	return all, nil
 }
 
-func (k *liveBookKeeper) awaitIdle() error {
-	fills, err := k.nextPass()
+func (k *LiveKeeper) AwaitIdle() error {
+	fills, err := k.NextPass()
 	if err != nil {
 		return err
 	}
@@ -108,7 +110,7 @@ func (k *liveBookKeeper) awaitIdle() error {
 	return nil
 }
 
-func (k *liveBookKeeper) stop() error {
+func (k *LiveKeeper) Stop() error {
 	if k.stopped {
 		return nil
 	}
@@ -123,4 +125,20 @@ func (k *liveBookKeeper) stop() error {
 		waitErr = nil
 	}
 	return errors.Join(signalErr, waitErr, closeErr)
+}
+
+func (k *LiveKeeper) PID() int {
+	return k.cmd.Process.Pid
+}
+
+func (k *LiveKeeper) LogPath() string {
+	return k.logs.Name()
+}
+
+func (k *LiveKeeper) PassesPath() string {
+	return k.output.Name()
+}
+
+func (k *LiveKeeper) Passes() [][]keeperrun.Fill {
+	return k.passes
 }

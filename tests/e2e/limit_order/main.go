@@ -14,6 +14,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/environment"
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/scenarios"
 )
 
 func main() {
@@ -40,7 +45,7 @@ func run() error {
 	maxInput := flags.Uint64("max-input", 0, "maximum input per fill, zero means remaining input")
 	listen := flags.String("listen", "127.0.0.1:26657", "local node RPC listen address")
 	runs := flags.Int("runs", 1, "number of fresh-chain suite repetitions")
-	scenario := flags.String("scenario", "conditional-book", strings.Join(scenarioNames, ", ")+", or all")
+	scenario := flags.String("scenario", "conditional-book", strings.Join(scenarios.Names(), ", ")+", or all")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
@@ -58,9 +63,9 @@ func run() error {
 
 	switch os.Args[1] {
 	case "prepare":
-		return preparePOC(*root, *state)
+		return environment.Prepare(*root, *state)
 	case "node":
-		cmd, err := nodeCommand(*root, *state, *listen)
+		cmd, err := environment.NodeCommand(*root, *state, *listen)
 		if err != nil {
 			return err
 		}
@@ -80,7 +85,7 @@ func run() error {
 			return <-finished
 		}
 	case "setup":
-		transactions, err := setupPOC(*remote, *root, *state)
+		transactions, err := environment.Setup(*remote, *root, *state)
 		if err != nil {
 			return err
 		}
@@ -89,7 +94,7 @@ func run() error {
 		if *interval <= 0 {
 			return errors.New("keeper interval must be positive")
 		}
-		chain, err := newChain(*remote, *home, *key)
+		chain, err := chainclient.New(*remote, *home, *key)
 		if err != nil {
 			return err
 		}
@@ -97,13 +102,13 @@ func run() error {
 		if err := chain.CheckChain(); err != nil {
 			return err
 		}
-		log.Printf("keeper started: chain=%s signer=%s", chainID, chain.Address)
+		log.Printf("keeper started: chain=%s signer=%s", chainclient.ChainID, chain.Address)
 		var ticks <-chan time.Time
 		if !*once {
 			ticks = time.Tick(*interval)
 		}
 		for {
-			fills, err := runKeeperOnce(chain, *maxInput)
+			fills, err := keeperrun.RunOnce(chain, *maxInput)
 			if err != nil {
 				return err
 			}
@@ -123,13 +128,13 @@ func run() error {
 			}
 		}
 	case "e2e":
-		report, err := runScenario(ctx, *scenario, *remote, *state)
+		report, err := scenarios.Run(ctx, *scenario, *remote, *state)
 		if err != nil {
 			return err
 		}
 		return printJSON(report)
 	case "suite":
-		report, err := runSuite(ctx, *root, *state, *runs, *scenario)
+		report, err := scenarios.RunSuite(ctx, *root, *state, *runs, *scenario)
 		if err != nil {
 			return err
 		}

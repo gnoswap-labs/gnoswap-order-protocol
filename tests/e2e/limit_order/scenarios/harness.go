@@ -1,26 +1,32 @@
-package main
+package scenarios
 
 import (
 	"errors"
 	"fmt"
 	"path/filepath"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
+
+	keeperrun "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/keeper"
+
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/environment"
 )
 
 type scenarioHarness struct {
 	remote       string
 	state        string
-	accounts     pocAccounts
-	info         Info
-	admin        *Chain
-	alice        *Chain
-	keeper       *Chain
+	accounts     environment.Accounts
+	info         chainclient.Info
+	admin        *chainclient.Chain
+	alice        *chainclient.Chain
+	keeper       *chainclient.Chain
 	addresses    map[string]string
-	transactions []TxResult
+	transactions []chainclient.TxResult
 	nextOrderID  uint64
 }
 
 func newScenarioHarness(remote, state string) (*scenarioHarness, error) {
-	accounts, err := readPOCAccounts(state)
+	accounts, err := environment.ReadAccounts(state)
 	if err != nil {
 		return nil, err
 	}
@@ -28,16 +34,16 @@ func newScenarioHarness(remote, state string) (*scenarioHarness, error) {
 	if err != nil {
 		return nil, err
 	}
-	admin, err := newChain(remote, "", "test1")
+	admin, err := chainclient.New(remote, "", "test1")
 	if err != nil {
 		return nil, fmt.Errorf("open admin signer: %w", err)
 	}
-	alice, err := newChain(remote, filepath.Join(state, "keys"), "alice")
+	alice, err := chainclient.New(remote, filepath.Join(state, "keys"), "alice")
 	if err != nil {
 		_ = admin.Close()
 		return nil, fmt.Errorf("open Alice signer: %w", err)
 	}
-	keeper, err := newChain(remote, filepath.Join(state, "keys"), "keeper")
+	keeper, err := chainclient.New(remote, filepath.Join(state, "keys"), "keeper")
 	if err != nil {
 		_ = admin.Close()
 		_ = alice.Close()
@@ -49,7 +55,7 @@ func newScenarioHarness(remote, state string) (*scenarioHarness, error) {
 		_ = keeper.Close()
 		return nil, errors.New("local signer addresses do not match isolated E2E accounts")
 	}
-	for name, chain := range map[string]*Chain{"admin": admin, "alice": alice, "keeper": keeper} {
+	for name, chain := range map[string]*chainclient.Chain{"admin": admin, "alice": alice, "keeper": keeper} {
 		if err := chain.CheckChain(); err != nil {
 			_ = admin.Close()
 			_ = alice.Close()
@@ -57,14 +63,14 @@ func newScenarioHarness(remote, state string) (*scenarioHarness, error) {
 			return nil, fmt.Errorf("check %s signer chain: %w", name, err)
 		}
 	}
-	var info Info
+	var info chainclient.Info
 	if err := admin.Query("info", &info); err != nil {
 		_ = admin.Close()
 		_ = alice.Close()
 		_ = keeper.Close()
 		return nil, fmt.Errorf("query setup information: %w", err)
 	}
-	orders, err := allKeeperOrders(admin)
+	orders, err := keeperrun.Orders(admin)
 	if err != nil {
 		_ = admin.Close()
 		_ = alice.Close()
@@ -95,7 +101,7 @@ func (h *scenarioHarness) close() {
 }
 
 func openSharedCustodyStory(h *scenarioHarness) (*sharedCustodyStory, error) {
-	bob, err := newChain(h.remote, filepath.Join(h.state, "keys"), "bob")
+	bob, err := chainclient.New(h.remote, filepath.Join(h.state, "keys"), "bob")
 	if err != nil {
 		return nil, fmt.Errorf("open Bob signer: %w", err)
 	}

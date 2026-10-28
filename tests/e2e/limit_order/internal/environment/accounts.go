@@ -1,4 +1,4 @@
-package main
+package environment
 
 import (
 	"encoding/json"
@@ -13,20 +13,20 @@ import (
 	keyclient "github.com/gnolang/gno/tm2/pkg/crypto/keys/client"
 )
 
-type pocAccounts struct {
+type Accounts struct {
 	Alice  string `json:"alice"`
 	Keeper string `json:"keeper"`
 	Bob    string `json:"bob"`
 }
 
-func preparePOCAccounts(state string) error {
+func prepareAccounts(state string) error {
 	keyHome := filepath.Join(state, "keys")
 	accountsPath := filepath.Join(state, "accounts.json")
 	if info, err := os.Lstat(accountsPath); err == nil {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("accounts file %q is not regular", accountsPath)
 		}
-		ids, err := readPOCAccountsLegacy(state)
+		ids, err := readLegacyAccounts(state)
 		if err != nil {
 			return err
 		}
@@ -35,18 +35,18 @@ func preparePOCAccounts(state string) error {
 			return fmt.Errorf("open E2E keybase: %w", err)
 		}
 		defer keybase.CloseDB()
-		if err := validatePOCKey(keybase, "alice", ids.Alice); err != nil {
+		if err := validateKey(keybase, "alice", ids.Alice); err != nil {
 			return err
 		}
-		if err := validatePOCKey(keybase, "keeper", ids.Keeper); err != nil {
+		if err := validateKey(keybase, "keeper", ids.Keeper); err != nil {
 			return err
 		}
-		bob, err := ensurePOCKey(keybase, "bob")
+		bob, err := ensureKey(keybase, "bob")
 		if err != nil {
 			return err
 		}
 		if ids.Bob != "" {
-			if err := validatePOCKey(keybase, "bob", ids.Bob); err != nil {
+			if err := validateKey(keybase, "bob", ids.Bob); err != nil {
 				return err
 			}
 		} else {
@@ -54,7 +54,7 @@ func preparePOCAccounts(state string) error {
 				return errors.New("Alice, keeper, and Bob keys must be distinct")
 			}
 			ids.Bob = bob
-			if err := savePOCAccounts(accountsPath, ids); err != nil {
+			if err := saveAccounts(accountsPath, ids); err != nil {
 				return fmt.Errorf("migrate E2E account addresses: %w", err)
 			}
 		}
@@ -68,25 +68,25 @@ func preparePOCAccounts(state string) error {
 		return fmt.Errorf("open E2E keybase: %w", err)
 	}
 	defer keybase.CloseDB()
-	alice, err := ensurePOCKey(keybase, "alice")
+	alice, err := ensureKey(keybase, "alice")
 	if err != nil {
 		return err
 	}
-	keeper, err := ensurePOCKey(keybase, "keeper")
+	keeper, err := ensureKey(keybase, "keeper")
 	if err != nil {
 		return err
 	}
-	bob, err := ensurePOCKey(keybase, "bob")
+	bob, err := ensureKey(keybase, "bob")
 	if err != nil {
 		return err
 	}
 	if alice == keeper || alice == bob || keeper == bob {
 		return errors.New("Alice, keeper, and Bob keys must be distinct")
 	}
-	return savePOCAccounts(accountsPath, pocAccounts{Alice: alice, Keeper: keeper, Bob: bob})
+	return saveAccounts(accountsPath, Accounts{Alice: alice, Keeper: keeper, Bob: bob})
 }
 
-func ensurePOCKey(keybase keys.Keybase, name string) (string, error) {
+func ensureKey(keybase keys.Keybase, name string) (string, error) {
 	exists, err := keybase.HasByName(name)
 	if err != nil {
 		return "", fmt.Errorf("check E2E key %q: %w", name, err)
@@ -114,7 +114,7 @@ func ensurePOCKey(keybase keys.Keybase, name string) (string, error) {
 	return info.GetAddress().String(), nil
 }
 
-func validatePOCKey(keybase keys.Keybase, name, expectedAddress string) error {
+func validateKey(keybase keys.Keybase, name, expectedAddress string) error {
 	address, err := crypto.AddressFromBech32(expectedAddress)
 	if err != nil || address.String() != expectedAddress {
 		return fmt.Errorf("accounts file has invalid public address for %q", name)
@@ -129,51 +129,51 @@ func validatePOCKey(keybase keys.Keybase, name, expectedAddress string) error {
 	return nil
 }
 
-func readPOCAccounts(state string) (pocAccounts, error) {
-	ids, err := readPOCAccountsFile(state)
+func ReadAccounts(state string) (Accounts, error) {
+	ids, err := readAccountsFile(state)
 	if err != nil {
-		return pocAccounts{}, err
+		return Accounts{}, err
 	}
 	if ids.Bob == "" {
-		return pocAccounts{}, errors.New("accounts file has no Bob address")
+		return Accounts{}, errors.New("accounts file has no Bob address")
 	}
 	return ids, nil
 }
 
-func readPOCAccountsLegacy(state string) (pocAccounts, error) {
-	return readPOCAccountsFile(state)
+func readLegacyAccounts(state string) (Accounts, error) {
+	return readAccountsFile(state)
 }
 
-func readPOCAccountsFile(state string) (pocAccounts, error) {
+func readAccountsFile(state string) (Accounts, error) {
 	path := filepath.Join(state, "accounts.json")
 	info, err := os.Lstat(path)
 	if err != nil {
-		return pocAccounts{}, fmt.Errorf("inspect accounts file: %w", err)
+		return Accounts{}, fmt.Errorf("inspect accounts file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return pocAccounts{}, fmt.Errorf("accounts file %q is not regular", path)
+		return Accounts{}, fmt.Errorf("accounts file %q is not regular", path)
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return pocAccounts{}, fmt.Errorf("open accounts file: %w", err)
+		return Accounts{}, fmt.Errorf("open accounts file: %w", err)
 	}
 	defer file.Close()
-	var ids pocAccounts
+	var ids Accounts
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&ids); err != nil {
-		return pocAccounts{}, fmt.Errorf("decode accounts file: %w", err)
+		return Accounts{}, fmt.Errorf("decode accounts file: %w", err)
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return pocAccounts{}, errors.New("accounts file has trailing JSON")
+			return Accounts{}, errors.New("accounts file has trailing JSON")
 		}
-		return pocAccounts{}, fmt.Errorf("decode accounts file trailer: %w", err)
+		return Accounts{}, fmt.Errorf("decode accounts file trailer: %w", err)
 	}
 	if ids.Alice == "" || ids.Keeper == "" || ids.Alice == ids.Keeper ||
 		(ids.Bob != "" && (ids.Bob == ids.Alice || ids.Bob == ids.Keeper)) {
-		return pocAccounts{}, errors.New("accounts file must contain distinct Alice and keeper addresses, and a distinct Bob address when present")
+		return Accounts{}, errors.New("accounts file must contain distinct Alice and keeper addresses, and a distinct Bob address when present")
 	}
 	addresses := map[string]string{"alice": ids.Alice, "keeper": ids.Keeper}
 	if ids.Bob != "" {
@@ -182,16 +182,16 @@ func readPOCAccountsFile(state string) (pocAccounts, error) {
 	for name, address := range addresses {
 		parsed, err := crypto.AddressFromBech32(address)
 		if err != nil || parsed.String() != address {
-			return pocAccounts{}, fmt.Errorf("accounts file has invalid public address for %q", name)
+			return Accounts{}, fmt.Errorf("accounts file has invalid public address for %q", name)
 		}
 	}
 	return ids, nil
 }
 
-func savePOCAccounts(path string, ids pocAccounts) error {
+func saveAccounts(path string, ids Accounts) error {
 	data, err := json.MarshalIndent(ids, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode public E2E addresses: %w", err)
 	}
-	return writeAtomicFile(path, append(data, '\n'), 0o600)
+	return WriteAtomicFile(path, append(data, '\n'), 0o600)
 }

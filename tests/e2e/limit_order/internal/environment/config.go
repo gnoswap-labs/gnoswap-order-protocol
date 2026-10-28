@@ -1,4 +1,4 @@
-package main
+package environment
 
 import (
 	"fmt"
@@ -7,17 +7,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
 )
 
 const (
-	pocTokenFoo = fooPath
-	pocTokenBar = barPath
-	pocGNS      = "gno.land/r/gnoswap/gns"
-	pocPool     = "gno.land/r/gnoswap/pool"
-	pocPosition = "gno.land/r/gnoswap/position"
-	pocQ96      = "79228162514264337593543950336"
-	pocAmount   = "1000000000"
-	pocLifetime = int64(3600)
+	pocTokenFoo   = chainclient.FooPath
+	pocTokenBar   = chainclient.BarPath
+	pocGNS        = "gno.land/r/gnoswap/gns"
+	pocPool       = "gno.land/r/gnoswap/pool"
+	pocPosition   = "gno.land/r/gnoswap/position"
+	pocQ96        = "79228162514264337593543950336"
+	pocAmount     = "1000000000"
+	OrderLifetime = int64(3600)
 )
 
 const pocPaths = "gno.land/p/nt/bptree/v0,gno.land/p/nt/bptree/rotree/v0," +
@@ -40,38 +42,38 @@ const pocPaths = "gno.land/p/nt/bptree/v0,gno.land/p/nt/bptree/rotree/v0," +
 	"gno.land/p/gnoswap/order/limit/v0,gno.land/r/gnoswap/order/limit," +
 	"gno.land/r/gnoswap/order/limit/impl/v0"
 
-func preparePOC(root, state string) error {
+func Prepare(root, state string) error {
 	root, state, err := resolvePOCPaths(root, state)
 	if err != nil {
 		return err
 	}
-	if err := ensurePrivateDir(state); err != nil {
+	if err := EnsurePrivateDir(state); err != nil {
 		return fmt.Errorf("prepare E2E state directory: %w", err)
 	}
 	keyHome := filepath.Join(state, "keys")
-	if err := ensurePrivateDir(keyHome); err != nil {
+	if err := EnsurePrivateDir(keyHome); err != nil {
 		return fmt.Errorf("prepare E2E key directory: %w", err)
 	}
-	if err := ensurePrivateDir(filepath.Join(keyHome, "data")); err != nil {
+	if err := EnsurePrivateDir(filepath.Join(keyHome, "data")); err != nil {
 		return fmt.Errorf("prepare E2E key database directory: %w", err)
 	}
 	workspace := filepath.Join(state, "workspace")
-	if err := ensurePrivateDir(workspace); err != nil {
+	if err := EnsurePrivateDir(workspace); err != nil {
 		return fmt.Errorf("prepare E2E workspace: %w", err)
 	}
-	if err := writeAtomicFile(filepath.Join(workspace, "gnowork.toml"), nil, 0o600); err != nil {
+	if err := WriteAtomicFile(filepath.Join(workspace, "gnowork.toml"), nil, 0o600); err != nil {
 		return fmt.Errorf("create isolated Gno workspace: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "tmp", "gno", "go.mod")); err != nil {
 		return fmt.Errorf("local Gno checkout is not prepared: %w", err)
 	}
-	if err := preparePOCAccounts(state); err != nil {
+	if err := prepareAccounts(state); err != nil {
 		return err
 	}
 	return nil
 }
 
-func nodeCommand(root, state, listen string) (*exec.Cmd, error) {
+func NodeCommand(root, state, listen string) (*exec.Cmd, error) {
 	root, state, err := resolvePOCPaths(root, state)
 	if err != nil {
 		return nil, err
@@ -81,7 +83,7 @@ func nodeCommand(root, state, listen string) (*exec.Cmd, error) {
 	if err != nil || ip == nil || !ip.IsLoopback() {
 		return nil, fmt.Errorf("E2E node must bind loopback only, got %q", listen)
 	}
-	ids, err := readPOCAccounts(state)
+	ids, err := ReadAccounts(state)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +96,7 @@ func nodeCommand(root, state, listen string) (*exec.Cmd, error) {
 		"local", "-C", workspace,
 		"-home", filepath.Join(state, "keys"),
 		"-root", filepath.Join(root, "tmp", "gno"),
-		"-chain-id", chainID,
+		"-chain-id", chainclient.ChainID,
 		"-interactive=false", "-no-web", "-no-watch",
 		"-empty-blocks",
 		"-node-rpc-listener", listen,

@@ -1,4 +1,4 @@
-package main
+package environment
 
 import (
 	"context"
@@ -11,11 +11,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/limit_order/internal/chain"
 )
 
-// suiteNode owns one scenario's isolated node process and RPC endpoint.
-type suiteNode struct {
-	remote  string
+// Node owns one isolated node process and RPC endpoint.
+type Node struct {
+	Remote  string
 	cmd     *exec.Cmd
 	done    chan struct{}
 	waitErr error
@@ -23,47 +25,46 @@ type suiteNode struct {
 	stopped bool
 }
 
-// prepareScenarioEnvironment starts a fresh chain and installs the funded,
-// authorized contracts. Scenarios begin only after this function succeeds.
-func prepareScenarioEnvironment(ctx context.Context, root, state string) (*suiteNode, error) {
-	if err := preparePOC(root, state); err != nil {
+// PrepareScenario starts a fresh chain and installs the funded, authorized contracts.
+func PrepareScenario(ctx context.Context, root, state string) (*Node, error) {
+	if err := Prepare(root, state); err != nil {
 		return nil, err
 	}
 	listen, remote, err := freeLoopbackRPC()
 	if err != nil {
 		return nil, fmt.Errorf("allocate local RPC listener: %w", err)
 	}
-	cmd, err := nodeCommand(root, state, listen)
+	cmd, err := NodeCommand(root, state, listen)
 	if err != nil {
 		return nil, err
 	}
-	node, err := startSuiteNode(cmd, filepath.Join(state, "node.log"))
+	node, err := startNode(cmd, filepath.Join(state, "node.log"))
 	if err != nil {
 		return nil, err
 	}
-	node.remote = remote
+	node.Remote = remote
 	ready := false
 	defer func() {
 		if !ready {
-			_ = node.stop()
+			_ = node.Stop()
 		}
 	}()
-	admin, err := newChain(remote, "", "test1")
+	admin, err := chainclient.New(remote, "", "test1")
 	if err != nil {
 		return nil, err
 	}
 	defer admin.Close()
-	if err := waitSuiteNodeReady(ctx, node, admin); err != nil {
+	if err := waitNodeReady(ctx, node, admin); err != nil {
 		return nil, err
 	}
-	if _, err := setupPOC(remote, root, state); err != nil {
+	if _, err := Setup(remote, root, state); err != nil {
 		return nil, err
 	}
 	ready = true
 	return node, nil
 }
 
-func startSuiteNode(cmd *exec.Cmd, logPath string) (*suiteNode, error) {
+func startNode(cmd *exec.Cmd, logPath string) (*Node, error) {
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
 		return nil, err
 	}
@@ -75,7 +76,7 @@ func startSuiteNode(cmd *exec.Cmd, logPath string) (*suiteNode, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, errors.Join(fmt.Errorf("start gnodev: %w", err), logs.Close())
 	}
-	node := &suiteNode{cmd: cmd, done: make(chan struct{}), logs: logs}
+	node := &Node{cmd: cmd, done: make(chan struct{}), logs: logs}
 	go func() {
 		node.waitErr = cmd.Wait()
 		close(node.done)
@@ -83,16 +84,16 @@ func startSuiteNode(cmd *exec.Cmd, logPath string) (*suiteNode, error) {
 	return node, nil
 }
 
-func (node *suiteNode) checkAlive() error {
+func (node *Node) checkAlive() error {
 	select {
 	case <-node.done:
-		return fmt.Errorf("gnodev exited before setup: %w", suiteNodeExitError(node.waitErr))
+		return fmt.Errorf("gnodev exited before setup: %w", nodeExitError(node.waitErr))
 	default:
 		return nil
 	}
 }
 
-func (node *suiteNode) stop() error {
+func (node *Node) Stop() error {
 	if node.stopped {
 		return nil
 	}
@@ -119,14 +120,14 @@ func (node *suiteNode) stop() error {
 	return errors.Join(signalErr, waitErr, node.logs.Close())
 }
 
-func suiteNodeExitError(err error) error {
+func nodeExitError(err error) error {
 	if err == nil {
 		return errors.New("exit status 0")
 	}
 	return err
 }
 
-func waitSuiteNodeReady(ctx context.Context, node *suiteNode, chain *Chain) error {
+func waitNodeReady(ctx context.Context, node *Node, chain *chainclient.Chain) error {
 	deadline := time.NewTimer(90 * time.Second)
 	defer deadline.Stop()
 	ticker := time.NewTicker(200 * time.Millisecond)
