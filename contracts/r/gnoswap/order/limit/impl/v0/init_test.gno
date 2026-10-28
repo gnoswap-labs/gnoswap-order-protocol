@@ -26,6 +26,10 @@ func setTestExecutionFeeRate(cur realm, implementation plimit.ILimitOrder, execu
 	implementation.SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
+func setTestMinMakingAmount(cur realm, implementation plimit.ILimitOrder, minMakingAmount int64) {
+	implementation.SetMinMakingAmount(0, cur, minMakingAmount)
+}
+
 func setTestOrderDeadlines(cur realm, implementation plimit.ILimitOrder, minDuration, maxDuration int64) {
 	implementation.SetOrderDeadlines(0, cur, minDuration, maxDuration)
 }

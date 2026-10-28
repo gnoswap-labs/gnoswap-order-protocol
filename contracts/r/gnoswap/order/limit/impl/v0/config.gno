@@ -4,6 +4,21 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
+// SetMinMakingAmount sets the minimum input amount accepted for new orders.
+func (l *limitOrderImpl) SetMinMakingAmount(_ int, rlm realm, minMakingAmount int64) {
+	prev := l.assertIsAdminCall(0, rlm)
+
+	if minMakingAmount <= 0 {
+		panic(makeErrorWithDetails(errInvalidConfig, "minMakingAmount must be positive").Error())
+	}
+
+	config := l.store.GetConfig()
+	old := config.MinMakingAmount()
+	config.SetMinMakingAmount(minMakingAmount)
+
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minMakingAmount", utils.FormatInt(old), utils.FormatInt(minMakingAmount))
+}
+
 // SetOrderDeadlines sets the positive duration range accepted for new orders.
 func (l *limitOrderImpl) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {
 	prev := l.assertIsAdminCall(0, rlm)

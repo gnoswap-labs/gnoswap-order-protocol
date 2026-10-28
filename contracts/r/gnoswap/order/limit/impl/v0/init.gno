@@ -44,6 +44,7 @@ func initStoreData(_ int, rlm realm, s plimit.ILimitOrderStore) error {
 	if !s.HasConfig() {
 		config := plimit.NewConfig(
 			defaultExecutionFeeRate,
+			defaultMinMakingAmount,
 			defaultMinOrderDuration,
 			defaultMaxOrderDuration,
 			defaultMaxCleanupBatchSize,

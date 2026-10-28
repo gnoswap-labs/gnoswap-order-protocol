@@ -100,6 +100,9 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 		{name: "execution fee rate", apply: func(implementation *limitOrderImpl, rlm realm) {
 			setTestExecutionFeeRate(cross(rlm), implementation, 18)
 		}},
+		{name: "minimum making amount", apply: func(implementation *limitOrderImpl, rlm realm) {
+			setTestMinMakingAmount(cross(rlm), implementation, 18)
+		}},
 		{name: "deadlines", apply: func(implementation *limitOrderImpl, rlm realm) {
 			setTestOrderDeadlines(cross(rlm), implementation, 700, 86_400)
 		}},
@@ -115,6 +118,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 
 			testing.SetRealm(testing.NewUserRealm(limitConfigAdminAddr))
 			setTestExecutionFeeRate(cross(cur), implementation, 17)
+			setTestMinMakingAmount(cross(cur), implementation, 17)
 			setTestOrderDeadlines(cross(cur), implementation, 600, 86_400)
 			setTestMaxCleanupBatchSize(cross(cur), implementation, 17)
 
@@ -124,7 +128,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			})
 
 			config := orderStore.GetConfig()
-			if config.ExecutionFeeRate() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 {
+			if config.ExecutionFeeRate() != 17 || config.MinMakingAmount() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 {
 				t.Fatalf("non-admin config mutation changed policy")
 			}
 		})

@@ -34,7 +34,7 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 		return nil, err
 	}
 
-	if err := l.validateCreateOrder(tokenIn, tokenOut, expiresAt, now); err != nil {
+	if err := l.validateCreateOrder(tokenIn, tokenOut, makingAmount, expiresAt, now); err != nil {
 		return nil, err
 	}
 

@@ -21,7 +21,7 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := NewConfig(15, 1, 2, 3)
+			config := NewConfig(15, 1, 1, 2, 3)
 
 			err := config.SetExecutionFeeRate(tt.executionFeeRate)
 			if tt.wantError != nil {

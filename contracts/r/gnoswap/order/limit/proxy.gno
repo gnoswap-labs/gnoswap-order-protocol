@@ -54,6 +54,12 @@ func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
 	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
+// SetMinMakingAmount sets the minimum input amount for new orders, in raw token units.
+// Existing orders are unaffected. Admin or governance only.
+func SetMinMakingAmount(cur realm, minMakingAmount int64) {
+	getImplementation().SetMinMakingAmount(0, cur, minMakingAmount)
+}
+
 // SetOrderDeadlines sets the allowed order duration range for new orders,
 // in seconds. Admin or governance only.
 func SetOrderDeadlines(cur realm, minDuration int64, maxDuration int64) {

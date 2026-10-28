@@ -22,6 +22,7 @@ func newTree() *bptree.BPTree {
 func newTestConfig() *plimit.Config {
 	return plimit.NewConfig(
 		50,
+		1,
 		300,
 		2592000,
 		100,

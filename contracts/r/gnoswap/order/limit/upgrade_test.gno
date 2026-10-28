@@ -143,6 +143,8 @@ func (*stubLimitOrder) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID 
 
 func (*stubLimitOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {}
 
+func (*stubLimitOrder) SetMinMakingAmount(_ int, rlm realm, minMakingAmount int64) {}
+
 func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {}
 
 func (*stubLimitOrder) SetMaxCleanupBatchSize(_ int, rlm realm, maxCleanupBatchSize int64) {}

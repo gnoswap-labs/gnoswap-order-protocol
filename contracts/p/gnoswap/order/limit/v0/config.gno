@@ -4,6 +4,7 @@ package limit
 // Execution fee rates are snapshotted by each order.
 type Config struct {
 	executionFeeRate    int64 // snapshotted into each new order, bps of gross output
+	minMakingAmount     int64 // minimum input amount accepted for new orders
 	minOrderDuration    int64 // shortest allowed expiresAt - createdAt, in seconds
 	maxOrderDuration    int64 // longest allowed expiresAt - createdAt, in seconds
 	maxCleanupBatchSize int64 // most orders one CleanupExpiredOrders call examines
@@ -13,12 +14,14 @@ type Config struct {
 // Bounds are enforced by the implementation that stores it.
 func NewConfig(
 	executionFeeRate int64,
+	minMakingAmount int64,
 	minOrderDuration int64,
 	maxOrderDuration int64,
 	maxCleanupBatchSize int64,
 ) *Config {
 	return &Config{
 		executionFeeRate:    executionFeeRate,
+		minMakingAmount:     minMakingAmount,
 		minOrderDuration:    minOrderDuration,
 		maxOrderDuration:    maxOrderDuration,
 		maxCleanupBatchSize: maxCleanupBatchSize,
@@ -38,6 +41,9 @@ func (c *Config) SetExecutionFeeRate(executionFeeRate int64) error {
 
 	return nil
 }
+
+func (c *Config) MinMakingAmount() int64     { return c.minMakingAmount }
+func (c *Config) SetMinMakingAmount(v int64) { c.minMakingAmount = v }
 
 func (c *Config) MinOrderDuration() int64     { return c.minOrderDuration }
 func (c *Config) SetMinOrderDuration(v int64) { c.minOrderDuration = v }

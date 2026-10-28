@@ -22,7 +22,7 @@ func (l *limitOrderImpl) getOrder(orderID uint64) (*plimit.Order, error) {
 }
 
 // validateCreateOrder checks realm policy after NewOrder validates domain terms.
-func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, expiresAt, now int64) error {
+func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, makingAmount, expiresAt, now int64) error {
 	if tokenIn == "" {
 		return makeErrorWithDetails(errInvalidTokenIn, "empty registry key")
 	}
@@ -44,6 +44,10 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, expiresAt
 	}
 
 	config := l.store.GetConfig()
+	if makingAmount < config.MinMakingAmount() {
+		return makeErrorWithDetails(errInvalidMakingAmount, "makingAmount must be >= "+strconv.FormatInt(config.MinMakingAmount(), 10))
+	}
+
 	if expiresAt <= now || expiresAt-now < config.MinOrderDuration() {
 		return makeErrorWithDetails(errDeadlineTooShort, "order expires before minimum duration")
 	}
