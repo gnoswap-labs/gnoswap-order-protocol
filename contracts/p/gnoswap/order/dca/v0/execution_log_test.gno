@@ -52,7 +52,6 @@ func TestAllocateExecutionLogsEdgeCases(t *testing.T) {
 		expectedCount  int64
 		expectedRounds string
 	}{
-		{name: "order without rounds", executionCount: 0, expectedCount: 0, expectedRounds: ""},
 		{name: "single round", executionCount: 1, expectedCount: 1, expectedRounds: "6"},
 		{name: "allocating twice overwrites the same logs", executionCount: 2, allocateTwice: true, expectedCount: 2, expectedRounds: "6,7"},
 		{name: "starts after the released round", executionCount: 3, releasedRound: 6, expectedCount: 2, expectedRounds: "7,8"},
@@ -63,7 +62,7 @@ func TestAllocateExecutionLogsEdgeCases(t *testing.T) {
 			executionLogs := bptree.NewBPTreeN(16)
 			group, _ := newTestOrder()
 
-			order := NewOrder(1, testOwner, group, 100, tt.executionCount, 1_234, 10)
+			order := mustNewOrder(1, group, 100, tt.executionCount)
 			if tt.releasedRound != 0 {
 				order.releasedRound = tt.releasedRound
 			}
@@ -97,7 +96,7 @@ func TestExecutionLogClone(t *testing.T) {
 func TestExecutionLogsOfOrdersAreSeparate(t *testing.T) {
 	executionLogs, order := newTestOrderWithLogs()
 	group, _ := newTestOrder()
-	other := NewOrder(2, testOwner, group, 50, 2, 1_234, 10) // rounds 6-7
+	other := mustNewOrder(2, group, 50, 2) // rounds 6-7
 	AllocateExecutionLogs(executionLogs, other)
 
 	ReleaseAllExecutionLogs(executionLogs, other)

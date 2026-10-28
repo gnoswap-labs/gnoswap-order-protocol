@@ -18,7 +18,17 @@ func newTestOrder() (*Group, *Order) {
 	group.SetRound(5)
 	group.SetAccumulatedOutputPerAmountX128(u256.NewUint(42))
 
-	return group, NewOrder(1, testOwner, group, 100, 3, 1_234, 10)
+	return group, mustNewOrder(1, group, 100, 3)
+}
+
+// mustNewOrder creates an order of testOwner, panicking on invalid input.
+func mustNewOrder(id uint64, group *Group, amountPerExecution int64, executionCount int64) *Order {
+	order, err := NewOrder(id, testOwner, group, amountPerExecution, executionCount, 1_234, 10)
+	if err != nil {
+		panic(err)
+	}
+
+	return order
 }
 
 func TestNewOrder(t *testing.T) {
@@ -87,7 +97,7 @@ func TestNewOrderRounds(t *testing.T) {
 	}{
 		{name: "fresh group", groupRound: 0, executionCount: 3, expectedStartRound: 0, expectedEndRound: 3},
 		{name: "single round", groupRound: 9, executionCount: 1, expectedStartRound: 9, expectedEndRound: 10},
-		{name: "no round", groupRound: 9, executionCount: 0, expectedStartRound: 9, expectedEndRound: 9},
+		{name: "end round at the uint64 limit", groupRound: math.MaxUint64 - 1, executionCount: 1, expectedStartRound: math.MaxUint64 - 1, expectedEndRound: math.MaxUint64},
 		{name: "many rounds", groupRound: 1, executionCount: 10_000, expectedStartRound: 1, expectedEndRound: 10_001},
 	}
 
@@ -96,11 +106,38 @@ func TestNewOrderRounds(t *testing.T) {
 			group := newTestGroup()
 			group.SetRound(tt.groupRound)
 
-			order := NewOrder(1, testOwner, group, 100, tt.executionCount, 0, 0)
+			order := mustNewOrder(1, group, 100, tt.executionCount)
 			uassert.Equal(t, tt.expectedStartRound, order.StartRound())
 			uassert.Equal(t, tt.expectedEndRound, order.EndRound())
 			uassert.Equal(t, tt.executionCount, order.ExecutionCount())
 			uassert.Equal(t, tt.executionCount, order.ExecutionLogCount())
+		})
+	}
+}
+
+func TestNewOrderRejectsInvalidRounds(t *testing.T) {
+	tests := []struct {
+		name           string
+		groupRound     uint64
+		executionCount int64
+		expectedError  error
+	}{
+		{name: "zero rounds", groupRound: 0, executionCount: 0, expectedError: ErrInvalidInput},
+		{name: "negative rounds", groupRound: 0, executionCount: -1, expectedError: ErrInvalidInput},
+		{name: "smallest int64 rounds", groupRound: 0, executionCount: math.MinInt64, expectedError: ErrInvalidInput},
+		{name: "end round past the uint64 limit", groupRound: math.MaxUint64 - 1, executionCount: 2, expectedError: ErrOverflow},
+		{name: "joining at the uint64 limit", groupRound: math.MaxUint64, executionCount: 1, expectedError: ErrOverflow},
+		{name: "largest rounds near the limit", groupRound: math.MaxUint64 - math.MaxInt64 + 1, executionCount: math.MaxInt64, expectedError: ErrOverflow},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group := newTestGroup()
+			group.SetRound(tt.groupRound)
+
+			order, err := NewOrder(1, testOwner, group, 100, tt.executionCount, 0, 0)
+			uassert.ErrorIs(t, err, tt.expectedError)
+			uassert.True(t, order == nil)
 		})
 	}
 }

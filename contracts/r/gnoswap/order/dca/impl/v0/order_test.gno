@@ -247,6 +247,34 @@ func TestCreateOrderInvalidFirstSlot(cur realm, t *testing.T) {
 	}
 }
 
+func TestCreateOrderEndRoundOverflow(cur realm, t *testing.T) {
+	tests := []struct {
+		name           string
+		groupRound     uint64
+		executionCount int64
+	}{
+		{name: "end round past the uint64 limit", groupRound: math.MaxUint64 - 1, executionCount: 2},
+		{name: "group at the uint64 limit", groupRound: math.MaxUint64, executionCount: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			groupID := pdca.MakeGroupID(testFooPath, testBarPath, intervalMinute, 0)
+			group := pdca.NewGroup(groupID, testFooPath, testBarPath, intervalMinute, 0, 0)
+			group.SetRound(tt.groupRound)
+			d.store.GetGroups().Set(groupID, group)
+
+			_, _, _, _, err := d.createOrder(0, cur, testAliceAddr, testFooPath, testBarPath, intervalMinute, 0, 1, tt.executionCount)
+
+			uassert.ErrorContains(t, err, errInvalidExecutionCount)
+			uassert.ErrorContains(t, err, pdca.ErrOverflow.Error())
+			uassert.Equal(t, 0, d.store.GetOrders().Size())
+			uassert.Equal(t, 0, d.store.GetExecutionLogs().Size())
+		})
+	}
+}
+
 func TestCreateOrderStoreFailure(cur realm, t *testing.T) {
 	s := &failingStore{mockDCAOrderStore: newMockDCAOrderStore()}
 	if err := initStoreData(0, cur, s); err != nil {

@@ -1,6 +1,8 @@
 package dca
 
 import (
+	"math"
+
 	u256 "gno.land/p/gnoswap/uint256/v1"
 )
 
@@ -59,6 +61,8 @@ type Order struct {
 // Store its execution logs with AllocateExecutionLogs.
 // Its debt starts at the group's current accumulated output per amount,
 // so it never shares output from earlier rounds.
+// It returns ErrInvalidInput if executionCount is not positive,
+// and ErrOverflow if the end round would pass the uint64 limit.
 func NewOrder(
 	id uint64,
 	owner address,
@@ -67,8 +71,15 @@ func NewOrder(
 	executionCount int64,
 	createdTimestamp int64,
 	createdHeight int64,
-) *Order {
+) (*Order, error) {
+	if executionCount <= 0 {
+		return nil, ErrInvalidInput
+	}
+
 	startRound := group.Round()
+	if uint64(executionCount) > math.MaxUint64-startRound {
+		return nil, ErrOverflow
+	}
 
 	return &Order{
 		id:                 id,
@@ -82,7 +93,7 @@ func NewOrder(
 		releasedRound:      startRound,
 		createdTimestamp:   createdTimestamp,
 		createdHeight:      createdHeight,
-	}
+	}, nil
 }
 
 // Clone returns a deep copy of the order,

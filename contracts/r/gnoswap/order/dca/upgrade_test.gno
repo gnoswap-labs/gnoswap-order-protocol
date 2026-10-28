@@ -28,6 +28,7 @@ func TestRegisterInitializer(cur realm, t *testing.T) {
 		expectedVersion string
 		expectedPath    string
 		expectedAbort   string
+		expectNoVersion bool // the abort happens before registering
 	}{
 		{
 			name:            "first registration becomes active",
@@ -77,6 +78,13 @@ func TestRegisterInitializer(cur realm, t *testing.T) {
 			},
 			expectedAbort: "implementation is not initialized",
 		},
+		{
+			name:            "nil initializer",
+			callerRealm:     testing.NewCodeRealm(testDomainPath + "/v0"),
+			initializer:     nil,
+			expectedAbort:   ErrNilInitializer,
+			expectNoVersion: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -93,6 +101,10 @@ func TestRegisterInitializer(cur realm, t *testing.T) {
 				uassert.AbortsContains(t, cur, tt.expectedAbort, func() {
 					RegisterInitializer(cross(cur), tt.initializer)
 				})
+
+				if tt.expectNoVersion {
+					uassert.Equal(t, "", GetImplementationPackagePath())
+				}
 
 				return
 			}

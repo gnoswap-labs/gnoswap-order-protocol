@@ -352,6 +352,7 @@ compute claimable amounts without state queries.
 | `026`                   | no pool can fill the round                                   |
 | `027`                   | protocol fee rate outside [0, 10000]                         |
 | `029`                   | slot step is not a positive divisor of the interval          |
+| `030`                   | nil initializer passed to `RegisterInitializer`              |
 
 </details>
 

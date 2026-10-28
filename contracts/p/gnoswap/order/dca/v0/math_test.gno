@@ -56,6 +56,14 @@ func TestCalculateNextExecutionTimestamp(t *testing.T) {
 		{name: "one second before the next slot", scheduledTimestamp: 1000, currentTimestamp: 1059, interval: 60, expected: 1060},
 		{name: "zero interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: 0, expectedError: ErrInvalidInput},
 		{name: "negative interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: -60, expectedError: ErrInvalidInput},
+		{name: "negative scheduled timestamp", scheduledTimestamp: -1, currentTimestamp: 1000, interval: 60, expectedError: ErrInvalidInput},
+		{name: "negative current timestamp", scheduledTimestamp: 1000, currentTimestamp: -1, interval: 60, expectedError: ErrInvalidInput},
+		{name: "next slot of exactly the largest int64", scheduledTimestamp: math.MaxInt64 - 60, currentTimestamp: math.MaxInt64 - 60, interval: 60, expected: math.MaxInt64},
+		{name: "early call past the largest int64", scheduledTimestamp: math.MaxInt64 - 59, currentTimestamp: 0, interval: 60, expectedError: ErrOverflow},
+		{name: "late call on the largest int64 slot", scheduledTimestamp: math.MaxInt64 - 120, currentTimestamp: math.MaxInt64 - 1, interval: 60, expected: math.MaxInt64},
+		{name: "late call past the largest int64", scheduledTimestamp: math.MaxInt64 - 120, currentTimestamp: math.MaxInt64, interval: 60, expectedError: ErrOverflow},
+		{name: "largest interval from time zero", scheduledTimestamp: 0, currentTimestamp: 0, interval: math.MaxInt64, expected: math.MaxInt64},
+		{name: "largest interval overflows from a later slot", scheduledTimestamp: 1, currentTimestamp: 1, interval: math.MaxInt64, expectedError: ErrOverflow},
 	}
 
 	for _, tt := range tests {

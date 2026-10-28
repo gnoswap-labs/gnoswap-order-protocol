@@ -21,19 +21,24 @@ func Q128() *u256.Uint {
 // currentTimestamp.
 // Slots keep a fixed cadence from scheduledTimestamp,
 // so a late execution skips missed slots instead of running them back to back.
-// interval must be positive.
+// interval must be positive and the timestamps non-negative;
+// a next slot above math.MaxInt64 returns ErrOverflow.
 func CalculateNextExecutionTimestamp(scheduledTimestamp int64, currentTimestamp int64, interval int64) (int64, error) {
-	if interval <= 0 {
+	if interval <= 0 || scheduledTimestamp < 0 || currentTimestamp < 0 {
 		return 0, ErrInvalidInput
 	}
 
-	if currentTimestamp < scheduledTimestamp {
-		return scheduledTimestamp + interval, nil
+	// Slots elapsed from scheduledTimestamp to the next one, at least one.
+	slotCount := int64(1)
+	if currentTimestamp >= scheduledTimestamp {
+		slotCount = (currentTimestamp-scheduledTimestamp)/interval + 1
 	}
 
-	missedSlotCount := (currentTimestamp - scheduledTimestamp) / interval
+	if slotCount > (math.MaxInt64-scheduledTimestamp)/interval {
+		return 0, ErrOverflow
+	}
 
-	return scheduledTimestamp + (missedSlotCount+1)*interval, nil
+	return scheduledTimestamp + slotCount*interval, nil
 }
 
 // CalculateFirstSlotTimestamp returns the first slot at or after

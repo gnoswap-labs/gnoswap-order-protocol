@@ -10,7 +10,13 @@ import (
 // Each version calls it from init with a factory that receives the shared store.
 // Only packages under this realm's path may register,
 // and the first registration becomes active.
+// A nil initializer is rejected here,
+// instead of panicking later when the version is activated.
 func RegisterInitializer(cur realm, initializer func(_ int, rlm realm, dcaStore pdca.IDCAOrderStore) pdca.IDCAOrder) {
+	if initializer == nil {
+		panic(ErrNilInitializer)
+	}
+
 	initializerFunc := func(_ int, rlm realm, domainStore any) any {
 		access.AssertIsRlmCurrent(0, rlm)
 
