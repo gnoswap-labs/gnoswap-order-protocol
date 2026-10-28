@@ -50,8 +50,8 @@ func haltCases() []struct {
 	}
 }
 
-// haltsWithdraw and haltsExecute report whether switches stop DCA withdrawals
-// or rounds; rounds also stop while withdrawals are halted.
+// haltsWithdraw and haltsExecute report whether switches halt the DCA
+// withdraw or execute operation (on the dca or the all target).
 func haltsWithdraw(switches []orderHalt) bool {
 	for _, s := range switches {
 		if s.operation == halt.OperationWithdraw && s.target != halt.TargetLimit {
@@ -64,7 +64,7 @@ func haltsWithdraw(switches []orderHalt) bool {
 
 func haltsExecute(switches []orderHalt) bool {
 	for _, s := range switches {
-		if s.target != halt.TargetLimit {
+		if s.operation == halt.OperationExecute && s.target != halt.TargetLimit {
 			return true
 		}
 	}
@@ -72,20 +72,28 @@ func haltsExecute(switches []orderHalt) bool {
 	return false
 }
 
+// haltsRounds reports whether switches stop DCA rounds:
+// rounds also stop while withdrawals are halted.
+func haltsRounds(switches []orderHalt) bool {
+	return haltsExecute(switches) || haltsWithdraw(switches)
+}
+
 // haltEntryPoint is a state-changing entry point under test.
 // prepare runs before the halt is set; call runs the entry point.
 type haltEntryPoint struct {
-	name             string
-	stoppedByExecute bool // also stopped by an execute halt
-	prepare          func(cur realm, d *dcaOrderImpl, orderID uint64)
-	call             func(cur realm, d *dcaOrderImpl, orderID uint64)
+	name              string
+	stoppedByExecute  bool // rejected while the execute operation is halted
+	stoppedByWithdraw bool // rejected while the withdraw operation is halted
+	prepare           func(cur realm, d *dcaOrderImpl, orderID uint64)
+	call              func(cur realm, d *dcaOrderImpl, orderID uint64)
 }
 
 func haltEntryPoints() []haltEntryPoint {
 	return []haltEntryPoint{
 		{
-			name:    "CreateOrder",
-			prepare: func(cur realm, d *dcaOrderImpl, orderID uint64) { fund(cur, testBobAddr, 1000) },
+			name:             "CreateOrder",
+			stoppedByExecute: true,
+			prepare:          func(cur realm, d *dcaOrderImpl, orderID uint64) { fund(cur, testBobAddr, 1000) },
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
 				callAs(cur, testBobAddr, func(_ int, rlm realm) {
 					d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, 1000, 1)
@@ -93,27 +101,31 @@ func haltEntryPoints() []haltEntryPoint {
 			},
 		},
 		{
-			name: "CancelOrder",
+			name:              "CancelOrder",
+			stoppedByWithdraw: true,
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
 				callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, orderID) })
 			},
 		},
 		{
-			name: "Claim",
+			name:              "Claim",
+			stoppedByWithdraw: true,
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
 				callAs(cur, testMalloryAddr, func(_ int, rlm realm) { d.Claim(0, rlm, orderID) })
 			},
 		},
 		{
-			name: "ClaimGroupOrders",
+			name:              "ClaimGroupOrders",
+			stoppedByWithdraw: true,
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ClaimGroupOrders(0, rlm, haltGroupID, 0, 10) })
 			},
 		},
 		{
-			name:             "ExecuteGroup",
-			stoppedByExecute: true,
-			prepare:          func(cur realm, d *dcaOrderImpl, orderID uint64) { skipToDue(d, haltGroupID) },
+			name:              "ExecuteGroup",
+			stoppedByExecute:  true,
+			stoppedByWithdraw: true,
+			prepare:           func(cur realm, d *dcaOrderImpl, orderID uint64) { skipToDue(d, haltGroupID) },
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, haltGroupID, 0, 0) })
 				markClock()
@@ -175,7 +187,8 @@ func TestEntryPointsUnderOrderHalts(cur realm, t *testing.T) {
 
 				setOrderHalts(cur, hc.switches, true)
 
-				stopped := haltsWithdraw(hc.switches) || (entry.stoppedByExecute && haltsExecute(hc.switches))
+				stopped := (entry.stoppedByExecute && haltsExecute(hc.switches)) ||
+					(entry.stoppedByWithdraw && haltsWithdraw(hc.switches))
 				before := readHaltState(d)
 
 				if stopped {
@@ -207,7 +220,7 @@ func TestOrderHaltCheckedFirst(cur realm, t *testing.T) {
 	}{
 		{
 			name:      "CreateOrder before the lock",
-			operation: halt.OperationWithdraw,
+			operation: halt.OperationExecute,
 			executing: true,
 			call: func(cur realm, d *dcaOrderImpl) {
 				callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, 1000, 1) })
@@ -215,7 +228,7 @@ func TestOrderHaltCheckedFirst(cur realm, t *testing.T) {
 		},
 		{
 			name:      "CreateOrder before argument checks",
-			operation: halt.OperationWithdraw,
+			operation: halt.OperationExecute,
 			call: func(cur realm, d *dcaOrderImpl) {
 				callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CreateOrder(0, rlm, testFooPath, testFooPath, 7, -1, 0, 0) })
 			},
@@ -365,7 +378,7 @@ func TestIsExecutionHalted(cur realm, t *testing.T) {
 		t.Run(hc.name, func(cur realm, t *testing.T) {
 			setOrderHalts(cur, hc.switches, true)
 
-			uassert.Equal(t, haltsExecute(hc.switches), isExecutionHalted())
+			uassert.Equal(t, haltsRounds(hc.switches), isExecutionHalted())
 
 			setOrderHalts(cur, hc.switches, false)
 			uassert.False(t, isExecutionHalted())
@@ -390,7 +403,7 @@ func TestExecutableGroupsUnderOrderHalts(cur realm, t *testing.T) {
 
 			setOrderHalts(cur, hc.switches, true)
 
-			halted := haltsExecute(hc.switches)
+			halted := haltsRounds(hc.switches)
 
 			expectedCount := 1
 			if halted {
@@ -459,4 +472,50 @@ func boolString(v bool) string {
 	}
 
 	return "false"
+}
+
+func TestCreateOrderChecksExecuteHalt(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		switches      []orderHalt
+		expectedError string // "" when the order is created
+	}{
+		{name: "dca execute rejects", switches: []orderHalt{{halt.TargetDCA, halt.OperationExecute}}, expectedError: "operation(execute)"},
+		{name: "all execute rejects", switches: []orderHalt{{halt.TargetAll, halt.OperationExecute}}, expectedError: "operation(execute)"},
+		{name: "dca withdraw allows", switches: []orderHalt{{halt.TargetDCA, halt.OperationWithdraw}}},
+		{name: "all withdraw allows", switches: []orderHalt{{halt.TargetAll, halt.OperationWithdraw}}},
+		{name: "limit execute allows", switches: []orderHalt{{halt.TargetLimit, halt.OperationExecute}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			ensureStack(cur)
+
+			d := newTestDCAOrder(cur)
+			fund(cur, testBobAddr, 1000)
+
+			escrowBefore := foo.BalanceOf(testImplAddr)
+			orderCountBefore := d.store.GetOrders().Size()
+
+			setOrderHalts(cur, tt.switches, true)
+
+			create := func() {
+				callAs(cur, testBobAddr, func(_ int, rlm realm) {
+					d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, 1000, 1)
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, create)
+				uassert.Equal(t, escrowBefore, foo.BalanceOf(testImplAddr))
+				uassert.Equal(t, orderCountBefore, d.store.GetOrders().Size())
+			} else {
+				uassert.NotAborts(t, cur, create)
+				uassert.Equal(t, escrowBefore+1000, foo.BalanceOf(testImplAddr))
+				uassert.Equal(t, orderCountBefore+1, d.store.GetOrders().Size())
+			}
+
+			setOrderHalts(cur, tt.switches, false)
+		})
+	}
 }
