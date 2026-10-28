@@ -7,9 +7,10 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
-// MakeGroupID builds the group key "inputToken:outputToken:interval".
-func MakeGroupID(inputToken string, outputToken string, interval int64) string {
-	return inputToken + ":" + outputToken + ":" + utils.FormatInt(interval)
+// MakeGroupID builds the group key
+// "inputToken:outputToken:interval:slotOffset".
+func MakeGroupID(inputToken string, outputToken string, interval int64, slotOffset int64) string {
+	return inputToken + ":" + outputToken + ":" + utils.FormatInt(interval) + ":" + utils.FormatInt(slotOffset)
 }
 
 // OrderKey encodes an order ID so B+tree order matches numeric order.

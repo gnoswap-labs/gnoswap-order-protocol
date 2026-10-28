@@ -6,8 +6,8 @@ package dca
 //
 // The caller must first approve Address()
 // for amountPerExecution*executionCount.
-// Orders with the same inputToken, outputToken, and interval share one group
-// and execute together. Each round trades on the pair's best pool,
+// Orders with the same inputToken, outputToken, interval, and slotOffset
+// share one group and execute together. Each round trades on the pair's best pool,
 // chosen at execution time (see GetExecutionQuote).
 //
 // The caller also pays the storage deposit of the execution logs of rounds
@@ -17,15 +17,22 @@ package dca
 // Parameters:
 //   - inputToken, outputToken: at least one direct pool must connect them.
 //   - interval: one of GetConfig().AllowedIntervals().
+//   - slotOffset: seconds after each interval boundary of the unix epoch at
+//     which rounds run, a multiple of GetConfig().SlotStep(interval)
+//     in [0, interval). Boundaries are UTC midnights for daily intervals;
+//     weekly boundaries fall on Thursdays 00:00 UTC (1970-01-01 was one),
+//     so a Monday slot is 4 days.
+//     The first round waits for the next slot, or runs now if it is due.
 func CreateOrder(
 	cur realm,
 	inputToken string,
 	outputToken string,
 	interval int64,
+	slotOffset int64,
 	amountPerExecution int64,
 	executionCount int64,
 ) uint64 {
-	return getImplementation().CreateOrder(0, cur, inputToken, outputToken, interval, amountPerExecution, executionCount)
+	return getImplementation().CreateOrder(0, cur, inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount)
 }
 
 // CancelOrder pays accrued output, refunds unsold input, and closes the order.
@@ -86,4 +93,17 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 // Admin or governance only.
 func SetProtocolFeeRate(cur realm, protocolFeeRate int64) {
 	getImplementation().SetProtocolFeeRate(0, cur, protocolFeeRate)
+}
+
+// SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
+// may use at interval: slotStep must divide the interval, and the interval
+// then has interval/slotStep slots. slotStep == interval allows offset 0 only.
+//
+// Existing groups keep their slot, even one the new step no longer allows;
+// only new orders are checked. Finer steps split each pair's orders into
+// more groups, so each round sells less in more swaps.
+//
+// Admin or governance only.
+func SetSlotStep(cur realm, interval int64, slotStep int64) {
+	getImplementation().SetSlotStep(0, cur, interval, slotStep)
 }

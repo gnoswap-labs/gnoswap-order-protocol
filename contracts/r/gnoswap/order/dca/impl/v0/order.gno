@@ -15,6 +15,7 @@ import (
 
 // CreateOrder escrows the order input
 // and adds the order's per-round amount to its group.
+// The group runs at the slotOffset of each interval, see pdca.Group.
 // The order takes part in the group's next executionCount rounds only;
 // the caller pays for the execution logs of rounds no order covered yet.
 func (d *dcaOrderImpl) CreateOrder(
@@ -23,6 +24,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	inputToken string,
 	outputToken string,
 	interval int64,
+	slotOffset int64,
 	amountPerExecution int64,
 	executionCount int64,
 ) uint64 {
@@ -37,10 +39,11 @@ func (d *dcaOrderImpl) CreateOrder(
 	config := d.store.GetConfig()
 	assertIsValidPair(inputToken, outputToken)
 	assertIsAllowedInterval(config, interval)
+	assertIsAllowedSlot(config, interval, slotOffset)
 	assertIsValidOrderSize(config, amountPerExecution, executionCount)
 
 	order, group, isNewGroup, depositAmount, err := d.createOrder(
-		0, rlm, caller, inputToken, outputToken, interval, amountPerExecution, executionCount,
+		0, rlm, caller, inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount,
 	)
 	if err != nil {
 		panic(err.Error())
@@ -63,6 +66,7 @@ func (d *dcaOrderImpl) createOrder(
 	inputToken string,
 	outputToken string,
 	interval int64,
+	slotOffset int64,
 	amountPerExecution int64,
 	executionCount int64,
 ) (*pdca.Order, *pdca.Group, bool, int64, error) {
@@ -70,24 +74,28 @@ func (d *dcaOrderImpl) createOrder(
 
 	currentTimestamp := time.Now().Unix()
 	groups := d.store.GetGroups()
-	groupID := pdca.MakeGroupID(inputToken, outputToken, interval)
+	groupID := pdca.MakeGroupID(inputToken, outputToken, interval, slotOffset)
+
+	// A new or idle group runs its next round at the first slot from now,
+	// instead of at a stale slot that would run at once.
+	firstSlotTimestamp, err := pdca.CalculateFirstSlotTimestamp(currentTimestamp, interval, slotOffset)
+	if err != nil {
+		return nil, nil, false, 0, makeErrorWithDetails(errInvalidSlotOffset, err.Error())
+	}
 
 	var group *pdca.Group
 	isNewGroup := false
 	if value := groups.Get(groupID); value != nil {
 		group = value.(*pdca.Group)
 	} else {
-		// A new group can run its first round immediately.
-		group = pdca.NewGroup(groupID, inputToken, outputToken, interval, currentTimestamp)
+		group = pdca.NewGroup(groupID, inputToken, outputToken, interval, slotOffset, firstSlotTimestamp)
 		groups.Set(groupID, group)
 		isNewGroup = true
 	}
 
-	// An idle group has no participants,
-	// so its next round can run now instead of at a stale or future slot.
 	nextExecutionTimestamp := group.NextExecutionTimestamp()
 	if group.OrderAmount() == 0 {
-		nextExecutionTimestamp = currentTimestamp
+		nextExecutionTimestamp = firstSlotTimestamp
 	}
 
 	orderID := d.store.GetNextOrderID()

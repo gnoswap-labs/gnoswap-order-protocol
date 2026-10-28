@@ -32,6 +32,16 @@ func assertIsAllowedInterval(config *pdca.Config, interval int64) {
 	}
 }
 
+// assertIsAllowedSlot checks that new orders may use slotOffset at interval.
+func assertIsAllowedSlot(config *pdca.Config, interval int64, slotOffset int64) {
+	if !config.IsAllowedSlot(interval, slotOffset) {
+		panic(makeErrorWithDetails(
+			errInvalidSlotOffset,
+			ufmt.Sprintf("slotOffset(%d) must be a multiple of %d in [0, %d)", slotOffset, config.SlotStep(interval), interval),
+		).Error())
+	}
+}
+
 // assertIsValidOrderSize checks the order against the configured limits.
 func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, executionCount int64) {
 	if amountPerExecution < config.MinAmountPerExecution() {

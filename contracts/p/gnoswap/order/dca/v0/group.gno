@@ -9,7 +9,8 @@ import (
 const roundMarkBPTreeFanout = 16
 
 // Group aggregates the orders selling inputToken for outputToken
-// at the same interval.
+// at the same interval and slot offset.
+// Its rounds run at the unix times t with t % interval == slotOffset.
 // A round sells the sum of their amountPerExecution (orderAmount)
 // in one router swap, on the pool chosen at execution time,
 // and adds the output per unit of input to accumulatedOutputPerAmountX128.
@@ -18,6 +19,7 @@ type Group struct {
 	inputToken  string
 	outputToken string
 	interval    int64
+	slotOffset  int64 // seconds after each interval boundary of the unix epoch
 
 	round                          uint64     // number of executed rounds
 	orderAmount                    int64      // input sold in the next round, sum of active amountPerExecution
@@ -35,12 +37,13 @@ type Group struct {
 }
 
 // NewGroup creates an empty group whose first round is due at nextExecutionTimestamp.
-func NewGroup(id string, inputToken string, outputToken string, interval int64, nextExecutionTimestamp int64) *Group {
+func NewGroup(id string, inputToken string, outputToken string, interval int64, slotOffset int64, nextExecutionTimestamp int64) *Group {
 	return &Group{
 		id:                             id,
 		inputToken:                     inputToken,
 		outputToken:                    outputToken,
 		interval:                       interval,
+		slotOffset:                     slotOffset,
 		round:                          0,
 		orderAmount:                    0,
 		accumulatedOutputPerAmountX128: u256.Zero(),
@@ -65,6 +68,7 @@ func (g *Group) Clone() *Group {
 		inputToken:                     g.inputToken,
 		outputToken:                    g.outputToken,
 		interval:                       g.interval,
+		slotOffset:                     g.slotOffset,
 		round:                          g.round,
 		orderAmount:                    g.orderAmount,
 		accumulatedOutputPerAmountX128: g.accumulatedOutputPerAmountX128.Clone(),
@@ -78,6 +82,7 @@ func (g *Group) ID() string          { return g.id }
 func (g *Group) InputToken() string  { return g.inputToken }
 func (g *Group) OutputToken() string { return g.outputToken }
 func (g *Group) Interval() int64     { return g.interval }
+func (g *Group) SlotOffset() int64   { return g.slotOffset }
 
 func (g *Group) Round() uint64     { return g.round }
 func (g *Group) SetRound(v uint64) { g.round = v }

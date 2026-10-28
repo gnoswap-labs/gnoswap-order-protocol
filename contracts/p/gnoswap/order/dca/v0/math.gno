@@ -36,6 +36,23 @@ func CalculateNextExecutionTimestamp(scheduledTimestamp int64, currentTimestamp 
 	return scheduledTimestamp + (missedSlotCount+1)*interval, nil
 }
 
+// CalculateFirstSlotTimestamp returns the first slot at or after
+// currentTimestamp, that is the smallest t >= currentTimestamp
+// with t % interval == slotOffset.
+// interval must be positive and slotOffset in [0, interval).
+func CalculateFirstSlotTimestamp(currentTimestamp int64, interval int64, slotOffset int64) (int64, error) {
+	if interval <= 0 || slotOffset < 0 || slotOffset >= interval || currentTimestamp < 0 {
+		return 0, ErrInvalidInput
+	}
+
+	wait := (slotOffset - currentTimestamp%interval + interval) % interval
+	if currentTimestamp > math.MaxInt64-wait {
+		return 0, ErrOverflow
+	}
+
+	return currentTimestamp + wait, nil
+}
+
 // ScaleAmountOutMin rescales a keeper's output floor,
 // quoted for expectedAmountIn, to the amountIn actually sold.
 // The quoted minimum price is kept, rounding up.

@@ -22,6 +22,8 @@ const (
 	errClaimFirst             = "[GNOSWAP-ORDER-DCA-022] accrued output exceeds a single transfer; claim before cancelling"
 	errNoEligiblePool         = "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 	errInvalidProtocolFeeRate = "[GNOSWAP-ORDER-DCA-027] invalid protocol fee rate"
+	errInvalidSlotOffset      = "[GNOSWAP-ORDER-DCA-028] invalid slot offset"
+	errInvalidSlotStep        = "[GNOSWAP-ORDER-DCA-029] invalid slot step"
 )
 
 func makeErrorWithDetails(message string, details string) error {

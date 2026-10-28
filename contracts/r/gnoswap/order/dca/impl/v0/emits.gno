@@ -22,6 +22,7 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
 		"interval", utils.FormatInt(group.Interval()),
+		"slotOffset", utils.FormatInt(group.SlotOffset()),
 		"nextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
 	)
 }
@@ -37,6 +38,7 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *pdca.Order, gro
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
 		"interval", utils.FormatInt(group.Interval()),
+		"slotOffset", utils.FormatInt(group.SlotOffset()),
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
 		"executionCount", utils.FormatInt(order.ExecutionCount()),
 		"depositAmount", utils.FormatInt(depositAmount),
@@ -172,6 +174,17 @@ func emitProtocolFeeRateChanged(prevAddr address, prevRealm string, previousProt
 		"prevRealm", prevRealm,
 		"previousProtocolFeeRate", utils.FormatInt(previousProtocolFeeRate),
 		"protocolFeeRate", utils.FormatInt(protocolFeeRate),
+	)
+}
+
+func emitSlotStepChanged(prevAddr address, prevRealm string, interval int64, previousSlotStep int64, slotStep int64) {
+	chain.Emit(
+		"DCASlotStepChanged",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"interval", utils.FormatInt(interval),
+		"previousSlotStep", utils.FormatInt(previousSlotStep),
+		"slotStep", utils.FormatInt(slotStep),
 	)
 }
 

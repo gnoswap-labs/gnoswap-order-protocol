@@ -11,6 +11,11 @@ type Config struct {
 	// allowedIntervals lists the intervals new orders may use, ascending.
 	allowedIntervals []int64
 
+	// slotSteps[i] is the spacing of the slot offsets
+	// allowed for allowedIntervals[i]; it divides the interval.
+	// A step equal to the interval allows offset 0 only.
+	slotSteps []int64
+
 	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
 
 	// protocolFeeRate is the share of each execution's output,
@@ -20,11 +25,13 @@ type Config struct {
 
 // NewConfig returns a config that allows allowedIntervals, which must be
 // ascending. The slice is copied.
+// Each interval starts with a single slot, offset 0; see SetSlotStep.
 func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals []int64) *Config {
 	return &Config{
 		minAmountPerExecution: minAmountPerExecution,
 		maxExecutionCount:     maxExecutionCount,
 		allowedIntervals:      cloneInt64s(allowedIntervals),
+		slotSteps:             cloneInt64s(allowedIntervals),
 		maxClaimBatchSize:     0,
 		protocolFeeRate:       0,
 	}
@@ -36,6 +43,7 @@ func (c *Config) Clone() *Config {
 		minAmountPerExecution: c.minAmountPerExecution,
 		maxExecutionCount:     c.maxExecutionCount,
 		allowedIntervals:      cloneInt64s(c.allowedIntervals),
+		slotSteps:             cloneInt64s(c.slotSteps),
 		maxClaimBatchSize:     c.maxClaimBatchSize,
 		protocolFeeRate:       c.protocolFeeRate,
 	}
@@ -72,6 +80,42 @@ func (c *Config) AllowedIntervals() []int64 {
 // IsAllowedInterval reports whether new orders may use interval.
 func (c *Config) IsAllowedInterval(interval int64) bool {
 	return c.intervalIndex(interval) >= 0
+}
+
+// SlotStep returns the spacing of the slot offsets allowed for interval,
+// or 0 if the interval is not allowed.
+func (c *Config) SlotStep(interval int64) int64 {
+	i := c.intervalIndex(interval)
+	if i < 0 {
+		return 0
+	}
+
+	return c.slotSteps[i]
+}
+
+// SetSlotStep sets the spacing of the slot offsets allowed for interval.
+// It returns ErrInvalidInput if the interval is not allowed,
+// or if step is not a positive divisor of the interval.
+func (c *Config) SetSlotStep(interval int64, step int64) error {
+	i := c.intervalIndex(interval)
+	if i < 0 || step <= 0 || interval%step != 0 {
+		return ErrInvalidInput
+	}
+
+	c.slotSteps[i] = step
+
+	return nil
+}
+
+// IsAllowedSlot reports whether new orders may use slotOffset at interval:
+// a multiple of the interval's slot step in [0, interval).
+func (c *Config) IsAllowedSlot(interval int64, slotOffset int64) bool {
+	step := c.SlotStep(interval)
+	if step <= 0 {
+		return false
+	}
+
+	return slotOffset >= 0 && slotOffset < interval && slotOffset%step == 0
 }
 
 func (c *Config) intervalIndex(interval int64) int {

@@ -20,13 +20,14 @@ type IDCAOrder interface {
 // IDCAOrderManager covers owner-facing order operations.
 type IDCAOrderManager interface {
 	// CreateOrder escrows amountPerExecution*executionCount of inputToken,
-	// and joins the (inputToken, outputToken, interval) group.
+	// and joins the (inputToken, outputToken, interval, slotOffset) group.
 	CreateOrder(
 		_ int,
 		rlm realm,
 		inputToken string,
 		outputToken string,
 		interval int64,
+		slotOffset int64,
 		amountPerExecution int64,
 		executionCount int64,
 	) uint64
@@ -63,6 +64,10 @@ type IDCAOrderAdmin interface {
 	// SetProtocolFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
 	SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64)
+
+	// SetSlotStep sets the spacing of the slot offsets
+	// new orders may use at interval.
+	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
 }
 
 // IDCAOrderGetter covers read-only queries.
