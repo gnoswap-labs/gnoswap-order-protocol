@@ -2,6 +2,8 @@
 
 GnoSwap limit orders escrow a total `makingAmount` of `tokenIn` against a total `takingAmount` owner-net output target. Each fill separately supplies its per-fill `amountIn` and backend-supplied `routeArr` and `quoteArr` strings in GnoSwap Router format. The Limit API has no quote endpoint; a backend can simulate directly through the Router. The order does not store a route or choose, optimize, or fall back to another route.
 
+The shared keeper policy restricts `ExecuteOrder` to `LIMIT_ORDER_KEEPER` by default, with no admin bypass.
+
 For repository-wide toolchain setup and test-runner options, see [Getting started](../README.md#getting-started) and [Testing](../README.md#testing).
 
 ## Packages
@@ -17,7 +19,7 @@ The proxy owns the store and escrow address. Implementations share the versioned
 ## Lifecycle and execution
 
 1. Approve the proxy's `Address()` to spend `makingAmount`, then call `CreateOrder(tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt)`. It escrows the total `makingAmount` and snapshots the `executionFeeRate`; Limit has no fee-recipient setting.
-2. Anyone may execute a partial or full fill by supplying a positive per-fill `amountIn` no greater than the order's remaining input, plus `routeArr` and `quoteArr`. `makingAmount` and `takingAmount` are order-wide targets, not fill amounts. Both route strings are supplied anew; no route is pinned at creation.
+2. A caller authorized by the shared keeper policy executes a partial or full fill by supplying a positive per-fill `amountIn` no greater than the order's remaining input, plus `routeArr` and `quoteArr`. `makingAmount` and `takingAmount` are order-wide targets, not fill amounts. Both route strings are supplied anew; no route is pinned at creation.
 3. A successful fill pays the owner immediately and accounts for its incremental execution fee. Limit attempts to forward that fee through ProtocolFee; if forwarding is deferred, the owner payout is unchanged. Remaining input stays in escrow; the final fill emits `LimitOrderCompleted` and removes the order from both indexes.
 4. The owner may call `CancelOrder` to refund unsold input and remove the order. Before expiry it emits `LimitOrderCancelled`; at or after expiry it emits `LimitOrderExpired`.
 5. Anyone may page through `CleanupExpiredOrders` to remove expired orders and refund their unsold input. Reaching the deadline blocks execution but does **not** schedule a refund transaction. No automatic cleanup service is included.
@@ -29,6 +31,14 @@ Completed, cancelled, and cleaned-up orders are removed from both the order tree
 Pending protocol fees are tracked separately from order escrow by output-token path, belong to protocol fee accounting rather than the owner, and are never included in cancellation or expiry refunds.
 
 Tokens must be distinct, registered GRC20 keys, such as `gno.land/r/onbloc/foo.FOO`, not bare realm paths or addresses. Creation does not require an existing direct pool or select/store a route, so orders may be created for pairs that are only connected through multi-hop routes. Native coins are not accepted; use registered wrapped tokens where appropriate.
+
+## Keeper authorization
+
+`gno.land/r/gnoswap/order/keeper` maps the permanent limit proxy target and `ExecuteOrder` selector to `LIMIT_ORDER_KEEPER` (role 2) by default. No accounts receive that role automatically; admin and governance have no implicit execution bypass. Admin or governance must grant it to execution callers before fills can run.
+
+Authorization uses the immediate caller, not the transaction origin or implementation package path. A consumer realm must itself hold the configured role, even when its caller is a keeper. The administrator may select a custom role or `PublicRole`; a closed target denies execution regardless of role. Unauthorized fills fail with `GNOSWAP-ORDER-LIMIT-026`.
+
+Owner cancellation and public expiry cleanup do not require a keeper role. Check `keeper.IsAuthorized` when preparing a fill transaction; an external Router quote does not establish execution authorization.
 
 ## Price and fees
 
@@ -167,4 +177,4 @@ Limit forwards its charged execution fees through the ProtocolFee realm's `AddTo
 
 ## Deployment
 
-With compatible GnoSwap dependencies available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Verify `GetImplementationPackagePath()` and `GetConfig()`, registered tokens and pools, and that Limit can successfully call ProtocolFee before accepting deposits. Users must approve the proxy address, not an implementation address.
+With compatible GnoSwap dependencies and the shared keeper realm available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()`, `GetConfig()`, registered tokens and pools, and that Limit can successfully call ProtocolFee before accepting deposits. Users must approve the proxy address, not an implementation address.
