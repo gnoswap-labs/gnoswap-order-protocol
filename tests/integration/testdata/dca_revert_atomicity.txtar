@@ -13,7 +13,8 @@
 # Native coins attached to DCA calls are rejected as well.
 #
 # test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin, the
-# foo/bar/baz token owner, and the keeper. user1 owns the orders.
+# foo/bar/baz token owner, and the keeper (granted the DCA keeper role, since
+# rounds are keeper-only from deployment). user1 owns the orders.
 #
 # Addresses used as approval spenders:
 #   pool      g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v
@@ -109,6 +110,12 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0'
 
+## Rounds are keeper-only from deployment: user1 is rejected, test1 is granted
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-DCA-025'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleGranted"'
+
 ## 1. A floor above the real output fails inside the router swap
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 999999 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ROUTER-001\] slippage check failed'
@@ -118,7 +125,7 @@ stderr 'GNOSWAP-ROUTER-001\] slippage check failed'
 stderr 'GNOSWAP-ROUTER-020'
 
 ## Nothing changed: both groups are still due, the full input is escrowed,
-## nothing went to the keeper or the pools, and no execution lock is left
+## nothing went to the pools, and no execution lock is left
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0'
