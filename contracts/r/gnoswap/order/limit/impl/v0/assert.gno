@@ -5,6 +5,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
 )
 
@@ -33,5 +34,22 @@ func assertIsOrderOwner(order *plimit.Order, caller address) {
 func assertIsAuthorizedKeeper(target string, caller address) {
 	if !keeper.IsAuthorized(target, keeper.SelectorExecuteOrder, caller) {
 		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s)", caller.String())).Error())
+	}
+}
+
+// Halt checks are shared by mutators and caller-agnostic execution quotes.
+func validateNotHalted(operations ...string) error {
+	for _, operation := range operations {
+		if halt.IsHalted(halt.TargetLimit, operation) {
+			return makeErrorWithDetails(errHalted, ufmt.Sprintf("operation(%s)", operation))
+		}
+	}
+
+	return nil
+}
+
+func assertIsNotHalted(operations ...string) {
+	if err := validateNotHalted(operations...); err != nil {
+		panic(err.Error())
 	}
 }

@@ -40,6 +40,19 @@ Authorization uses the immediate caller, not the transaction origin or implement
 
 Owner cancellation and public expiry cleanup do not require a keeper role. Check `keeper.IsAuthorized` when preparing a fill transaction; an external Router quote does not establish execution authorization.
 
+## Halt policy
+
+`gno.land/r/gnoswap/order/halt` controls two independent operations for the `limit` target. A switch is effective when either `limit` or `all` is halted; DCA-specific switches do not affect limit orders.
+
+| Halted operation | Blocked entry points | Still available |
+| --- | --- | --- |
+| `execute` | `ExecuteOrder` | Creation, owner cancellation, public expiry cleanup, queries, administration |
+| `withdraw` | `CreateOrder`, `ExecuteOrder`, `CancelOrder`, `CleanupExpiredOrders` | Queries, configuration, implementation upgrades |
+
+A withdrawal halt also blocks deposits and sales: funds must not enter escrow or be sold while owners cannot recover them. Expired orders remain pending until refunds resume; lifting a halt does not itself send a refund. Reads do not change stored status. Administration remains subject to its normal authorization checks.
+
+Halted operations fail with `GNOSWAP-ORDER-LIMIT-027` and the blocking operation. Typed getters remain available; they do not execute swaps or check keeper identity.
+
 ## Price and fees
 
 The backend supplies `routeArr` and `quoteArr` anew for every fill. For an off-chain preview it may call Router `DrySwapRoute` directly with the order-derived minimum; this read-only simulation applies the Router's route, allocation, pool, liquidity, and minimum-output checks. It is not part of the Limit API or a fill preflight.
@@ -177,4 +190,4 @@ Limit forwards its charged execution fees through the ProtocolFee realm's `AddTo
 
 ## Deployment
 
-With compatible GnoSwap dependencies and the shared keeper realm available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()`, `GetConfig()`, registered tokens and pools, and that Limit can successfully call ProtocolFee before accepting deposits. Users must approve the proxy address, not an implementation address.
+With compatible GnoSwap dependencies and the shared keeper and halt realms available, publish the pure package, permanent proxy, and `impl/v0` in that order. The implementation's `init` registers it with the proxy. Grant `LIMIT_ORDER_KEEPER` to execution callers and verify `keeper.IsAuthorized` for the proxy target. Verify `GetImplementationPackagePath()`, `GetConfig()`, effective `limit` halt switches, registered tokens and pools, and that Limit can successfully call ProtocolFee before accepting deposits. Users must approve the proxy address, not an implementation address.

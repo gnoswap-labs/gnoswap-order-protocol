@@ -8,6 +8,7 @@ import (
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/router"
 )
@@ -15,6 +16,8 @@ import (
 // ExecuteOrder returns input consumed and Router-net output before the order fee.
 func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
+
+	assertIsNotHalted(halt.OperationExecute, halt.OperationWithdraw)
 
 	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
 

@@ -5,11 +5,14 @@ import (
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
 )
 
 func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64 {
 	prev := l.assertIsCall(0, rlm)
+
+	assertIsNotHalted(halt.OperationWithdraw)
 
 	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt)
 	if err != nil {
@@ -59,6 +62,8 @@ func (l *limitOrderImpl) removeOrder(order *plimit.Order) {
 func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 	prev := l.assertIsCall(0, rlm)
 
+	assertIsNotHalted(halt.OperationWithdraw)
+
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())
@@ -87,6 +92,8 @@ func (l *limitOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) int64 {
 // The cursor is the last examined ID and remains usable after that order is removed.
 func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
 	prev := l.assertIsCall(0, rlm)
+
+	assertIsNotHalted(halt.OperationWithdraw)
 
 	if maxOrders <= 0 {
 		return 0, 0

@@ -43,7 +43,7 @@ Limit execution fee rates (`executionFeeRate`, default 15 bps, maximum 1,000 bps
 | Implementation | `gno.land/r/gnoswap/order/limit/impl/v0` | Limit-order operations, validation, configuration, queries, and events. |
 | Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
 | Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
-| Order halt     | `gno.land/r/gnoswap/order/halt`        | Maintains per-target `execute`/`withdraw` switches (including `dca` and `limit`). DCA consults its switches; Core Limit does not consult this realm. |
+| Order halt     | `gno.land/r/gnoswap/order/halt`        | Shared `execute`/`withdraw` halt switches integrated by both DCA and limit-order targets. |
 
 The proxy follows the GnoSwap upgrade pattern:
 
@@ -399,20 +399,25 @@ consults the `dca` target; the Core Limit execution path does not consult the
   `GetTargets()` lists them.
 - `SetHalted(target, operation, halted)` (admin or governance) turns a switch
   on or off for one target, or for every target with `target` = `all`.
-- An operation is halted for DCA when the `dca` or the `all` switch is on.
+- An operation is halted for a realm when its own target or `all` is on.
 
-| Operation | Blocks in DCA |
-| --- | --- |
-| `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` |
+| Operation | Blocks in DCA | Blocks in limit |
+| --- | --- | --- |
+| `execute` | `CreateOrder`, `ExecuteGroup` | `CreateOrder`, `ExecuteOrder` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` | `ExecuteOrder`, `CancelOrder`, `CleanupExpiredOrders` |
 
 An `execute` halt stops rounds, so `CreateOrder` is rejected too: a new order
 only joins rounds. A `withdraw` halt leaves rounds running, and their output
 waits in escrow until withdrawals resume. While rounds are halted,
 `GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
 `"executable":false`.
+In Limit, an `execute` halt stops new orders and execution, while cancellation
+and refunds remain available. A `withdraw` halt stops payouts and execution
+but does not stop order creation. Reads, configuration, and implementation
+upgrades remain available.
 The switches are reported by `halt.IsHalted(target, operation)` and
-`halt.GetHaltedJSON(target)`; halted calls fail with `031`.
+`halt.GetHaltedJSON(target)`; halted calls fail with `GNOSWAP-ORDER-DCA-031`
+or `GNOSWAP-ORDER-LIMIT-027`.
 
 The order halt is separate from GnoSwap's protocol fee halt: while GnoSwap halts
 protocol fee collection, rounds still run and the protocol fee waits in
