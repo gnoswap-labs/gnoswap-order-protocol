@@ -11,10 +11,11 @@ import (
 
 func newTestGroup() *pdca.Group {
 	return pdca.NewGroup(
-		pdca.MakeGroupID(testFooPath, testBarPath, intervalMinute),
+		pdca.MakeGroupID(testFooPath, testBarPath, intervalMinute, 0),
 		testFooPath,
 		testBarPath,
 		intervalMinute,
+		0,
 		1_000,
 	)
 }

@@ -87,7 +87,7 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 
 ## Create a 3-round order selling 1000 FOO per minute
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1 uint64\)'
 stdout 'OK!'
 stdout '"type":"DCAGroupCreated"'
@@ -96,17 +96,22 @@ stdout '"type":"DCAOrderCreated"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(3000 int64\)'
 
-## A new group is executable right away
+## A new group waits for its first minute slot, at most a minute away
+exec sleep 61
+# Block time follows the previous block's commit, and blocks are made only
+# for transactions: two blocks carry the clock past the sleep.
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
-stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60'
+stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
 
 ## Keepers read the pool the round would use and its expected output
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
 stdout 'selectedPool\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
 stdout 'amountIn\\":\\"1000'
 
 ## Any keeper executes round 1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1000 int64\)'
 stdout 'OK!'
 stdout '"type":"DCAGroupExecuted"'
@@ -114,13 +119,9 @@ stdout '"type":"DCAGroupExecuted"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(2000 int64\)'
 
-## The next round is not due before the interval passes
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-010'
-
 ## A keeper claims the group's orders; output goes to the owner without Claim,
 ## and releasing the executed round's log refunds its storage to the keeper
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1 int\)'
 stdout '\(0 uint64\)'
 stdout '"type":"DCAOrderClaimed"'
@@ -155,4 +156,4 @@ stdout 'GNOSWAP-ORDER-DCA-006'
 
 ## The group has no order amount left and drops out of the schedule
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
-! stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60'
+! stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'

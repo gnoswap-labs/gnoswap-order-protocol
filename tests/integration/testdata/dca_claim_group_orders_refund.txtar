@@ -83,38 +83,43 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 1000000 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 
 ## Ten single-round orders; each locks a storage deposit, its execution log included
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
 
-## The keeper executes the round
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 0 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+## The keeper executes the round at the group's first minute slot
+exec sleep 61
+# Block time follows the previous block's commit, and blocks are made only
+# for transactions: two blocks carry the clock past the sleep.
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout OK!
 
 ## Claiming completes and deletes all ten orders: the keeper is refunded more than it paid
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60" -args 0 -args 10 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(10 int\)'
 stdout 'STORAGE DELTA:  -[0-9]+ bytes'
 stdout 'STORAGE REFUND: [0-9]+ugnot'
 stdout 'TOTAL TX COST:  -[0-9]+ugnot'
 stdout '"refund_withheld":false'
 
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrderIDsByGroup(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60\", 0, 100)"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrderIDsByGroup(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\", 0, 100)"
 ! stdout '[0-9]+ uint64'

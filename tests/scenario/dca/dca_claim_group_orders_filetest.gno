@@ -61,7 +61,7 @@ var (
 	keeperRealm  = testing.NewUserRealm(keeperAddr)
 	fooPath      = "gno.land/r/onbloc/foo.FOO"
 	barPath      = "gno.land/r/onbloc/bar.BAR"
-	groupID      = fooPath + ":" + barPath + ":60"
+	groupID      = fooPath + ":" + barPath + ":60:0"
 )
 
 // paid tracks what each owner should have received through ClaimGroupOrders.
@@ -77,6 +77,7 @@ func main(cur realm) {
 	id5 := createOrder(cur, bobRealm, 700)
 	owners := map[uint64]address{id1: aliceAddr, id2: bobAddr, id3: carolAddr, id4: aliceAddr, id5: bobAddr}
 
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
@@ -184,7 +185,21 @@ func createOrder(cur realm, user runtime.Realm, amountPerExecution int64) uint64
 	testing.SetRealm(user)
 	foo.Approve(cross(cur), dca.Address(), total)
 
-	return dca.CreateOrder(cross(cur), fooPath, barPath, minute, amountPerExecution, 2)
+	return dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, amountPerExecution, 2)
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 func eq(want, got any) {

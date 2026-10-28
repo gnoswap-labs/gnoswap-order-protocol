@@ -61,32 +61,37 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	groupID := fooPath + ":" + barPath + ":60"
+	groupID := fooPath + ":" + barPath + ":60:0"
 
 	println("[SCENARIO] 1. Input validation")
 	fund(cur, aliceRealm, aliceAddr, 1_000_000)
 	testing.SetRealm(aliceRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-003]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 120, 1000, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-002]", func() { dca.CreateOrder(cross(cur), fooPath, fooPath, minute, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-003]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 120, 0, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-002]", func() { dca.CreateOrder(cross(cur), fooPath, fooPath, minute, 0, 1000, 3) })
 	// No pool connects FOO and BAZ.
 	aborts(cur, "[GNOSWAP-ORDER-DCA-001]", func() {
-		dca.CreateOrder(cross(cur), fooPath, "gno.land/r/onbloc/baz.BAZ", minute, 1000, 3)
+		dca.CreateOrder(cross(cur), fooPath, "gno.land/r/onbloc/baz.BAZ", minute, 0, 1000, 3)
 	})
-	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, -5, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 0) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 10_001) })
-	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 9_000_000_000_000_000_000, 2) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 0, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, -5, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 10_001) })
+	// Daily orders pick an hour; other offsets are rejected.
+	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 30, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 1800, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 86400, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, -3600, 1000, 3) })
+	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
 	eq(0, len(mustGroupIDs(dca.GetGroupIDs(0, 10))))
 
 	println("[SCENARIO] 2. Orders escrow exactly their input")
 	aliceBefore := foo.BalanceOf(aliceAddr)
-	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 5)
+	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 5)
 	eq(aliceBefore-5000, foo.BalanceOf(aliceAddr))
 
 	fund(cur, bobRealm, bobAddr, 1_000_000)
 	testing.SetRealm(bobRealm)
-	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 2000, 5)
+	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 2000, 5)
 	eq(int64(5000+10000), foo.BalanceOf(dca.Address()))
 	eq("1", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
 	eq("", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 1, 10)))
@@ -94,6 +99,7 @@ func main(cur realm) {
 	eq("1,2", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 3. Two rounds execute, then Alice cancels")
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	// A floor quoted for a different input is scaled to the actual input
 	// instead of reverting: 1940 for 2000 becomes 2910 for the 3000 round.
@@ -152,6 +158,20 @@ func fund(cur realm, userRealm runtime.Realm, user address, amount int64) {
 	foo.Transfer(cross(cur), user, amount)
 	testing.SetRealm(userRealm)
 	foo.Approve(cross(cur), dca.Address(), amount)
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 // Assertion helpers panic so a failure aborts the filetest; uassert with a

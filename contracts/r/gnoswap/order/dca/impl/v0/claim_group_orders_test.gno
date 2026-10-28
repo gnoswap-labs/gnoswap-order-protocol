@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	testGroupID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60"
-	testOtherID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3600"
+	testGroupID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0"
+	testOtherID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3600:0"
 )
 
 // newIndexedDCAOrder indexes orders 1, 2, 3, 5, 8 under testGroupID

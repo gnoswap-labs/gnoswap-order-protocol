@@ -65,7 +65,7 @@ func TestGetExecutableGroupsCursor(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "empty cursor", cursor: ""},
-		{name: "formatted cursor", cursor: "1234567890|" + testFooPath + ":" + testBarPath + ":60"},
+		{name: "formatted cursor", cursor: "1234567890|" + testFooPath + ":" + testBarPath + ":60:0"},
 		{name: "malformed cursor", cursor: "not-a-cursor", expectedError: errInvalidCursor},
 		{name: "negative timestamp", cursor: "-1|group", expectedError: errInvalidCursor},
 	}

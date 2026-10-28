@@ -13,7 +13,7 @@ const (
 )
 
 func newTestGroup() *Group {
-	return NewGroup(MakeGroupID(testFooPath, testBarPath, testMinute), testFooPath, testBarPath, testMinute, 1_000)
+	return NewGroup(MakeGroupID(testFooPath, testBarPath, testMinute, 0), testFooPath, testBarPath, testMinute, 0, 1_000)
 }
 
 func TestNewGroup(t *testing.T) {
@@ -22,10 +22,11 @@ func TestNewGroup(t *testing.T) {
 		actual   func(g *Group) any
 		expected any
 	}{
-		{name: "id", actual: func(g *Group) any { return g.ID() }, expected: testFooPath + ":" + testBarPath + ":60"},
+		{name: "id", actual: func(g *Group) any { return g.ID() }, expected: testFooPath + ":" + testBarPath + ":60:0"},
 		{name: "input token", actual: func(g *Group) any { return g.InputToken() }, expected: testFooPath},
 		{name: "output token", actual: func(g *Group) any { return g.OutputToken() }, expected: testBarPath},
 		{name: "interval", actual: func(g *Group) any { return g.Interval() }, expected: testMinute},
+		{name: "slot offset", actual: func(g *Group) any { return g.SlotOffset() }, expected: int64(0)},
 		{name: "round", actual: func(g *Group) any { return g.Round() }, expected: uint64(0)},
 		{name: "order amount", actual: func(g *Group) any { return g.OrderAmount() }, expected: int64(0)},
 		{name: "next execution timestamp", actual: func(g *Group) any { return g.NextExecutionTimestamp() }, expected: int64(1_000)},

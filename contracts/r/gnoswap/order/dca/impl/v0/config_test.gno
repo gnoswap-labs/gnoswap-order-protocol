@@ -26,6 +26,11 @@ func TestDefaultConfig(cur realm, t *testing.T) {
 		{name: "protocol fee rate", actual: func(cur realm) any { return getTestConfig(cur).ProtocolFeeRate() }, expected: defaultProtocolFeeRate},
 		{name: "allowed interval count", actual: func(cur realm) any { return len(getTestConfig(cur).AllowedIntervals()) }, expected: 5},
 		{name: "last allowed interval", actual: func(cur realm) any { return getTestConfig(cur).AllowedIntervals()[4] }, expected: intervalMonth},
+		{name: "minute slot step", actual: func(cur realm) any { return getTestConfig(cur).SlotStep(intervalMinute) }, expected: intervalMinute},
+		{name: "hourly slot step", actual: func(cur realm) any { return getTestConfig(cur).SlotStep(intervalHour) }, expected: intervalHour},
+		{name: "daily slot step", actual: func(cur realm) any { return getTestConfig(cur).SlotStep(intervalDay) }, expected: intervalHour},
+		{name: "weekly slot step", actual: func(cur realm) any { return getTestConfig(cur).SlotStep(intervalWeek) }, expected: intervalDay},
+		{name: "monthly slot step", actual: func(cur realm) any { return getTestConfig(cur).SlotStep(intervalMonth) }, expected: intervalDay},
 	}
 
 	for _, tt := range tests {

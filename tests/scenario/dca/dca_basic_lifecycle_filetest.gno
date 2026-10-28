@@ -66,20 +66,23 @@ func main(cur realm) {
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 3000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 3)
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 3)
 	eq(uint64(1), orderID)
 	eq(int64(7_000), foo.BalanceOf(aliceAddr))
 	eq(int64(3_000), foo.BalanceOf(dca.Address()))
 
-	groupID := fooPath + ":" + barPath + ":60"
-	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
+	groupID := fooPath + ":" + barPath + ":60:0"
 	group := mustGroup(dca.GetGroup(groupID))
+	eq(int64(0), group.NextExecutionTimestamp()%minute) // rounds run on minute boundaries
 	eq(int64(1000), group.OrderAmount())
 	eq(int64(1), group.ActiveOrderCount())
 	// The order allocated the logs of its three rounds.
 	eq(3, len(executionLogs(groupID)))
 
-	println("[SCENARIO] 2. Keeper executes round 1 immediately (new group)")
+	println("[SCENARIO] 2. Keeper executes round 1 at the group's first slot")
+	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	skipToSlot(groupID)
+	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), in1)
@@ -159,12 +162,14 @@ func main(cur realm) {
 		dca.CancelOrder(cross(cur), orderID)
 	})
 
-	println("[SCENARIO] 9. A new order in an idle group runs immediately, even before the old slot")
+	println("[SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one")
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 1000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 1000)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 1)
+	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
+	ok(mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp() >= time.Now().Unix(), "an idle group must not run at a stale slot")
+	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 	in4, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
@@ -172,6 +177,20 @@ func main(cur realm) {
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
 
 	println("[SCENARIO] done")
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
@@ -283,7 +302,7 @@ func setupPoolAndLiquidity(cur realm) {
 
 // Output:
 // [SCENARIO] 1. Alice creates a 3-round DCA order selling 1000 FOO per minute
-// [SCENARIO] 2. Keeper executes round 1 immediately (new group)
+// [SCENARIO] 2. Keeper executes round 1 at the group's first slot
 // [SCENARIO] 3. Executing again before the interval reverts
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
@@ -291,5 +310,5 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 7. Final claim completes the order and deletes it
 // [INFO] order: 1 996 339261519820175648072984483609472906821
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
-// [SCENARIO] 9. A new order in an idle group runs immediately, even before the old slot
+// [SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one
 // [SCENARIO] done

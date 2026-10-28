@@ -8,25 +8,27 @@ import (
 
 func TestMakeGroupID(t *testing.T) {
 	tests := []struct {
-		name     string
-		tokenIn  string
-		tokenOut string
-		interval int64
-		expected string
+		name       string
+		tokenIn    string
+		tokenOut   string
+		interval   int64
+		slotOffset int64
+		expected   string
 	}{
-		{name: "minute group", tokenIn: "a.A", tokenOut: "b.B", interval: testMinute, expected: "a.A:b.B:60"},
-		{name: "reverse direction is another group", tokenIn: "b.B", tokenOut: "a.A", interval: testDay, expected: "b.B:a.A:86400"},
+		{name: "minute group", tokenIn: "a.A", tokenOut: "b.B", interval: testMinute, expected: "a.A:b.B:60:0"},
+		{name: "reverse direction is another group", tokenIn: "b.B", tokenOut: "a.A", interval: testDay, expected: "b.B:a.A:86400:0"},
+		{name: "slot offset is another group", tokenIn: "a.A", tokenOut: "b.B", interval: testDay, slotOffset: 9 * testHour, expected: "a.A:b.B:86400:32400"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			uassert.Equal(t, tt.expected, MakeGroupID(tt.tokenIn, tt.tokenOut, tt.interval))
+			uassert.Equal(t, tt.expected, MakeGroupID(tt.tokenIn, tt.tokenOut, tt.interval, tt.slotOffset))
 		})
 	}
 }
 
 func TestKeysSortNumerically(t *testing.T) {
-	groupID := MakeGroupID("a.A", "b.B", testMinute)
+	groupID := MakeGroupID("a.A", "b.B", testMinute, 0)
 
 	tests := []struct {
 		name   string
@@ -49,7 +51,7 @@ func TestKeysSortNumerically(t *testing.T) {
 
 func TestOrderKeyPrefixRange(t *testing.T) {
 	owner := address("g1v9kxjcm9ta047h6lta047h6lta047h6lzd40gh")
-	groupID := MakeGroupID("a.A", "b.B", testMinute)
+	groupID := MakeGroupID("a.A", "b.B", testMinute, 0)
 
 	tests := []struct {
 		name            string
@@ -65,7 +67,7 @@ func TestOrderKeyPrefixRange(t *testing.T) {
 		{
 			name:            "group whose interval shares digits",
 			prefix:          GroupOrderPrefix(groupID),
-			key:             GroupOrderKey(MakeGroupID("a.A", "b.B", 600), 1),
+			key:             GroupOrderKey(MakeGroupID("a.A", "b.B", 600, 0), 1),
 			expectedInRange: false,
 		},
 	}
@@ -80,7 +82,7 @@ func TestOrderKeyPrefixRange(t *testing.T) {
 }
 
 func TestFormatScheduleCursor(t *testing.T) {
-	groupID := MakeGroupID("a.A", "b.B", testMinute)
+	groupID := MakeGroupID("a.A", "b.B", testMinute, 0)
 
 	tests := []struct {
 		name            string
@@ -100,7 +102,7 @@ func TestFormatScheduleCursor(t *testing.T) {
 }
 
 func TestParseScheduleCursor(t *testing.T) {
-	groupID := MakeGroupID("a.A", "b.B", testMinute)
+	groupID := MakeGroupID("a.A", "b.B", testMinute, 0)
 
 	tests := []struct {
 		name          string

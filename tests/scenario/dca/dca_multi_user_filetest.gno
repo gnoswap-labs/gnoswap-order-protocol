@@ -66,7 +66,7 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	groupID := fooPath + ":" + barPath + ":60"
+	groupID := fooPath + ":" + barPath + ":60:0"
 
 	fund(cur, aliceRealm, aliceAddr, 1000*3)
 	fund(cur, bobRealm, bobAddr, 3000*2)
@@ -74,17 +74,18 @@ func main(cur realm) {
 
 	println("[SCENARIO] 1. Alice: 1000 x 3 rounds; round 1 runs with Alice alone")
 	testing.SetRealm(aliceRealm)
-	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 3)
+	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 3)
 
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	_, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	acc1 := accAdd(u256.Zero(), out1, 1000)
 
 	println("[SCENARIO] 2. Bob (3000 x 2) and Carol (500 x 4) join after round 1")
 	testing.SetRealm(bobRealm)
-	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 3000, 2)
+	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 3000, 2)
 	testing.SetRealm(carolRealm)
-	carolID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 500, 4)
+	carolID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 500, 4)
 
 	// Joiners must not share round-1 output.
 	eq(int64(0), dca.GetClaimableAmount(bobID))
@@ -145,10 +146,12 @@ func main(cur realm) {
 	println("[SCENARIO] 6. Executable group IDs page with a cursor, oldest due first")
 	fund(cur, aliceRealm, aliceAddr, 2000)
 	testing.SetRealm(aliceRealm)
-	dca.CreateOrder(cross(cur), fooPath, barPath, 3600, 1000, 1)
-	dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 1000, 1)
-	hourID := fooPath + ":" + barPath + ":3600"
-	dayID := fooPath + ":" + barPath + ":86400"
+	dca.CreateOrder(cross(cur), fooPath, barPath, 3600, 0, 1000, 1)
+	dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 0, 1000, 1)
+	hourID := fooPath + ":" + barPath + ":3600:0"
+	dayID := fooPath + ":" + barPath + ":86400:0"
+	// The next hour comes before the next UTC midnight.
+	skipToSlot(dayID)
 	eq(hourID+","+dayID, dueIDs(dca.GetExecutableGroups("", 10)))
 	first := nextCursor(dca.GetExecutableGroups("", 1))
 	eq(hourID, first[strings.Index(first, "|")+1:])
@@ -163,11 +166,12 @@ func main(cur realm) {
 	ok(err != nil && strings.Contains(err.Error(), "[GNOSWAP-ORDER-DCA-020]"), "garbage cursor must fail")
 	dca.ExecuteGroup(cross(cur), dayID, 0, 0)
 
-	println("[SCENARIO] 7. Idle group restarts immediately for a new order")
+	println("[SCENARIO] 7. Idle group restarts at its next slot for a new order")
 	testing.SkipHeights(10 * minute / 5)
 	fund(cur, aliceRealm, aliceAddr, 1000)
 	testing.SetRealm(aliceRealm)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 1)
+	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
+	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 	in6, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
@@ -193,6 +197,20 @@ func accAdd(acc *u256.Uint, out int64, rate int64) *u256.Uint {
 func owed(rate int64, endAcc *u256.Uint, debt *u256.Uint) int64 {
 	diff := u256.Zero().Sub(endAcc, debt)
 	return int64(u256.MulDiv(diff, u256.NewUint(uint64(rate)), q128).Uint64())
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
@@ -320,5 +338,5 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 5. Claims match the per-round pro-rata split exactly
 // [INFO] rounds out: 997 4489 4488 498 498 paid: 10968
 // [SCENARIO] 6. Executable group IDs page with a cursor, oldest due first
-// [SCENARIO] 7. Idle group restarts immediately for a new order
+// [SCENARIO] 7. Idle group restarts at its next slot for a new order
 // [SCENARIO] done

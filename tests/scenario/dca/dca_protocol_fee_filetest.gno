@@ -61,7 +61,7 @@ var (
 	keeperRealm        = testing.NewUserRealm(keeperAddr)
 	fooPath            = "gno.land/r/onbloc/foo.FOO"
 	barPath            = "gno.land/r/onbloc/bar.BAR"
-	groupID            = fooPath + ":" + barPath + ":60"
+	groupID            = fooPath + ":" + barPath + ":60:0"
 )
 
 func main(cur realm) {
@@ -80,7 +80,8 @@ func main(cur realm) {
 	foo.Transfer(cross(cur), aliceAddr, 30_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 30_000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 10_000, 3)
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 3)
+	skipToSlot(groupID)
 
 	quote := dca.GetExecutionQuote(groupID)
 	ok(strings.Contains(quote, `"protocolFeeRate":"100"`), quote)
@@ -184,6 +185,20 @@ func orderExists(orderID uint64) bool {
 	return err == nil
 }
 
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
+}
+
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
 // bare testing.T only records errors and would let the scenario pass.
 func eq(want, got any) {
@@ -234,7 +249,7 @@ func setupPoolAndLiquidity(cur realm) {
 // Output:
 // [SCENARIO] 1. Only admin or governance sets a valid protocol fee rate
 // [SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","protocolFeeRate":"100","expectedProtocolFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
+// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","protocolFeeRate":"100","expectedProtocolFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
 // [SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest
 // [INFO] round 1 swap out: 9977 fee: 99 orders: 9878
 // [SCENARIO] 4. The order is paid only the output after the fee

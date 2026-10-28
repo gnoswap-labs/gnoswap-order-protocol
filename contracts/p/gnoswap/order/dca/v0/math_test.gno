@@ -69,6 +69,41 @@ func TestCalculateNextExecutionTimestamp(t *testing.T) {
 	}
 }
 
+func TestCalculateFirstSlotTimestamp(t *testing.T) {
+	tests := []struct {
+		name             string
+		currentTimestamp int64
+		interval         int64
+		slotOffset       int64
+		expected         int64
+		expectedError    error
+	}{
+		{name: "on the slot runs now", currentTimestamp: testDay*3 + 9*testHour, interval: testDay, slotOffset: 9 * testHour, expected: testDay*3 + 9*testHour},
+		{name: "before the slot waits for it", currentTimestamp: testDay * 3, interval: testDay, slotOffset: 9 * testHour, expected: testDay*3 + 9*testHour},
+		{name: "after the slot waits for the next one", currentTimestamp: testDay*3 + 9*testHour + 1, interval: testDay, slotOffset: 9 * testHour, expected: testDay*4 + 9*testHour},
+		{name: "offset 0 aligns to the boundary", currentTimestamp: 1_000, interval: testMinute, slotOffset: 0, expected: 1_020},
+		{name: "last offset", currentTimestamp: 0, interval: testMinute, slotOffset: testMinute - 1, expected: testMinute - 1},
+		{name: "zero interval", currentTimestamp: 1_000, interval: 0, slotOffset: 0, expectedError: ErrInvalidInput},
+		{name: "negative offset", currentTimestamp: 1_000, interval: testMinute, slotOffset: -1, expectedError: ErrInvalidInput},
+		{name: "offset of a full interval", currentTimestamp: 1_000, interval: testMinute, slotOffset: testMinute, expectedError: ErrInvalidInput},
+		{name: "negative timestamp", currentTimestamp: -1, interval: testMinute, slotOffset: 0, expectedError: ErrInvalidInput},
+		{name: "overflow", currentTimestamp: math.MaxInt64 - 1, interval: testDay, slotOffset: 0, expectedError: ErrOverflow},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			timestamp, err := CalculateFirstSlotTimestamp(tt.currentTimestamp, tt.interval, tt.slotOffset)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, timestamp)
+		})
+	}
+}
+
 func TestCalculateProtocolFeeAmount(t *testing.T) {
 	tests := []struct {
 		name            string
