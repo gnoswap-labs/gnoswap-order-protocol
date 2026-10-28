@@ -340,22 +340,23 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 func TestAssertIsAuthorizedKeeper(cur realm, t *testing.T) {
 	tests := []struct {
 		name          string
-		restricted    bool // ExecuteGroup assigned to DCAKeeperRole
+		public        bool // ExecuteGroup reassigned to PublicRole
 		granted       bool // testKeeperAddr holds DCAKeeperRole
 		closed        bool // the DCA target is closed
 		expectedPanic bool
 	}{
-		{name: "public by default", expectedPanic: false},
-		{name: "restricted, keeper", restricted: true, granted: true, expectedPanic: false},
-		{name: "restricted, not a keeper", restricted: true, granted: false, expectedPanic: true},
-		{name: "closed target", closed: true, expectedPanic: true},
+		{name: "not a keeper at deployment", expectedPanic: true},
+		{name: "keeper at deployment", granted: true, expectedPanic: false},
+		{name: "public once reassigned", public: true, expectedPanic: false},
+		{name: "closed target", granted: true, closed: true, expectedPanic: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-			if tt.restricted {
-				keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
+
+			if tt.public {
+				keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 			}
 			if tt.granted {
 				keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
@@ -376,7 +377,7 @@ func TestAssertIsAuthorizedKeeper(cur realm, t *testing.T) {
 
 			// Restore the deployment wiring for the next case.
 			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-			keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
+			keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
 			keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
 			keeper.SetTargetClosed(cross(cur), keeper.DCATarget, false)
 		})

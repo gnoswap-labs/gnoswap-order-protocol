@@ -216,3 +216,23 @@ func TestClaimsStayPermissionlessWhenRoundsAreRestricted(cur realm, t *testing.T
 		})
 	}
 }
+
+func TestDeploymentRestrictsDCARounds(t *testing.T) {
+	tests := []struct {
+		name     string
+		caller   address
+		expected bool
+	}{
+		{name: "a user is not a keeper", caller: testMalloryAddr, expected: false},
+		{name: "an order owner is not a keeper", caller: testAliceAddr, expected: false},
+	}
+
+	// The proxy path is wired to DCAKeeperRole at deployment.
+	uassert.Equal(t, keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, keeper.IsAuthorized(keeper.DCATarget, keeper.SelectorExecuteGroup, tt.caller))
+		})
+	}
+}

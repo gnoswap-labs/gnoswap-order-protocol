@@ -72,18 +72,15 @@ func main(cur realm) {
 	foo.Approve(cross(cur), dca.Address(), 10_000)
 	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 4)
 
-	println("[SCENARIO] 1. Rounds are public by default; only admin manages keeper roles")
-	eq(manager.PublicRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
+	println("[SCENARIO] 1. Rounds are restricted to DCA keepers from deployment; only admin manages keeper roles")
+	eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "unauthorized", func() {
-		keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
+		keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 	})
 	aborts(cur, "unauthorized", func() { keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr) })
 
-	println("[SCENARIO] 2. Restricted to the DCA keeper role, other callers cannot run rounds")
-	testing.SetRealm(adminRealm)
-	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
-	testing.SetRealm(keeperRealm)
+	println("[SCENARIO] 2. Without the DCA keeper role, callers cannot run rounds")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 
 	println("[SCENARIO] 3. A DCA keeper runs the round; a limit keeper cannot")
@@ -180,8 +177,8 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
-// [SCENARIO] 1. Rounds are public by default; only admin manages keeper roles
-// [SCENARIO] 2. Restricted to the DCA keeper role, other callers cannot run rounds
+// [SCENARIO] 1. Rounds are restricted to DCA keepers from deployment; only admin manages keeper roles
+// [SCENARIO] 2. Without the DCA keeper role, callers cannot run rounds
 // [SCENARIO] 3. A DCA keeper runs the round; a limit keeper cannot
 // [SCENARIO] 4. A custom role can be added and assigned
 // [SCENARIO] 5. Revoked keepers are rejected until rounds are public again

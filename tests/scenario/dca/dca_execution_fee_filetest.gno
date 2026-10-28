@@ -33,6 +33,7 @@ import (
 	"gno.land/r/gnoswap/gns"
 	"gno.land/r/gnoswap/halt/v1"
 	dca "gno.land/r/gnoswap/order/dca"
+	"gno.land/r/gnoswap/order/keeper"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -65,6 +66,10 @@ var (
 )
 
 func main(cur realm) {
+	// Rounds are restricted to DCA keepers from deployment.
+	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+
 	setupPoolAndLiquidity(cur)
 
 	println("[SCENARIO] 1. Only admin or governance sets a valid execution fee rate")
