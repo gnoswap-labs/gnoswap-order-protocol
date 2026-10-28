@@ -30,7 +30,6 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		}, expected: 0},
 		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { values, _ := d.GetOrderIDsByGroup("missing", 0, 10); return len(values) }, expected: 0},
 		{name: "pending protocol fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingProtocolFeeAmount(testBarPath) }, expected: int64(0)},
-		{name: "pending creation fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingCreationFeeAmount(testFooPath) }, expected: int64(0)},
 		{name: "execution quote", actual: func(d *dcaOrderImpl) any { return d.GetExecutionQuote("missing") }, expected: ""},
 	}
 
@@ -465,12 +464,17 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectIneligible, strings.Contains(quote, `"eligible":false`), quote)
 
 			expectedAmountOut := quoteInt(quote, "expectedAmountOut")
-			expectedFee := quoteInt(quote, "expectedExecutionFeeAmount")
+			expectedExecutionFee := quoteInt(quote, "expectedExecutionFeeAmount")
+			expectedProtocolFee := quoteInt(quote, "expectedProtocolFeeAmount")
 
+			// Both fees are taken from the same expected swap output; the
+			// execution fee is at its router-default rate here.
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, expectedFee)
-			uassert.Equal(t, expectedAmountOut-expectedFee, quoteInt(quote, "expectedOrderAmountOut"))
-			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "executionFeeRate"))
+			uassert.Equal(t, expectedAmountOut*defaultExecutionFeeRate/pdca.BasisPointDenominator, expectedExecutionFee)
+			uassert.Equal(t, expectedAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, expectedProtocolFee)
+			uassert.Equal(t, expectedAmountOut-expectedExecutionFee-expectedProtocolFee, quoteInt(quote, "expectedOrderAmountOut"))
+			uassert.Equal(t, utils.FormatInt(defaultExecutionFeeRate), quoteField(quote, "executionFeeRate"))
+			uassert.Equal(t, utils.FormatInt(tt.protocolFeeRate), quoteField(quote, "protocolFeeRate"))
 		})
 	}
 }
@@ -549,8 +553,10 @@ func TestGetExecutionQuoteOfIdleGroupWithExecutionFee(cur realm, t *testing.T) {
 		expected string
 	}{
 		{name: "no input", key: "amountIn", expected: "0"},
-		{name: "no execution fee", key: "executionFeeAmount", expected: "0"},
-		{name: "nothing to swap", key: "swapAmountIn", expected: "0"},
+		{name: "the rate is still reported", key: "executionFeeRate", expected: "1000"},
+		{name: "no execution fee", key: "expectedExecutionFeeAmount", expected: "0"},
+		{name: "no protocol fee", key: "expectedProtocolFeeAmount", expected: "0"},
+		{name: "nothing for the orders", key: "expectedOrderAmountOut", expected: "0"},
 		{name: "no pool selected", key: "selectedPool", expected: ""},
 		{name: "not executable", key: "expectedAmountOut", expected: "0"},
 	}

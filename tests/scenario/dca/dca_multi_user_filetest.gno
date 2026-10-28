@@ -352,7 +352,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3
 // [SCENARIO] 4. Late keeper: one round per call, fixed cadence keeps
 // [SCENARIO] 5. Claims match the per-round pro-rata split exactly
-// [INFO] rounds out: 996 4483 4482 498 498 paid: 10956
+// [INFO] rounds out: 995 4477 4476 498 498 paid: 10942
 // [SCENARIO] 6. Executable group IDs page with a cursor, oldest due first
 // [SCENARIO] 7. Idle group restarts at its next slot for a new order
 // [SCENARIO] done

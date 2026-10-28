@@ -1,10 +1,10 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - execution fee: the executor of each round receives
-// executionFeeRate of the round input, a global admin-set fee,
-// and orders share the remaining output pro rata. With a protocol fee too,
-// the execution fee comes off the input before the swap and the protocol fee
-// off the swap output, and the round's execution log records both.
+// DCA order - execution fee: like the router's swap fee, it is taken from
+// each round's swap output, in the output token, and paid to the round's
+// executor; the whole round input is swapped and orders share the remaining
+// output pro rata. With a protocol fee too, both fees are computed on the same
+// swap output.
 
 package main
 
@@ -45,7 +45,7 @@ const (
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
 
-	executionFeeRate int64 = 30  // 0.3% of the round input
+	executionFeeRate int64 = 30  // 0.3% of the swap output
 	protocolFeeRate  int64 = 100 // 1% of the router output
 )
 
@@ -73,9 +73,11 @@ var (
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
 
-	println("[SCENARIO] 1. Admin sets a 0.3% execution fee")
+	println("[SCENARIO] 1. Admin sets a 0.3% execution fee and no protocol fee")
 	testing.SetRealm(adminRealm)
+	eq(int64(15), mustConfig(dca.GetConfig()).ExecutionFeeRate()) // the router's default swap fee
 	dca.SetExecutionFeeRate(cross(cur), executionFeeRate)
+	dca.SetProtocolFeeRate(cross(cur), 0)
 	eq(executionFeeRate, mustConfig(dca.GetConfig()).ExecutionFeeRate())
 
 	println("[SCENARIO] 2. Orders are created under the global fees")
@@ -85,27 +87,36 @@ func main(cur realm) {
 
 	fundAndApprove(cur, bobRealm, 10_000)
 	testing.SetRealm(bobRealm)
-	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 10_000, 1)
 
-	println("[SCENARIO] 3. The quote shows the fee and the output of the remaining input")
+	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 1)
+	eq(int64(20_000), foo.BalanceOf(dca.Address())) // exactly the order input
+
+	println("[SCENARIO] 3. The quote shows the fee taken from the expected swap output")
+	skipToSlot(groupID)
+
 	quote := dca.GetExecutionQuote(groupID)
-	ok(strings.Contains(quote, `"amountIn":"20000","executionFeeAmount":"60"`), quote)
+	swapAmountOut := parseInt(field(quote, "expectedAmountOut"))
+	executionFeeAmount := parseInt(field(quote, "expectedExecutionFeeAmount"))
+	eq(int64(20_000), parseInt(field(quote, "amountIn")))
+	eq(swapAmountOut*executionFeeRate/pdca.BasisPointDenominator, executionFeeAmount)
+	eq(swapAmountOut-executionFeeAmount, parseInt(field(quote, "expectedOrderAmountOut")))
 
-	println("[SCENARIO] 4. The executor receives the fee; the rest is swapped")
+	println("[SCENARIO] 4. The whole input is swapped; the executor receives the fee in the output token")
 	testing.SetRealm(keeperRealm)
 	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(20_000), in)
-	eq(int64(60), foo.BalanceOf(keeperAddr))
 	eq(int64(0), foo.BalanceOf(dca.Address()))
-	ok(strings.Contains(quote, ufmt.Sprintf(`"expectedAmountOut":"%d"`, out)), quote)
+	eq(int64(0), foo.BalanceOf(keeperAddr))
+	eq(executionFeeAmount, bar.BalanceOf(keeperAddr))
+	eq(swapAmountOut-executionFeeAmount, out)
 
 	println("[SCENARIO] 5. Equal orders share the net output equally")
 	aliceOut := dca.GetClaimable(aliceID)
 	eq(aliceOut, dca.GetClaimable(bobID))
 	ok(aliceOut*2 <= out && out-aliceOut*2 <= 2, "orders share the output after the fee")
-	println("[INFO] round in:", in, "fee:", 60, "out:", out, "per order:", aliceOut)
+	println("[INFO] round in:", in, "swap out:", swapAmountOut, "fee:", executionFeeAmount, "out:", out, "per order:", aliceOut)
 
-	println("[SCENARIO] 6. With a protocol fee too, the execution fee comes off the input and the protocol fee off the output")
+	println("[SCENARIO] 6. With a protocol fee too, both fees come off the same swap output")
 	testing.SetRealm(adminRealm)
 	dca.SetProtocolFeeRate(cross(cur), protocolFeeRate)
 
@@ -115,35 +126,33 @@ func main(cur realm) {
 
 	// The idle group runs at once, in the same block as the quote.
 	quote = dca.GetExecutionQuote(groupID)
-	executionFeeAmount := parseInt(field(quote, "executionFeeAmount"))
-	swapAmountIn := parseInt(field(quote, "swapAmountIn"))
-	swapAmountOut := parseInt(field(quote, "expectedAmountOut"))
+	swapAmountOut = parseInt(field(quote, "expectedAmountOut"))
+	executionFeeAmount = parseInt(field(quote, "expectedExecutionFeeAmount"))
 	protocolFeeAmount := parseInt(field(quote, "expectedProtocolFeeAmount"))
-	eq(int64(10_000*executionFeeRate/pdca.BasisPointDenominator), executionFeeAmount)
-	eq(int64(10_000)-executionFeeAmount, swapAmountIn)
+
+	eq(swapAmountOut*executionFeeRate/pdca.BasisPointDenominator, executionFeeAmount)
 	eq(swapAmountOut*protocolFeeRate/pdca.BasisPointDenominator, protocolFeeAmount)
+	eq(swapAmountOut-executionFeeAmount-protocolFeeAmount, parseInt(field(quote, "expectedOrderAmountOut")))
 
 	testing.SetRealm(keeperRealm)
-	keeperFooBefore := foo.BalanceOf(keeperAddr)
+
+	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	in, out = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(10_000), in)
-	eq(swapAmountOut-protocolFeeAmount, out)
-	eq(keeperFooBefore+executionFeeAmount, foo.BalanceOf(keeperAddr))
+	eq(swapAmountOut-executionFeeAmount-protocolFeeAmount, out)
+	eq(keeperBarBefore+executionFeeAmount, bar.BalanceOf(keeperAddr))
+	eq(int64(0), foo.BalanceOf(keeperAddr))
 	eq(int64(0), dca.GetPendingProtocolFeeAmount(barPath))
 
-	// The round's log records both fees.
-	logs, err := dca.GetExecutionLogs(groupID, 10)
-	ok(err == nil && len(logs) > 0, "the round's log must exist")
-	executionLog := logs[len(logs)-1]
-	eq(int64(10_000), executionLog.ExecutedAmountIn())
-	eq(executionFeeAmount, executionLog.ExecutionFeeAmount())
-	eq(swapAmountOut, executionLog.SwapAmountOut())
-	eq(protocolFeeAmount, executionLog.ProtocolFeeAmount())
-	eq(out, executionLog.ExecutedAmountOut())
+	// Carol's log keeps her rounds and the input she sold in each until her
+	// order is claimed; both fees are in DCAGroupExecuted.
+	logs, err := dca.GetExecutionLogs(carolID, 10)
+	ok(err == nil && len(logs) == 1, "carol's log must exist")
+	eq(int64(10_000), logs[0].AmountIn())
 
 	carolOut := dca.GetClaimableAmount(carolID)
 	ok(carolOut <= out && out-carolOut <= 1, "carol is paid the output after both fees")
-	println("[INFO] round in:", in, "execution fee:", executionFeeAmount, "swap out:", swapAmountOut,
+	println("[INFO] round in:", in, "swap out:", swapAmountOut, "execution fee:", executionFeeAmount,
 		"protocol fee:", protocolFeeAmount, "out:", out)
 
 	println("[SCENARIO] done")
@@ -233,12 +242,12 @@ func aborts(cur realm, substr string, fn func()) {
 }
 
 // Output:
-// [SCENARIO] 1. Admin sets a 0.3% execution fee
+// [SCENARIO] 1. Admin sets a 0.3% execution fee and no protocol fee
 // [SCENARIO] 2. Orders are created under the global fees
-// [SCENARIO] 3. The quote shows the fee and the output of the remaining input
-// [SCENARIO] 4. The executor receives the fee; the rest is swapped
+// [SCENARIO] 3. The quote shows the fee taken from the expected swap output
+// [SCENARIO] 4. The whole input is swapped; the executor receives the fee in the output token
 // [SCENARIO] 5. Equal orders share the net output equally
-// [INFO] round in: 20000 fee: 60 out: 19885 per order: 9942
-// [SCENARIO] 6. With a protocol fee too, the execution fee comes off the input and the protocol fee off the output
-// [INFO] round in: 10000 execution fee: 30 swap out: 9931 protocol fee: 99 out: 9832
+// [INFO] round in: 20000 swap out: 19945 fee: 59 out: 19886 per order: 9942
+// [SCENARIO] 6. With a protocol fee too, both fees come off the same swap output
+// [INFO] round in: 10000 swap out: 9961 execution fee: 29 protocol fee: 99 out: 9833
 // [SCENARIO] done

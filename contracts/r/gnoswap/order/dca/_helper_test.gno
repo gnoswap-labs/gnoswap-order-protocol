@@ -98,12 +98,36 @@ func (m *mockDCAOrder) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 	return 17, 18
 }
 
-func (m *mockDCAOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
-	m.record("SetExecutionFeeRate(%d)", executionFeeRate)
+func (m *mockDCAOrder) SetProtocolFeeRate(_ int, rlm realm, protocolFeeRate int64) {
+	m.record("SetProtocolFeeRate(%d)", protocolFeeRate)
 }
 
 func (m *mockDCAOrder) SetSlotStep(_ int, rlm realm, interval int64, slotStep int64) {
 	m.record("SetSlotStep(%d,%d)", interval, slotStep)
+}
+
+func (m *mockDCAOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
+	m.record("SetExecutionFeeRate(%d)", executionFeeRate)
+}
+
+func (m *mockDCAOrder) AddAllowedInterval(_ int, rlm realm, interval int64) {
+	m.record("AddAllowedInterval(%d)", interval)
+}
+
+func (m *mockDCAOrder) RemoveAllowedInterval(_ int, rlm realm, interval int64) {
+	m.record("RemoveAllowedInterval(%d)", interval)
+}
+
+func (m *mockDCAOrder) SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64) {
+	m.record("SetOrderLimits(%d,%d)", minAmountPerExecution, maxExecutionCount)
+}
+
+func (m *mockDCAOrder) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64) {
+	m.record("SetMinExecutionGapRate(%d)", minExecutionGapRate)
+}
+
+func (m *mockDCAOrder) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {
+	m.record("SetMaxClaimBatchSize(%d)", maxClaimBatchSize)
 }
 
 func (m *mockDCAOrder) GetOrder(orderID uint64) (*pdca.Order, error) {

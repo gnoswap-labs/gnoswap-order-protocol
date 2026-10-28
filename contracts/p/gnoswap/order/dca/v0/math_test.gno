@@ -260,72 +260,34 @@ func TestCalculateNextExecutionTimestampWithGap(t *testing.T) {
 	}
 }
 
-func TestCalculateCreationFeeAmount(t *testing.T) {
-	tests := []struct {
-		name            string
-		orderAmount     int64
-		creationFeeRate int64
-		expected        int64
-		expectedError   error
-	}{
-		{name: "zero fee", orderAmount: 1_000_000, creationFeeRate: 0, expected: 0},
-		{name: "exact", orderAmount: 1_000_000, creationFeeRate: 30, expected: 3_000},
-		{name: "rounds up", orderAmount: 1_001, creationFeeRate: 30, expected: 4},
-		{name: "tiny order still pays one unit", orderAmount: 1, creationFeeRate: 1, expected: 1},
-		{name: "max fee 10%", orderAmount: 3_000, creationFeeRate: 1_000, expected: 300},
-		{name: "zero orderAmount", orderAmount: 0, creationFeeRate: 1_000, expected: 0},
-		{name: "negative orderAmount", orderAmount: -1, creationFeeRate: 10, expectedError: ErrInvalidInput},
-		{name: "negative fee", orderAmount: 10, creationFeeRate: -1, expectedError: ErrInvalidInput},
-		{name: "exact multiple does not round up", orderAmount: 10_000, creationFeeRate: 1, expected: 1},
-		{name: "one unit above an exact multiple rounds up", orderAmount: 10_001, creationFeeRate: 1, expected: 2},
-		{name: "full rate", orderAmount: 12_345, creationFeeRate: BasisPointDenominator, expected: 12_345},
-		{name: "largest order at the max fee", orderAmount: math.MaxInt64, creationFeeRate: 1_000, expected: math.MaxInt64/10 + 1},
-		{name: "largest order at the full rate", orderAmount: math.MaxInt64, creationFeeRate: BasisPointDenominator, expected: math.MaxInt64},
-		{name: "largest order above the full rate overflows", orderAmount: math.MaxInt64, creationFeeRate: BasisPointDenominator + 1, expectedError: ErrOverflow},
-		{name: "largest rate overflows", orderAmount: math.MaxInt64, creationFeeRate: math.MaxInt64, expectedError: ErrOverflow},
-		{name: "largest rate of a small order rounds up", orderAmount: 2, creationFeeRate: math.MaxInt64, expected: 1844674407370956},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			creationFeeAmount, err := CalculateCreationFeeAmount(tt.orderAmount, tt.creationFeeRate)
-			if tt.expectedError != nil {
-				uassert.ErrorIs(t, err, tt.expectedError)
-				return
-			}
-
-			uassert.NoError(t, err)
-			uassert.Equal(t, tt.expected, creationFeeAmount)
-		})
-	}
-}
-
 func TestCalculateExecutionFeeAmount(t *testing.T) {
+	// The fee is taken from the swap output, like the router's swap fee.
 	tests := []struct {
 		name             string
-		executedAmountIn int64
+		swapAmountOut    int64
 		executionFeeRate int64
 		expected         int64
 		expectedError    error
 	}{
-		{name: "zero fee", executedAmountIn: 1_000, executionFeeRate: 0, expected: 0},
-		{name: "max fee", executedAmountIn: 1_000, executionFeeRate: 50, expected: 5},
-		{name: "rounds down", executedAmountIn: 199, executionFeeRate: 50, expected: 0},
-		{name: "one unit", executedAmountIn: 200, executionFeeRate: 50, expected: 1},
-		{name: "negative input", executedAmountIn: -1, executionFeeRate: 50, expectedError: ErrInvalidInput},
-		{name: "negative rate", executedAmountIn: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
-		{name: "zero input", executedAmountIn: 0, executionFeeRate: 50, expected: 0},
-		{name: "one unit below the next unit rounds down", executedAmountIn: 399, executionFeeRate: 50, expected: 1},
-		{name: "full rate", executedAmountIn: 12_345, executionFeeRate: BasisPointDenominator, expected: 12_345},
-		{name: "largest input at the max fee", executedAmountIn: math.MaxInt64, executionFeeRate: 50, expected: math.MaxInt64 / 200},
-		{name: "largest input at the full rate", executedAmountIn: math.MaxInt64, executionFeeRate: BasisPointDenominator, expected: math.MaxInt64},
-		{name: "largest input above the full rate overflows", executedAmountIn: math.MaxInt64, executionFeeRate: BasisPointDenominator + 1, expectedError: ErrOverflow},
-		{name: "one basis point rounds down", executedAmountIn: 10_001, executionFeeRate: 1, expected: 1},
+		{name: "zero fee", swapAmountOut: 1_000, executionFeeRate: 0, expected: 0},
+		{name: "router default fee", swapAmountOut: 10_000, executionFeeRate: 15, expected: 15},
+		{name: "router maximum fee", swapAmountOut: 1_000, executionFeeRate: 1_000, expected: 100},
+		{name: "rounds down", swapAmountOut: 666, executionFeeRate: 15, expected: 0},
+		{name: "one unit", swapAmountOut: 667, executionFeeRate: 15, expected: 1},
+		{name: "one unit below the next unit rounds down", swapAmountOut: 1_333, executionFeeRate: 15, expected: 1},
+		{name: "negative output", swapAmountOut: -1, executionFeeRate: 15, expectedError: ErrInvalidInput},
+		{name: "negative rate", swapAmountOut: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "zero output", swapAmountOut: 0, executionFeeRate: 15, expected: 0},
+		{name: "full rate", swapAmountOut: 12_345, executionFeeRate: BasisPointDenominator, expected: 12_345},
+		{name: "largest output at the router maximum", swapAmountOut: math.MaxInt64, executionFeeRate: 1_000, expected: math.MaxInt64 / 10},
+		{name: "largest output at the full rate", swapAmountOut: math.MaxInt64, executionFeeRate: BasisPointDenominator, expected: math.MaxInt64},
+		{name: "largest output above the full rate overflows", swapAmountOut: math.MaxInt64, executionFeeRate: BasisPointDenominator + 1, expectedError: ErrOverflow},
+		{name: "one basis point rounds down", swapAmountOut: 10_001, executionFeeRate: 1, expected: 1},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			executionFeeAmount, err := CalculateExecutionFeeAmount(tt.executedAmountIn, tt.executionFeeRate)
+			executionFeeAmount, err := CalculateExecutionFeeAmount(tt.swapAmountOut, tt.executionFeeRate)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
 				return
@@ -333,6 +295,34 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 
 			uassert.NoError(t, err)
 			uassert.Equal(t, tt.expected, executionFeeAmount)
+		})
+	}
+}
+
+func TestExecutionAndProtocolFeesShareTheSwapOutput(t *testing.T) {
+	// Both fees are computed on swapAmountOut, not one on what the other leaves.
+	tests := []struct {
+		name               string
+		swapAmountOut      int64
+		executionFeeRate   int64
+		protocolFeeRate    int64
+		expectedOrderShare int64
+	}{
+		{name: "router defaults", swapAmountOut: 10_000, executionFeeRate: 15, protocolFeeRate: 15, expectedOrderShare: 9_970},
+		{name: "no fees", swapAmountOut: 10_000, executionFeeRate: 0, protocolFeeRate: 0, expectedOrderShare: 10_000},
+		{name: "both at the router maximum", swapAmountOut: 10_000, executionFeeRate: 1_000, protocolFeeRate: 1_000, expectedOrderShare: 8_000},
+		{name: "both round down", swapAmountOut: 1_333, executionFeeRate: 15, protocolFeeRate: 15, expectedOrderShare: 1_331},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			executionFeeAmount, err := CalculateExecutionFeeAmount(tt.swapAmountOut, tt.executionFeeRate)
+			uassert.NoError(t, err)
+
+			protocolFeeAmount, err := CalculateProtocolFeeAmount(tt.swapAmountOut, tt.protocolFeeRate)
+			uassert.NoError(t, err)
+
+			uassert.Equal(t, tt.expectedOrderShare, tt.swapAmountOut-executionFeeAmount-protocolFeeAmount)
 		})
 	}
 }

@@ -320,24 +320,26 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 		halted           bool
 		expectPending    bool
 	}{
-		{name: "no fee", executionFeeRate: 0},
-		{name: "default fee", executionFeeRate: defaultExecutionFeeRate},
-		{name: "fee forwarded", executionFeeRate: 100},
-		{name: "maximum fee", executionFeeRate: pdca.MaxExecutionFeeRate},
-		{name: "fee held while halted", executionFeeRate: 100, halted: true, expectPending: true},
+		{name: "no fee", protocolFeeRate: 0},
+		{name: "router default fee", protocolFeeRate: 15},
+		{name: "fee forwarded", protocolFeeRate: 100},
+		{name: "router maximum fee", protocolFeeRate: 1_000},
+		{name: "fee held while halted", protocolFeeRate: 100, halted: true, expectPending: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
+			// The execution fee is covered by TestExecuteGroupExecutionFee.
+			d.store.GetConfig().SetExecutionFeeRate(0)
+			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
 			createFundedOrder(cur, d, testAliceAddr, 1000, 1)
 			skipToDue(d, testGroupID)
 
 			quote := d.GetExecutionQuote(testGroupID)
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
-			executionFeeAmount := quoteInt(quote, "expectedExecutionFeeAmount")
-			uassert.Equal(t, swapAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, executionFeeAmount)
+			protocolFeeAmount := quoteInt(quote, "expectedProtocolFeeAmount")
+			uassert.Equal(t, swapAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, protocolFeeAmount)
 
 			setHalted(cur, tt.halted)
 			defer setHalted(cur, false)
@@ -404,35 +406,44 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
+	// The execution fee is taken from the swap output, in the output token,
+	// like the router's swap fee; the whole round input is swapped.
 	tests := []struct {
 		name             string
 		executionFeeRate int64
 		orderAmount      int64
 		executor         address
-		expectedFee      int64
+		expectNoFee      bool // the fee rounds down to zero
 	}{
-		{name: "no fee", executionFeeRate: 0, orderAmount: 10_000, executor: testKeeperAddr, expectedFee: 0},
-		{name: "fee of the round input", executionFeeRate: 30, orderAmount: 10_000, executor: testKeeperAddr, expectedFee: 30},
-		{name: "max fee rate", executionFeeRate: maxExecutionFeeRate, orderAmount: 10_000, executor: testKeeperAddr, expectedFee: 50},
-		{name: "fee rounds down to zero", executionFeeRate: maxExecutionFeeRate, orderAmount: 199, executor: testKeeperAddr, expectedFee: 0},
-		{name: "fee of one unit", executionFeeRate: maxExecutionFeeRate, orderAmount: 200, executor: testKeeperAddr, expectedFee: 1},
-		{name: "any caller earns the fee", executionFeeRate: 30, orderAmount: 10_000, executor: testBobAddr, expectedFee: 30},
+		{name: "no fee", executionFeeRate: 0, orderAmount: 10_000, executor: testKeeperAddr, expectNoFee: true},
+		{name: "router default fee", executionFeeRate: 15, orderAmount: 10_000, executor: testKeeperAddr},
+		{name: "fee of the swap output", executionFeeRate: 30, orderAmount: 10_000, executor: testKeeperAddr},
+		{name: "router maximum fee", executionFeeRate: maxExecutionFeeRate, orderAmount: 10_000, executor: testKeeperAddr},
+		{name: "fee rounds down to zero", executionFeeRate: 15, orderAmount: 500, executor: testKeeperAddr, expectNoFee: true},
+		{name: "any caller earns the fee", executionFeeRate: 30, orderAmount: 10_000, executor: testBobAddr},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
+			d.store.GetConfig().SetProtocolFeeRate(0)
 			createFundedOrder(cur, d, testAliceAddr, tt.orderAmount, 1)
 			skipToDue(d, testGroupID)
 
 			quote := d.GetExecutionQuote(testGroupID)
+			swapAmountOut := quoteInt(quote, "expectedAmountOut")
+			expectedFee := swapAmountOut * tt.executionFeeRate / pdca.BasisPointDenominator
 			uassert.Equal(t, tt.orderAmount, quoteInt(quote, "amountIn"))
-			uassert.Equal(t, tt.expectedFee, quoteInt(quote, "executionFeeAmount"))
-			uassert.Equal(t, tt.orderAmount-tt.expectedFee, quoteInt(quote, "swapAmountIn"))
+			uassert.Equal(t, tt.executionFeeRate, quoteInt(quote, "executionFeeRate"))
+			uassert.Equal(t, expectedFee, quoteInt(quote, "expectedExecutionFeeAmount"))
+			uassert.Equal(t, swapAmountOut-expectedFee, quoteInt(quote, "expectedOrderAmountOut"))
+			uassert.Equal(t, tt.expectNoFee, expectedFee == 0)
 
-			executorBefore := foo.BalanceOf(tt.executor)
-			escrowBefore := foo.BalanceOf(testImplAddr)
+			executorOutputBefore := bar.BalanceOf(tt.executor)
+			executorInputBefore := foo.BalanceOf(tt.executor)
+			escrowInputBefore := foo.BalanceOf(testImplAddr)
+			escrowOutputBefore := bar.BalanceOf(testImplAddr)
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, tt.executor, func(_ int, rlm realm) {
@@ -440,16 +451,67 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			})
 			markClock()
 
-			// The orders give the full round input: the fee to the executor,
-			// the rest to the router, which quoted that rest in the same block.
+			// The whole round input is swapped; the executor is paid in the
+			// output token from the swap output quoted in the same block.
 			uassert.Equal(t, tt.orderAmount, executedAmountIn)
-			uassert.Equal(t, tt.expectedFee, foo.BalanceOf(tt.executor)-executorBefore)
-			uassert.Equal(t, tt.orderAmount, escrowBefore-foo.BalanceOf(testImplAddr))
-			uassert.Equal(t, quoteInt(quote, "expectedAmountOut"), executedAmountOut)
+			uassert.Equal(t, tt.orderAmount, escrowInputBefore-foo.BalanceOf(testImplAddr))
+			uassert.Equal(t, executorInputBefore, foo.BalanceOf(tt.executor))
+			uassert.Equal(t, expectedFee, bar.BalanceOf(tt.executor)-executorOutputBefore)
+			uassert.Equal(t, swapAmountOut-expectedFee, executedAmountOut)
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowOutputBefore)
 
-			// The output is credited per unit of the full input.
+			// The output after the fee is credited per unit of the full input.
 			outputPerAmount, _ := pdca.CalculateOutputPerAmountX128(executedAmountOut, tt.orderAmount)
 			uassert.Equal(t, outputPerAmount.ToString(), mustGroup(d, testGroupID).AccumulatedOutputPerAmountX128().ToString())
+		})
+	}
+}
+
+func TestExecuteGroupFeesShareTheSwapOutput(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	// Both fees are computed on the same swap output, not one on what the
+	// other leaves, and the orders keep the rest.
+	tests := []struct {
+		name             string
+		executionFeeRate int64
+		protocolFeeRate  int64
+	}{
+		{name: "router defaults", executionFeeRate: defaultExecutionFeeRate, protocolFeeRate: defaultProtocolFeeRate},
+		{name: "both at the router maximum", executionFeeRate: maxExecutionFeeRate, protocolFeeRate: 1_000},
+		{name: "different rates", executionFeeRate: 30, protocolFeeRate: 100},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
+			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
+			createFundedOrder(cur, d, testAliceAddr, 10_000, 1)
+			skipToDue(d, testGroupID)
+
+			quote := d.GetExecutionQuote(testGroupID)
+			swapAmountOut := quoteInt(quote, "expectedAmountOut")
+			executionFee := swapAmountOut * tt.executionFeeRate / pdca.BasisPointDenominator
+			protocolFee := swapAmountOut * tt.protocolFeeRate / pdca.BasisPointDenominator
+
+			uassert.Equal(t, executionFee, quoteInt(quote, "expectedExecutionFeeAmount"))
+			uassert.Equal(t, protocolFee, quoteInt(quote, "expectedProtocolFeeAmount"))
+			uassert.Equal(t, swapAmountOut-executionFee-protocolFee, quoteInt(quote, "expectedOrderAmountOut"))
+
+			keeperBefore := bar.BalanceOf(testKeeperAddr)
+			feeRealmBefore := bar.BalanceOf(testProtocolFeeAddr)
+			executedAmountOut := int64(0)
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+				_, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+			})
+			markClock()
+
+			uassert.Equal(t, quoteInt(quote, "expectedOrderAmountOut"), executedAmountOut)
+			uassert.Equal(t, executionFee, bar.BalanceOf(testKeeperAddr)-keeperBefore)
+			// protocol_fee also receives the router fee of the swap.
+			uassert.True(t, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore >= protocolFee)
 		})
 	}
 }

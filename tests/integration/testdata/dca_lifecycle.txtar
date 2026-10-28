@@ -1,6 +1,7 @@
 # DCA order end-to-end lifecycle on an in-process gno.land node:
 # pool setup, order creation, execution quote, permissionless execution and claim,
-# owner-only cancel with refund, and the creation fee guard.
+# keeper claims through ClaimGroupOrders, owner-only cancel with refund,
+# and the execution fee guard.
 #
 # test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin and
 # the foo/bar token owner. user1 owns the DCA order; test1 also acts as keeper.
@@ -157,17 +158,14 @@ stdout 'GNOSWAP-ORDER-DCA-006'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
 stdout '\("" string\)'
 
-## Admin raises the global creation fee; new orders prepay it
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetCreationFeeRate -args 30 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+## Only admin sets the execution fee, taken from the swap output,
+## and only within the router's swap fee bound
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 30 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 stdout '"type":"DCAConfigUpdated"'
 
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetCreationFeeRate -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout 'OK!'
-
-## 3000 FOO at 30 bps prepays 9 FOO
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingCreationFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
-stdout '\(9 int64\)'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 1001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-012'

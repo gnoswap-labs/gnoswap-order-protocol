@@ -103,10 +103,12 @@ func main(cur realm) {
 	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be out1 minus at most 1 dust")
 
+	// The keeper holds only its execution fee; the claim pays it nothing.
+	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	claimed1 := dca.Claim(cross(cur), orderID)
 	eq(claimable1, claimed1)
 	eq(claimed1, bar.BalanceOf(aliceAddr))
-	eq(int64(0), bar.BalanceOf(keeperAddr))
+	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(int64(0), dca.GetClaimableAmount(orderID))
 	// Rounds 2 and 3 have not run, so the claim keeps the log of rounds 1-3.
 	eq(int64(1), logCount(orderID))
@@ -310,7 +312,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
 // [SCENARIO] 6. A group without active order amount cannot execute
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: {"id":"1","owner":"g1v9kxjcm9ta047h6lta047h6lta047h6lzd40gh","groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","interval":"60","amountPerExecution":"1000","totalExecutions":"3","executedRounds":"3","startRound":"0","endRound":"3","cancelRound":"0","accDebtX128":"339261519820175648072984483609472906821","claimedOut":"996","claimable":"1993","refundedIn":"0","feePaid":"0","status":"ACTIVE","createdAt":"1234568195","createdAtHeight":"184","finalizedAt":"0"}
+// [INFO] order: 1 994 338580955086333771146057734394609370398
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one
 // [SCENARIO] done

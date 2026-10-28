@@ -89,6 +89,60 @@ func proxyCalls() []proxyCall {
 			expectedCall: "SetSlotStep(86400,1800)",
 		},
 		{
+			name:     "SetExecutionFeeRate",
+			crossing: true,
+			call: func(cur realm) string {
+				SetExecutionFeeRate(cross(cur), 5)
+				return ""
+			},
+			expectedCall: "SetExecutionFeeRate(5)",
+		},
+		{
+			name:     "SetOrderLimits",
+			crossing: true,
+			call: func(cur realm) string {
+				SetOrderLimits(cross(cur), 2, 300)
+				return ""
+			},
+			expectedCall: "SetOrderLimits(2,300)",
+		},
+		{
+			name:     "AddAllowedInterval",
+			crossing: true,
+			call: func(cur realm) string {
+				AddAllowedInterval(cross(cur), 120)
+				return ""
+			},
+			expectedCall: "AddAllowedInterval(120)",
+		},
+		{
+			name:     "RemoveAllowedInterval",
+			crossing: true,
+			call: func(cur realm) string {
+				RemoveAllowedInterval(cross(cur), 60)
+				return ""
+			},
+			expectedCall: "RemoveAllowedInterval(60)",
+		},
+		{
+			name:     "SetMinExecutionGapRate",
+			crossing: true,
+			call: func(cur realm) string {
+				SetMinExecutionGapRate(cross(cur), 2500)
+				return ""
+			},
+			expectedCall: "SetMinExecutionGapRate(2500)",
+		},
+		{
+			name:     "SetMaxClaimBatchSize",
+			crossing: true,
+			call: func(cur realm) string {
+				SetMaxClaimBatchSize(cross(cur), 40)
+				return ""
+			},
+			expectedCall: "SetMaxClaimBatchSize(40)",
+		},
+		{
 			name: "GetConfig",
 			call: func(cur realm) string {
 				return ufmt.Sprintf("%d", GetConfig().MinAmountPerExecution())

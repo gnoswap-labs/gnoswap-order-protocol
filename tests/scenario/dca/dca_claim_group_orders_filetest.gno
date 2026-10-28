@@ -325,5 +325,5 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 5. Settled orders have nothing left to claim
 // [SCENARIO] 6. maxSettleBatch caps a page; finished orders are completed and leave the index
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
-// [INFO] rounds out: 5679 6173 paid: 11847 left in escrow: 5
+// [INFO] rounds out: 5671 6164 paid: 11830 left in escrow: 5
 // [SCENARIO] done

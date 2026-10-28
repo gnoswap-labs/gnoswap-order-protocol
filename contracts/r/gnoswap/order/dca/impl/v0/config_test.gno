@@ -7,12 +7,10 @@ import (
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
-	bptree "gno.land/p/nt/bptree/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/access/v1"
-	"gno.land/r/onbloc/foo"
 )
 
 var (
@@ -25,10 +23,6 @@ var (
 
 // Crossing helpers: like the proxy, they make the realm set by
 // testing.SetRealm visible to the implementation as rlm.Previous().
-
-func setCreationFeeRate(cur realm, d *dcaOrderImpl, creationFeeRate int64) {
-	d.SetCreationFeeRate(0, cur, creationFeeRate)
-}
 
 func setExecutionFeeRate(cur realm, d *dcaOrderImpl, executionFeeRate int64) {
 	d.SetExecutionFeeRate(0, cur, executionFeeRate)
@@ -54,10 +48,6 @@ func removeAllowedInterval(cur realm, d *dcaOrderImpl, interval int64) {
 	d.RemoveAllowedInterval(0, cur, interval)
 }
 
-func withdrawCreationFee(cur realm, d *dcaOrderImpl, tokenPath string, recipient address, amount int64) {
-	d.WithdrawCreationFee(0, cur, tokenPath, recipient, amount)
-}
-
 func TestDefaultConfig(cur realm, t *testing.T) {
 	tests := []struct {
 		name     string
@@ -65,13 +55,12 @@ func TestDefaultConfig(cur realm, t *testing.T) {
 		expected any
 	}{
 		{name: "min amount per execution", actual: func(cur realm) any { return getTestConfig(cur).MinAmountPerExecution() }, expected: int64(1)},
-		{name: "max execution count", actual: func(cur realm) any { return getTestConfig(cur).MaxExecutionCount() }, expected: int64(10_000)},
+		{name: "max execution count", actual: func(cur realm) any { return getTestConfig(cur).MaxExecutionCount() }, expected: int64(1_000)},
 		{name: "max claim batch size", actual: func(cur realm) any { return getTestConfig(cur).MaxClaimBatchSize() }, expected: int64(50)},
-		{name: "protocol fee rate", actual: func(cur realm) any { return getTestConfig(cur).ProtocolFeeRate() }, expected: defaultProtocolFeeRate},
+		{name: "protocol fee rate is the router default", actual: func(cur realm) any { return getTestConfig(cur).ProtocolFeeRate() }, expected: int64(15)},
 		{name: "allowed interval count", actual: func(cur realm) any { return len(getTestConfig(cur).AllowedIntervals()) }, expected: 5},
 		{name: "last allowed interval", actual: func(cur realm) any { return getTestConfig(cur).AllowedIntervals()[4] }, expected: intervalMonth},
-		{name: "creation fee rate", actual: func(cur realm) any { return getTestConfig(cur).CreationFeeRate() }, expected: int64(0)},
-		{name: "execution fee rate", actual: func(cur realm) any { return getTestConfig(cur).ExecutionFeeRate() }, expected: int64(0)},
+		{name: "execution fee rate is the router default", actual: func(cur realm) any { return getTestConfig(cur).ExecutionFeeRate() }, expected: int64(15)},
 		{name: "min execution gap rate", actual: func(cur realm) any { return getTestConfig(cur).MinExecutionGapRate() }, expected: int64(5_000)},
 	}
 
@@ -88,14 +77,12 @@ func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 	config := d.GetConfig()
 	config.SetMaxClaimBatchSize(1)
 	config.SetProtocolFeeRate(1)
-	config.SetCreationFeeRate(1)
 	config.SetExecutionFeeRate(1)
 	config.SetMinExecutionGapRate(1)
 
 	stored := d.store.GetConfig()
 	uassert.Equal(t, defaultMaxClaimBatchSize, stored.MaxClaimBatchSize())
 	uassert.Equal(t, defaultProtocolFeeRate, stored.ProtocolFeeRate())
-	uassert.Equal(t, defaultCreationFeeRate, stored.CreationFeeRate())
 	uassert.Equal(t, defaultExecutionFeeRate, stored.ExecutionFeeRate())
 	uassert.Equal(t, defaultMinExecutionGapRate, stored.MinExecutionGapRate())
 }
@@ -104,38 +91,6 @@ func getTestConfig(cur realm) *pdca.Config {
 	config := newTestDCAOrder(cur).GetConfig()
 
 	return config
-}
-
-func TestSetCreationFeeRate(cur realm, t *testing.T) {
-	tests := []struct {
-		name            string
-		caller          address
-		creationFeeRate int64
-		expectedError   string
-	}{
-		{name: "admin sets the fee", caller: testAdminAddr, creationFeeRate: 30},
-		{name: "admin sets the max fee", caller: testAdminAddr, creationFeeRate: maxCreationFeeRate},
-		{name: "non-admin", caller: testMalloryAddr, creationFeeRate: 30, expectedError: "unauthorized"},
-		{name: "above the max", caller: testAdminAddr, creationFeeRate: maxCreationFeeRate + 1, expectedError: errInvalidConfig},
-		{name: "negative", caller: testAdminAddr, creationFeeRate: -1, expectedError: errInvalidConfig},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			testing.SetRealm(testing.NewUserRealm(tt.caller))
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setCreationFeeRate(cross(cur), d, tt.creationFeeRate)
-				})
-				return
-			}
-
-			setCreationFeeRate(cross(cur), d, tt.creationFeeRate)
-			uassert.Equal(t, tt.creationFeeRate, d.store.GetConfig().CreationFeeRate())
-		})
-	}
 }
 
 func TestSetExecutionFeeRate(cur realm, t *testing.T) {
@@ -147,6 +102,10 @@ func TestSetExecutionFeeRate(cur realm, t *testing.T) {
 	}{
 		{name: "admin sets the fee", caller: testAdminAddr, executionFeeRate: 10},
 		{name: "admin sets the max fee", caller: testAdminAddr, executionFeeRate: maxExecutionFeeRate},
+		{name: "router default fee", caller: testAdminAddr, executionFeeRate: 15},
+		{name: "router maximum fee", caller: testAdminAddr, executionFeeRate: 1_000},
+		{name: "above the router maximum", caller: testAdminAddr, executionFeeRate: 1_001, expectedError: errInvalidConfig},
+		{name: "zero fee", caller: testAdminAddr, executionFeeRate: 0},
 		{name: "non-admin", caller: testMalloryAddr, executionFeeRate: 10, expectedError: "unauthorized"},
 		{name: "above the max", caller: testAdminAddr, executionFeeRate: maxExecutionFeeRate + 1, expectedError: errInvalidConfig},
 		{name: "negative", caller: testAdminAddr, executionFeeRate: -1, expectedError: errInvalidConfig},
@@ -184,6 +143,8 @@ func TestSetOrderLimits(cur realm, t *testing.T) {
 		{name: "zero min amount", caller: testAdminAddr, minAmountPerExecution: 0, maxExecutionCount: 100, expectedError: errInvalidConfig},
 		{name: "zero max execution count", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: 0, expectedError: errInvalidConfig},
 		{name: "above the limit", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: maxExecutionCountLimit + 1, expectedError: errInvalidConfig},
+		{name: "10,000 rounds is the limit", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: 10_000},
+		{name: "10,001 rounds is rejected", caller: testAdminAddr, minAmountPerExecution: 1, maxExecutionCount: 10_001, expectedError: errInvalidConfig},
 	}
 
 	for _, tt := range tests {
@@ -366,51 +327,18 @@ func containsInterval(intervals []int64, interval int64) bool {
 	return false
 }
 
-func TestWithdrawCreationFeeValidation(cur realm, t *testing.T) {
-	treasury := testutils.TestAddress("treasury")
-
-	tests := []struct {
-		name          string
-		caller        address
-		recipient     address
-		amount        int64
-		expectedError string
-	}{
-		{name: "non-admin", caller: testMalloryAddr, recipient: treasury, amount: 1, expectedError: "unauthorized"},
-		{name: "invalid recipient", caller: testAdminAddr, recipient: address(""), amount: 1, expectedError: errInvalidAddress},
-		{name: "zero amount", caller: testAdminAddr, recipient: treasury, amount: 0, expectedError: errInvalidAmount},
-		{name: "negative amount", caller: testAdminAddr, recipient: treasury, amount: -1, expectedError: errInvalidAmount},
-		{name: "more than pending", caller: testAdminAddr, recipient: treasury, amount: 1, expectedError: errInsufficientCreationFee},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			// Pending protocol fees of the same token are not creation fees.
-			d.store.GetPendingProtocolFees().Set(testFooPath, int64(100))
-			testing.SetRealm(testing.NewUserRealm(tt.caller))
-
-			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				withdrawCreationFee(cross(cur), d, testFooPath, tt.recipient, tt.amount)
-			})
-		})
-	}
-}
-
 func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 	tests := []struct {
 		name string
 		call func(d *dcaOrderImpl, rlm realm)
 	}{
 		{name: "protocol fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) }},
-		{name: "creation fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, 30) }},
 		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "order limits", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 10, 100) }},
 		{name: "min execution gap rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, 2_500) }},
 		{name: "claim batch size", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, 10) }},
 		{name: "add interval", call: func(d *dcaOrderImpl, rlm realm) { d.AddAllowedInterval(0, rlm, 120) }},
 		{name: "remove interval", call: func(d *dcaOrderImpl, rlm realm) { d.RemoveAllowedInterval(0, rlm, 60) }},
-		{name: "withdraw creation fee", call: func(d *dcaOrderImpl, rlm realm) { d.WithdrawCreationFee(0, rlm, testFooPath, testAdminAddr, 1) }},
 	}
 
 	for _, tt := range tests {
@@ -518,7 +446,6 @@ type adminSetter struct {
 func adminSetters() []adminSetter {
 	return []adminSetter{
 		{name: "protocol fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) }, get: (*pdca.Config).ProtocolFeeRate, want: 30},
-		{name: "creation fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, 40) }, get: (*pdca.Config).CreationFeeRate, want: 40},
 		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 5) }, get: (*pdca.Config).ExecutionFeeRate, want: 5},
 		{name: "min amount per execution", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 7, 70) }, get: (*pdca.Config).MinAmountPerExecution, want: 7},
 		{name: "max execution count", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 7, 70) }, get: (*pdca.Config).MaxExecutionCount, want: 70},
@@ -592,8 +519,6 @@ func TestAdminSettersRejectInvalidValues(cur realm, t *testing.T) {
 		get           func(c *pdca.Config) int64
 		expectedError string
 	}{
-		{name: "creation fee above the max", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, maxCreationFeeRate+1) }, get: (*pdca.Config).CreationFeeRate, expectedError: errInvalidConfig},
-		{name: "creation fee at the smallest int64", call: func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, math.MinInt64) }, get: (*pdca.Config).CreationFeeRate, expectedError: errInvalidConfig},
 		{name: "execution fee above the max", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, maxExecutionFeeRate+1) }, get: (*pdca.Config).ExecutionFeeRate, expectedError: errInvalidConfig},
 		{name: "execution fee at the largest int64", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, math.MaxInt64) }, get: (*pdca.Config).ExecutionFeeRate, expectedError: errInvalidConfig},
 		{name: "negative min amount", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, -1, 100) }, get: (*pdca.Config).MinAmountPerExecution, expectedError: errInvalidConfig},
@@ -766,15 +691,6 @@ func TestRemovedIntervalKeepsItsGroupRunning(cur realm, t *testing.T) {
 	uassert.Equal(t, int64(0), mustGroup(d, testGroupID).OrderAmount())
 }
 
-// accrueCreationFee creates an order of owner that prepays a creation fee
-// of feeAmount FOO at the max creation fee rate, and returns its ID.
-func accrueCreationFee(cur realm, d *dcaOrderImpl, owner address, amountPerExecution int64) uint64 {
-	d.store.GetConfig().SetCreationFeeRate(maxCreationFeeRate)
-	fund(cur, owner, amountPerExecution*2)
-
-	return createFundedOrderNoFund(cur, d, owner, amountPerExecution, 1)
-}
-
 // createFundedOrderNoFund creates a FOO->BAR minute order of owner,
 // who must already hold and approve the deposit.
 func createFundedOrderNoFund(cur realm, d *dcaOrderImpl, owner address, amountPerExecution int64, executionCount int64) uint64 {
@@ -785,111 +701,4 @@ func createFundedOrderNoFund(cur realm, d *dcaOrderImpl, owner address, amountPe
 	})
 
 	return orderID
-}
-
-func TestWithdrawCreationFee(cur realm, t *testing.T) {
-	ensureStack(cur)
-
-	treasury := testutils.TestAddress("treasury")
-
-	tests := []struct {
-		name              string
-		caller            address
-		amount            int64 // of the 100 FOO prepaid
-		expectedRemaining int64
-	}{
-		{name: "partial withdrawal by admin", caller: testAdminAddr, amount: 40, expectedRemaining: 60},
-		{name: "exact pending by admin", caller: testAdminAddr, amount: 100, expectedRemaining: 0},
-		{name: "one unit by governance", caller: testGovernanceAddr, amount: 1, expectedRemaining: 99},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			orderID := accrueCreationFee(cur, d, testAliceAddr, 1000) // 10% of 1000
-			uassert.Equal(t, int64(100), d.GetPendingCreationFeeAmount(testFooPath))
-
-			// Other ledgers of the same and another token are not creation fees.
-			d.store.GetPendingProtocolFees().Set(testFooPath, int64(7))
-			d.store.GetPendingCreationFees().Set(testBarPath, int64(5))
-
-			escrowBefore := foo.BalanceOf(testImplAddr)
-			treasuryBefore := foo.BalanceOf(treasury)
-
-			callAs(cur, tt.caller, func(_ int, rlm realm) {
-				d.WithdrawCreationFee(0, rlm, testFooPath, treasury, tt.amount)
-			})
-
-			uassert.Equal(t, tt.expectedRemaining, d.GetPendingCreationFeeAmount(testFooPath))
-			uassert.Equal(t, tt.expectedRemaining > 0, d.store.GetPendingCreationFees().Has(testFooPath))
-			uassert.Equal(t, tt.amount, foo.BalanceOf(treasury)-treasuryBefore)
-			uassert.Equal(t, tt.amount, escrowBefore-foo.BalanceOf(testImplAddr))
-			uassert.Equal(t, int64(7), d.GetPendingProtocolFeeAmount(testFooPath))
-			uassert.Equal(t, int64(5), d.GetPendingCreationFeeAmount(testBarPath))
-
-			// The order's escrow is untouched: cancelling refunds its full input.
-			refunded := int64(0)
-
-			callAs(cur, testAliceAddr, func(_ int, rlm realm) { refunded, _ = d.CancelOrder(0, rlm, orderID) })
-			uassert.Equal(t, int64(1000), refunded)
-		})
-	}
-}
-
-func TestWithdrawCreationFeeRejects(cur realm, t *testing.T) {
-	ensureStack(cur)
-
-	treasury := testutils.TestAddress("treasury")
-
-	tests := []struct {
-		name          string
-		tokenPath     string
-		recipient     address
-		amount        int64
-		expectedError string
-	}{
-		{name: "the realm itself as recipient", tokenPath: testFooPath, recipient: testImplAddr, amount: 1, expectedError: errInvalidAddress},
-		{name: "malformed recipient", tokenPath: testFooPath, recipient: address("g1invalid"), amount: 1, expectedError: errInvalidAddress},
-		{name: "one more than pending", tokenPath: testFooPath, recipient: treasury, amount: 101, expectedError: errInsufficientCreationFee},
-		{name: "largest amount", tokenPath: testFooPath, recipient: treasury, amount: math.MaxInt64, expectedError: errInsufficientCreationFee},
-		{name: "smallest amount", tokenPath: testFooPath, recipient: treasury, amount: math.MinInt64, expectedError: errInvalidAmount},
-		{name: "token without creation fees", tokenPath: testBarPath, recipient: treasury, amount: 1, expectedError: errInsufficientCreationFee},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			accrueCreationFee(cur, d, testAliceAddr, 1000)
-
-			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				callAs(cur, testAdminAddr, func(_ int, rlm realm) {
-					d.WithdrawCreationFee(0, rlm, tt.tokenPath, tt.recipient, tt.amount)
-				})
-			})
-			uassert.Equal(t, int64(100), d.GetPendingCreationFeeAmount(testFooPath))
-		})
-	}
-}
-
-func TestGetPendingCreationFeeAmountOfLedger(t *testing.T) {
-	ledger := bptree.NewBPTreeN(dcaBPTreeFanOut)
-	ledger.Set(testFooPath, int64(42))
-	ledger.Set(testBarPath, int64(math.MaxInt64))
-
-	tests := []struct {
-		name      string
-		tokenPath string
-		expected  int64
-	}{
-		{name: "token with fees", tokenPath: testFooPath, expected: 42},
-		{name: "largest pending", tokenPath: testBarPath, expected: math.MaxInt64},
-		{name: "token without fees", tokenPath: "gno.land/r/onbloc/baz.BAZ", expected: 0},
-		{name: "empty token path", tokenPath: "", expected: 0},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			uassert.Equal(t, tt.expected, getPendingCreationFeeAmount(ledger, tt.tokenPath))
-		})
-	}
 }
