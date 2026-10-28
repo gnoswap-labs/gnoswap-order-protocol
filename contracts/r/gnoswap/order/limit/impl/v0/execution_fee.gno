@@ -27,8 +27,8 @@ func (l *limitOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate 
 	emitExecutionFeeRateChanged(prev.Address(), prev.PkgPath(), previousExecutionFeeRate, executionFeeRate)
 }
 
-// collectExecutionFee follows DCA's policy: keep execution fees pending while collection
-// is halted or rejected, and retry on the next fill with the same output token.
+// collectExecutionFee keeps execution fees pending while collection is halted
+// or rejected, and retries on the next fill with the same output token.
 // It also runs for zero execution-fee fills so they can forward earlier pending fees.
 // It returns the amount forwarded and the amount left pending.
 func (l *limitOrderImpl) collectExecutionFee(_ int, rlm realm, tokenPath string, executionFeeAmount int64) (int64, int64) {
