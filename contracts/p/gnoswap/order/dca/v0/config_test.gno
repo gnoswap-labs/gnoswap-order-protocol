@@ -48,7 +48,6 @@ func TestNewConfig(t *testing.T) {
 		{name: "minute has a single slot", actual: func(c *Config) any { return c.SlotStep(testMinute) }, expected: testMinute},
 		{name: "day has a single slot", actual: func(c *Config) any { return c.SlotStep(testDay) }, expected: testDay},
 		{name: "month has a single slot", actual: func(c *Config) any { return c.SlotStep(30 * testDay) }, expected: 30 * testDay},
-		{name: "execution fee rate starts at zero", actual: func(c *Config) any { return c.ExecutionFeeRate() }, expected: int64(0)},
 		{name: "execution gap starts disabled", actual: func(c *Config) any { return c.MinExecutionGapRate() }, expected: int64(0)},
 	}
 
@@ -106,27 +105,21 @@ func TestConfigSetters(t *testing.T) {
 			expected: 30,
 		},
 		{
-			name:     "execution fee rate",
-			set:      func(c *Config) { c.SetExecutionFeeRate(10) },
-			get:      func(c *Config) int64 { return c.ExecutionFeeRate() },
-			expected: 10,
-		},
-		{
 			name:     "min execution gap rate",
 			set:      func(c *Config) { c.SetMinExecutionGapRate(2_500) },
 			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
 			expected: 2_500,
 		},
 		{
-			name:     "execution fee rate at the int64 limit",
-			set:      func(c *Config) { c.SetExecutionFeeRate(math.MaxInt64) },
-			get:      func(c *Config) int64 { return c.ExecutionFeeRate() },
+			name:     "min execution gap rate at the int64 limit",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(math.MaxInt64) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
 			expected: math.MaxInt64,
 		},
 		{
-			name:     "execution fee rate set back to zero",
-			set:      func(c *Config) { c.SetExecutionFeeRate(10); c.SetExecutionFeeRate(0) },
-			get:      func(c *Config) int64 { return c.ExecutionFeeRate() },
+			name:     "min execution gap rate set back to zero",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(10); c.SetMinExecutionGapRate(0) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
 			expected: 0,
 		},
 		{
@@ -136,9 +129,9 @@ func TestConfigSetters(t *testing.T) {
 			expected: BasisPointDenominator,
 		},
 		{
-			name:     "negative execution fee rate is stored as is",
-			set:      func(c *Config) { c.SetExecutionFeeRate(-1) },
-			get:      func(c *Config) int64 { return c.ExecutionFeeRate() },
+			name:     "negative min execution gap rate is stored as is",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(-1) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
 			expected: -1,
 		},
 		{
@@ -199,27 +192,23 @@ func TestConfigClone(t *testing.T) {
 	config := newTestConfig(testIntervals())
 	config.SetMaxClaimBatchSize(30)
 	config.SetProtocolFeeRate(30)
-	config.SetExecutionFeeRate(32)
 	config.SetMinExecutionGapRate(35)
 
 	clone := config.Clone()
 	uassert.Equal(t, testHour, clone.SlotStep(testDay))
 	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
 	uassert.Equal(t, int64(30), clone.ProtocolFeeRate())
-	uassert.Equal(t, int64(32), clone.ExecutionFeeRate())
 	uassert.Equal(t, int64(35), clone.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), clone)
 
 	clone.SetMaxClaimBatchSize(1)
 	clone.SetProtocolFeeRate(1)
-	clone.SetExecutionFeeRate(1)
 	clone.SetMinExecutionGapRate(1)
 	clone.AddAllowedInterval(120)
 
 	uassert.Equal(t, testHour, config.SlotStep(testDay))
 	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
 	uassert.Equal(t, int64(30), config.ProtocolFeeRate())
-	uassert.Equal(t, int64(32), config.ExecutionFeeRate())
 	uassert.Equal(t, int64(35), config.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), config)
 }
@@ -227,7 +216,6 @@ func TestConfigClone(t *testing.T) {
 func TestNewConfigDisablesFeesAndGap(t *testing.T) {
 	config := newTestConfig(testIntervals())
 
-	uassert.Equal(t, int64(0), config.ExecutionFeeRate())
 	uassert.Equal(t, int64(0), config.ProtocolFeeRate())
 	uassert.Equal(t, int64(0), config.MinExecutionGapRate())
 }

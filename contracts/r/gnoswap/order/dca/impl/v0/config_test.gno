@@ -24,10 +24,6 @@ var (
 // Crossing helpers: like the proxy, they make the realm set by
 // testing.SetRealm visible to the implementation as rlm.Previous().
 
-func setExecutionFeeRate(cur realm, d *dcaOrderImpl, executionFeeRate int64) {
-	d.SetExecutionFeeRate(0, cur, executionFeeRate)
-}
-
 func setOrderLimits(cur realm, d *dcaOrderImpl, minAmountPerExecution int64, maxExecutionCount int64) {
 	d.SetOrderLimits(0, cur, minAmountPerExecution, maxExecutionCount)
 }
@@ -60,7 +56,6 @@ func TestDefaultConfig(cur realm, t *testing.T) {
 		{name: "protocol fee rate is the router default", actual: func(cur realm) any { return getTestConfig(cur).ProtocolFeeRate() }, expected: int64(15)},
 		{name: "allowed interval count", actual: func(cur realm) any { return len(getTestConfig(cur).AllowedIntervals()) }, expected: 5},
 		{name: "last allowed interval", actual: func(cur realm) any { return getTestConfig(cur).AllowedIntervals()[4] }, expected: intervalMonth},
-		{name: "execution fee rate is the router default", actual: func(cur realm) any { return getTestConfig(cur).ExecutionFeeRate() }, expected: int64(15)},
 		{name: "min execution gap rate", actual: func(cur realm) any { return getTestConfig(cur).MinExecutionGapRate() }, expected: int64(5_000)},
 	}
 
@@ -77,13 +72,11 @@ func TestGetConfigReturnsCopy(cur realm, t *testing.T) {
 	config := d.GetConfig()
 	config.SetMaxClaimBatchSize(1)
 	config.SetProtocolFeeRate(1)
-	config.SetExecutionFeeRate(1)
 	config.SetMinExecutionGapRate(1)
 
 	stored := d.store.GetConfig()
 	uassert.Equal(t, defaultMaxClaimBatchSize, stored.MaxClaimBatchSize())
 	uassert.Equal(t, defaultProtocolFeeRate, stored.ProtocolFeeRate())
-	uassert.Equal(t, defaultExecutionFeeRate, stored.ExecutionFeeRate())
 	uassert.Equal(t, defaultMinExecutionGapRate, stored.MinExecutionGapRate())
 }
 
@@ -91,42 +84,6 @@ func getTestConfig(cur realm) *pdca.Config {
 	config := newTestDCAOrder(cur).GetConfig()
 
 	return config
-}
-
-func TestSetExecutionFeeRate(cur realm, t *testing.T) {
-	tests := []struct {
-		name             string
-		caller           address
-		executionFeeRate int64
-		expectedError    string
-	}{
-		{name: "admin sets the fee", caller: testAdminAddr, executionFeeRate: 10},
-		{name: "admin sets the max fee", caller: testAdminAddr, executionFeeRate: maxExecutionFeeRate},
-		{name: "router default fee", caller: testAdminAddr, executionFeeRate: 15},
-		{name: "router maximum fee", caller: testAdminAddr, executionFeeRate: 1_000},
-		{name: "above the router maximum", caller: testAdminAddr, executionFeeRate: 1_001, expectedError: errInvalidConfig},
-		{name: "zero fee", caller: testAdminAddr, executionFeeRate: 0},
-		{name: "non-admin", caller: testMalloryAddr, executionFeeRate: 10, expectedError: "unauthorized"},
-		{name: "above the max", caller: testAdminAddr, executionFeeRate: maxExecutionFeeRate + 1, expectedError: errInvalidConfig},
-		{name: "negative", caller: testAdminAddr, executionFeeRate: -1, expectedError: errInvalidConfig},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			testing.SetRealm(testing.NewUserRealm(tt.caller))
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					setExecutionFeeRate(cross(cur), d, tt.executionFeeRate)
-				})
-				return
-			}
-
-			setExecutionFeeRate(cross(cur), d, tt.executionFeeRate)
-			uassert.Equal(t, tt.executionFeeRate, d.store.GetConfig().ExecutionFeeRate())
-		})
-	}
 }
 
 func TestSetOrderLimits(cur realm, t *testing.T) {
@@ -333,7 +290,6 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 		call func(d *dcaOrderImpl, rlm realm)
 	}{
 		{name: "protocol fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) }},
-		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "order limits", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 10, 100) }},
 		{name: "min execution gap rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, 2_500) }},
 		{name: "claim batch size", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, 10) }},
@@ -446,7 +402,6 @@ type adminSetter struct {
 func adminSetters() []adminSetter {
 	return []adminSetter{
 		{name: "protocol fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) }, get: (*pdca.Config).ProtocolFeeRate, want: 30},
-		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 5) }, get: (*pdca.Config).ExecutionFeeRate, want: 5},
 		{name: "min amount per execution", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 7, 70) }, get: (*pdca.Config).MinAmountPerExecution, want: 7},
 		{name: "max execution count", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 7, 70) }, get: (*pdca.Config).MaxExecutionCount, want: 70},
 		{name: "min execution gap rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, 1_234) }, get: (*pdca.Config).MinExecutionGapRate, want: 1_234},
@@ -519,8 +474,6 @@ func TestAdminSettersRejectInvalidValues(cur realm, t *testing.T) {
 		get           func(c *pdca.Config) int64
 		expectedError string
 	}{
-		{name: "execution fee above the max", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, maxExecutionFeeRate+1) }, get: (*pdca.Config).ExecutionFeeRate, expectedError: errInvalidConfig},
-		{name: "execution fee at the largest int64", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, math.MaxInt64) }, get: (*pdca.Config).ExecutionFeeRate, expectedError: errInvalidConfig},
 		{name: "negative min amount", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, -1, 100) }, get: (*pdca.Config).MinAmountPerExecution, expectedError: errInvalidConfig},
 		{name: "negative max execution count", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 1, -1) }, get: (*pdca.Config).MaxExecutionCount, expectedError: errInvalidConfig},
 		{name: "valid min amount kept when the count is invalid", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 5, 0) }, get: (*pdca.Config).MinAmountPerExecution, expectedError: errInvalidConfig},

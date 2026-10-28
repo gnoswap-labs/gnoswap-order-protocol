@@ -89,15 +89,6 @@ func proxyCalls() []proxyCall {
 			expectedCall: "SetSlotStep(86400,1800)",
 		},
 		{
-			name:     "SetExecutionFeeRate",
-			crossing: true,
-			call: func(cur realm) string {
-				SetExecutionFeeRate(cross(cur), 5)
-				return ""
-			},
-			expectedCall: "SetExecutionFeeRate(5)",
-		},
-		{
 			name:     "SetOrderLimits",
 			crossing: true,
 			call: func(cur realm) string {

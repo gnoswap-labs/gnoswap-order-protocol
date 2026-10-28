@@ -106,10 +106,6 @@ func (m *mockDCAOrder) SetSlotStep(_ int, rlm realm, interval int64, slotStep in
 	m.record("SetSlotStep(%d,%d)", interval, slotStep)
 }
 
-func (m *mockDCAOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {
-	m.record("SetExecutionFeeRate(%d)", executionFeeRate)
-}
-
 func (m *mockDCAOrder) AddAllowedInterval(_ int, rlm realm, interval int64) {
 	m.record("AddAllowedInterval(%d)", interval)
 }

@@ -464,16 +464,12 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectIneligible, strings.Contains(quote, `"eligible":false`), quote)
 
 			expectedAmountOut := quoteInt(quote, "expectedAmountOut")
-			expectedExecutionFee := quoteInt(quote, "expectedExecutionFeeAmount")
 			expectedProtocolFee := quoteInt(quote, "expectedProtocolFeeAmount")
 
-			// Both fees are taken from the same expected swap output; the
-			// execution fee is at its router-default rate here.
+			// The protocol fee, the only fee, is taken from the expected swap output.
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*defaultExecutionFeeRate/pdca.BasisPointDenominator, expectedExecutionFee)
 			uassert.Equal(t, expectedAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, expectedProtocolFee)
-			uassert.Equal(t, expectedAmountOut-expectedExecutionFee-expectedProtocolFee, quoteInt(quote, "expectedOrderAmountOut"))
-			uassert.Equal(t, utils.FormatInt(defaultExecutionFeeRate), quoteField(quote, "executionFeeRate"))
+			uassert.Equal(t, expectedAmountOut-expectedProtocolFee, quoteInt(quote, "expectedOrderAmountOut"))
 			uassert.Equal(t, utils.FormatInt(tt.protocolFeeRate), quoteField(quote, "protocolFeeRate"))
 		})
 	}
@@ -538,11 +534,11 @@ func TestIsGroupExecutable(t *testing.T) {
 	}
 }
 
-func TestGetExecutionQuoteOfIdleGroupWithExecutionFee(cur realm, t *testing.T) {
+func TestGetExecutionQuoteOfIdleGroupWithMaxFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	d := newTestDCAOrder(cur)
-	d.store.GetConfig().SetExecutionFeeRate(maxExecutionFeeRate)
+	d.store.GetConfig().SetProtocolFeeRate(1_000)
 	groupID := seedGroup(d, testFooPath, testBarPath, 0, 0)
 
 	quote := d.GetExecutionQuote(groupID)
@@ -553,8 +549,7 @@ func TestGetExecutionQuoteOfIdleGroupWithExecutionFee(cur realm, t *testing.T) {
 		expected string
 	}{
 		{name: "no input", key: "amountIn", expected: "0"},
-		{name: "the rate is still reported", key: "executionFeeRate", expected: "1000"},
-		{name: "no execution fee", key: "expectedExecutionFeeAmount", expected: "0"},
+		{name: "the rate is still reported", key: "protocolFeeRate", expected: "1000"},
 		{name: "no protocol fee", key: "expectedProtocolFeeAmount", expected: "0"},
 		{name: "nothing for the orders", key: "expectedOrderAmountOut", expected: "0"},
 		{name: "no pool selected", key: "selectedPool", expected: ""},

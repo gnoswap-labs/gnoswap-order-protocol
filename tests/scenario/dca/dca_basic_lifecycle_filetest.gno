@@ -103,7 +103,7 @@ func main(cur realm) {
 	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be out1 minus at most 1 dust")
 
-	// The keeper holds only its execution fee; the claim pays it nothing.
+	// The claim pays the keeper nothing.
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	claimed1 := dca.Claim(cross(cur), orderID)
 	eq(claimable1, claimed1)
@@ -305,14 +305,13 @@ func setupPoolAndLiquidity(cur realm) {
 
 // Output:
 // [SCENARIO] 1. Alice creates a 3-round DCA order selling 1000 FOO per minute
-// [INFO] group: {"id":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60","tokenIn":"gno.land/r/onbloc/foo.FOO","tokenOut":"gno.land/r/onbloc/bar.BAR","interval":"60","round":"0","rate":"1000","accX128":"0","nextExecutionAt":"1234568195","lastExecutedAt":"0","lastPoolPath":"","activeOrders":"1","totalAmountIn":"0","totalAmountOut":"0","executable":true}
-// [SCENARIO] 2. Keeper executes round 1 immediately (new group)
+// [SCENARIO] 2. Keeper executes round 1 at the group's first slot
 // [SCENARIO] 3. Executing again before the interval reverts
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
 // [SCENARIO] 6. A group without active order amount cannot execute
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: 1 994 338580955086333771146057734394609370398
+// [INFO] order: 1 995 338921237453254709609521109002041138610
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one
 // [SCENARIO] done

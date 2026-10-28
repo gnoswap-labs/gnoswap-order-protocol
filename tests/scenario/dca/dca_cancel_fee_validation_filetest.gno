@@ -89,18 +89,18 @@ func main(cur realm) {
 	eq(0, len(dca.GetGroupIDs(0, 10)))
 
 	println("[SCENARIO] 2. Admin-only configuration")
-	aborts(cur, "unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), 30) })
+	aborts(cur, "unauthorized", func() { dca.SetMinExecutionGapRate(cross(cur), 2_500) })
 	aborts(cur, "unauthorized", func() { dca.SetOrderLimits(cross(cur), 1, 100) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetExecutionFeeRate(cross(cur), 1001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), 10_001) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) })
 	dca.SetOrderLimits(cross(cur), 100, 20)
 	config := mustConfig(dca.GetConfig())
-	eq(int64(15), config.ExecutionFeeRate()) // the router's default swap fee
+	eq(int64(5_000), config.MinExecutionGapRate()) // unchanged by the rejected calls
 	eq(int64(100), config.MinAmountPerExecution())
 	eq(int64(20), config.MaxExecutionCount())
-	println("[INFO] config: executionFeeRate", config.ExecutionFeeRate(),
+	println("[INFO] config: minExecutionGapRate", config.MinExecutionGapRate(),
 		"minAmountPerExecution", config.MinAmountPerExecution(),
 		"maxExecutionCount", config.MaxExecutionCount())
 
@@ -303,7 +303,7 @@ func setupPoolAndLiquidity(cur realm) {
 // Output:
 // [SCENARIO] 1. Input validation
 // [SCENARIO] 2. Admin-only configuration
-// [INFO] config: executionFeeRate 15 minAmountPerExecution 100 maxExecutionCount 20
+// [INFO] config: minExecutionGapRate 5000 minAmountPerExecution 100 maxExecutionCount 20
 // [SCENARIO] 3. Orders escrow exactly their input
 // [SCENARIO] 4. Two rounds execute, then Alice cancels
 // [SCENARIO] 5. Bob's remaining rounds sell only his input

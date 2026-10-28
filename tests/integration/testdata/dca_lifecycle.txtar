@@ -1,7 +1,7 @@
 # DCA order end-to-end lifecycle on an in-process gno.land node:
 # pool setup, order creation, execution quote, permissionless execution and claim,
 # keeper claims through ClaimGroupOrders, owner-only cancel with refund,
-# and the execution fee guard.
+# and the admin-only execution gap guard.
 #
 # test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin and
 # the foo/bar token owner. user1 owns the DCA order; test1 also acts as keeper.
@@ -156,16 +156,15 @@ stdout 'GNOSWAP-ORDER-DCA-006'
 
 ## The group has no order amount left and drops out of the schedule
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
-stdout '\("" string\)'
+! stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
 
-## Only admin sets the execution fee, taken from the swap output,
-## and only within the router's swap fee bound
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 30 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+## Only admin sets the execution gap, and only within one interval
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMinExecutionGapRate -args 2500 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 stdout '"type":"DCAConfigUpdated"'
 
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMinExecutionGapRate -args 2500 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 1001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMinExecutionGapRate -args 10001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-DCA-012'
