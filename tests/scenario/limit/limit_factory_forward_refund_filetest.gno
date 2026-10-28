@@ -67,6 +67,7 @@ func main(cur realm) {
 
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
+	lo.SetProtocolFeeRate(cross(cur), 50)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputTokenKey, outputTokenKey, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 
@@ -124,12 +125,12 @@ func main(cur realm) {
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRouteArr, "100")
 	h.Eq(int64(400), actualInput)
 
-	fee := h.FeeFor(routerOutput, 50)
+	fee := h.FeeFor(routerOutput, lo.GetOrder(forwardOrderID).ProtocolFeeRate())
 	h.Eq(aliceOutputBeforeFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
 	h.Eq(devopsOutputBeforeFill, outputToken.BalanceOf(devopsAddr))
 	h.Eq(keeperOutputBeforeFill, outputToken.BalanceOf(keeperAddr))
-	h.Ok(outputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee, "protocol_fee must receive the Limit execution fee")
-	h.Ok(feeAccruedByProtocolFee(outputTokenKey)-protocolFeeAccountingBeforeFill >= fee, "protocol_fee must account for the Limit execution fee")
+	h.Ok(outputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee, "protocol_fee must receive the Limit protocol fee")
+	h.Ok(feeAccruedByProtocolFee(outputTokenKey)-protocolFeeAccountingBeforeFill >= fee, "protocol_fee must account for the Limit protocol fee")
 	h.Eq(int64(0), outputToken.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(outputTokenKey))
 
@@ -147,9 +148,9 @@ func main(cur realm) {
 	h.Eq(int64(400), order.FilledInput())
 	h.Eq(int64(600), order.RemainingInput())
 	h.Eq(routerOutput, order.GrossOutput())
-	h.Eq(fee, order.ExecutionFee())
+	h.Eq(fee, order.ProtocolFee())
 	forwardSnapshot := *order
-	println("[INFO] forward fill: input", actualInput, "gross output", routerOutput, "execution fee", fee, "owner net", outputToken.BalanceOf(aliceAddr)-aliceOutputBeforeFill, "remaining", order.RemainingInput())
+	println("[INFO] forward fill: input", actualInput, "gross output", routerOutput, "protocol fee", fee, "owner net", outputToken.BalanceOf(aliceAddr)-aliceOutputBeforeFill, "remaining", order.RemainingInput())
 	testing.SetRealm(aliceRealm)
 
 	refundIn := lo.CancelOrder(cross(cur), forwardOrderID)
@@ -193,5 +194,5 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 // Output:
 // [SCENARIO] Factory-token forward partial fill and cancellation refund
 // [INFO] factory-token forward order: 1 input debit 1000 input escrow 1000
-// [INFO] forward fill: input 400 gross output 398 execution fee 1 owner net 397 remaining 600
+// [INFO] forward fill: input 400 gross output 398 protocol fee 1 owner net 397 remaining 600
 // [INFO] forward cancellation refund: 600 live indexes: 0 0 input escrow delta: 0

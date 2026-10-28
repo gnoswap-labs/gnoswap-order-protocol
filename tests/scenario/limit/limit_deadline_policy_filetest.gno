@@ -40,13 +40,23 @@ func main(cur realm) {
 
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetOrderDeadlines(cross(cur), 600, 3600)
+	lo.SetOrderDeadlines(cross(cur), 60, 7776000)
 	foo.Transfer(cross(cur), aliceAddr, 5000)
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	baseTime := time.Now().Unix()
+	tooShortInitialExpiry := baseTime + 59
+	tooLongInitialExpiry := baseTime + 7776001
+
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-008]", func() {
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooShortInitialExpiry)
+	})
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-009]", func() {
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooLongInitialExpiry)
+	})
+
 	oldExpiry := baseTime + 1200
 	oldOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, oldExpiry)
 
@@ -54,8 +64,8 @@ func main(cur realm) {
 
 	oldOrder := lo.GetOrder(oldOrderID)
 	h.Eq(uint64(1), oldOrderID)
-	h.Eq(int64(600), lo.GetConfig().MinOrderDuration())
-	h.Eq(int64(3600), lo.GetConfig().MaxOrderDuration())
+	h.Eq(int64(60), lo.GetConfig().MinOrderDuration())
+	h.Eq(int64(7776000), lo.GetConfig().MaxOrderDuration())
 	h.Eq(oldExpiry, oldOrder.ExpiresAt())
 	h.Eq(plimit.OrderStatusOpen, oldOrder.Status(oldExpiry-1))
 	h.Eq(plimit.OrderStatusExpired, oldOrder.Status(oldExpiry))
@@ -152,7 +162,7 @@ func main(cur realm) {
 
 // Output:
 // [SCENARIO] Deadline-policy updates constrain new orders without rewriting existing expiry
-// [INFO] initial policy: min 600 max 3600 existing order 1 status OPEN
+// [INFO] initial policy: min 60 max 7776000 existing order 1 status OPEN
 // [INFO] updated policy: min 1800 max 7200 existing/new order IDs 1 2 live global/owner indexes 2 2 owner input debited 2000 input escrow 2000
 // [EXPECTED] at the old order's deadline: old EXPIRED new OPEN global/owner indexes 2 2 owner input delta 0 escrow 2000
 // [RESULT] at the new order's deadline: old/new EXPIRED EXPIRED global/owner indexes 2 2 owner input delta 0 principal escrow 2000

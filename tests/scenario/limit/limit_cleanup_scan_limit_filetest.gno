@@ -40,7 +40,7 @@ func main(cur realm) {
 	cleaner := testutils.TestAddress("prefix-cleaner")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
-	lo.SetMaxCleanupBatch(cross(cur), 16)
+	lo.SetMaxCleanupBatchSize(cross(cur), 16)
 
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, initialFunds)
@@ -68,7 +68,7 @@ func main(cur realm) {
 	h.Eq(principal, lo.CancelOrder(cross(cur), deletedID))
 	testing.SkipHeights(121)
 	println("[SCENARIO] Bounded cleanup advances through a large live prefix to an expired suffix without skipping owners or deleted IDs")
-	println("[INFO] submitted", prefixSize+expiredSize, "pre-cancelled ID", deletedID, "live prefix", prefixSize-1, "expired suffix", expiredSize, "configured scan batch", lo.GetConfig().MaxCleanupBatch())
+	println("[INFO] submitted", prefixSize+expiredSize, "pre-cancelled ID", deletedID, "live prefix", prefixSize-1, "expired suffix", expiredSize, "configured scan batch", lo.GetConfig().MaxCleanupBatchSize())
 
 	cursor := uint64(0)
 	refunded := 0

@@ -60,6 +60,7 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 
@@ -155,11 +156,11 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled, beforeRefunded := order.RemainingInput(), order.FilledInput(), order.RefundedInput()
-    beforeGross, beforeFee, feeBps := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeBps()
+    beforeGross, beforeFee, protocolFeeRate := order.GrossOutput(), order.ProtocolFee(), order.ProtocolFeeRate()
     before := balances(owner)
     actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, routeArr, quoteArr)
     after := balances(owner)
-    cumulativeFee := (beforeGross+output)*feeBps/10000
+    cumulativeFee := (beforeGross+output)*protocolFeeRate/10000
     incrementalFee := cumulativeFee-beforeFee
     collectedFee := before.pendingProtocolFee+incrementalFee
     if actualInput != amountIn || before.proxyFoo-after.proxyFoo != actualInput {
@@ -188,7 +189,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     } else if remaining == nil || remaining.FilledInput() != beforeFilled+actualInput ||
         remaining.RefundedInput() != beforeRefunded ||
         remaining.RemainingInput() != beforeRemaining-actualInput ||
-        remaining.GrossOutput() != beforeGross+output || remaining.ExecutionFee() != cumulativeFee {
+        remaining.GrossOutput() != beforeGross+output || remaining.ProtocolFee() != cumulativeFee {
         panic("partial fill must preserve exact cumulative settlement")
     }
     return actualInput, output

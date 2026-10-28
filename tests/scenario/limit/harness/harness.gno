@@ -44,8 +44,8 @@ func Aborts(_ int, rlm realm, code string, fn func()) {
 	}
 }
 
-func FeeFor(cumulativeOutput, executionFeeBps int64) int64 {
-	return cumulativeOutput * executionFeeBps / 10000
+func FeeFor(cumulativeOutput, protocolFeeRate int64) int64 {
+	return cumulativeOutput * protocolFeeRate / 10000
 }
 
 func CreatePool(_ int, rlm realm, fee uint32) {

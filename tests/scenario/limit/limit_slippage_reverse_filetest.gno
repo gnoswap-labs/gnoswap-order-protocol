@@ -32,7 +32,6 @@ import (
 const (
 	slippageReverseFeeTier uint32 = 500
 	slippageReverseApprove int64  = 9223372036854775806
-	slippageReverseFeeBps  int64  = 50
 )
 
 var (
@@ -64,7 +63,7 @@ func main(cur realm) {
 	)
 	testing.SetRealm(slippageReverseAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, slippageReverseKeeperAddr)
-	println("[SCENARIO] Reverse slippage minimum accounts for the Limit execution fee")
+	println("[SCENARIO] Reverse slippage minimum accounts for the Limit protocol fee")
 
 	testing.SetRealm(slippageReverseOwnerRealm)
 	foo.Approve(cross(cur), lo.Address(), slippageReverseApprove)
@@ -97,20 +96,20 @@ func main(cur realm) {
 	reverseInput, reverseRouterOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, 1000, reverseRouteArr, "100")
 	h.Eq(int64(1000), reverseInput)
 
-	reverseFee := h.FeeFor(reverseRouterOutput, slippageReverseFeeBps)
+	reverseFee := h.FeeFor(reverseRouterOutput, reverseOrderSnapshot.ProtocolFeeRate())
 	reverseOwnerNet := reverseRouterOutput - reverseFee
 	h.Ok(reverseOwnerNet >= 891, "reverse-direction owner output must meet the 891 slippage-adjusted minimum")
 	h.Eq(ownerFooBefore+reverseOwnerNet, foo.BalanceOf(slippageReverseOwnerAddr))
 	h.Eq(ownerBarBefore-1000, bar.BalanceOf(slippageReverseOwnerAddr))
 	h.Eq(devopsFooBefore, foo.BalanceOf(slippageReverseDevopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(slippageReverseKeeperAddr))
-	h.Ok(foo.BalanceOf(slippageReverseFeeAddr)-protocolFeeFooBefore >= reverseFee, "protocol_fee must receive the reverse Limit execution fee")
-	h.Ok(slippageReverseFeeAccrued(slippageReverseFooPath)-protocolFeeAccountingFooBefore >= reverseFee, "protocol_fee must account for the reverse Limit execution fee")
+	h.Ok(foo.BalanceOf(slippageReverseFeeAddr)-protocolFeeFooBefore >= reverseFee, "protocol_fee must receive the reverse Limit protocol fee")
+	h.Ok(slippageReverseFeeAccrued(slippageReverseFooPath)-protocolFeeAccountingFooBefore >= reverseFee, "protocol_fee must account for the reverse Limit protocol fee")
 	h.Eq(int64(0), foo.Allowance(lo.Address(), slippageReverseFeeAddr))
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(slippageReverseFooPath))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(50), reverseOrderSnapshot.ExecutionFeeBps())
+	h.Eq(int64(15), reverseOrderSnapshot.ProtocolFeeRate())
 	h.Eq(int64(1000), reverseOrderSnapshot.RemainingInput())
 	h.Eq(int64(0), reverseOrderSnapshot.FilledInput())
 	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
@@ -125,5 +124,5 @@ func slippageReverseFeeAccrued(tokenPath string) int64 {
 }
 
 // Output:
-// [SCENARIO] Reverse slippage minimum accounts for the Limit execution fee
-// [EXPECTED] reverse owner-net output 993 minimum 891 fee 4 router output 997
+// [SCENARIO] Reverse slippage minimum accounts for the Limit protocol fee
+// [EXPECTED] reverse owner-net output 996 minimum 891 fee 1 router output 997

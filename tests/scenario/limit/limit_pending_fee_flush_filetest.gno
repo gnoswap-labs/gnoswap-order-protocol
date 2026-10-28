@@ -57,6 +57,7 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	router.SetSwapFee(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
+	lo.SetProtocolFeeRate(cross(cur), 50)
 	println("[SCENARIO] Pending protocol fees survive order deletion and flush exactly once on a later fill")
 
 	testing.SetRealm(aliceRealm)
@@ -71,8 +72,9 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
+	feeRate := lo.GetOrder(firstOrderID).ProtocolFeeRate()
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), firstOrderID, 400, routeArr, "100")
-	firstFee := h.FeeFor(firstOutput, 50)
+	firstFee := h.FeeFor(firstOutput, feeRate)
 
 	h.Eq(int64(400), firstInput)
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
@@ -96,13 +98,13 @@ func main(cur realm) {
 	println("[EXPECTED] deleted order left pending fee:", lo.GetPendingProtocolFeeAmount(barPath), "owner refund:", refundIn, "input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore)
 
 	testing.SetRealm(adminRealm)
-	lo.SetExecutionFeeBps(cross(cur), 0)
+	lo.SetProtocolFeeRate(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	testing.SetRealm(aliceRealm)
 
 	secondOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(2), secondOrderID)
-	h.Eq(int64(0), lo.GetOrder(secondOrderID).ExecutionFeeBps())
+	h.Eq(int64(0), lo.GetOrder(secondOrderID).ProtocolFeeRate())
 	h.Eq(firstFee, lo.GetPendingProtocolFeeAmount(barPath))
 	testing.SetRealm(keeperRealm)
 

@@ -113,14 +113,14 @@ func main(cur realm) {
 	actualInput1, routerOutput1 := lo.ExecuteOrder(cross(cur), orderID, 10000, shallowRouteArr, "100")
 	h.Eq(int64(10000), actualInput1)
 	h.Eq(shallowOutput, routerOutput1)
-	fee1 := h.FeeFor(routerOutput1, 50)
+	fee1 := h.FeeFor(routerOutput1, lo.GetOrder(orderID).ProtocolFeeRate())
 
 	h.Eq(aliceBarBeforeFill1, bar.BalanceOf(aliceAddr))
 	h.Eq(aliceFooBeforeFill1+routerOutput1-fee1, foo.BalanceOf(aliceAddr))
 	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
-	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= fee1, "protocol_fee must receive the Limit execution fee")
-	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= fee1, "protocol_fee must account for the Limit execution fee")
+	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= fee1, "protocol_fee must receive the Limit protocol fee")
+	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= fee1, "protocol_fee must account for the Limit protocol fee")
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
 	h.Eq(barEscrowBefore+10000, bar.BalanceOf(lo.Address()))
@@ -144,7 +144,7 @@ func main(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.FilledInput())
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
-	h.Eq(fee1, orderSnapshot.ExecutionFee())
+	h.Eq(fee1, orderSnapshot.ProtocolFee())
 
 	aliceBarBeforeFill2 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill2 := foo.BalanceOf(aliceAddr)
@@ -155,13 +155,13 @@ func main(cur realm) {
 	h.Eq(int64(10000), actualInput2)
 
 	totalOutput := routerOutput1 + routerOutput2
-	totalFee := h.FeeFor(totalOutput, 50)
+	totalFee := h.FeeFor(totalOutput, orderSnapshot.ProtocolFeeRate())
 	fee2 := totalFee - fee1
 
 	h.Eq(aliceBarBeforeFill2, bar.BalanceOf(aliceAddr))
 	h.Eq(aliceFooBeforeFill2+routerOutput2-fee2, foo.BalanceOf(aliceAddr))
-	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee, "protocol_fee must receive the cumulative Limit execution fee")
-	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee, "protocol_fee must account for the cumulative Limit execution fee")
+	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee, "protocol_fee must receive the cumulative Limit protocol fee")
+	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee, "protocol_fee must account for the cumulative Limit protocol fee")
 	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
@@ -178,7 +178,7 @@ func main(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.FilledInput())
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
-	h.Eq(fee1, orderSnapshot.ExecutionFee())
+	h.Eq(fee1, orderSnapshot.ProtocolFee())
 	println("[INFO] second fill selected the newly added pool: gross", routerOutput2, "cumulative gross", totalOutput, "cumulative fee", totalFee, "owner net delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
@@ -251,6 +251,6 @@ func intToString(value int64) string {
 // Output:
 // [SCENARIO] Keeper route selection changes as pools are added between partial fills
 // [INFO] initial available route quotes: shallow 9549 deep 9951
-// [INFO] first partial fill: input 10000 gross 9549 fee 47 owner net delta 9502 remaining 10000
+// [INFO] first partial fill: input 10000 gross 9549 fee 14 owner net delta 9535 remaining 10000
 // [EXPECTED] newly added pool quote exceeds both prior choices: 9980 9951 8759
-// [INFO] second fill selected the newly added pool: gross 9980 cumulative gross 19529 cumulative fee 97 owner net delta 19432 live indexes 0 0
+// [INFO] second fill selected the newly added pool: gross 9980 cumulative gross 19529 cumulative fee 29 owner net delta 19500 live indexes 0 0

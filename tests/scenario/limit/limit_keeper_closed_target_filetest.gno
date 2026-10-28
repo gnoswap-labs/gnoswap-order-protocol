@@ -56,6 +56,8 @@ func main(cur realm) {
 
 	ownerOutputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
+	protocolFeeRate := lo.GetOrder(id).ProtocolFeeRate()
+	h.Eq(int64(15), protocolFeeRate)
 
 	println("[SCENARIO] A closed Limit target overrides the public selector until reopened")
 
@@ -69,7 +71,7 @@ func main(cur realm) {
 	h.Eq(int64(200), in2)
 
 	gross := out1 + out2
-	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*protocolFeeRate/10000, bar.BalanceOf(alice))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
@@ -78,7 +80,7 @@ func main(cur realm) {
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 100, routePath, "100") })
 	h.Eq(int64(400), lo.GetOrder(id).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(id).RemainingInput())
-	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*protocolFeeRate/10000, bar.BalanceOf(alice))
 	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
 	println("[EXPECTED] closed target rejected public execution: filled", lo.GetOrder(id).FilledInput(), "remaining", lo.GetOrder(id).RemainingInput(), "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore)
 
@@ -90,16 +92,16 @@ func main(cur realm) {
 	h.Eq(int64(100), in3)
 
 	gross += out3
-	h.Eq(ownerOutputBefore+gross-gross*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*protocolFeeRate/10000, bar.BalanceOf(alice))
 
 	orderSnapshot := *lo.GetOrder(id)
 	h.Eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
 	h.Eq(int64(500), orderSnapshot.FilledInput())
-	h.Eq(int64(50), orderSnapshot.ExecutionFeeBps())
+	h.Eq(protocolFeeRate, orderSnapshot.ProtocolFeeRate())
 	println("[RESULT] public execution after reopening: input", in3, "router output", out3, "status", orderSnapshot.Status(time.Now().Unix()), "filled", orderSnapshot.FilledInput(), "remaining", orderSnapshot.RemainingInput())
 }
 
 // Output:
 // [SCENARIO] A closed Limit target overrides the public selector until reopened
-// [EXPECTED] closed target rejected public execution: filled 400 remaining 600 owner net delta 395
+// [EXPECTED] closed target rejected public execution: filled 400 remaining 600 owner net delta 396
 // [RESULT] public execution after reopening: input 100 router output 98 status PARTIALLY_FILLED filled 500 remaining 500

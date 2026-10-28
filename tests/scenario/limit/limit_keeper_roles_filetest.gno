@@ -52,6 +52,7 @@ func main(cur realm) {
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
+	protocolFeeRate := lo.GetOrder(id).ProtocolFeeRate()
 
 	println("[SCENARIO] Limit keeper membership grants and revokes execution access without moving escrow")
 
@@ -75,7 +76,7 @@ func main(cur realm) {
 
 	in, out := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	h.Eq(int64(200), in)
-	h.Eq(ownerOutputBefore+out-out*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+out-out*protocolFeeRate/10000, bar.BalanceOf(alice))
 	println("[INFO] granted Limit keeper fill: input", in, "router output", out, "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore, "filled", lo.GetOrder(id).FilledInput())
 
 	testing.SetRealm(testing.NewUserRealm(admin))
@@ -85,7 +86,7 @@ func main(cur realm) {
 	h.Eq(int64(200), lo.GetOrder(id).FilledInput())
 	h.Eq(int64(800), lo.GetOrder(id).RemainingInput())
 	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
-	h.Eq(ownerOutputBefore+out-out*50/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+out-out*protocolFeeRate/10000, bar.BalanceOf(alice))
 	println("[RESULT] revoked keeper was rejected; filled input remains", lo.GetOrder(id).FilledInput(), "remaining", lo.GetOrder(id).RemainingInput(), "input escrow", foo.BalanceOf(lo.Address()))
 }
 

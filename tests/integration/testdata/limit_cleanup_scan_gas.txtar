@@ -47,7 +47,7 @@ loadpkg gno.land/r/demo/limit_cleanup_scale $WORK/scale
 adduser user1
 gnoland start
 
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatch -args "16" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatchSize -args "16" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/fund_scale.gno
 
 # Measure cleanup with 16 live orders; the 16-record scan must not refund or mutate them.

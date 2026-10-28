@@ -38,6 +38,21 @@ func main(cur realm) {
 	println("[SCENARIO] Order creation escrows principal and returns isolated order/config snapshots")
 
 	testing.SetRealm(adminRealm)
+	h.Eq(int64(15), lo.GetConfig().ProtocolFeeRate())
+	h.Eq(int64(300), lo.GetConfig().MinOrderDuration())
+	h.Eq(int64(2592000), lo.GetConfig().MaxOrderDuration())
+	lo.SetProtocolFeeRate(cross(cur), 0)
+	h.Eq(int64(0), lo.GetConfig().ProtocolFeeRate())
+	lo.SetProtocolFeeRate(cross(cur), 1000)
+	h.Eq(int64(1000), lo.GetConfig().ProtocolFeeRate())
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-023]", func() {
+		lo.SetProtocolFeeRate(cross(cur), 1001)
+	})
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-023]", func() {
+		lo.SetProtocolFeeRate(cross(cur), -1)
+	})
+	h.Eq(int64(1000), lo.GetConfig().ProtocolFeeRate())
+	lo.SetProtocolFeeRate(cross(cur), 15)
 	foo.Transfer(cross(cur), aliceAddr, 5000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -53,7 +68,7 @@ func main(cur realm) {
 	h.Eq(int64(0), createdOrder.SlippageBps())
 	h.Eq(fooPath, createdOrder.TokenIn())
 	h.Eq(barPath, createdOrder.TokenOut())
-	h.Eq(int64(50), createdOrder.ExecutionFeeBps())
+	h.Eq(int64(15), createdOrder.ProtocolFeeRate())
 	h.Eq(plimit.OrderStatusOpen, createdOrder.Status(time.Now().Unix()))
 	h.Eq(true, createdOrder.IsActive(time.Now().Unix()))
 	detachedOrder := *createdOrder
@@ -65,14 +80,14 @@ func main(cur realm) {
 
 	configSnapshot := *lo.GetConfig()
 	returnedConfig := lo.GetConfig()
-	returnedConfig.SetExecutionFeeBps(returnedConfig.ExecutionFeeBps() + 1)
+	h.Ok(returnedConfig.SetProtocolFeeRate(returnedConfig.ProtocolFeeRate()+1) == nil, "returned config copy accepts a valid protocol fee rate")
 	h.Eq(configSnapshot, *lo.GetConfig())
 
 	testing.SetRealm(bobRealm)
 	h.Aborts(0, cur, "", func() {
-		lo.SetExecutionFeeBps(cross(cur), 25)
+		lo.SetProtocolFeeRate(cross(cur), 25)
 	})
-	h.Eq(int64(50), lo.GetConfig().ExecutionFeeBps())
+	h.Eq(int64(15), lo.GetConfig().ProtocolFeeRate())
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-017]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})

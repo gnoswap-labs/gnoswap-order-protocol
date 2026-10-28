@@ -57,6 +57,7 @@ stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderCreated"'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_router_rollback -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -100,7 +101,7 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -a
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"amountIn","value":"400"'
-stdout '"key":"executionFee","value":"1"'
+stdout '"key":"protocolFee","value":"1"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
 stdout '\(400 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
@@ -146,7 +147,7 @@ type orderState struct {
     owner address
     tokenIn, tokenOut string
     making, taking, slippage, expires int64
-    filled, remaining, gross, fee, feeBps int64
+    filled, remaining, gross, protocolFee, protocolFeeRate int64
 }
 
 var saved orderState
@@ -178,7 +179,7 @@ func Capture(cur realm, id uint64) {
         making: order.MakingAmount(), taking: order.TakingAmount(),
         slippage: order.SlippageBps(), expires: order.ExpiresAt(),
         filled: order.FilledInput(), remaining: order.RemainingInput(),
-        gross: order.GrossOutput(), fee: order.ExecutionFee(), feeBps: order.ExecutionFeeBps(),
+        gross: order.GrossOutput(), protocolFee: order.ProtocolFee(), protocolFeeRate: order.ProtocolFeeRate(),
     }
     savedLedger = balances(order.Owner())
 }
@@ -191,7 +192,7 @@ func Unchanged() bool {
         making: order.MakingAmount(), taking: order.TakingAmount(),
         slippage: order.SlippageBps(), expires: order.ExpiresAt(),
         filled: order.FilledInput(), remaining: order.RemainingInput(),
-        gross: order.GrossOutput(), fee: order.ExecutionFee(), feeBps: order.ExecutionFeeBps(),
+        gross: order.GrossOutput(), protocolFee: order.ProtocolFee(), protocolFeeRate: order.ProtocolFeeRate(),
     }
     return current == saved && balances(saved.owner) == savedLedger &&
         lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwner &&

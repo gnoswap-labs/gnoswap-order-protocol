@@ -58,6 +58,7 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAAddr)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperBAddr)
+	lo.SetProtocolFeeRate(cross(cur), 50)
 	println("[SCENARIO] Limit settlement ordering rejects stale keeper quantity and prevents duplicate refunds or payouts")
 
 	testing.SetRealm(ownerRealm)
@@ -78,19 +79,19 @@ func main(cur realm) {
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")
 	h.Eq(int64(400), firstInput)
 
-	firstFee := h.FeeFor(firstOutput, 50)
+	firstFee := h.FeeFor(firstOutput, lo.GetOrder(orderID).ProtocolFeeRate())
 	firstOrder := lo.GetOrder(orderID)
 	h.Eq(int64(400), firstOrder.FilledInput())
 	h.Eq(int64(600), firstOrder.RemainingInput())
 	h.Eq(firstOutput, firstOrder.GrossOutput())
-	h.Eq(firstFee, firstOrder.ExecutionFee())
+	h.Eq(firstFee, firstOrder.ProtocolFee())
 	h.Eq(plimit.OrderStatusPartiallyFilled, firstOrder.Status(time.Now().Unix()))
 	h.Eq(ownerBarStart+firstOutput-firstFee, bar.BalanceOf(ownerAddr))
 	h.PrincipalEscrow(ownerFooStart, foo.BalanceOf(ownerAddr), inputEscrowStart, foo.BalanceOf(lo.Address()), 1000, 600)
 	h.Eq(outputEscrowStart, bar.BalanceOf(lo.Address()))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarStart+firstFee {
-		panic("ProtocolFee must receive the first Limit execution fee")
+		panic("ProtocolFee must receive the first Limit protocol fee")
 	}
 
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
@@ -126,7 +127,7 @@ func main(cur realm) {
 	h.Eq(int64(400), staleOrder.FilledInput())
 	h.Eq(int64(600), staleOrder.RemainingInput())
 	h.Eq(firstOutput, staleOrder.GrossOutput())
-	h.Eq(firstFee, staleOrder.ExecutionFee())
+	h.Eq(firstFee, staleOrder.ProtocolFee())
 	h.Eq(int64(0), staleOrder.RefundedInput())
 	h.Eq(plimit.OrderStatusPartiallyFilled, staleOrder.Status(time.Now().Unix()))
 	h.Eq(ownerFooBeforeStale, foo.BalanceOf(ownerAddr))
@@ -145,25 +146,26 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, orderID)))
 	h.Eq(1, lo.GetOrdersByOwner().Size())
-	println("[EXPECTED] keeperB stale 1000 rejected: filled", staleOrder.FilledInput(), "remaining", staleOrder.RemainingInput(), "gross", staleOrder.GrossOutput(), "fee", staleOrder.ExecutionFee(), "input/output escrow", foo.BalanceOf(lo.Address())-inputEscrowStart, bar.BalanceOf(lo.Address())-outputEscrowStart, "fee pending", lo.GetPendingProtocolFeeAmount(barPath), "indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	println("[EXPECTED] keeperB stale 1000 rejected: filled", staleOrder.FilledInput(), "remaining", staleOrder.RemainingInput(), "gross", staleOrder.GrossOutput(), "protocol fee", staleOrder.ProtocolFee(), "input/output escrow", foo.BalanceOf(lo.Address())-inputEscrowStart, bar.BalanceOf(lo.Address())-outputEscrowStart, "fee pending", lo.GetPendingProtocolFeeAmount(barPath), "indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 200, routeArr, "100")
 	h.Eq(int64(200), secondInput)
 
 	cumulativeGross := firstOutput + secondOutput
-	cumulativeFee := h.FeeFor(cumulativeGross, 50)
-	secondFee := cumulativeFee - firstFee
 	secondOrder := lo.GetOrder(orderID)
+	cumulativeFee := h.FeeFor(cumulativeGross, secondOrder.ProtocolFeeRate())
+	secondFee := cumulativeFee - firstFee
+
 	h.Eq(int64(600), secondOrder.FilledInput())
 	h.Eq(int64(400), secondOrder.RemainingInput())
 	h.Eq(cumulativeGross, secondOrder.GrossOutput())
-	h.Eq(cumulativeFee, secondOrder.ExecutionFee())
+	h.Eq(cumulativeFee, secondOrder.ProtocolFee())
 	h.Eq(ownerBarStart+cumulativeGross-cumulativeFee, bar.BalanceOf(ownerAddr))
 	h.PrincipalEscrow(ownerFooStart, foo.BalanceOf(ownerAddr), inputEscrowStart, foo.BalanceOf(lo.Address()), 1000, 400)
 	h.Eq(outputEscrowStart, bar.BalanceOf(lo.Address()))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarStart+cumulativeFee {
-		panic("ProtocolFee must receive both authorized Limit execution fees")
+		panic("ProtocolFee must receive both authorized Limit protocol fees")
 	}
 
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
@@ -195,7 +197,7 @@ func main(cur realm) {
 	h.Eq(int64(600), settlementSnapshot.FilledInput())
 	h.Eq(int64(400), settlementSnapshot.RemainingInput())
 	h.Eq(cumulativeGross, settlementSnapshot.GrossOutput())
-	h.Eq(cumulativeFee, settlementSnapshot.ExecutionFee())
+	h.Eq(cumulativeFee, settlementSnapshot.ProtocolFee())
 
 	protocolFeeAfterCancel := bar.BalanceOf(protocolFeeAddr)
 	println("[INFO] owner canceled remainder: refund", cancelRefund, "filled", settlementSnapshot.FilledInput(), "gross/fee", cumulativeGross, cumulativeFee, "indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow delta", foo.BalanceOf(lo.Address())-inputEscrowStart)
@@ -338,7 +340,7 @@ func main(cur realm) {
 // Output:
 // [SCENARIO] Limit settlement ordering rejects stale keeper quantity and prevents duplicate refunds or payouts
 // [INFO] keeperA first fill: input 400 gross 398 fee 1 owner net 397 remaining 600 indexes 1 1
-// [EXPECTED] keeperB stale 1000 rejected: filled 400 remaining 600 gross 398 fee 1 input/output escrow 600 0 fee pending 0 indexes 1 1
+// [EXPECTED] keeperB stale 1000 rejected: filled 400 remaining 600 gross 398 protocol fee 1 input/output escrow 600 0 fee pending 0 indexes 1 1
 // [INFO] keeperB valid retry: input 200 gross 198 incremental fee 1 cumulative gross/fee 596 2 owner net 594 remaining 400
 // [INFO] owner canceled remainder: refund 400 filled 600 gross/fee 596 2 indexes 0 0 input escrow delta 0
 // [EXPECTED] stale execution after cancellation: order absent, owner net 594 protocol fee delta 2 indexes 0 0

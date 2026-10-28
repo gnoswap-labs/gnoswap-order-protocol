@@ -31,13 +31,13 @@ import (
 )
 
 const (
-	donationFee500     uint32 = 500
-	donationFeeBps     int64  = 50
-	donationMaxApprove int64  = 9223372036854775806
-	donationFooAmount  int64  = 777
-	donationBarAmount  int64  = 888
-	donationFooPath           = "gno.land/r/onbloc/foo.FOO"
-	donationBarPath           = "gno.land/r/onbloc/bar.BAR"
+	donationFee500          uint32 = 500
+	donationProtocolFeeRate int64  = 50
+	donationMaxApprove      int64  = 9223372036854775806
+	donationFooAmount       int64  = 777
+	donationBarAmount       int64  = 888
+	donationFooPath                = "gno.land/r/onbloc/foo.FOO"
+	donationBarPath                = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -65,7 +65,7 @@ func main(cur realm) {
 	testing.SetRealm(donationAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, donationKeeperAddr)
 	router.SetSwapFee(cross(cur), 0)
-	lo.SetExecutionFeeBps(cross(cur), donationFeeBps)
+	lo.SetProtocolFeeRate(cross(cur), donationProtocolFeeRate)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationFooPath))
@@ -104,8 +104,8 @@ func main(cur realm) {
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), firstOrderID, 400, forwardRoute, "100")
 	h.Eq(int64(400), firstInput)
 
-	firstFee := h.FeeFor(firstOutput, donationFeeBps)
-	h.Ok(firstFee > 0, "partial fill must charge a positive Limit fee from actual output")
+	firstFee := h.FeeFor(firstOutput, donationProtocolFeeRate)
+	h.Ok(firstFee > 0, "partial fill must charge a positive Limit protocol fee from actual output")
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(donationAliceAddr))
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(donationAliceAddr))
 	h.Eq(fooEscrowBefore+donationFooAmount+600, foo.BalanceOf(lo.Address()))
@@ -158,8 +158,8 @@ func main(cur realm) {
 	fullInput, fullOutput := lo.ExecuteOrder(cross(cur), fullOrderID, 1000, reverseRoute, "100")
 	h.Eq(int64(1000), fullInput)
 
-	fullFee := h.FeeFor(fullOutput, donationFeeBps)
-	h.Ok(fullFee > 0, "full fill must charge a positive Limit fee from actual output")
+	fullFee := h.FeeFor(fullOutput, donationProtocolFeeRate)
+	h.Ok(fullFee > 0, "full fill must charge a positive Limit protocol fee from actual output")
 	h.Eq(aliceFooBeforeFull+fullOutput-fullFee, foo.BalanceOf(donationAliceAddr))
 	h.Eq(aliceBarBeforeFull-1000, bar.BalanceOf(donationAliceAddr))
 	h.Eq(fooEscrowBefore+donationFooAmount, foo.BalanceOf(lo.Address()))

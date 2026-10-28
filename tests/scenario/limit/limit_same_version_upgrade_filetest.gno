@@ -52,7 +52,7 @@ func main(cur realm) {
 	h.Mint(0, cur, fee500, "1000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetExecutionFeeBps(cross(cur), 30)
+	lo.SetProtocolFeeRate(cross(cur), 30)
 	println("[SCENARIO] Same-version implementation upgrade preserves partially filled order state")
 
 	testing.SetRealm(aliceRealm)
@@ -69,14 +69,15 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
+	feeRate := lo.GetOrder(orderID).ProtocolFeeRate()
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")
-	firstFee := h.FeeFor(firstOutput, 30)
+	firstFee := h.FeeFor(firstOutput, feeRate)
 
 	h.Eq(int64(400), firstInput)
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+firstFee {
-		panic("protocol_fee must receive the order's partial execution fee")
+		panic("protocol_fee must receive the order's partial protocol fee")
 	}
 
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
@@ -89,19 +90,19 @@ func main(cur realm) {
 	h.Eq(int64(400), oldPartial.FilledInput())
 	h.Eq(int64(600), oldPartial.RemainingInput())
 	h.Eq(firstOutput, oldPartial.GrossOutput())
-	h.Eq(firstFee, oldPartial.ExecutionFee())
+	h.Eq(firstFee, oldPartial.ProtocolFee())
 	println("[INFO] before upgrade: input", firstInput, "gross output", firstOutput, "fee", firstFee, "remaining", oldPartial.RemainingInput())
 
 	testing.SetRealm(adminRealm)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
-	h.Eq(int64(30), lo.GetConfig().ExecutionFeeBps())
+	h.Eq(int64(30), lo.GetConfig().ProtocolFeeRate())
 	upgradedOrder := lo.GetOrder(orderID)
 	h.Eq(plimit.OrderStatusPartiallyFilled, upgradedOrder.Status(time.Now().Unix()))
 	h.Eq(int64(400), upgradedOrder.FilledInput())
 	h.Eq(int64(600), upgradedOrder.RemainingInput())
-	h.Eq(int64(30), upgradedOrder.ExecutionFeeBps())
+	h.Eq(int64(30), upgradedOrder.ProtocolFeeRate())
 	h.Eq(firstOutput, upgradedOrder.GrossOutput())
-	h.Eq(firstFee, upgradedOrder.ExecutionFee())
+	h.Eq(firstFee, upgradedOrder.ProtocolFee())
 	partialSnapshot := *upgradedOrder
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
@@ -115,14 +116,14 @@ func main(cur realm) {
 
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 600, routeArr, "100")
 	totalGross := firstOutput + secondOutput
-	totalFee := h.FeeFor(totalGross, 30)
+	totalFee := h.FeeFor(totalGross, upgradedOrder.ProtocolFeeRate())
 
 	h.Eq(int64(600), secondInput)
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+totalGross-totalFee, bar.BalanceOf(aliceAddr))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+totalFee {
-		panic("protocol_fee must receive the cumulative execution fee")
+		panic("protocol_fee must receive the cumulative protocol fee")
 	}
 
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
@@ -133,7 +134,7 @@ func main(cur realm) {
 	h.Eq(int64(400), partialSnapshot.FilledInput())
 	h.Eq(int64(600), partialSnapshot.RemainingInput())
 	h.Eq(firstOutput, partialSnapshot.GrossOutput())
-	h.Eq(firstFee, partialSnapshot.ExecutionFee())
+	h.Eq(firstFee, partialSnapshot.ProtocolFee())
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))

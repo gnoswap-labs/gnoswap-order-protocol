@@ -59,7 +59,8 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
 
-# Create under the old 50-bps rate, then change policy for future orders only.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args "50" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+# Create under the explicit 50-bps rate, then change policy for future orders only.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"prevAddr","value":"'$user1_user_addr'"'
@@ -73,19 +74,18 @@ stdout '"key":"makingAmount","value":"1000"'
 stdout '"key":"takingAmount","value":"900"'
 stdout '"key":"slippageBps","value":"0"'
 stdout '"key":"expiresAt","value":"0"'
-stdout '"key":"executionFeeBps","value":"50"'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '"key":"protocolFeeRate","value":"50"'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stdout '"type":"LimitOrderConfigUpdated"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitProtocolFeeRateChanged"'
 stdout '"key":"prevAddr","value":"'$test1_user_addr'"'
 stdout '"key":"prevRealm","value":""'
-stdout '"key":"key","value":"executionFeeBps"'
-stdout '"key":"prevValue","value":"50"'
-stdout '"key":"newValue","value":"20"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().ExecutionFeeBps()"
+stdout '"key":"previousProtocolFeeRate","value":"50"'
+stdout '"key":"protocolFeeRate","value":"20"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().ProtocolFeeRate()"
 stdout '\(20 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFeeBps()"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ProtocolFeeRate()"
 stdout '\(50 int64\)'
 
 # The partial fill charges exactly the snapshotted cumulative fee and pays net output.
@@ -101,10 +101,10 @@ stdout '"key":"orderId","value":"1"'
 stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"quoteArr","value":"100"'
 stdout '"key":"amountIn","value":"400"'
-stdout '"key":"executionFee","value":"1"'
+stdout '"key":"protocolFee","value":"1"'
 stdout '"key":"filledInput","value":"400"'
 stdout '"key":"remainingInput","value":"600"'
-stdout '"key":"cumulativeExecutionFee","value":"1"'
+stdout '"key":"cumulativeProtocolFee","value":"1"'
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
@@ -122,7 +122,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Remaini
 stdout '\(600 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).GrossOutput()"
 stdout '\(398 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFee()"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ProtocolFee()"
 stdout '\(1 int64\)'
 
 # Owner cancellation refunds only the unfilled principal and removes both indexes.
@@ -140,7 +140,7 @@ stdout '"key":"refundedInput","value":"600"'
 stdout '"key":"filledInput","value":"400"'
 stdout '"key":"remainingInput","value":"0"'
 stdout '"key":"grossOutput","value":"398"'
-stdout '"key":"cumulativeExecutionFee","value":"1"'
+stdout '"key":"cumulativeProtocolFee","value":"1"'
 stdout '"key":"userOutput","value":"397"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
 stdout '\(true bool\)'
@@ -157,8 +157,8 @@ stdout '\(0 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(2 uint64\)'
 stdout '"key":"orderId","value":"2"'
-stdout '"key":"executionFeeBps","value":"20"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).ExecutionFeeBps()"
+stdout '"key":"protocolFeeRate","value":"20"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).ProtocolFeeRate()"
 stdout '\(20 int64\)'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_fee_snapshot -func ExecuteChecked -args 2 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '(?s)"type":"LimitOrderFilled".*"key":"prevAddr","value":"g1cmr354zsdc4g3vzek56avj989xhuv8x39aqzae".*"key":"prevRealm","value":"gno\.land/r/demo/limit_fee_snapshot"'
@@ -173,7 +173,7 @@ stdout '"key":"filledInput","value":"1000"'
 stdout '"key":"remainingInput","value":"0"'
 stdout '"key":"grossOutput","value":"[0-9]+"'
 stdout '"key":"orderId","value":"2"'
-stdout '"key":"executionFee","value":"1"'
+stdout '"key":"protocolFee","value":"1"'
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
@@ -191,8 +191,8 @@ stdout '"key":"orderId","value":"2"'
 stdout '"key":"userOutput","value":"[0-9]+"'
 stdout '"key":"filledInput","value":"1000"'
 stdout '"key":"refundedInput","value":"0"'
-stdout '"key":"cumulativeExecutionFee","value":"1"'
-stdout '(?s)"type":"LimitOrderCompleted".*"key":"grossOutput","value":"[0-9]+".*"key":"cumulativeExecutionFee","value":"1".*"key":"userOutput","value":"[0-9]+"'
+stdout '"key":"cumulativeProtocolFee","value":"1"'
+stdout '(?s)"type":"LimitOrderCompleted".*"key":"grossOutput","value":"[0-9]+".*"key":"cumulativeProtocolFee","value":"1".*"key":"userOutput","value":"[0-9]+"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
@@ -252,11 +252,11 @@ func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr strin
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled := order.RemainingInput(), order.FilledInput()
-    beforeGross, beforeFee, feeBps := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeBps()
+    beforeGross, beforeFee, protocolFeeRate := order.GrossOutput(), order.ProtocolFee(), order.ProtocolFeeRate()
     before := balances(owner)
     actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
     after := balances(owner)
-    cumulativeFee := (beforeGross+output)*feeBps/10000
+    cumulativeFee := (beforeGross+output)*protocolFeeRate/10000
     incrementalFee := cumulativeFee-beforeFee
     if actualInput != amount || before.escrowFoo-after.escrowFoo != actualInput {
         panic("execution must consume exactly the requested custody principal")
@@ -265,7 +265,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr strin
         panic("owner payout must equal actual output less the cumulative incremental fee")
     }
     if after.protocolBar-before.protocolBar != incrementalFee {
-        panic("each incremental Limit fee must be transferred to ProtocolFee exactly once")
+        panic("each incremental Limit protocol fee must be transferred to ProtocolFee exactly once")
     }
     if after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 {
@@ -279,7 +279,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr strin
         }
     } else if remaining == nil || remaining.FilledInput() != beforeFilled+actualInput ||
         remaining.RemainingInput() != beforeRemaining-actualInput ||
-        remaining.GrossOutput() != beforeGross+output || remaining.ExecutionFee() != cumulativeFee {
+        remaining.GrossOutput() != beforeGross+output || remaining.ProtocolFee() != cumulativeFee {
         panic("partial fill must preserve exact cumulative settlement")
     }
     return actualInput, output

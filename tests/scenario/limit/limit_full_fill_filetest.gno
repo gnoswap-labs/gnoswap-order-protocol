@@ -68,14 +68,15 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
+	feeRate := lo.GetOrder(orderID).ProtocolFeeRate()
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), orderID, 1000, routeArr, "100")
-	fee := h.FeeFor(grossOutput, 50)
+	fee := h.FeeFor(grossOutput, feeRate)
 
 	h.Eq(int64(1000), actualInput)
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
-		panic("protocol_fee must receive the full-fill execution fee")
+		panic("protocol_fee must receive the full-fill protocol fee")
 	}
 
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
@@ -112,5 +113,5 @@ func main(cur realm) {
 
 // Output:
 // [SCENARIO] Full fill settles the entire escrowed order and removes both indexes
-// [INFO] full fill: input 1000 gross output 997 fee 4 owner net 993 live indexes 0 0
+// [INFO] full fill: input 1000 gross output 997 fee 1 owner net 996 live indexes 0 0
 // [RESULT] next order ID after full settlement: 2 live indexes: 1 1 input escrow: 1000

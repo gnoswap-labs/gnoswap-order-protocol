@@ -57,15 +57,15 @@ stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeBps -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stdout '"type":"LimitOrderConfigUpdated"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().ExecutionFeeBps()"
-stdout '\(0 int64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitProtocolFeeRateChanged"'
+stdout '"key":"previousProtocolFeeRate","value":"15"'
+stdout '"key":"protocolFeeRate","value":"0"'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1000 -args 900 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1 uint64\)'
 stdout '"type":"LimitOrderCreated"'
-stdout '"key":"executionFeeBps","value":"0"'
+stdout '"key":"protocolFeeRate","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 
@@ -73,9 +73,9 @@ stdout '\(0 int64\)'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
-stdout '"key":"executionFee","value":"0"'
+stdout '"key":"protocolFee","value":"0"'
 stdout '"type":"LimitOrderCompleted"'
-stdout '"key":"cumulativeExecutionFee","value":"0"'
+stdout '"key":"cumulativeProtocolFee","value":"0"'
 ! stdout '"type":"LimitProtocolFeeCollected"'
 ! stdout '"type":"AddToProtocolFee"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_zero_fee.ExactPayout()"
@@ -118,8 +118,8 @@ func Address() address {
 func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
-    if order.ExecutionFeeBps() != 0 || lo.GetPendingProtocolFeeAmount(order.TokenOut()) != 0 {
-        panic("zero-fee scenario requires no current or pending fee")
+    if order.ProtocolFeeRate() != 0 || lo.GetPendingProtocolFeeAmount(order.TokenOut()) != 0 {
+        panic("zero-protocol-fee scenario requires no current or pending fee")
     }
     savedOwner = order.Owner()
     savedOwnerFoo, savedOwnerBar = foo.BalanceOf(savedOwner), bar.BalanceOf(savedOwner)

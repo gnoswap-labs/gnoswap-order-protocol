@@ -108,7 +108,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
-	h.Eq(int64(50), lo.GetConfig().ExecutionFeeBps())
+	h.Eq(int64(15), lo.GetConfig().ProtocolFeeRate())
 	testing.SetRealm(testing.NewUserRealm(alice))
 
 	withdrawHaltedID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
@@ -177,25 +177,25 @@ func main(cur realm) {
 
 	// Configuration and the implementation upgrade remain available while
 	// withdrawals are halted; each order keeps its creation-time fee snapshot.
-	h.Eq(int64(50), lo.GetConfig().ExecutionFeeBps())
+	h.Eq(int64(15), lo.GetConfig().ProtocolFeeRate())
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
-	lo.SetExecutionFeeBps(cross(cur), 20)
+	lo.SetProtocolFeeRate(cross(cur), 20)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
-	h.Eq(int64(20), lo.GetConfig().ExecutionFeeBps())
-	h.Eq(int64(50), lo.GetOrder(withdrawHaltedID).ExecutionFeeBps())
+	h.Eq(int64(20), lo.GetConfig().ProtocolFeeRate())
+	h.Eq(int64(15), lo.GetOrder(withdrawHaltedID).ProtocolFeeRate())
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	in, out := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 400, routePath, "100")
-	fee := h.FeeFor(out, 50)
+	fee := h.FeeFor(out, lo.GetOrder(withdrawHaltedID).ProtocolFeeRate())
 	h.Eq(int64(400), in)
 	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
 	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(withdrawHaltedID).RemainingInput())
-	h.Eq(fee, lo.GetOrder(withdrawHaltedID).ExecutionFee())
-	h.Eq(int64(50), lo.GetOrder(withdrawHaltedID).ExecutionFeeBps())
+	h.Eq(fee, lo.GetOrder(withdrawHaltedID).ProtocolFee())
+	h.Eq(int64(15), lo.GetOrder(withdrawHaltedID).ProtocolFeeRate())
 	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
 	println("[INFO] 2. Withdrawal recovery resumed execution: input", in, "router output", out, "fee", fee, "filled", lo.GetOrder(withdrawHaltedID).FilledInput())
@@ -347,20 +347,21 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationWithdraw, true)
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
-	h.Eq(int64(20), lo.GetConfig().ExecutionFeeBps())
+	h.Eq(int64(20), lo.GetConfig().ProtocolFeeRate())
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	dcaIsolationInputBefore := foo.BalanceOf(alice)
 	dcaIsolationOutputBefore := bar.BalanceOf(alice)
 	dcaIsolationID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Eq(int64(20), lo.GetOrder(dcaIsolationID).ExecutionFeeBps())
+	h.Eq(int64(20), lo.GetOrder(dcaIsolationID).ProtocolFeeRate())
 	h.Eq(dcaIsolationInputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
+	dcaFeeRate := lo.GetOrder(dcaIsolationID).ProtocolFeeRate()
 	in, out = lo.ExecuteOrder(cross(cur), dcaIsolationID, 1000, routePath, "100")
-	dcaFee := h.FeeFor(out, 20)
+	dcaFee := h.FeeFor(out, dcaFeeRate)
 	h.Eq(int64(1000), in)
 	h.Eq(dcaIsolationOutputBefore+out-dcaFee, bar.BalanceOf(alice))
 	h.Eq(true, lo.GetOrder(dcaIsolationID) == nil)
@@ -382,7 +383,7 @@ func main(cur realm) {
 // [SCENARIO] 1. A Limit execute halt rejects keeper and administrator fills but leaves owner cancellation available
 // [RESULT] 1. Keeper and admin fills were blocked; owner cancellation refunded 1000 and removed both indexes
 // [SCENARIO] 2. A Limit withdrawal halt gates creation, execution, cancellation, and cleanup until recovery
-// [INFO] 2. Withdrawal recovery resumed execution: input 400 router output 398 fee 1 filled 400
+// [INFO] 2. Withdrawal recovery resumed execution: input 400 router output 398 fee 0 filled 400
 // [RESULT] 2. After recovery owner cancellation refunded 600 remaining FOO and deleted both indexes
 // [SCENARIO] 3. Global execute and withdrawal halts apply without an administrator bypass
 // [EXPECTED] 3. Global execute halt allowed create and cancellation while blocking keeper and admin fills

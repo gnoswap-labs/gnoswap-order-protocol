@@ -70,7 +70,8 @@ func main(cur realm) {
 	position.Mint(cross(cur), barPath, fooPath, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, admin, "")
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	router.SetSwapFee(cross(cur), 0)
-	lo.SetMaxCleanupBatch(cross(cur), 5)
+	lo.SetMaxCleanupBatchSize(cross(cur), 5)
+	lo.SetProtocolFeeRate(cross(cur), 50)
 
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, ownerFunds)
@@ -104,7 +105,7 @@ func main(cur realm) {
 	h.Eq(cases[2].making, lo.CancelOrder(cross(cur), cases[2].id))
 	cases[2].removed = true
 
-	// The expired set includes a partial order with an unforwarded BAR fee.
+	// The expired set includes a partial order with an unforwarded BAR protocol fee.
 	testing.SetRealm(testing.NewUserRealm(admin))
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
@@ -114,7 +115,7 @@ func main(cur realm) {
 	cases[3].filled = input
 	cases[3].output = output
 
-	cases[3].fee = output * 50 / 10000
+	cases[3].fee = h.FeeFor(output, lo.GetOrder(cases[3].id).ProtocolFeeRate())
 	if cases[3].fee <= 0 {
 		panic("partial order must retain a positive pending fee")
 	}
@@ -240,7 +241,7 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 		h.Eq(expected.filled, order.FilledInput())
 		h.Eq(remaining, order.RemainingInput())
 		h.Eq(expected.output, order.GrossOutput())
-		h.Eq(expected.fee, order.ExecutionFee())
+		h.Eq(expected.fee, order.ProtocolFee())
 		h.Eq(int64(0), order.RefundedInput())
 		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expected.id)))
 		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[expected.owner], expected.id)))

@@ -52,8 +52,9 @@ func main(cur realm) {
 	h.Mint(0, cur, fee500, "1000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetMaxCleanupBatch(cross(cur), 2)
-	h.Eq(int64(2), lo.GetConfig().MaxCleanupBatch())
+	lo.SetProtocolFeeRate(cross(cur), 50)
+	lo.SetMaxCleanupBatchSize(cross(cur), 2)
+	h.Eq(int64(2), lo.GetConfig().MaxCleanupBatchSize())
 	println("[SCENARIO] Bounded cleanup resumes from a deleted cursor and leaves no-expiry orders live")
 
 	testing.SetRealm(aliceRealm)
@@ -120,8 +121,9 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
+	feeRate := lo.GetOrder(noExpiryID).ProtocolFeeRate()
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), noExpiryID, 400, routeArr, "100")
-	fee := h.FeeFor(grossOutput, 50)
+	fee := h.FeeFor(grossOutput, feeRate)
 
 	h.Eq(int64(400), actualInput)
 	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(noExpiryID).Status(time.Now().Unix()))
@@ -130,7 +132,7 @@ func main(cur realm) {
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
-		panic("protocol_fee must receive the no-expiry order's execution fee")
+		panic("protocol_fee must receive the no-expiry order's protocol fee")
 	}
 
 	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
