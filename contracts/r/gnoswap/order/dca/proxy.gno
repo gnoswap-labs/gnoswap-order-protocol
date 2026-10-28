@@ -20,7 +20,7 @@ package dca
 //   - tokenIn, tokenOut: at least one direct pool must connect them.
 //   - interval: one of GetConfigJSON().allowedIntervals.
 //
-// Reverts while withdrawals are halted for DCA
+// Reverts while the execute operation is halted for DCA
 // in gno.land/r/gnoswap/order/halt.
 func CreateOrder(
 	cur realm,

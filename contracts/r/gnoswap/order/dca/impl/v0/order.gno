@@ -31,8 +31,8 @@ func (d *dcaOrderImpl) CreateOrder(
 ) uint64 {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
-	// Do not escrow funds that cannot be withdrawn.
-	assertIsNotHalted(halt.OperationWithdraw)
+	// A new order only joins rounds, so it is rejected while rounds are halted.
+	assertIsNotHalted(halt.OperationExecute)
 	d.assertIsNotExecuting()
 
 	prev := rlm.Previous()
