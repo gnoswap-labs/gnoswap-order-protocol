@@ -1,11 +1,12 @@
 package impl
 
 import (
-	"chain"
 	"strconv"
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
+	prbac "gno.land/p/gnoswap/rbac/v1"
+	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/router"
@@ -67,13 +68,13 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	custody := lo.Address()
 	inputBefore := common.BalanceOf(order.TokenIn(), custody)
 	outputBefore := common.BalanceOf(order.TokenOut(), custody)
-	routerAddr := chain.PackageAddress("gno.land/r/gnoswap/router")
-	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddr, amountIn)
+	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddress, amountIn)
 	actualInputString, routerOutputString := router.ExactInSwapRoute(
 		cross(rlm), order.TokenIn(), order.TokenOut(), strconv.FormatInt(amountIn, 10),
 		routeArr, quoteArr, strconv.FormatInt(minOutput, 10), now+300, "",
 	)
-	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddr, 0)
+	common.SafeGRC20Approve(0, rlm, order.TokenIn(), routerAddress, 0)
 
 	actualInput, err := parseRouterAmount(actualInputString)
 	if err != nil || actualInput != amountIn {
