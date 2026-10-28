@@ -42,7 +42,7 @@ func main(cur realm) {
 	// Fixture calls run in the actor selected by this filetest main frame.
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetProtocolFeeRate(cross(cur), 50)
+	lo.SetExecutionFeeRate(cross(cur), 50)
 	h.CreatePool(0, cur, 500)
 	h.Fund(0, cur, fooPath, alice, 5_000_000_000)
 	h.Fund(0, cur, barPath, alice, 5_000_000_000)
@@ -66,20 +66,20 @@ func main(cur realm) {
 	h.Eq(inputEscrowBefore+1000, foo.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
-	h.Eq(int64(50), lo.GetOrder(orderID).ProtocolFeeRate())
+	h.Eq(int64(50), lo.GetOrder(orderID).ExecutionFeeRate())
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routePath, "100")
-	fee := h.FeeFor(grossOutput, lo.GetOrder(orderID).ProtocolFeeRate())
+	fee := h.FeeFor(grossOutput, lo.GetOrder(orderID).ExecutionFeeRate())
 	h.Eq(int64(400), actualInput)
-	h.Ok(fee > 0, "partial execution must accrue a positive protocol fee")
+	h.Ok(fee > 0, "partial execution must accrue a positive execution fee")
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(alice))
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(alice))
 	h.Eq(inputEscrowBefore+600, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBarBefore+fee, "protocol fee must receive the Limit protocol fee")
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBarBefore+fee, "protocol_fee must receive the Limit execution fee")
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
@@ -88,9 +88,9 @@ func main(cur realm) {
 	h.Eq(int64(400), partialSnapshot.FilledInput())
 	h.Eq(int64(600), partialSnapshot.RemainingInput())
 	h.Eq(grossOutput, partialSnapshot.GrossOutput())
-	h.Eq(fee, partialSnapshot.ProtocolFee())
+	h.Eq(fee, partialSnapshot.ExecutionFee())
 	h.Eq(int64(0), partialSnapshot.RefundedInput())
-	println("[INFO] 1. Partial fill: input", actualInput, "gross output", grossOutput, "fee", fee, "remaining", partialSnapshot.RemainingInput())
+	println("[INFO] 1. Partial fill: input", actualInput, "gross output", grossOutput, "execution fee", fee, "remaining", partialSnapshot.RemainingInput())
 
 	println("[SCENARIO] 2. Expiry rejects another fill without changing the partial fill, fee, custody, or indexes")
 	testing.SkipHeights(121)
@@ -107,7 +107,7 @@ func main(cur realm) {
 	h.Eq(int64(400), orderAfterRejection.FilledInput())
 	h.Eq(int64(600), orderAfterRejection.RemainingInput())
 	h.Eq(grossOutput, orderAfterRejection.GrossOutput())
-	h.Eq(fee, orderAfterRejection.ProtocolFee())
+	h.Eq(fee, orderAfterRejection.ExecutionFee())
 	h.Eq(int64(0), orderAfterRejection.RefundedInput())
 	h.Eq(true, lo.GetOrder(orderID) != nil)
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
@@ -117,7 +117,7 @@ func main(cur realm) {
 	h.Eq(inputEscrowBefore+600, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(protocolFeeAfterPartial, bar.BalanceOf(protocolFeeAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	h.Eq(partialSnapshot.FilledInput(), orderAfterRejection.FilledInput())
@@ -138,8 +138,8 @@ func main(cur realm) {
 	h.Eq(aliceFooBefore-400, foo.BalanceOf(alice))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(alice))
-	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBarBefore+fee, "cleanup must retain the expired order's protocol fee at ProtocolFee")
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBarBefore+fee, "cleanup must retain the expired order's execution fee at ProtocolFee")
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
@@ -169,7 +169,7 @@ func main(cur realm) {
 
 // Output:
 // [SCENARIO] 1. Alice creates a 1000 FOO order and the keeper partially fills 400 before expiry
-// [INFO] 1. Partial fill: input 400 gross output 398 fee 1 remaining 600
+// [INFO] 1. Partial fill: input 400 gross output 398 execution fee 1 remaining 600
 // [SCENARIO] 2. Expiry rejects another fill without changing the partial fill, fee, custody, or indexes
 // [EXPECTED] 2. Expired execution rejected; fill 400 remaining 600 refunded 0 indexes 1 1 input escrow 600
 // [SCENARIO] 3. Cleanup refunds the remaining 600 FOO once and deletes both order indexes

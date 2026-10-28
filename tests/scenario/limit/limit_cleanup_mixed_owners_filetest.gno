@@ -71,7 +71,7 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	router.SetSwapFee(cross(cur), 0)
 	lo.SetMaxCleanupBatchSize(cross(cur), 5)
-	lo.SetProtocolFeeRate(cross(cur), 50)
+	lo.SetExecutionFeeRate(cross(cur), 50)
 
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, ownerFunds)
@@ -105,7 +105,7 @@ func main(cur realm) {
 	h.Eq(cases[2].making, lo.CancelOrder(cross(cur), cases[2].id))
 	cases[2].removed = true
 
-	// The expired set includes a partial order with an unforwarded BAR protocol fee.
+	// The expired set includes a partial order with an unforwarded BAR execution fee.
 	testing.SetRealm(testing.NewUserRealm(admin))
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
@@ -115,9 +115,9 @@ func main(cur realm) {
 	cases[3].filled = input
 	cases[3].output = output
 
-	cases[3].fee = h.FeeFor(output, lo.GetOrder(cases[3].id).ProtocolFeeRate())
+	cases[3].fee = h.FeeFor(output, lo.GetOrder(cases[3].id).ExecutionFeeRate())
 	if cases[3].fee <= 0 {
-		panic("partial order must retain a positive pending fee")
+		panic("partial order must retain a positive pending execution fee")
 	}
 
 	pending := cases[3].fee
@@ -155,7 +155,7 @@ func main(cur realm) {
 			assertCleanupState(cases, pending, protocolBefore, protocol, routerAddr)
 			h.Eq(int64(0), foo.BalanceOf(cleaner))
 			h.Eq(int64(0), bar.BalanceOf(cleaner))
-			println("[INFO] pass/page", pass+1, pages+1, "requested", requested, "refunded", actualRefunds, "cursor", actualCursor, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "pending BAR", lo.GetPendingProtocolFeeAmount(barPath))
+			println("[INFO] pass/page", pass+1, pages+1, "requested", requested, "refunded", actualRefunds, "cursor", actualCursor, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "pending BAR execution fee", lo.GetPendingExecutionFeeAmount(barPath))
 			pages++
 			refunds += actualRefunds
 
@@ -241,7 +241,7 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 		h.Eq(expected.filled, order.FilledInput())
 		h.Eq(remaining, order.RemainingInput())
 		h.Eq(expected.output, order.GrossOutput())
-		h.Eq(expected.fee, order.ProtocolFee())
+		h.Eq(expected.fee, order.ExecutionFee())
 		h.Eq(int64(0), order.RefundedInput())
 		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expected.id)))
 		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owners[expected.owner], expected.id)))
@@ -256,8 +256,8 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 	h.Eq(live, lo.GetOrdersByOwner().Size())
 	h.Eq(totalHeld, foo.BalanceOf(lo.Address()))
 	h.Eq(pending, bar.BalanceOf(lo.Address()))
-	h.Eq(pending, lo.GetPendingProtocolFeeAmount(barPath))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(pending, lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(protocolBefore, bar.BalanceOf(protocol))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
@@ -268,15 +268,15 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 // Output:
 // [SCENARIO] Mixed-owner cleanup refunds only expired remaining principal and preserves pending output fees
 // [INFO] seeded orders 18 owners 3 pre-cancelled ID 3 partial expired ID 4 pending BAR 1
-// [INFO] pass/page 1 1 requested 1 refunded 0 cursor 1 live indexes 17 17 FOO custody 17657 pending BAR 1
-// [INFO] pass/page 1 2 requested 100 refunded 3 cursor 7 live indexes 14 14 FOO custody 14994 pending BAR 1
-// [INFO] pass/page 1 3 requested 2 refunded 1 cursor 9 live indexes 13 13 FOO custody 13945 pending BAR 1
-// [INFO] pass/page 1 4 requested 100 refunded 3 cursor 14 live indexes 10 10 FOO custody 10714 pending BAR 1
-// [INFO] pass/page 1 5 requested 1 refunded 0 cursor 15 live indexes 10 10 FOO custody 10714 pending BAR 1
-// [INFO] pass/page 1 6 requested 100 refunded 2 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR 1
+// [INFO] pass/page 1 1 requested 1 refunded 0 cursor 1 live indexes 17 17 FOO custody 17657 pending BAR execution fee 1
+// [INFO] pass/page 1 2 requested 100 refunded 3 cursor 7 live indexes 14 14 FOO custody 14994 pending BAR execution fee 1
+// [INFO] pass/page 1 3 requested 2 refunded 1 cursor 9 live indexes 13 13 FOO custody 13945 pending BAR execution fee 1
+// [INFO] pass/page 1 4 requested 100 refunded 3 cursor 14 live indexes 10 10 FOO custody 10714 pending BAR execution fee 1
+// [INFO] pass/page 1 5 requested 1 refunded 0 cursor 15 live indexes 10 10 FOO custody 10714 pending BAR execution fee 1
+// [INFO] pass/page 1 6 requested 100 refunded 2 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
 // [EXPECTED] completed scan pass 1 pages 6 refunded orders 9
-// [INFO] pass/page 2 1 requested 1 refunded 0 cursor 1 live indexes 8 8 FOO custody 8490 pending BAR 1
-// [INFO] pass/page 2 2 requested 100 refunded 0 cursor 13 live indexes 8 8 FOO custody 8490 pending BAR 1
-// [INFO] pass/page 2 3 requested 2 refunded 0 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR 1
+// [INFO] pass/page 2 1 requested 1 refunded 0 cursor 1 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
+// [INFO] pass/page 2 2 requested 100 refunded 0 cursor 13 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
+// [INFO] pass/page 2 3 requested 2 refunded 0 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
 // [EXPECTED] completed scan pass 2 pages 3 refunded orders 0
 // [RESULT] surviving future/no-expiry orders 8 expired partial fill 400 remaining FOO custody 8490 pending BAR preserved 1 ProtocolFee balance unchanged 0

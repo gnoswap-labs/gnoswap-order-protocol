@@ -31,13 +31,13 @@ import (
 )
 
 const (
-	donationFee500          uint32 = 500
-	donationProtocolFeeRate int64  = 50
-	donationMaxApprove      int64  = 9223372036854775806
-	donationFooAmount       int64  = 777
-	donationBarAmount       int64  = 888
-	donationFooPath                = "gno.land/r/onbloc/foo.FOO"
-	donationBarPath                = "gno.land/r/onbloc/bar.BAR"
+	donationFee500           uint32 = 500
+	donationExecutionFeeRate int64  = 50
+	donationMaxApprove       int64  = 9223372036854775806
+	donationFooAmount        int64  = 777
+	donationBarAmount        int64  = 888
+	donationFooPath                 = "gno.land/r/onbloc/foo.FOO"
+	donationBarPath                 = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -65,11 +65,11 @@ func main(cur realm) {
 	testing.SetRealm(donationAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, donationKeeperAddr)
 	router.SetSwapFee(cross(cur), 0)
-	lo.SetProtocolFeeRate(cross(cur), donationProtocolFeeRate)
+	lo.SetExecutionFeeRate(cross(cur), donationExecutionFeeRate)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	h.Eq(uint64(0), router.GetSwapFee())
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationFooPath))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationBarPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationFooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationBarPath))
 
 	fooEscrowBefore := foo.BalanceOf(lo.Address())
 	barEscrowBefore := bar.BalanceOf(lo.Address())
@@ -104,14 +104,14 @@ func main(cur realm) {
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), firstOrderID, 400, forwardRoute, "100")
 	h.Eq(int64(400), firstInput)
 
-	firstFee := h.FeeFor(firstOutput, donationProtocolFeeRate)
-	h.Ok(firstFee > 0, "partial fill must charge a positive Limit protocol fee from actual output")
+	firstFee := h.FeeFor(firstOutput, donationExecutionFeeRate)
+	h.Ok(firstFee > 0, "partial fill must charge a positive Limit execution fee from actual output")
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(donationAliceAddr))
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(donationAliceAddr))
 	h.Eq(fooEscrowBefore+donationFooAmount+600, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+donationBarAmount, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationBarPath))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationFooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationBarPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationFooPath))
 	h.Eq(barFeeAccountingBefore+firstFee, donationProtocolFeeAccounting(donationBarPath))
 	h.Eq(fooFeeAccountingBefore, donationProtocolFeeAccounting(donationFooPath))
 	h.Eq(protocolFeeBarBefore+firstFee, bar.BalanceOf(donationProtocolAddr))
@@ -158,14 +158,14 @@ func main(cur realm) {
 	fullInput, fullOutput := lo.ExecuteOrder(cross(cur), fullOrderID, 1000, reverseRoute, "100")
 	h.Eq(int64(1000), fullInput)
 
-	fullFee := h.FeeFor(fullOutput, donationProtocolFeeRate)
-	h.Ok(fullFee > 0, "full fill must charge a positive Limit protocol fee from actual output")
+	fullFee := h.FeeFor(fullOutput, donationExecutionFeeRate)
+	h.Ok(fullFee > 0, "full fill must charge a positive Limit execution fee from actual output")
 	h.Eq(aliceFooBeforeFull+fullOutput-fullFee, foo.BalanceOf(donationAliceAddr))
 	h.Eq(aliceBarBeforeFull-1000, bar.BalanceOf(donationAliceAddr))
 	h.Eq(fooEscrowBefore+donationFooAmount, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+donationBarAmount, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationFooPath))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(donationBarPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationFooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationBarPath))
 	h.Eq(fooFeeAccountingBefore+fullFee, donationProtocolFeeAccounting(donationFooPath))
 	h.Eq(barFeeAccountingBefore+firstFee, donationProtocolFeeAccounting(donationBarPath))
 	h.Eq(protocolFeeFooBefore+fullFee, foo.BalanceOf(donationProtocolAddr))
@@ -179,7 +179,7 @@ func main(cur realm) {
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 	donationAssertNoSpenderAllowances()
 	println("[INFO] full reverse fill: input", fullInput, "gross FOO", fullOutput, "fee", fullFee, "owner FOO net", foo.BalanceOf(donationAliceAddr)-aliceFooBeforeFull, "donations retained FOO/BAR", foo.BalanceOf(lo.Address())-fooEscrowBefore, bar.BalanceOf(lo.Address())-barEscrowBefore)
-	println("[RESULT] proxy donations unchanged after both settlements: FOO", foo.BalanceOf(lo.Address())-fooEscrowBefore, "BAR", bar.BalanceOf(lo.Address())-barEscrowBefore, "fees from actual outputs", firstFee, fullFee, "pending FOO/BAR", lo.GetPendingProtocolFeeAmount(donationFooPath), lo.GetPendingProtocolFeeAmount(donationBarPath), "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	println("[RESULT] proxy donations unchanged after both settlements: FOO", foo.BalanceOf(lo.Address())-fooEscrowBefore, "BAR", bar.BalanceOf(lo.Address())-barEscrowBefore, "execution fees from actual outputs", firstFee, fullFee, "pending FOO/BAR", lo.GetPendingExecutionFeeAmount(donationFooPath), lo.GetPendingExecutionFeeAmount(donationBarPath), "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
 func donationProtocolFeeAccounting(tokenPath string) int64 {
@@ -200,4 +200,4 @@ func donationAssertNoSpenderAllowances() {
 // [INFO] partial fill before cancellation: input 400 gross BAR 398 fee 1 owner BAR net 397 donated FOO/BAR retained 777 888
 // [EXPECTED] partial order cancellation refunded only remaining FOO 600 donated FOO/BAR still held 777 888 live indexes 0 0
 // [INFO] full reverse fill: input 1000 gross FOO 996 fee 4 owner FOO net 992 donations retained FOO/BAR 777 888
-// [RESULT] proxy donations unchanged after both settlements: FOO 777 BAR 888 fees from actual outputs 1 4 pending FOO/BAR 0 0 live indexes 0 0
+// [RESULT] proxy donations unchanged after both settlements: FOO 777 BAR 888 execution fees from actual outputs 1 4 pending FOO/BAR 0 0 live indexes 0 0

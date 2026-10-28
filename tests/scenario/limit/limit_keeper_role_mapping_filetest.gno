@@ -54,7 +54,7 @@ func main(cur realm) {
 
 	ownerOutputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
-	protocolFeeRate := lo.GetOrder(id).ProtocolFeeRate()
+	executionFeeRate := lo.GetOrder(id).ExecutionFeeRate()
 
 	println("[SCENARIO] Limit execution follows the selector's remapped keeper role on an existing order")
 
@@ -63,7 +63,7 @@ func main(cur realm) {
 
 	in1, out1 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	h.Eq(int64(200), in1)
-	h.Eq(ownerOutputBefore+out1-out1*protocolFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+out1-out1*executionFeeRate/10000, bar.BalanceOf(alice))
 
 	// Remapping the selector makes the old Limit role insufficient while the
 	// backup role can continue execution without changing order terms.
@@ -75,7 +75,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() { lo.ExecuteOrder(cross(cur), id, 200, routePath, "100") })
 	h.Eq(int64(200), lo.GetOrder(id).FilledInput())
-	h.Eq(ownerOutputBefore+out1-out1*protocolFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+out1-out1*executionFeeRate/10000, bar.BalanceOf(alice))
 	testing.SetRealm(testing.NewUserRealm(bob))
 
 	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
@@ -84,7 +84,7 @@ func main(cur realm) {
 	gross := out1 + out2
 
 	h.Eq(int64(400), lo.GetOrder(id).FilledInput())
-	h.Eq(ownerOutputBefore+gross-gross*protocolFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*executionFeeRate/10000, bar.BalanceOf(alice))
 	println("[RESULT] backup-role repeated fill: cumulative input", lo.GetOrder(id).FilledInput(), "gross output", gross, "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore)
 }
 

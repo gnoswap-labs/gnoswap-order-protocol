@@ -153,7 +153,7 @@ func OrdersIntact() bool {
         foo.BalanceOf(Address()) != funding-int64(created)*principal ||
         foo.BalanceOf(lo.Address()) != int64(created)*principal ||
         bar.BalanceOf(Address()) != 0 || bar.BalanceOf(lo.Address()) != 0 ||
-        lo.GetPendingProtocolFeeAmount(fooPath) != 0 || lo.GetPendingProtocolFeeAmount(barPath) != 0 {
+        lo.GetPendingExecutionFeeAmount(fooPath) != 0 || lo.GetPendingExecutionFeeAmount(barPath) != 0 {
         return false
     }
     for id := uint64(1); id <= created; id++ {

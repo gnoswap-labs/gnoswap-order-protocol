@@ -31,11 +31,11 @@ import (
 )
 
 const (
-	sharedFee500          uint32 = 500
-	sharedProtocolFeeRate int64  = 50
-	sharedMaxApprove      int64  = 9223372036854775806
-	sharedFooPath                = "gno.land/r/onbloc/foo.FOO"
-	sharedBarPath                = "gno.land/r/onbloc/bar.BAR"
+	sharedFee500           uint32 = 500
+	sharedExecutionFeeRate int64  = 50
+	sharedMaxApprove       int64  = 9223372036854775806
+	sharedFooPath                 = "gno.land/r/onbloc/foo.FOO"
+	sharedBarPath                 = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -66,11 +66,11 @@ func main(cur realm) {
 	testing.SetRealm(sharedAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, sharedKeeperAddr)
 	router.SetSwapFee(cross(cur), 0)
-	lo.SetProtocolFeeRate(cross(cur), sharedProtocolFeeRate)
+	lo.SetExecutionFeeRate(cross(cur), sharedExecutionFeeRate)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	h.Eq(uint64(0), router.GetSwapFee())
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(sharedBarPath))
-	println("[SCENARIO] Shared BAR custody keeps one owner's pending protocol fee separate from another owner's principal")
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(sharedBarPath))
+	println("[SCENARIO] Shared BAR custody keeps one owner's pending execution fee separate from another owner's principal")
 
 	aliceFooBefore := foo.BalanceOf(sharedAliceAddr)
 	aliceBarBefore := bar.BalanceOf(sharedAliceAddr)
@@ -100,24 +100,24 @@ func main(cur realm) {
 	aliceFirstInput, aliceFirstOutput := lo.ExecuteOrder(cross(cur), aliceOrderID, 400, route, "100")
 	h.Eq(int64(400), aliceFirstInput)
 
-	aliceFirstFee := h.FeeFor(aliceFirstOutput, sharedProtocolFeeRate)
-	h.Ok(aliceFirstFee > 0, "Alice partial fill must accrue a positive BAR protocol fee")
+	aliceFirstFee := h.FeeFor(aliceFirstOutput, sharedExecutionFeeRate)
+	h.Ok(aliceFirstFee > 0, "Alice partial fill must accrue a positive BAR execution fee")
 
 	alicePartial := lo.GetOrder(aliceOrderID)
 	h.Eq(plimit.OrderStatusPartiallyFilled, alicePartial.Status(time.Now().Unix()))
 	h.Eq(int64(400), alicePartial.FilledInput())
 	h.Eq(int64(600), alicePartial.RemainingInput())
 	h.Eq(aliceFirstOutput, alicePartial.GrossOutput())
-	h.Eq(aliceFirstFee, alicePartial.ProtocolFee())
+	h.Eq(aliceFirstFee, alicePartial.ExecutionFee())
 	h.Eq(aliceBarBefore+aliceFirstOutput-aliceFirstFee, bar.BalanceOf(sharedAliceAddr))
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(sharedAliceAddr))
 	h.Eq(fooEscrowBefore+600, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+aliceFirstFee, bar.BalanceOf(lo.Address()))
-	h.Eq(aliceFirstFee, lo.GetPendingProtocolFeeAmount(sharedBarPath))
+	h.Eq(aliceFirstFee, lo.GetPendingExecutionFeeAmount(sharedBarPath))
 	h.Eq(protocolFeeBarBefore, bar.BalanceOf(sharedProtocolAddr))
 	h.Eq(protocolFeeAccountingBefore, sharedProtocolFeeAccounting(sharedBarPath))
 	sharedAssertNoSpenderAllowances()
-	println("[INFO] Alice partial fill: input", aliceFirstInput, "gross BAR", aliceFirstOutput, "protocol fee", aliceFirstFee, "pending BAR", lo.GetPendingProtocolFeeAmount(sharedBarPath), "remaining FOO", alicePartial.RemainingInput())
+	println("[INFO] Alice partial fill: input", aliceFirstInput, "gross BAR", aliceFirstOutput, "execution fee", aliceFirstFee, "pending BAR", lo.GetPendingExecutionFeeAmount(sharedBarPath), "remaining FOO", alicePartial.RemainingInput())
 
 	alicePartialSnapshot := *alicePartial
 
@@ -132,7 +132,7 @@ func main(cur realm) {
 	h.Eq(bobFooBefore, foo.BalanceOf(sharedBobAddr))
 	h.Eq(fooEscrowBefore+600, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+aliceFirstFee+900, bar.BalanceOf(lo.Address()))
-	h.Eq(aliceFirstFee, lo.GetPendingProtocolFeeAmount(sharedBarPath))
+	h.Eq(aliceFirstFee, lo.GetPendingExecutionFeeAmount(sharedBarPath))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(2, lo.GetOrdersByOwner().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(aliceOrderID)))
@@ -148,7 +148,7 @@ func main(cur realm) {
 	h.Eq(bobFooBefore, foo.BalanceOf(sharedBobAddr))
 	h.Eq(fooEscrowBefore+600, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+aliceFirstFee, bar.BalanceOf(lo.Address()))
-	h.Eq(aliceFirstFee, lo.GetPendingProtocolFeeAmount(sharedBarPath))
+	h.Eq(aliceFirstFee, lo.GetPendingExecutionFeeAmount(sharedBarPath))
 	h.Eq(aliceBarBefore+aliceFirstOutput-aliceFirstFee, bar.BalanceOf(sharedAliceAddr))
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(sharedAliceAddr))
 	h.Eq(1, lo.GetOrders().Size())
@@ -161,11 +161,11 @@ func main(cur realm) {
 	h.Eq(alicePartialSnapshot.FilledInput(), aliceAfterBobCancel.FilledInput())
 	h.Eq(alicePartialSnapshot.RemainingInput(), aliceAfterBobCancel.RemainingInput())
 	h.Eq(alicePartialSnapshot.GrossOutput(), aliceAfterBobCancel.GrossOutput())
-	h.Eq(alicePartialSnapshot.ProtocolFee(), aliceAfterBobCancel.ProtocolFee())
+	h.Eq(alicePartialSnapshot.ExecutionFee(), aliceAfterBobCancel.ExecutionFee())
 	h.Eq(protocolFeeBarBefore, bar.BalanceOf(sharedProtocolAddr))
 	h.Eq(protocolFeeAccountingBefore, sharedProtocolFeeAccounting(sharedBarPath))
 	sharedAssertNoSpenderAllowances()
-	println("[EXPECTED] Bob cancellation returned principal", bobRefund, "Alice pending BAR", lo.GetPendingProtocolFeeAmount(sharedBarPath), "Alice remaining FOO", aliceAfterBobCancel.RemainingInput(), "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	println("[EXPECTED] Bob cancellation returned principal", bobRefund, "Alice pending BAR", lo.GetPendingExecutionFeeAmount(sharedBarPath), "Alice remaining FOO", aliceAfterBobCancel.RemainingInput(), "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 
 	testing.SetRealm(sharedAdminRealm)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
@@ -175,9 +175,9 @@ func main(cur realm) {
 	h.Eq(int64(600), aliceSecondInput)
 
 	aliceCumulativeGross := aliceFirstOutput + aliceSecondOutput
-	aliceCumulativeFee := h.FeeFor(aliceCumulativeGross, sharedProtocolFeeRate)
+	aliceCumulativeFee := h.FeeFor(aliceCumulativeGross, sharedExecutionFeeRate)
 	aliceSecondFee := aliceCumulativeFee - aliceFirstFee
-	h.Ok(aliceSecondFee > 0, "final fill must add an incremental BAR protocol fee")
+	h.Ok(aliceSecondFee > 0, "final fill must add an incremental BAR execution fee")
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(sharedAliceAddr))
 	h.Eq(aliceBarBefore+aliceCumulativeGross-aliceCumulativeFee, bar.BalanceOf(sharedAliceAddr))
 	h.Eq(bobBarBefore, bar.BalanceOf(sharedBobAddr))
@@ -186,7 +186,7 @@ func main(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(sharedKeeperAddr))
 	h.Eq(protocolFeeAccountingBefore+aliceCumulativeFee, sharedProtocolFeeAccounting(sharedBarPath))
 	h.Eq(protocolFeeBarBefore+aliceCumulativeFee, bar.BalanceOf(sharedProtocolAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(sharedBarPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(sharedBarPath))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrder(aliceOrderID) == nil)
@@ -214,7 +214,7 @@ func sharedAssertNoSpenderAllowances() {
 }
 
 // Output:
-// [SCENARIO] Shared BAR custody keeps one owner's pending protocol fee separate from another owner's principal
-// [INFO] Alice partial fill: input 400 gross BAR 398 protocol fee 1 pending BAR 1 remaining FOO 600
+// [SCENARIO] Shared BAR custody keeps one owner's pending execution fee separate from another owner's principal
+// [INFO] Alice partial fill: input 400 gross BAR 398 execution fee 1 pending BAR 1 remaining FOO 600
 // [EXPECTED] Bob cancellation returned principal 900 Alice pending BAR 1 Alice remaining FOO 600 live indexes 1 1
 // [RESULT] Alice completed after Bob refund: cumulative gross BAR 996 cumulative fee 4 forwarded fee 4 final FOO/BAR escrow deltas 0 0 live indexes 0 0

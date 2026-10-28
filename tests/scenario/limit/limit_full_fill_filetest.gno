@@ -68,7 +68,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
-	feeRate := lo.GetOrder(orderID).ProtocolFeeRate()
+	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), orderID, 1000, routeArr, "100")
 	fee := h.FeeFor(grossOutput, feeRate)
 
@@ -76,10 +76,10 @@ func main(cur realm) {
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
-		panic("protocol_fee must receive the full-fill protocol fee")
+		panic("protocol_fee must receive the full-fill execution fee")
 	}
 
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 0)
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))

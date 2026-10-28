@@ -62,7 +62,7 @@ var (
 )
 
 func main(cur realm) {
-	println("[SCENARIO] Keeper route selection changes as pools are added between partial fills")
+	println("[SCENARIO] Keeper route selection changes as pools are added between partial fills; Limit execution fees track selected output")
 	// Order creation does not require a pool; keep the injected route separate
 	// from order creation so the keeper can select pools added later.
 	testing.SetRealm(adminRealm)
@@ -113,16 +113,16 @@ func main(cur realm) {
 	actualInput1, routerOutput1 := lo.ExecuteOrder(cross(cur), orderID, 10000, shallowRouteArr, "100")
 	h.Eq(int64(10000), actualInput1)
 	h.Eq(shallowOutput, routerOutput1)
-	fee1 := h.FeeFor(routerOutput1, lo.GetOrder(orderID).ProtocolFeeRate())
+	fee1 := h.FeeFor(routerOutput1, lo.GetOrder(orderID).ExecutionFeeRate())
 
 	h.Eq(aliceBarBeforeFill1, bar.BalanceOf(aliceAddr))
 	h.Eq(aliceFooBeforeFill1+routerOutput1-fee1, foo.BalanceOf(aliceAddr))
 	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
-	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= fee1, "protocol_fee must receive the Limit protocol fee")
-	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= fee1, "protocol_fee must account for the Limit protocol fee")
+	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= fee1, "protocol_fee must receive the Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= fee1, "protocol_fee must account for the Limit execution fee")
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(barEscrowBefore+10000, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
@@ -144,7 +144,7 @@ func main(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.FilledInput())
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
-	h.Eq(fee1, orderSnapshot.ProtocolFee())
+	h.Eq(fee1, orderSnapshot.ExecutionFee())
 
 	aliceBarBeforeFill2 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill2 := foo.BalanceOf(aliceAddr)
@@ -155,17 +155,17 @@ func main(cur realm) {
 	h.Eq(int64(10000), actualInput2)
 
 	totalOutput := routerOutput1 + routerOutput2
-	totalFee := h.FeeFor(totalOutput, orderSnapshot.ProtocolFeeRate())
+	totalFee := h.FeeFor(totalOutput, orderSnapshot.ExecutionFeeRate())
 	fee2 := totalFee - fee1
 
 	h.Eq(aliceBarBeforeFill2, bar.BalanceOf(aliceAddr))
 	h.Eq(aliceFooBeforeFill2+routerOutput2-fee2, foo.BalanceOf(aliceAddr))
-	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee, "protocol_fee must receive the cumulative Limit protocol fee")
-	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee, "protocol_fee must account for the cumulative Limit protocol fee")
+	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee, "protocol_fee must receive the cumulative Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee, "protocol_fee must account for the cumulative Limit execution fee")
 	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
@@ -178,7 +178,7 @@ func main(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.FilledInput())
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
-	h.Eq(fee1, orderSnapshot.ProtocolFee())
+	h.Eq(fee1, orderSnapshot.ExecutionFee())
 	println("[INFO] second fill selected the newly added pool: gross", routerOutput2, "cumulative gross", totalOutput, "cumulative fee", totalFee, "owner net delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
@@ -249,7 +249,7 @@ func intToString(value int64) string {
 }
 
 // Output:
-// [SCENARIO] Keeper route selection changes as pools are added between partial fills
+// [SCENARIO] Keeper route selection changes as pools are added between partial fills; Limit execution fees track selected output
 // [INFO] initial available route quotes: shallow 9549 deep 9951
 // [INFO] first partial fill: input 10000 gross 9549 fee 14 owner net delta 9535 remaining 10000
 // [EXPECTED] newly added pool quote exceeds both prior choices: 9980 9951 8759

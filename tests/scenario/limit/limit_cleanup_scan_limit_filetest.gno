@@ -179,8 +179,8 @@ func assertPrefixState(lastExamined uint64) {
 	h.Eq(live, lo.GetOrdersByOwner().Size())
 	h.Eq(int64(live)*principal, foo.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(fooPath))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 }
 
 // Output:

@@ -57,8 +57,8 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	router.SetSwapFee(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
-	lo.SetProtocolFeeRate(cross(cur), 50)
-	println("[SCENARIO] Pending protocol fees survive order deletion and flush exactly once on a later fill")
+	lo.SetExecutionFeeRate(cross(cur), 50)
+	println("[SCENARIO] Pending execution fees survive order deletion and flush exactly once on a later fill")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -72,16 +72,16 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
-	feeRate := lo.GetOrder(firstOrderID).ProtocolFeeRate()
+	feeRate := lo.GetOrder(firstOrderID).ExecutionFeeRate()
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), firstOrderID, 400, routeArr, "100")
 	firstFee := h.FeeFor(firstOutput, feeRate)
 
 	h.Eq(int64(400), firstInput)
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(firstFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(firstFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+firstFee, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
-	println("[INFO] halted fee accrual: input", firstInput, "gross output", firstOutput, "pending fee", firstFee, "order remaining", lo.GetOrder(firstOrderID).RemainingInput())
+	println("[INFO] halted fee accrual: input", firstInput, "gross output", firstOutput, "pending execution fee", firstFee, "order remaining", lo.GetOrder(firstOrderID).RemainingInput())
 
 	testing.SetRealm(aliceRealm)
 
@@ -92,41 +92,41 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, firstOrderID)))
 	h.Eq(aliceFooBefore-400, foo.BalanceOf(aliceAddr))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
-	h.Eq(firstFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(firstFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+firstFee, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
-	println("[EXPECTED] deleted order left pending fee:", lo.GetPendingProtocolFeeAmount(barPath), "owner refund:", refundIn, "input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	println("[EXPECTED] deleted order left pending execution fee:", lo.GetPendingExecutionFeeAmount(barPath), "owner refund:", refundIn, "input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore)
 
 	testing.SetRealm(adminRealm)
-	lo.SetProtocolFeeRate(cross(cur), 0)
+	lo.SetExecutionFeeRate(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	testing.SetRealm(aliceRealm)
 
 	secondOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(2), secondOrderID)
-	h.Eq(int64(0), lo.GetOrder(secondOrderID).ProtocolFeeRate())
-	h.Eq(firstFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetOrder(secondOrderID).ExecutionFeeRate())
+	h.Eq(firstFee, lo.GetPendingExecutionFeeAmount(barPath))
 	testing.SetRealm(keeperRealm)
 
 	protocolFeeBarBeforeFlush := bar.BalanceOf(protocolFeeAddr)
-	pendingBeforeFlush := lo.GetPendingProtocolFeeAmount(barPath)
+	pendingBeforeFlush := lo.GetPendingExecutionFeeAmount(barPath)
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), secondOrderID, 1000, routeArr, "100")
 	h.Eq(int64(1000), secondInput)
 	h.Eq(aliceFooBefore-1400, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+firstOutput-firstFee+secondOutput, bar.BalanceOf(aliceAddr))
 	h.Eq(pendingBeforeFlush, bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBeforeFlush)
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(true, lo.GetOrder(secondOrderID) == nil)
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	println("[RESULT] flushed pending fee:", pendingBeforeFlush, "protocol-fee delta:", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBeforeFlush, "pending:", lo.GetPendingProtocolFeeAmount(barPath), "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	println("[RESULT] flushed pending execution fee:", pendingBeforeFlush, "protocol-fee delta:", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBeforeFlush, "pending:", lo.GetPendingExecutionFeeAmount(barPath), "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
 // Output:
-// [SCENARIO] Pending protocol fees survive order deletion and flush exactly once on a later fill
-// [INFO] halted fee accrual: input 400 gross output 398 pending fee 1 order remaining 600
-// [EXPECTED] deleted order left pending fee: 1 owner refund: 600 input escrow: 0
-// [RESULT] flushed pending fee: 1 protocol-fee delta: 1 pending: 0 live indexes: 0 0
+// [SCENARIO] Pending execution fees survive order deletion and flush exactly once on a later fill
+// [INFO] halted fee accrual: input 400 gross output 398 pending execution fee 1 order remaining 600
+// [EXPECTED] deleted order left pending execution fee: 1 owner refund: 600 input escrow: 0
+// [RESULT] flushed pending execution fee: 1 protocol-fee delta: 1 pending: 0 live indexes: 0 0

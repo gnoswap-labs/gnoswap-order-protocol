@@ -56,11 +56,11 @@ func main(cur realm) {
 	h.Mint(0, cur, fee500, "10000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetProtocolFeeRate(cross(cur), 30)
+	lo.SetExecutionFeeRate(cross(cur), 30)
 	lo.SetOrderDeadlines(cross(cur), 600, 86400)
 	lo.SetMaxCleanupBatchSize(cross(cur), 7)
 	assertConfig(30, 600, 86400, 7)
-	println("[SCENARIO] Protocol-fee policy updates affect new orders but preserve each order's fee snapshot")
+	println("[SCENARIO] Execution-fee policy updates affect new orders but preserve each order's fee snapshot")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -72,10 +72,10 @@ func main(cur realm) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	oldOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), oldOrderID)
-	h.Eq(int64(30), lo.GetOrder(oldOrderID).ProtocolFeeRate())
+	h.Eq(int64(30), lo.GetOrder(oldOrderID).ExecutionFeeRate())
 
 	testing.SetRealm(adminRealm)
-	lo.SetProtocolFeeRate(cross(cur), 10)
+	lo.SetExecutionFeeRate(cross(cur), 10)
 	assertConfig(10, 600, 86400, 7)
 	testing.SetRealm(bobRealm)
 	foo.Approve(cross(cur), lo.Address(), 1000)
@@ -83,52 +83,52 @@ func main(cur realm) {
 	bobBarBefore := bar.BalanceOf(bobAddr)
 	newOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(2), newOrderID)
-	h.Eq(int64(10), lo.GetOrder(newOrderID).ProtocolFeeRate())
+	h.Eq(int64(10), lo.GetOrder(newOrderID).ExecutionFeeRate())
 	h.Eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
-	println("[INFO] fee policy update: old order", oldOrderID, "fee rate", lo.GetOrder(oldOrderID).ProtocolFeeRate(), "new order", newOrderID, "fee rate", lo.GetOrder(newOrderID).ProtocolFeeRate())
+	println("[INFO] execution fee policy update: old order", oldOrderID, "fee rate", lo.GetOrder(oldOrderID).ExecutionFeeRate(), "new order", newOrderID, "fee rate", lo.GetOrder(newOrderID).ExecutionFeeRate())
 
 	configSnapshot := *lo.GetConfig()
 	returnedConfig := lo.GetConfig()
-	h.Ok(returnedConfig.SetProtocolFeeRate(returnedConfig.ProtocolFeeRate()+1) == nil, "returned config copy accepts a valid protocol fee rate")
+	h.Ok(returnedConfig.SetExecutionFeeRate(returnedConfig.ExecutionFeeRate()+1) == nil, "returned config copy accepts a valid execution fee rate")
 	h.Eq(configSnapshot, *lo.GetConfig())
 	testing.SetRealm(aliceRealm)
-	h.Aborts(0, cur, "", func() { lo.SetProtocolFeeRate(cross(cur), 20) })
+	h.Aborts(0, cur, "", func() { lo.SetExecutionFeeRate(cross(cur), 20) })
 	h.Aborts(0, cur, "", func() { lo.SetOrderDeadlines(cross(cur), 600, 7200) })
 	h.Aborts(0, cur, "", func() { lo.SetMaxCleanupBatchSize(cross(cur), 8) })
 	h.Aborts(0, cur, "", func() { lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0") })
 	assertConfig(10, 600, 86400, 7)
-	h.Eq(int64(30), lo.GetOrder(oldOrderID).ProtocolFeeRate())
-	h.Eq(int64(10), lo.GetOrder(newOrderID).ProtocolFeeRate())
+	h.Eq(int64(30), lo.GetOrder(oldOrderID).ExecutionFeeRate())
+	h.Eq(int64(10), lo.GetOrder(newOrderID).ExecutionFeeRate())
 
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
 	oldOrderSnapshot := *lo.GetOrder(oldOrderID)
 	oldInput, oldOutput := lo.ExecuteOrder(cross(cur), oldOrderID, 1000, routeArr, "100")
-	oldFee := h.FeeFor(oldOutput, oldOrderSnapshot.ProtocolFeeRate())
+	oldFee := h.FeeFor(oldOutput, oldOrderSnapshot.ExecutionFeeRate())
 
 	h.Eq(int64(1000), oldInput)
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+oldOutput-oldFee, bar.BalanceOf(aliceAddr))
 	h.Eq(true, lo.GetOrder(oldOrderID) == nil)
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	newOrderSnapshot := *lo.GetOrder(newOrderID)
 	newInput, newOutput := lo.ExecuteOrder(cross(cur), newOrderID, 1000, routeArr, "100")
-	newFee := h.FeeFor(newOutput, newOrderSnapshot.ProtocolFeeRate())
+	newFee := h.FeeFor(newOutput, newOrderSnapshot.ExecutionFeeRate())
 
 	h.Eq(int64(1000), newInput)
 	h.Eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
 	h.Eq(bobBarBefore+newOutput-newFee, bar.BalanceOf(bobAddr))
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+oldFee+newFee {
-		panic("protocol_fee must receive both orders' protocol fees")
+		panic("protocol_fee must receive both orders' execution fees")
 	}
 
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
@@ -138,18 +138,18 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, oldOrderID)))
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(newOrderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(bobAddr, newOrderID)))
-	println("[RESULT] old/new gross outputs", oldOutput, newOutput, "snapshotted fees", oldFee, newFee, "protocol-fee delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	println("[RESULT] old/new gross outputs", oldOutput, newOutput, "snapshotted execution fees", oldFee, newFee, "protocol-fee delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
-func assertConfig(protocolFeeRate int64, minDuration int64, maxDuration int64, maxCleanupBatchSize int64) {
+func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, maxCleanupBatchSize int64) {
 	config := lo.GetConfig()
-	h.Eq(protocolFeeRate, config.ProtocolFeeRate())
+	h.Eq(executionFeeRate, config.ExecutionFeeRate())
 	h.Eq(minDuration, config.MinOrderDuration())
 	h.Eq(maxDuration, config.MaxOrderDuration())
 	h.Eq(maxCleanupBatchSize, config.MaxCleanupBatchSize())
 }
 
 // Output:
-// [SCENARIO] Protocol-fee policy updates affect new orders but preserve each order's fee snapshot
-// [INFO] fee policy update: old order 1 fee rate 30 new order 2 fee rate 10
-// [RESULT] old/new gross outputs 997 997 snapshotted fees 2 0 protocol-fee delta 4 live indexes 0 0
+// [SCENARIO] Execution-fee policy updates affect new orders but preserve each order's fee snapshot
+// [INFO] execution fee policy update: old order 1 fee rate 30 new order 2 fee rate 10
+// [RESULT] old/new gross outputs 997 997 snapshotted execution fees 2 0 protocol-fee delta 4 live indexes 0 0

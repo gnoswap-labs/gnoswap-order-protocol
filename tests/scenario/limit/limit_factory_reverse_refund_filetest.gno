@@ -33,11 +33,11 @@ import (
 )
 
 const (
-	factoryReverseFeeTier         uint32 = 500
-	factoryReverseMaxApprove      int64  = 9223372036854775806
-	factoryReverseInput           int64  = 1000
-	factoryReverseFill            int64  = 300
-	factoryReverseProtocolFeeRate int64  = 50
+	factoryReverseFeeTier          uint32 = 500
+	factoryReverseMaxApprove       int64  = 9223372036854775806
+	factoryReverseInput            int64  = 1000
+	factoryReverseFill             int64  = 300
+	factoryReverseExecutionFeeRate int64  = 50
 )
 
 func main(cur realm) {
@@ -66,7 +66,7 @@ func main(cur realm) {
 	println("[SCENARIO] Factory-token reverse order partial fill refunds only unfilled input")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetProtocolFeeRate(cross(cur), factoryReverseProtocolFeeRate)
+	lo.SetExecutionFeeRate(cross(cur), factoryReverseExecutionFeeRate)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputKey, outputKey, factoryReverseFeeTier, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	testing.SetRealm(ownerRealm)
@@ -112,14 +112,14 @@ func main(cur realm) {
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, factoryReverseFill, reverseRouteArr, "100")
 	h.Eq(factoryReverseFill, actualInput)
 
-	fee := h.FeeFor(routerOutput, lo.GetOrder(reverseOrderID).ProtocolFeeRate())
+	fee := h.FeeFor(routerOutput, lo.GetOrder(reverseOrderID).ExecutionFeeRate())
 	h.Eq(ownerOutputBeforeFill+routerOutput-fee, inputToken.BalanceOf(ownerAddr))
 	h.Eq(devopsOutputBeforeFill, inputToken.BalanceOf(devopsAddr))
 	h.Eq(keeperOutputBeforeFill, inputToken.BalanceOf(keeperAddr))
-	h.Ok(inputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee, "protocol_fee must receive the reverse Limit protocol fee")
-	h.Ok(factoryReverseFeeAccrued(inputKey)-protocolFeeAccountingBeforeFill >= fee, "protocol_fee must account for the reverse Limit protocol fee")
+	h.Ok(inputToken.BalanceOf(protocolFeeAddr)-protocolFeeOutputBeforeFill >= fee, "protocol_fee must receive the reverse Limit execution fee")
+	h.Ok(factoryReverseFeeAccrued(inputKey)-protocolFeeAccountingBeforeFill >= fee, "protocol_fee must account for the reverse Limit execution fee")
 	h.Eq(int64(0), inputToken.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(inputKey))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(inputKey))
 
 	protocolFeeOutputAfterFill := inputToken.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingAfterFill := factoryReverseFeeAccrued(inputKey)
@@ -135,9 +135,9 @@ func main(cur realm) {
 	h.Eq(factoryReverseFill, order.FilledInput())
 	h.Eq(factoryReverseInput-factoryReverseFill, order.RemainingInput())
 	h.Eq(routerOutput, order.GrossOutput())
-	h.Eq(fee, order.ProtocolFee())
+	h.Eq(fee, order.ExecutionFee())
 	orderSnapshot := *order
-	println("[INFO] reverse fill: input", actualInput, "gross output", routerOutput, "protocol fee", fee, "owner net", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill, "remaining", order.RemainingInput())
+	println("[INFO] reverse fill: input", actualInput, "gross output", routerOutput, "execution fee", fee, "owner net", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill, "remaining", order.RemainingInput())
 
 	testing.SetRealm(ownerRealm)
 
@@ -154,7 +154,7 @@ func main(cur realm) {
 	h.Eq(int64(0), orderSnapshot.RefundedInput())
 	h.Eq(factoryReverseInput-factoryReverseFill, orderSnapshot.RemainingInput())
 	h.Eq(routerOutput, orderSnapshot.GrossOutput())
-	h.Eq(fee, orderSnapshot.ProtocolFee())
+	h.Eq(fee, orderSnapshot.ExecutionFee())
 	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, reverseOrderID)))
@@ -181,5 +181,5 @@ func factoryReverseFeeAccrued(tokenPath string) int64 {
 // Output:
 // [SCENARIO] Factory-token reverse order partial fill refunds only unfilled input
 // [INFO] factory-token reverse order: 1 input debit 1000 input escrow 1000
-// [INFO] reverse fill: input 300 gross output 298 protocol fee 1 owner net 297 remaining 700
+// [INFO] reverse fill: input 300 gross output 298 execution fee 1 owner net 297 remaining 700
 // [RESULT] reverse partial-fill refund: 700 live indexes: 0 0 input/output escrow: 0 0 owner output net: 297

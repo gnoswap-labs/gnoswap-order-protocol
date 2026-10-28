@@ -73,7 +73,7 @@ func main(cur realm) {
 	)
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	println("[SCENARIO] Forward slippage minimum accounts for the Limit protocol fee")
+	println("[SCENARIO] Forward slippage minimum accounts for the Limit execution fee")
 
 	forwardRouteArr := fooPath + ":" + barPath + ":500"
 
@@ -109,21 +109,21 @@ func main(cur realm) {
 	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), slippageOrderID, 10000, forwardRouteArr, "100")
 	h.Eq(int64(10000), actualInput)
 
-	fee := h.FeeFor(routerNetOutput, slippageOrderSnapshot.ProtocolFeeRate())
-	h.Ok(routerNetOutput-fee >= 9405, "owner must receive the 9,405 slippage-adjusted minimum after protocol fee")
+	fee := h.FeeFor(routerNetOutput, slippageOrderSnapshot.ExecutionFeeRate())
+	h.Ok(routerNetOutput-fee >= 9405, "owner must receive the 9,405 slippage-adjusted minimum after execution fee")
 	h.Eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
 	h.Eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	h.Ok(bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore >= fee, "protocol_fee must receive the Limit protocol fee")
-	h.Ok(feeAccruedByProtocolFee(barPath)-protocolFeeAccountingBarBefore >= fee, "protocol_fee must account for the Limit protocol fee")
+	h.Ok(bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore >= fee, "protocol_fee must receive the Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(barPath)-protocolFeeAccountingBarBefore >= fee, "protocol_fee must account for the Limit execution fee")
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceFooBefore-10000, foo.BalanceOf(aliceAddr))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 	println("[EXPECTED] forward owner-net output", bar.BalanceOf(aliceAddr)-aliceBarBefore, "minimum", int64(9405), "fee", fee, "router output", routerNetOutput)
 
-	h.Eq(int64(15), slippageOrderSnapshot.ProtocolFeeRate())
+	h.Eq(int64(15), slippageOrderSnapshot.ExecutionFeeRate())
 	h.Eq(int64(10000), slippageOrderSnapshot.RemainingInput())
 	h.Eq(int64(0), slippageOrderSnapshot.FilledInput())
 	h.Eq(true, lo.GetOrder(slippageOrderID) == nil)
@@ -140,5 +140,5 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 }
 
 // Output:
-// [SCENARIO] Forward slippage minimum accounts for the Limit protocol fee
+// [SCENARIO] Forward slippage minimum accounts for the Limit execution fee
 // [EXPECTED] forward owner-net output 9957 minimum 9405 fee 14 router output 9971

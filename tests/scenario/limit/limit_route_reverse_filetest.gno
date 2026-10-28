@@ -104,15 +104,15 @@ func main(cur realm) {
 	actualInput, actualOutput := lo.ExecuteOrder(cross(cur), orderID, reverseRouteAmount, reverseRouteArr, "100")
 	h.Eq(reverseRouteAmount, actualInput)
 	h.Eq(routerOutput, actualOutput)
-	fee := h.FeeFor(routerOutput, orderSnapshot.ProtocolFeeRate())
+	fee := h.FeeFor(routerOutput, orderSnapshot.ExecutionFeeRate())
 	h.Eq(ownerOutputBefore+routerOutput-fee, bar.BalanceOf(reverseRouteOwnerAddr))
 	h.Eq(ownerFooBeforeOrder-reverseRouteAmount, foo.BalanceOf(reverseRouteOwnerAddr))
 	h.Eq(devopsOutputBefore, bar.BalanceOf(reverseRouteDevopsAddr))
 	h.Eq(keeperOutputBefore, bar.BalanceOf(reverseRouteKeeperAddr))
-	h.Ok(bar.BalanceOf(reverseRouteFeeAddr)-protocolFeeOutputBefore >= fee, "protocol_fee must receive the reverse Limit protocol fee")
-	h.Ok(reverseRouteFeeAccrued(reverseRouteBarPath)-protocolFeeAccountingBefore >= fee, "protocol_fee must account for the reverse Limit protocol fee")
+	h.Ok(bar.BalanceOf(reverseRouteFeeAddr)-protocolFeeOutputBefore >= fee, "protocol_fee must receive the reverse Limit execution fee")
+	h.Ok(reverseRouteFeeAccrued(reverseRouteBarPath)-protocolFeeAccountingBefore >= fee, "protocol_fee must account for the reverse Limit execution fee")
 	h.Eq(int64(0), bar.Allowance(lo.Address(), reverseRouteFeeAddr))
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(reverseRouteBarPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(reverseRouteBarPath))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), reverseRouteRouterAddr))
@@ -123,7 +123,7 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(reverseRouteOwnerAddr, orderID)))
 	h.Eq(int64(0), orderSnapshot.FilledInput())
 	h.Eq(reverseRouteAmount, orderSnapshot.RemainingInput())
-	println("[RESULT] reverse route input", actualInput, "gross output", actualOutput, "protocol fee", fee, "owner net", bar.BalanceOf(reverseRouteOwnerAddr)-ownerOutputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	println("[RESULT] reverse route input", actualInput, "gross output", actualOutput, "execution fee", fee, "owner net", bar.BalanceOf(reverseRouteOwnerAddr)-ownerOutputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
 }
 
 func reverseRouteSetupPool(cur realm) {
@@ -181,4 +181,4 @@ func reverseRouteIntString(value int64) string {
 
 // Output:
 // [SCENARIO] Limit order executes an independently selected reverse-direction route
-// [RESULT] reverse route input 1000 gross output 997 protocol fee 1 owner net 996 live indexes 0 0
+// [RESULT] reverse route input 1000 gross output 997 execution fee 1 owner net 996 live indexes 0 0

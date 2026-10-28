@@ -72,7 +72,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledI
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).GrossOutput()"
 stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ProtocolFee()"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFee()"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
 stdout '\(1000 int64\)'
@@ -147,7 +147,7 @@ type ledger struct {
     escrowFoo, escrowBar int64
     routerFoo, routerBar int64
     protocolFoo, protocolBar int64
-    pendingFoo, pendingBar int64
+    pendingExecutionFeeFoo, pendingExecutionFeeBar int64
     routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
 }
@@ -165,7 +165,7 @@ func balances(owner address) ledger {
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
         routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
-        pendingFoo: lo.GetPendingProtocolFeeAmount(fooPath), pendingBar: lo.GetPendingProtocolFeeAmount(barPath),
+        pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
     }
@@ -186,7 +186,7 @@ func Unchanged() bool {
         current.TokenOut() == savedOrder.TokenOut() && current.MakingAmount() == savedOrder.MakingAmount() &&
         current.TakingAmount() == savedOrder.TakingAmount() && current.FilledInput() == savedOrder.FilledInput() &&
         current.RemainingInput() == savedOrder.RemainingInput() && current.GrossOutput() == savedOrder.GrossOutput() &&
-        current.ProtocolFee() == savedOrder.ProtocolFee() && current.ProtocolFeeRate() == savedOrder.ProtocolFeeRate() &&
+        current.ExecutionFee() == savedOrder.ExecutionFee() && current.ExecutionFeeRate() == savedOrder.ExecutionFeeRate() &&
         balances(savedOrder.Owner()) == savedLedger && lo.GetOrders().Size() == savedGlobal &&
         lo.GetOrdersByOwner().Size() == savedOwner && lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
         lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOrder.Owner(), savedOrder.ID()))

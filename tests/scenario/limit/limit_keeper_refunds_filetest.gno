@@ -55,7 +55,7 @@ func main(cur realm) {
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
-	protocolFeeRate := lo.GetOrder(id).ProtocolFeeRate()
+	executionFeeRate := lo.GetOrder(id).ExecutionFeeRate()
 
 	println("[SCENARIO] Owner cancellation and public expiry cleanup refund escrow while Limit execution is closed")
 
@@ -71,7 +71,7 @@ func main(cur realm) {
 	h.Eq(int64(100), in3)
 
 	gross := out1 + out2 + out3
-	h.Eq(ownerOutputBefore+gross-gross*protocolFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-gross*executionFeeRate/10000, bar.BalanceOf(alice))
 
 	orderSnapshot := *lo.GetOrder(id)
 	h.Eq(int64(500), orderSnapshot.FilledInput())

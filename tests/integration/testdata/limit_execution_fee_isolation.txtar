@@ -1,4 +1,4 @@
-# Pending ProtocolFee amounts are token-isolated across deletion, implementation activation and flushes.
+# Pending execution fees are token-isolated across deletion, implementation activation and flushes.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -55,7 +55,7 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 2000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -68,15 +68,15 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -ar
 stdout '\(1 uint64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderCompleted"'
-stdout '"type":"LimitProtocolFeeCollected"'
+stdout '"type":"LimitExecutionFeeCollected"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
-stdout '"key":"protocolFeeAmount","value":"1"'
+stdout '"key":"executionFeeAmount","value":"1"'
 stdout '"key":"forwardedAmount","value":"0"'
 stdout '"key":"pendingAmount","value":"1"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
 stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(1 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1 int64\)'
@@ -84,15 +84,15 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -ar
 stdout '\(2 uint64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 400 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderCompleted"'
-stdout '"type":"LimitProtocolFeeCollected"'
+stdout '"type":"LimitExecutionFeeCollected"'
 stdout '"key":"orderId","value":"2"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/foo.FOO"'
-stdout '"key":"protocolFeeAmount","value":"1"'
+stdout '"key":"executionFeeAmount","value":"1"'
 stdout '"key":"forwardedAmount","value":"0"'
 stdout '"key":"pendingAmount","value":"1"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
 stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(1 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
 stdout '\(0 int\)'
@@ -104,23 +104,23 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/testv1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(1 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(1 int64\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/check_pending_custody.gno
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(1 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(1 int64\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/check_pending_custody.gno
 
-# With current Limit protocol fee zero, a BAR-output fill flushes only BAR's pending token amount.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stdout '"type":"LimitProtocolFeeRateChanged"'
+# With the current execution fee set to zero, a BAR-output fill flushes only BAR's pending token amount.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitExecutionFeeRateChanged"'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/resume_protocol_fee.gno
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 400 -args 360 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(3 uint64\)'
@@ -128,15 +128,15 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -a
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
-stdout '"type":"LimitProtocolFeeCollected"'
+stdout '"type":"LimitExecutionFeeCollected"'
 stdout '"key":"orderId","value":"3"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
-stdout '"key":"protocolFeeAmount","value":"0"'
+stdout '"key":"executionFeeAmount","value":"0"'
 stdout '"key":"forwardedAmount","value":"1"'
 stdout '"key":"pendingAmount","value":"0"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(1 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(0 int64\)'
@@ -150,15 +150,15 @@ stdout '\(4 uint64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 4 -args 400 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/foo.FOO"'
-stdout '"type":"LimitProtocolFeeCollected"'
+stdout '"type":"LimitExecutionFeeCollected"'
 stdout '"key":"orderId","value":"4"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/foo.FOO"'
-stdout '"key":"protocolFeeAmount","value":"0"'
+stdout '"key":"executionFeeAmount","value":"0"'
 stdout '"key":"forwardedAmount","value":"1"'
 stdout '"key":"pendingAmount","value":"0"'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingProtocolFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(0 int64\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/check_pending_custody.gno
 
@@ -218,11 +218,11 @@ func main(cur realm) {
     if lo.GetOrders().Size() != 0 || lo.GetOrdersByOwner().Size() != 0 {
         panic("settled orders must be absent from both indexes")
     }
-    fooPending := lo.GetPendingProtocolFeeAmount("gno.land/r/onbloc/foo.FOO")
-    barPending := lo.GetPendingProtocolFeeAmount("gno.land/r/onbloc/bar.BAR")
-    if common.BalanceOf("gno.land/r/onbloc/foo.FOO", lo.Address()) != fooPending ||
-        common.BalanceOf("gno.land/r/onbloc/bar.BAR", lo.Address()) != barPending {
-        panic("Limit custody must equal the outstanding token-specific pending fees")
+    fooExecutionFee := lo.GetPendingExecutionFeeAmount("gno.land/r/onbloc/foo.FOO")
+    barExecutionFee := lo.GetPendingExecutionFeeAmount("gno.land/r/onbloc/bar.BAR")
+    if common.BalanceOf("gno.land/r/onbloc/foo.FOO", lo.Address()) != fooExecutionFee ||
+        common.BalanceOf("gno.land/r/onbloc/bar.BAR", lo.Address()) != barExecutionFee {
+        panic("Limit custody must equal the outstanding token-specific execution fees")
     }
     if foo.Allowance(lo.Address(), protocolFeeAddress) != 0 || bar.Allowance(lo.Address(), protocolFeeAddress) != 0 ||
         foo.Allowance(lo.Address(), routerAddress) != 0 || bar.Allowance(lo.Address(), routerAddress) != 0 {

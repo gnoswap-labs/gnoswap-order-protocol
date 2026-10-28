@@ -53,7 +53,7 @@ func main(cur realm) {
 	h.Mint(0, cur, fee500, "1000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	lo.SetProtocolFeeRate(cross(cur), 50)
+	lo.SetExecutionFeeRate(cross(cur), 50)
 	println("[SCENARIO] Partial fills preserve cumulative fees and cancellation refunds only remaining input")
 
 	testing.SetRealm(aliceRealm)
@@ -69,7 +69,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
-	feeRate := lo.GetOrder(orderID).ProtocolFeeRate()
+	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")
 	firstFee := h.FeeFor(firstOutput, feeRate)
 
@@ -80,13 +80,13 @@ func main(cur realm) {
 	}
 
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
-	h.Eq(firstFee, lo.GetOrder(orderID).ProtocolFee())
+	h.Eq(firstFee, lo.GetOrder(orderID).ExecutionFee())
 
 	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+firstFee {
-		panic("protocol_fee must receive the first Limit protocol fee")
+		panic("protocol_fee must receive the first Limit execution fee")
 	}
 
-	h.Eq(int64(0), lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
@@ -109,14 +109,14 @@ func main(cur realm) {
 	}
 
 	h.Eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
-	h.Eq(totalFee, lo.GetOrder(orderID).ProtocolFee())
-	h.Eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(totalFee, lo.GetOrder(orderID).ExecutionFee())
+	h.Eq(secondFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 300)
-	h.Eq(int64(50), lo.GetOrder(orderID).ProtocolFeeRate())
-	println("[INFO] repeated fill: cumulative input", lo.GetOrder(orderID).FilledInput(), "cumulative gross", totalOutput, "cumulative fee", totalFee, "pending protocol fee", lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(int64(50), lo.GetOrder(orderID).ExecutionFeeRate())
+	println("[INFO] repeated fill: cumulative input", lo.GetOrder(orderID).FilledInput(), "cumulative gross", totalOutput, "cumulative fee", totalFee, "pending execution fee", lo.GetPendingExecutionFeeAmount(barPath))
 
 	testing.SetRealm(aliceRealm)
 
@@ -125,7 +125,7 @@ func main(cur realm) {
 	h.Eq(int64(300), refundIn)
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 700, 0)
 	h.Eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
-	h.Eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(secondFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
@@ -133,10 +133,10 @@ func main(cur realm) {
 	h.Eq(int64(0), orderSnapshot.RefundedInput())
 	h.Eq(int64(300), orderSnapshot.RemainingInput())
 	h.Eq(totalOutput, orderSnapshot.GrossOutput())
-	h.Eq(totalFee, orderSnapshot.ProtocolFee())
+	h.Eq(totalFee, orderSnapshot.ExecutionFee())
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	println("[RESULT] owner cancellation refunded:", refundIn, "live order indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "remaining input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore, "pending protocol fee:", lo.GetPendingProtocolFeeAmount(barPath))
+	println("[RESULT] owner cancellation refunded:", refundIn, "live order indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "remaining input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore, "pending execution fee:", lo.GetPendingExecutionFeeAmount(barPath))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
 		lo.CancelOrder(cross(cur), orderID)
@@ -144,7 +144,7 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
-	h.Eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(secondFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
@@ -159,7 +159,7 @@ func main(cur realm) {
 	h.Eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+totalOutput-totalFee, bar.BalanceOf(aliceAddr))
 	h.Eq(protocolFeeAfterCancel, bar.BalanceOf(protocolFeeAddr))
-	h.Eq(secondFee, lo.GetPendingProtocolFeeAmount(barPath))
+	h.Eq(secondFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+secondFee, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
@@ -170,5 +170,5 @@ func main(cur realm) {
 // Output:
 // [SCENARIO] Partial fills preserve cumulative fees and cancellation refunds only remaining input
 // [INFO] first fill: input 400 router output 398 fee 1 owner net 397 remaining input 600
-// [INFO] repeated fill: cumulative input 700 cumulative gross 696 cumulative fee 3 pending protocol fee 2
-// [RESULT] owner cancellation refunded: 300 live order indexes: 0 0 remaining input escrow: 0 pending protocol fee: 2
+// [INFO] repeated fill: cumulative input 700 cumulative gross 696 cumulative fee 3 pending execution fee 2
+// [RESULT] owner cancellation refunded: 300 live order indexes: 0 0 remaining input escrow: 0 pending execution fee: 2

@@ -60,9 +60,9 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-# Disable unrelated Router fees so the assertions isolate protocol fees.
+# Disable unrelated Router fees so the assertions isolate execution fees.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 
@@ -80,7 +80,7 @@ stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
 stdout '"key":"amount","value":"1"'
-stdout '(?s)"type":"LimitProtocolFeeCollected".*"key":"prevAddr","value":"g1mp8leljmzzjgq7u0c7wjuusxv76t9h4tth4jve".*"key":"prevRealm","value":"gno.land/r/demo/limit_relay".*"key":"orderId","value":"1".*"key":"tokenPath","value":"gno\.land/r/onbloc/bar\.BAR".*"key":"protocolFeeAmount","value":"1".*"key":"forwardedAmount","value":"1".*"key":"pendingAmount","value":"0"'
+stdout '(?s)"type":"LimitExecutionFeeCollected".*"key":"prevAddr","value":"g1mp8leljmzzjgq7u0c7wjuusxv76t9h4tth4jve".*"key":"prevRealm","value":"gno.land/r/demo/limit_relay".*"key":"orderId","value":"1".*"key":"tokenPath","value":"gno\.land/r/onbloc/bar\.BAR".*"key":"executionFeeAmount","value":"1".*"key":"forwardedAmount","value":"1".*"key":"pendingAmount","value":"0"'
 
 # Withdraw halt denies create, execute, owner cancellation, and cleanup.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -95,12 +95,12 @@ stderr 'GNOSWAP-ORDER-LIMIT-027'
 
 # Admin configuration and a distinct registered implementation remain usable
 # while withdrawals are halted; read-only state and both indexes stay intact.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetProtocolFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stdout '"type":"LimitProtocolFeeRateChanged"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitExecutionFeeRateChanged"'
 stdout '"key":"prevAddr","value":"'$test1_user_addr
 stdout '"key":"prevRealm","value":""'
-stdout '"key":"previousProtocolFeeRate","value":"50"'
-stdout '"key":"protocolFeeRate","value":"20"'
+stdout '"key":"previousExecutionFeeRate","value":"50"'
+stdout '"key":"executionFeeRate","value":"20"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/testv1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
@@ -110,7 +110,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Refunde
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
 stdout '\(600 int64\)'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ProtocolFeeRate()"
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFeeRate()"
 stdout '\(50 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
 stdout '\(true bool\)'
@@ -191,7 +191,7 @@ type ledger struct {
     routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
     protocolFeeAccumulator int64
-    pendingProtocolFee int64
+    pendingExecutionFee int64
 }
 
 func Address() address {
@@ -210,7 +210,7 @@ func balances(owner address) ledger {
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
         protocolFeeAccumulator: pf.GetAccuTransferToDevOpsByTokenPath(barPath) +
             pf.GetAccuTransferToGovStakerByTokenPath(barPath),
-        pendingProtocolFee: lo.GetPendingProtocolFeeAmount(barPath),
+        pendingExecutionFee: lo.GetPendingExecutionFeeAmount(barPath),
     }
 }
 
@@ -219,25 +219,25 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled, beforeRefunded := order.RemainingInput(), order.FilledInput(), order.RefundedInput()
-    beforeGross, beforeFee, protocolFeeRate := order.GrossOutput(), order.ProtocolFee(), order.ProtocolFeeRate()
+    beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     before := balances(owner)
     actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, routeArr, quoteArr)
     after := balances(owner)
-    cumulativeFee := (beforeGross+output)*protocolFeeRate/10000
-    incrementalFee := cumulativeFee-beforeFee
-    collectedFee := before.pendingProtocolFee+incrementalFee
+    cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
+    incrementalExecutionFee := cumulativeExecutionFee-beforeExecutionFee
+    collectedFee := before.pendingExecutionFee+incrementalExecutionFee
     if actualInput != amountIn || before.proxyFoo-after.proxyFoo != actualInput {
         panic("execution must consume exactly the requested custody principal")
     }
     if after.ownerFoo != before.ownerFoo ||
-        after.ownerBar-before.ownerBar != output-incrementalFee ||
-        after.proxyBar-before.proxyBar != -before.pendingProtocolFee {
+        after.ownerBar-before.ownerBar != output-incrementalExecutionFee ||
+        after.proxyBar-before.proxyBar != -before.pendingExecutionFee {
         panic("owner payout and proxy output custody must exactly account for Router output")
     }
     if after.protocolBar-before.protocolBar != collectedFee ||
         after.protocolFeeAccumulator-before.protocolFeeAccumulator != collectedFee ||
-        after.pendingProtocolFee != 0 {
-        panic("ProtocolFee must receive and accumulate the exact pending plus incremental fee")
+        after.pendingExecutionFee != 0 {
+        panic("ProtocolFee must receive and accumulate the exact pending plus incremental execution fee")
     }
     if after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 {
@@ -252,8 +252,8 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     } else if remaining == nil || remaining.FilledInput() != beforeFilled+actualInput ||
         remaining.RefundedInput() != beforeRefunded ||
         remaining.RemainingInput() != beforeRemaining-actualInput ||
-        remaining.GrossOutput() != beforeGross+output || remaining.ProtocolFee() != cumulativeFee {
-        panic("partial fill must preserve exact cumulative settlement")
+        remaining.GrossOutput() != beforeGross+output || remaining.ExecutionFee() != cumulativeExecutionFee {
+        panic("partial fill must preserve exact cumulative execution fee settlement")
     }
     return actualInput, output
 }
