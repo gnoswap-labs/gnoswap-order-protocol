@@ -203,14 +203,14 @@ func formatOrder(order *plimit.Order, now int64) string {
 		"\"makingAmount\":" + strconv.FormatInt(order.MakingAmount(), 10),
 		"\"takingAmount\":" + strconv.FormatInt(order.TakingAmount(), 10),
 		"\"slippageBps\":" + strconv.FormatInt(order.SlippageBps(), 10),
-		"\"executionFeeBps\":" + strconv.FormatInt(order.ExecutionFeeBps(), 10),
+		"\"protocolFeeRate\":" + strconv.FormatInt(order.ProtocolFeeRate(), 10),
 		"\"createdAt\":" + strconv.FormatInt(order.CreatedAt(), 10),
 		"\"expiresAt\":" + strconv.FormatInt(order.ExpiresAt(), 10),
 		"\"filledInput\":" + strconv.FormatInt(order.FilledInput(), 10),
 		"\"refundedInput\":" + strconv.FormatInt(order.RefundedInput(), 10),
 		"\"remainingInput\":" + strconv.FormatInt(order.RemainingInput(), 10),
 		"\"grossOutput\":" + strconv.FormatInt(order.GrossOutput(), 10),
-		"\"executionFee\":" + strconv.FormatInt(order.ExecutionFee(), 10),
+		"\"protocolFee\":" + strconv.FormatInt(order.ProtocolFee(), 10),
 		"\"status\":" + strconv.Quote(order.Status(now).String()),
 	}, ",") + "}"
 }
@@ -236,7 +236,7 @@ func formatInfo() string {
 		"\"routerAddress\":" + strconv.Quote(routerAddress.String()),
 		"\"adapterAddress\":" + strconv.Quote(Address().String()),
 		"\"poolCreationFee\":" + strconv.FormatInt(pool.GetPoolCreationFee(), 10),
-		"\"executionFeeBps\":" + strconv.FormatInt(config.ExecutionFeeBps(), 10),
+		"\"protocolFeeRate\":" + strconv.FormatInt(config.ProtocolFeeRate(), 10),
 		"\"now\":" + strconv.FormatInt(time.Now().Unix(), 10),
 	}, ",") + "}"
 }
