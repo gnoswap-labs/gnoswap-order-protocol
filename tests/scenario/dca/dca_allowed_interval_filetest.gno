@@ -8,7 +8,6 @@ package main
 
 import (
 	"chain/runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -60,60 +59,76 @@ var (
 	keeperRealm  = testing.NewUserRealm(keeperAddr)
 	fooPath      = "gno.land/r/onbloc/foo.FOO"
 	barPath      = "gno.land/r/onbloc/bar.BAR"
-	groupID      = fooPath + ":" + barPath + ":60"
+	groupID      = fooPath + ":" + barPath + ":60:0"
 )
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
 
 	println("[SCENARIO] 1. Alice orders 3 rounds every minute; round 1 runs")
+
 	aliceID := createOrder(cur, aliceRealm, minute, 1000, 3)
+
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
 	println("[SCENARIO] 2. Admin removes the 1-minute interval")
 	testing.SetRealm(adminRealm)
 	dca.RemoveAllowedInterval(cross(cur), minute)
-	ok(!strings.Contains(dca.GetConfigJSON(), `"allowedIntervals":["60"`), dca.GetConfigJSON())
+	ok(!dca.GetConfig().IsAllowedInterval(minute), "1-minute interval removed")
 
 	println("[SCENARIO] 3. New 1-minute orders are rejected")
 	fundAndApprove(cur, bobRealm, 1000)
 	testing.SetRealm(bobRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-003]", func() {
-		dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 1)
+		dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
 	})
 
 	println("[SCENARIO] 4. The existing order keeps running to completion")
 	testing.SetRealm(keeperRealm)
+
 	for i := 0; i < 2; i++ {
 		testing.SkipHeights(minute / 5)
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	}
+
 	testing.SetRealm(aliceRealm)
 	ok(dca.Claim(cross(cur), aliceID) > 0, "alice is paid for all rounds")
-	eq("", dca.GetOrderJSON(aliceID))
+	ok(!orderExists(aliceID), "completed orders are deleted")
 
 	println("[SCENARIO] 5. An added interval opens a new group")
 	testing.SetRealm(adminRealm)
 	dca.AddAllowedInterval(cross(cur), 120)
 	testing.SetRealm(bobRealm)
-	dca.CreateOrder(cross(cur), fooPath, barPath, 120, 1000, 1)
-	ok(dca.GetGroupJSON(fooPath+":"+barPath+":120") != "", "120s group exists")
+	// A new interval starts with a single slot, offset 0.
+	eq(int64(120), dca.GetConfig().SlotStep(120))
+	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 120, 60, 1000, 1) })
+	dca.CreateOrder(cross(cur), fooPath, barPath, 120, 0, 1000, 1)
+	_, err := dca.GetGroup(fooPath + ":" + barPath + ":120:0")
+	ok(err == nil, "120s group exists")
 
 	println("[SCENARIO] 6. Re-adding the 1-minute interval allows it again")
 	testing.SetRealm(adminRealm)
 	dca.AddAllowedInterval(cross(cur), minute)
 	fundAndApprove(cur, bobRealm, 1000)
 	testing.SetRealm(bobRealm)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 1)
+	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
 
 	println("[SCENARIO] done")
 }
 
-func createOrder(cur realm, user runtime.Realm, interval int64, amountPerExecution int64, totalExecutions int64) uint64 {
-	fundAndApprove(cur, user, amountPerExecution*totalExecutions)
+func createOrder(cur realm, user runtime.Realm, interval int64, amountPerExecution int64, executionCount int64) uint64 {
+	fundAndApprove(cur, user, amountPerExecution*executionCount)
 	testing.SetRealm(user)
-	return dca.CreateOrder(cross(cur), fooPath, barPath, interval, amountPerExecution, totalExecutions)
+
+	return dca.CreateOrder(cross(cur), fooPath, barPath, interval, 0, amountPerExecution, executionCount)
+}
+
+// orderExists reports whether an order is still stored.
+func orderExists(orderID uint64) bool {
+	_, err := dca.GetOrder(orderID)
+	return err == nil
 }
 
 func fundAndApprove(cur realm, user runtime.Realm, amount int64) {
@@ -121,6 +136,20 @@ func fundAndApprove(cur realm, user runtime.Realm, amount int64) {
 	foo.Transfer(cross(cur), user.Address(), amount)
 	testing.SetRealm(user)
 	foo.Approve(cross(cur), dca.Address(), amount)
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 func eq(want, got any) {

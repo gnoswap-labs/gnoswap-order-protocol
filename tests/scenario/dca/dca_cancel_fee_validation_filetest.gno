@@ -96,7 +96,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) })
 	dca.SetOrderLimits(cross(cur), 100, 20)
-	config := mustConfig(dca.GetConfig())
+	config := dca.GetConfig()
 	eq(int64(5_000), config.MinExecutionGapRate()) // unchanged by the rejected calls
 	eq(int64(100), config.MinAmountPerExecution())
 	eq(int64(20), config.MaxExecutionCount())
@@ -105,8 +105,8 @@ func main(cur realm) {
 		"maxExecutionCount", config.MaxExecutionCount())
 
 	testing.SetRealm(aliceRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 99, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 21) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 99, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 21) })
 
 	println("[SCENARIO] 3. Orders escrow exactly their input")
 
@@ -126,6 +126,7 @@ func main(cur realm) {
 	eq("1,2", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
 	println("[SCENARIO] 4. Two rounds execute, then Alice cancels")
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	// A floor quoted for a different input reverts before any state change,
 	// so the keeper quotes the 3000 round again.

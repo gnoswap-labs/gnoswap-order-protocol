@@ -212,28 +212,3 @@ func TestAssertIsOrderOwner(cur realm, t *testing.T) {
 		})
 	}
 }
-
-func TestAssertIsValidExecutionFeeRate(cur realm, t *testing.T) {
-	tests := []struct {
-		name             string
-		executionFeeRate int64
-		expectPanic      bool
-	}{
-		{name: "zero", executionFeeRate: 0},
-		{name: "maximum", executionFeeRate: pdca.MaxExecutionFeeRate},
-		{name: "negative", executionFeeRate: -1, expectPanic: true},
-		{name: "above maximum", executionFeeRate: pdca.MaxExecutionFeeRate + 1, expectPanic: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			call := func() { assertIsValidExecutionFeeRate(tt.executionFeeRate) }
-			if tt.expectPanic {
-				uassert.PanicsContains(t, cur, errInvalidExecutionFeeRate, call)
-				return
-			}
-
-			uassert.NotPanics(t, cur, call)
-		})
-	}
-}

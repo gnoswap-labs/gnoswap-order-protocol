@@ -58,19 +58,24 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	groupID := fooPath + ":" + barPath + ":60"
+
+	groupID := fooPath + ":" + barPath + ":60:0"
 
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 10_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 10_000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 10)
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 10)
 
 	println("[SCENARIO] 1. Rounds run on the interval cadence")
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
+
 	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), executedAmountIn)
+
 	t0 := time.Now().Unix()
+
 	for i := 0; i < 2; i++ {
 		testing.SkipHeights(minute / 5)
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0) // rounds 2 and 3 at t0+60, t0+120
@@ -97,7 +102,7 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), pdca.BasisPointDenominator+1) })
 	dca.SetMinExecutionGapRate(cross(cur), 0)
-	eq(int64(0), mustConfig(dca.GetConfig()).MinExecutionGapRate())
+	eq(int64(0), dca.GetConfig().MinExecutionGapRate())
 
 	// The next slot is t0+360. Execute 50s late, at t0+410;
 	// without a gap the next round is due at the next slot, t0+420.
@@ -116,6 +121,20 @@ func main(cur realm) {
 	println("[SCENARIO] done")
 }
 
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
+}
+
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
 // bare testing.T only records errors and would let the scenario pass.
 func mustGroup(group *pdca.Group, err error) *pdca.Group {
@@ -124,14 +143,6 @@ func mustGroup(group *pdca.Group, err error) *pdca.Group {
 	}
 
 	return group
-}
-
-func mustConfig(config *pdca.Config, err error) *pdca.Config {
-	if err != nil {
-		panic(err.Error())
-	}
-
-	return config
 }
 
 func mustOrder(order *pdca.Order, err error) *pdca.Order {
