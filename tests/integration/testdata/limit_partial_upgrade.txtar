@@ -231,7 +231,7 @@ func Settled() bool {
     return lo.GetOrders().Size() == 0 && lo.GetOrdersByOwner().Size() == 0 &&
         current.escrowFoo == 0 && current.escrowBar == 0 &&
         current.routerFoo == 0 && current.routerBar == 0 &&
-        current.pendingFoo == 0 && current.pendingBar == 0 &&
+        current.pendingExecutionFeeFoo == 0 && current.pendingExecutionFeeBar == 0 &&
         current.routerAllowanceFoo == 0 && current.routerAllowanceBar == 0 &&
         current.protocolAllowanceFoo == 0 && current.protocolAllowanceBar == 0
 }
