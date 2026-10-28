@@ -1,0 +1,105 @@
+package limit
+
+import (
+	rotree "gno.land/p/nt/bptree/rotree/v0"
+	bptree "gno.land/p/nt/bptree/v0"
+)
+
+// These interfaces are the contract between the proxy realm
+// gno.land/r/gnoswap/order/limit and its implementations.
+// Keeping them in an immutable package lets every implementation version
+// compile against the same definitions.
+
+// ILimitOrder is the implementation interface behind the limit proxy.
+type ILimitOrder interface {
+	ILimitOrderManager
+	ILimitOrderExecutor
+	ILimitOrderAdmin
+	ILimitOrderGetter
+}
+
+// ILimitOrderManager covers owner-facing order operations.
+type ILimitOrderManager interface {
+	// CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
+	// slippageBps=0 enforces the making/taking ratio or better; expiresAt=0 means no expiry.
+	// The execution fee is snapshotted from configuration.
+	CreateOrder(
+		_ int,
+		rlm realm,
+		tokenIn string,
+		tokenOut string,
+		makingAmount int64,
+		takingAmount int64,
+		slippageBps int64,
+		expiresAt int64,
+	) uint64
+
+	// CancelOrder refunds the remaining input to the owner. Owner only.
+	// After the deadline, the refund is emitted as an expired refund.
+	CancelOrder(_ int, rlm realm, orderID uint64) (refundIn int64)
+}
+
+// ILimitOrderExecutor covers permissionless execution and cleanup.
+type ILimitOrderExecutor interface {
+	// ExecuteOrder fills amountIn using caller-supplied Router routes and input
+	// allocation percentages. It pays the owner and collects the fee via ProtocolFee.
+	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
+
+	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatch)
+	// orders after startAfterOrderID in ID order and refunds expired ones.
+	// It returns the number expired and the last examined ID while more
+	// remain, or 0 when the scan is exhausted.
+	CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (expired int, nextCursor uint64)
+}
+
+// ILimitOrderAdmin covers admin/governance configuration.
+// Changes apply to subsequent orders or cleanups.
+type ILimitOrderAdmin interface {
+	// SetExecutionFeeBps sets the execution fee snapshotted into new orders,
+	// in bps of gross output.
+	SetExecutionFeeBps(_ int, rlm realm, executionFeeBps int64)
+	// SetOrderDeadlines sets the allowed order duration range, in seconds.
+	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
+	// SetMaxCleanupBatch caps the orders one CleanupExpiredOrders call examines.
+	SetMaxCleanupBatch(_ int, rlm realm, maxOrders int64)
+}
+
+// ILimitOrderGetter exposes detached pending orders and read-only indexes.
+type ILimitOrderGetter interface {
+	// GetOrder returns a detached copy while pending, or nil after settlement.
+	GetOrder(orderID uint64) *Order
+	GetConfig() *Config
+	GetOrders() *rotree.ReadOnlyTree
+	GetOrdersByOwner() *rotree.ReadOnlyTree
+	GetPendingProtocolFeeAmount(tokenPath string) int64
+}
+
+// ILimitOrderStore is the persistent storage shared by all versions.
+// Typed accessors are fixed at deployment,
+// so later versions add state through the Extension accessors.
+type ILimitOrderStore interface {
+	HasOrders() bool
+	GetOrders() *bptree.BPTree
+	SetOrders(_ int, rlm realm, orders *bptree.BPTree) error
+
+	HasOrdersByOwner() bool
+	GetOrdersByOwner() *bptree.BPTree
+	SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptree.BPTree) error
+
+	HasPendingProtocolFees() bool
+	GetPendingProtocolFees() *bptree.BPTree
+	SetPendingProtocolFees(_ int, rlm realm, pendingProtocolFees *bptree.BPTree) error
+
+	HasNextOrderID() bool
+	GetNextOrderID() uint64
+	SetNextOrderID(_ int, rlm realm, id uint64) error
+
+	HasConfig() bool
+	GetConfig() *Config
+	SetConfig(_ int, rlm realm, config *Config) error
+
+	HasExtension(key string) bool
+	GetExtension(key string) (any, error)
+	SetExtension(_ int, rlm realm, key string, value any) error
+	DeleteExtension(_ int, rlm realm, key string) error
+}
