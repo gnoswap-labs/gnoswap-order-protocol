@@ -455,3 +455,411 @@ func TestAssertIsNotHalted(cur realm, t *testing.T) {
 		})
 	}
 }
+
+func TestHaltedOperation(cur realm, t *testing.T) {
+	tests := []struct {
+		name              string
+		target            string
+		halted            []string
+		operations        []string
+		expectedOperation string
+		expectedHalted    bool
+	}{
+		{name: "no operations checked", target: halt.TargetDCA, halted: []string{halt.OperationExecute}},
+		{name: "nothing halted", operations: executionHaltOperations},
+		{name: "another target halted", target: halt.TargetLimit, halted: []string{halt.OperationExecute}, operations: executionHaltOperations},
+		{name: "unchecked operation halted", target: halt.TargetDCA, halted: []string{halt.OperationExecute}, operations: []string{halt.OperationWithdraw}},
+		{
+			name:              "execute halted stops rounds",
+			target:            halt.TargetDCA,
+			halted:            []string{halt.OperationExecute},
+			operations:        executionHaltOperations,
+			expectedOperation: halt.OperationExecute,
+			expectedHalted:    true,
+		},
+		{
+			name:              "withdraw halted stops rounds",
+			target:            halt.TargetAll,
+			halted:            []string{halt.OperationWithdraw},
+			operations:        executionHaltOperations,
+			expectedOperation: halt.OperationWithdraw,
+			expectedHalted:    true,
+		},
+		{
+			name:              "first halted operation is returned",
+			target:            halt.TargetDCA,
+			halted:            []string{halt.OperationExecute, halt.OperationWithdraw},
+			operations:        []string{halt.OperationWithdraw, halt.OperationExecute},
+			expectedOperation: halt.OperationWithdraw,
+			expectedHalted:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+
+			for _, operation := range tt.halted {
+				halt.SetHalted(cross(cur), tt.target, operation, true)
+			}
+
+			operation, halted := haltedOperation(tt.operations...)
+			uassert.Equal(t, tt.expectedOperation, operation)
+			uassert.Equal(t, tt.expectedHalted, halted)
+
+			for _, operation := range tt.halted {
+				halt.SetHalted(cross(cur), tt.target, operation, false)
+			}
+		})
+	}
+}
+
+func TestSetSlotStep(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		caller        address
+		interval      int64
+		slotStep      int64
+		expectedStep  int64
+		expectedError string
+	}{
+		{name: "finer daily slots", caller: testAdminAddr, interval: intervalDay, slotStep: 30 * intervalMinute, expectedStep: 30 * intervalMinute},
+		{name: "single daily slot", caller: testAdminAddr, interval: intervalDay, slotStep: intervalDay, expectedStep: intervalDay},
+		{name: "split a single-slot interval", caller: testAdminAddr, interval: intervalHour, slotStep: 15 * intervalMinute, expectedStep: 15 * intervalMinute},
+		{name: "not admin or governance", caller: testAliceAddr, interval: intervalDay, slotStep: 30 * intervalMinute, expectedStep: intervalHour, expectedError: "unauthorized"},
+		{name: "interval not allowed", caller: testAdminAddr, interval: 120, slotStep: intervalMinute, expectedStep: 0, expectedError: errInvalidInterval},
+		{name: "step not dividing the interval", caller: testAdminAddr, interval: intervalDay, slotStep: 7 * intervalHour, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+		{name: "step longer than the interval", caller: testAdminAddr, interval: intervalDay, slotStep: 2 * intervalDay, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+		{name: "zero step", caller: testAdminAddr, interval: intervalDay, slotStep: 0, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+		{name: "negative step", caller: testAdminAddr, interval: intervalDay, slotStep: -intervalHour, expectedStep: intervalHour, expectedError: errInvalidSlotStep},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			call := func() {
+				callAs(cur, tt.caller, func(_ int, rlm realm) { d.SetSlotStep(0, rlm, tt.interval, tt.slotStep) })
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, call)
+			} else {
+				call()
+			}
+
+			uassert.Equal(t, tt.expectedStep, d.store.GetConfig().SlotStep(tt.interval))
+		})
+	}
+}
+
+func TestSlotStepAppliesToNewOrdersOnly(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name          string
+		slotStep      int64
+		slotOffset    int64
+		expectedError string
+	}{
+		{name: "finer step opens a half-hour slot", slotStep: 30 * intervalMinute, slotOffset: 9*intervalHour + 30*intervalMinute},
+		{name: "coarser step closes an hourly slot", slotStep: 12 * intervalHour, slotOffset: 9 * intervalHour, expectedError: errInvalidSlotOffset},
+		{name: "coarser step keeps its own slots", slotStep: 12 * intervalHour, slotOffset: 12 * intervalHour},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, tt.slotStep) })
+			fund(cur, testAliceAddr, 1000)
+
+			create := func() {
+				callAs(cur, testAliceAddr, func(_ int, rlm realm) {
+					d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalDay, tt.slotOffset, 1000, 1)
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, create)
+				return
+			}
+
+			create()
+
+			groupID := pdca.MakeGroupID(testFooPath, testBarPath, intervalDay, tt.slotOffset)
+			uassert.Equal(t, tt.slotOffset, mustGroup(d, groupID).NextExecutionTimestamp()%intervalDay)
+		})
+	}
+}
+
+var testGovernanceAddr, _ = access.GetAddress(prbac.ROLE_GOVERNANCE.String())
+
+// adminSetter is one admin entry point with a valid argument,
+
+// and how to read the value it sets.
+
+type adminSetter struct {
+	name string
+	call func(d *dcaOrderImpl, rlm realm)
+	get  func(c *pdca.Config) int64
+	want int64
+}
+
+func adminSetters() []adminSetter {
+	return []adminSetter{
+		{name: "execution fee rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 30) }, get: (*pdca.Config).ExecutionFeeRate, want: 30},
+		{name: "min amount per execution", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 7, 70) }, get: (*pdca.Config).MinAmountPerExecution, want: 7},
+		{name: "max execution count", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 7, 70) }, get: (*pdca.Config).MaxExecutionCount, want: 70},
+		{name: "min execution gap rate", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, 1_234) }, get: (*pdca.Config).MinExecutionGapRate, want: 1_234},
+		{name: "max claim batch size", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, 9) }, get: (*pdca.Config).MaxClaimBatchSize, want: 9},
+		{
+			name: "slot step",
+			call: func(d *dcaOrderImpl, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, 30*intervalMinute) },
+			get:  func(c *pdca.Config) int64 { return c.SlotStep(intervalDay) },
+			want: 30 * intervalMinute,
+		},
+		{
+			name: "allowed interval count after adding",
+			call: func(d *dcaOrderImpl, rlm realm) { d.AddAllowedInterval(0, rlm, 120) },
+			get:  func(c *pdca.Config) int64 { return int64(len(c.AllowedIntervals())) },
+			want: 6,
+		},
+		{
+			name: "allowed interval count after removing",
+			call: func(d *dcaOrderImpl, rlm realm) { d.RemoveAllowedInterval(0, rlm, intervalMinute) },
+			get:  func(c *pdca.Config) int64 { return int64(len(c.AllowedIntervals())) },
+			want: 4,
+		},
+	}
+}
+
+func TestAdminSettersAuthorization(cur realm, t *testing.T) {
+	uassert.True(t, testGovernanceAddr.IsValid(), "the governance role must be set")
+	uassert.NotEqual(t, testAdminAddr, testGovernanceAddr)
+
+	callers := []struct {
+		name       string
+		caller     address
+		authorized bool
+	}{
+		{name: "admin", caller: testAdminAddr, authorized: true},
+		{name: "governance", caller: testGovernanceAddr, authorized: true},
+		{name: "user", caller: testMalloryAddr, authorized: false},
+		{name: "keeper", caller: testKeeperAddr, authorized: false},
+	}
+
+	for _, setter := range adminSetters() {
+		for _, c := range callers {
+			t.Run(setter.name+" by "+c.name, func(cur realm, t *testing.T) {
+				d := newTestDCAOrder(cur)
+				before := setter.get(d.store.GetConfig())
+
+				call := func() {
+					callAs(cur, c.caller, func(_ int, rlm realm) { setter.call(d, rlm) })
+				}
+
+				if !c.authorized {
+					uassert.AbortsContains(t, cur, "unauthorized", call)
+					uassert.Equal(t, before, setter.get(d.store.GetConfig()))
+
+					return
+				}
+
+				call()
+				uassert.Equal(t, setter.want, setter.get(d.store.GetConfig()))
+			})
+		}
+	}
+}
+
+func TestAdminSettersRejectInvalidValues(cur realm, t *testing.T) {
+	// A rejected value leaves the setting as it was.
+	tests := []struct {
+		name          string
+		call          func(d *dcaOrderImpl, rlm realm)
+		get           func(c *pdca.Config) int64
+		expectedError string
+	}{
+		{name: "negative min amount", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, -1, 100) }, get: (*pdca.Config).MinAmountPerExecution, expectedError: errInvalidConfig},
+		{name: "negative max execution count", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 1, -1) }, get: (*pdca.Config).MaxExecutionCount, expectedError: errInvalidConfig},
+		{name: "valid min amount kept when the count is invalid", call: func(d *dcaOrderImpl, rlm realm) { d.SetOrderLimits(0, rlm, 5, 0) }, get: (*pdca.Config).MinAmountPerExecution, expectedError: errInvalidConfig},
+		{name: "gap at the largest int64", call: func(d *dcaOrderImpl, rlm realm) { d.SetMinExecutionGapRate(0, rlm, math.MaxInt64) }, get: (*pdca.Config).MinExecutionGapRate, expectedError: errInvalidConfig},
+		{name: "claim batch at the largest int64", call: func(d *dcaOrderImpl, rlm realm) { d.SetMaxClaimBatchSize(0, rlm, math.MaxInt64) }, get: (*pdca.Config).MaxClaimBatchSize, expectedError: errInvalidConfig},
+		{name: "negative interval", call: func(d *dcaOrderImpl, rlm realm) { d.AddAllowedInterval(0, rlm, -intervalHour) }, get: func(c *pdca.Config) int64 { return int64(len(c.AllowedIntervals())) }, expectedError: errInvalidInterval},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			before := tt.get(d.store.GetConfig())
+
+			uassert.AbortsContains(t, cur, tt.expectedError, func() {
+				callAs(cur, testAdminAddr, func(_ int, rlm realm) { tt.call(d, rlm) })
+			})
+			uassert.Equal(t, before, tt.get(d.store.GetConfig()))
+		})
+	}
+}
+
+func TestAssertIsAdminCall(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		caller        address
+		spoofed       bool
+		nativeCoin    bool
+		executing     bool
+		expectedError string
+	}{
+		{name: "admin", caller: testAdminAddr},
+		{name: "governance", caller: testGovernanceAddr},
+		{name: "unauthorized caller", caller: testMalloryAddr, expectedError: "unauthorized"},
+		{name: "spoofed realm", caller: testAdminAddr, spoofed: true, expectedError: "rlm does not match the current crossing frame"},
+		{name: "native coin sent", caller: testAdminAddr, nativeCoin: true, expectedError: "[GNOSWAP-COMMON-002]"},
+		{name: "during a group execution", caller: testAdminAddr, executing: true, expectedError: errReentrant},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			d.store.SetExecuting(0, cur, tt.executing)
+
+			if tt.nativeCoin {
+				testing.SetOriginSend(chain.Coins{chain.NewCoin("ugnot", 1)})
+				defer testing.SetOriginSend(nil)
+			}
+
+			outer := cur
+			prevAddr := address("")
+			call := func() {
+				callAs(cur, tt.caller, func(_ int, rlm realm) {
+					if tt.spoofed {
+						rlm = outer // not the current crossing frame
+					}
+
+					prevAddr = d.assertIsAdminCall(0, rlm).Address()
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, call)
+				return
+			}
+
+			call()
+			uassert.Equal(t, tt.caller, prevAddr)
+		})
+	}
+}
+
+func TestAddAllowedIntervalStartsWithOneSlot(cur realm, t *testing.T) {
+	tests := []struct {
+		name         string
+		interval     int64
+		expectedStep int64
+	}{
+		{name: "new two-minute interval", interval: 120, expectedStep: 120},
+		{name: "smallest allowed interval", interval: minAllowedInterval + 60, expectedStep: minAllowedInterval + 60},
+		{name: "largest allowed interval", interval: maxAllowedInterval, expectedStep: maxAllowedInterval},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.AddAllowedInterval(0, rlm, tt.interval) })
+
+			config := d.store.GetConfig()
+			uassert.Equal(t, tt.expectedStep, config.SlotStep(tt.interval))
+			uassert.True(t, config.IsAllowedSlot(tt.interval, 0))
+			uassert.False(t, config.IsAllowedSlot(tt.interval, 60))
+			// Other intervals keep their steps.
+			uassert.Equal(t, intervalHour, config.SlotStep(intervalDay))
+			uassert.Equal(t, intervalDay, config.SlotStep(intervalWeek))
+		})
+	}
+}
+
+func TestRemoveAllowedIntervalDropsItsSlotStep(cur realm, t *testing.T) {
+	d := newTestDCAOrder(cur)
+
+	callAs(cur, testAdminAddr, func(_ int, rlm realm) {
+		d.SetSlotStep(0, rlm, intervalDay, 30*intervalMinute)
+	})
+	callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.RemoveAllowedInterval(0, rlm, intervalDay) })
+
+	config := d.store.GetConfig()
+	uassert.Equal(t, int64(0), config.SlotStep(intervalDay))
+	uassert.Equal(t, intervalDay, config.SlotStep(intervalWeek), "the next interval keeps its own step")
+	uassert.Equal(t, intervalHour, config.SlotStep(intervalHour), "the previous interval keeps its own step")
+
+	// Re-adding starts from a single slot, not the removed step.
+	callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.AddAllowedInterval(0, rlm, intervalDay) })
+	uassert.Equal(t, intervalDay, d.store.GetConfig().SlotStep(intervalDay))
+}
+
+func TestRemoveAllowedIntervalOfTheLastOne(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		interval      int64
+		expectedError string
+	}{
+		{name: "the last allowed interval", interval: intervalDay, expectedError: errInvalidConfig},
+		{name: "another interval when one remains", interval: intervalHour, expectedError: errInvalidInterval},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			config := d.store.GetConfig()
+			for _, interval := range config.AllowedIntervals() {
+				if interval != intervalDay {
+					config.RemoveAllowedInterval(interval)
+				}
+			}
+
+			uassert.AbortsContains(t, cur, tt.expectedError, func() {
+				callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.RemoveAllowedInterval(0, rlm, tt.interval) })
+			})
+			assertAllowedIntervals(t, []int64{intervalDay}, d.store.GetConfig().AllowedIntervals())
+		})
+	}
+}
+
+func TestRemovedIntervalKeepsItsGroupRunning(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	d := newTestDCAOrder(cur)
+	createFundedOrder(cur, d, testAliceAddr, 1000, 2)
+
+	callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.RemoveAllowedInterval(0, rlm, intervalMinute) })
+
+	// New orders are rejected; the existing group still executes.
+	fund(cur, testBobAddr, 1000)
+	uassert.AbortsContains(t, cur, errInvalidInterval, func() {
+		callAs(cur, testBobAddr, func(_ int, rlm realm) {
+			d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, 1000, 1)
+		})
+	})
+
+	for round := 1; round <= 2; round++ {
+		executedAmountIn, _ := executeDue(cur, d, testGroupID)
+		uassert.Equal(t, int64(1000), executedAmountIn)
+	}
+
+	uassert.Equal(t, int64(0), mustGroup(d, testGroupID).OrderAmount())
+}
+
+// createFundedOrderNoFund creates a FOO->BAR minute order of owner,
+
+// who must already hold and approve the deposit.
+
+func createFundedOrderNoFund(cur realm, d *dcaOrderImpl, owner address, amountPerExecution int64, executionCount int64) uint64 {
+	orderID := uint64(0)
+
+	callAs(cur, owner, func(_ int, rlm realm) {
+		orderID = d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, amountPerExecution, executionCount)
+	})
+
+	return orderID
+}

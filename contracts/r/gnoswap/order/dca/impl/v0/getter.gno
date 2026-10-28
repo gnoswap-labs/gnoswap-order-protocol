@@ -9,7 +9,6 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
 
-	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/router"
 )
 
@@ -269,8 +268,11 @@ func (d *dcaOrderImpl) isExecutable(group *pdca.Group, now int64) bool {
 	return group.Rate() > 0 && now >= group.NextExecutionAt() && !d.executionHalted()
 }
 
-func (d *dcaOrderImpl) executionHalted() bool {
-	return halt.IsHalted(halt.TargetDCA, halt.OperationExecute) || halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw)
+// isExecutionHalted reports whether rounds are halted,
+// the check ExecuteGroup makes before running one.
+func isExecutionHalted() bool {
+	_, halted := haltedOperation(executionHaltOperations...)
+	return halted
 }
 
 // deductRouterFee deducts the router fee, floor(amount * routerFeeRate / 10000),

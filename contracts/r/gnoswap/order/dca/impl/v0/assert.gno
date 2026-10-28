@@ -31,14 +31,28 @@ func (d *dcaOrderImpl) assertIsNotExecuting() {
 	}
 }
 
+// executionHaltOperations are the operations whose halt stops rounds.
+// Owners cannot cancel while withdrawals are halted,
+// so their escrow is not sold either.
+var executionHaltOperations = []string{halt.OperationExecute, halt.OperationWithdraw}
+
 // assertIsNotHalted rejects the call while any of operations is halted
 // for DCA orders in gno.land/r/gnoswap/order/halt.
 func assertIsNotHalted(operations ...string) {
+	if operation, halted := haltedOperation(operations...); halted {
+		panic(makeErrorWithDetails(errHalted, ufmt.Sprintf("operation(%s)", operation)).Error())
+	}
+}
+
+// haltedOperation returns the first of operations halted for DCA orders.
+func haltedOperation(operations ...string) (string, bool) {
 	for _, operation := range operations {
 		if halt.IsHalted(halt.TargetDCA, operation) {
-			panic(makeErrorWithDetails(errHalted, ufmt.Sprintf("operation(%s)", operation)).Error())
+			return operation, true
 		}
 	}
+
+	return "", false
 }
 
 // assertIsAuthorizedKeeper rejects callers that gno.land/r/gnoswap/order/keeper
