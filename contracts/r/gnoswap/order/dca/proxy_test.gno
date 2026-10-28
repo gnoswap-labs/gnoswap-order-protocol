@@ -71,13 +71,13 @@ func proxyCalls() []proxyCall {
 			expectedResult: "17,18",
 		},
 		{
-			name:     "SetProtocolFeeRate",
+			name:     "SetExecutionFeeRate",
 			crossing: true,
 			call: func(cur realm) string {
-				SetProtocolFeeRate(cross(cur), 30)
+				SetExecutionFeeRate(cross(cur), 30)
 				return ""
 			},
-			expectedCall: "SetProtocolFeeRate(30)",
+			expectedCall: "SetExecutionFeeRate(30)",
 		},
 		{
 			name:     "SetSlotStep",
@@ -167,9 +167,9 @@ func proxyCalls() []proxyCall {
 			expectedResult: "0,<nil>",
 		},
 		{
-			name:           "GetPendingProtocolFeeAmount",
-			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetPendingProtocolFeeAmount("tok")) },
-			expectedCall:   "GetPendingProtocolFeeAmount(tok)",
+			name:           "GetPendingExecutionFeeAmount",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetPendingExecutionFeeAmount("tok")) },
+			expectedCall:   "GetPendingExecutionFeeAmount(tok)",
 			expectedResult: "20",
 		},
 		{

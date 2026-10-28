@@ -31,7 +31,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "next order id", has: func(s pdca.IDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s pdca.IDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "executing flag", has: func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() }},
-		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
+		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() }},
 		{name: "execution logs", has: func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() }},
 	}
 
@@ -81,9 +81,9 @@ func TestStoreTrees(cur realm, t *testing.T) {
 		},
 		{
 			name: "pending protocol fees",
-			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
-			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
-			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingProtocolFees() },
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingExecutionFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingExecutionFees() },
 		},
 		{
 			name: "execution logs",
@@ -210,8 +210,8 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 		},
 		{
 			name: "pending protocol fees",
-			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingProtocolFees(0, rlm, newTree()) },
-			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingProtocolFees() },
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPendingExecutionFees(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() },
 		},
 		{
 			name: "execution logs",
@@ -250,7 +250,7 @@ func TestStoreKeys(t *testing.T) {
 		{key: StoreKeyConfig, expected: "config"},
 		{key: StoreKeyExecuting, expected: "executing"},
 		{key: StoreKeyOrdersByGroup, expected: "ordersByGroup"},
-		{key: StoreKeyPendingProtocolFees, expected: "pendingProtocolFees"},
+		{key: StoreKeyPendingExecutionFees, expected: "pendingExecutionFees"},
 		{key: StoreKeyExecutionLogs, expected: "executionLogs"},
 	}
 
@@ -315,10 +315,10 @@ func storeTreeGetters() []struct {
 			},
 		},
 		{
-			key: StoreKeyPendingProtocolFees,
-			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingProtocolFees() },
+			key: StoreKeyPendingExecutionFees,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPendingExecutionFees() },
 			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
-				return s.SetPendingProtocolFees(0, rlm, tree)
+				return s.SetPendingExecutionFees(0, rlm, tree)
 			},
 		},
 		{

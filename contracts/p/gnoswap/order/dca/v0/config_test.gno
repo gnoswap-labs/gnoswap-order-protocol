@@ -43,7 +43,7 @@ func TestNewConfig(t *testing.T) {
 		{name: "min amount per execution", actual: func(c *Config) any { return c.MinAmountPerExecution() }, expected: int64(1)},
 		{name: "max execution count", actual: func(c *Config) any { return c.MaxExecutionCount() }, expected: int64(10)},
 		{name: "max claim batch size starts at zero", actual: func(c *Config) any { return c.MaxClaimBatchSize() }, expected: int64(0)},
-		{name: "protocol fee rate starts at zero", actual: func(c *Config) any { return c.ProtocolFeeRate() }, expected: int64(0)},
+		{name: "execution fee rate starts at zero", actual: func(c *Config) any { return c.ExecutionFeeRate() }, expected: int64(0)},
 		{name: "allowed interval count", actual: func(c *Config) any { return len(c.AllowedIntervals()) }, expected: 5},
 		{name: "minute has a single slot", actual: func(c *Config) any { return c.SlotStep(testMinute) }, expected: testMinute},
 		{name: "day has a single slot", actual: func(c *Config) any { return c.SlotStep(testDay) }, expected: testDay},
@@ -127,32 +127,32 @@ func TestConfigSetters(t *testing.T) {
 	}
 }
 
-func TestConfigSetProtocolFeeRate(t *testing.T) {
+func TestConfigSetExecutionFeeRate(t *testing.T) {
 	tests := []struct {
-		name            string
-		protocolFeeRate int64
-		expected        int64
-		expectedError   error
+		name             string
+		executionFeeRate int64
+		expected         int64
+		expectedError    error
 	}{
-		{name: "zero", protocolFeeRate: 0, expected: 0},
-		{name: "typical", protocolFeeRate: 30, expected: 30},
-		{name: "maximum", protocolFeeRate: MaxProtocolFeeRate, expected: MaxProtocolFeeRate},
-		{name: "negative keeps the previous rate", protocolFeeRate: -1, expected: 0, expectedError: ErrInvalidInput},
-		{name: "above maximum keeps the previous rate", protocolFeeRate: MaxProtocolFeeRate + 1, expected: 0, expectedError: ErrInvalidInput},
+		{name: "zero", executionFeeRate: 0, expected: 0},
+		{name: "typical", executionFeeRate: 30, expected: 30},
+		{name: "maximum", executionFeeRate: MaxExecutionFeeRate, expected: MaxExecutionFeeRate},
+		{name: "negative keeps the previous rate", executionFeeRate: -1, expected: 0, expectedError: ErrInvalidInput},
+		{name: "above maximum keeps the previous rate", executionFeeRate: MaxExecutionFeeRate + 1, expected: 0, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			config := newTestConfig(testIntervals())
 
-			err := config.SetProtocolFeeRate(tt.protocolFeeRate)
+			err := config.SetExecutionFeeRate(tt.executionFeeRate)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
 			} else {
 				uassert.NoError(t, err)
 			}
 
-			uassert.Equal(t, tt.expected, config.ProtocolFeeRate())
+			uassert.Equal(t, tt.expected, config.ExecutionFeeRate())
 		})
 	}
 }
@@ -160,23 +160,23 @@ func TestConfigSetProtocolFeeRate(t *testing.T) {
 func TestConfigClone(t *testing.T) {
 	config := newTestConfig(testIntervals())
 	config.SetMaxClaimBatchSize(30)
-	config.SetProtocolFeeRate(30)
+	config.SetExecutionFeeRate(30)
 
 	config.SetSlotStep(testDay, testHour)
 
 	clone := config.Clone()
 	uassert.Equal(t, testHour, clone.SlotStep(testDay))
 	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
-	uassert.Equal(t, int64(30), clone.ProtocolFeeRate())
+	uassert.Equal(t, int64(30), clone.ExecutionFeeRate())
 	assertIntervals(t, testIntervals(), clone)
 
 	clone.SetMaxClaimBatchSize(1)
-	clone.SetProtocolFeeRate(1)
+	clone.SetExecutionFeeRate(1)
 	clone.SetSlotStep(testDay, testDay)
 
 	uassert.Equal(t, testHour, config.SlotStep(testDay))
 	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
-	uassert.Equal(t, int64(30), config.ProtocolFeeRate())
+	uassert.Equal(t, int64(30), config.ExecutionFeeRate())
 }
 
 func TestConfigIsAllowedInterval(t *testing.T) {

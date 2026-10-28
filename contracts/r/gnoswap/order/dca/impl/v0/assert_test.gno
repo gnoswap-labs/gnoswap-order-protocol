@@ -19,7 +19,7 @@ func TestEntryPointsRejectReentry(cur realm, t *testing.T) {
 		{name: "Claim", call: func(d *dcaOrderImpl, rlm realm) { d.Claim(0, rlm, 1) }},
 		{name: "ExecuteGroup", call: func(d *dcaOrderImpl, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) }},
 		{name: "ClaimGroupOrders", call: func(d *dcaOrderImpl, rlm realm) { d.ClaimGroupOrders(0, rlm, testGroupID, 0, 10) }},
-		{name: "SetProtocolFeeRate", call: func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 10) }},
+		{name: "SetExecutionFeeRate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "SetSlotStep", call: func(d *dcaOrderImpl, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, intervalHour) }},
 	}
 
@@ -213,23 +213,23 @@ func TestAssertIsOrderOwner(cur realm, t *testing.T) {
 	}
 }
 
-func TestAssertIsValidProtocolFeeRate(cur realm, t *testing.T) {
+func TestAssertIsValidExecutionFeeRate(cur realm, t *testing.T) {
 	tests := []struct {
-		name            string
-		protocolFeeRate int64
-		expectPanic     bool
+		name             string
+		executionFeeRate int64
+		expectPanic      bool
 	}{
-		{name: "zero", protocolFeeRate: 0},
-		{name: "maximum", protocolFeeRate: pdca.MaxProtocolFeeRate},
-		{name: "negative", protocolFeeRate: -1, expectPanic: true},
-		{name: "above maximum", protocolFeeRate: pdca.MaxProtocolFeeRate + 1, expectPanic: true},
+		{name: "zero", executionFeeRate: 0},
+		{name: "maximum", executionFeeRate: pdca.MaxExecutionFeeRate},
+		{name: "negative", executionFeeRate: -1, expectPanic: true},
+		{name: "above maximum", executionFeeRate: pdca.MaxExecutionFeeRate + 1, expectPanic: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			call := func() { assertIsValidProtocolFeeRate(tt.protocolFeeRate) }
+			call := func() { assertIsValidExecutionFeeRate(tt.executionFeeRate) }
 			if tt.expectPanic {
-				uassert.PanicsContains(t, cur, errInvalidProtocolFeeRate, call)
+				uassert.PanicsContains(t, cur, errInvalidExecutionFeeRate, call)
 				return
 			}
 

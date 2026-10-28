@@ -22,7 +22,7 @@ func TestInitStoreDataCreatesState(cur realm, t *testing.T) {
 		{name: "scheduled groups", has: func(s *mockDCAOrderStore) bool { return s.HasScheduledGroups() }},
 		{name: "next order id", has: func(s *mockDCAOrderStore) bool { return s.HasNextOrderID() }},
 		{name: "config", has: func(s *mockDCAOrderStore) bool { return s.HasConfig() }},
-		{name: "pending protocol fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingProtocolFees() }},
+		{name: "pending protocol fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingExecutionFees() }},
 		{name: "execution logs", has: func(s *mockDCAOrderStore) bool { return s.HasExecutionLogs() }},
 	}
 
@@ -135,12 +135,12 @@ func (s *failingStore) SetOrdersByGroup(_ int, rlm realm, v *bptree.BPTree) erro
 	return s.mockDCAOrderStore.SetOrdersByGroup(0, rlm, v)
 }
 
-func (s *failingStore) SetPendingProtocolFees(_ int, rlm realm, v *bptree.BPTree) error {
-	if err := s.fail("pendingProtocolFees"); err != nil {
+func (s *failingStore) SetPendingExecutionFees(_ int, rlm realm, v *bptree.BPTree) error {
+	if err := s.fail("pendingExecutionFees"); err != nil {
 		return err
 	}
 
-	return s.mockDCAOrderStore.SetPendingProtocolFees(0, rlm, v)
+	return s.mockDCAOrderStore.SetPendingExecutionFees(0, rlm, v)
 }
 
 func (s *failingStore) SetExecutionLogs(_ int, rlm realm, v *bptree.BPTree) error {
@@ -177,7 +177,7 @@ func TestInitStoreDataFailures(cur realm, t *testing.T) {
 		{name: "groups", failOn: "groups"},
 		{name: "scheduled groups", failOn: "scheduledGroups"},
 		{name: "orders by group", failOn: "ordersByGroup"},
-		{name: "pending protocol fees", failOn: "pendingProtocolFees"},
+		{name: "pending protocol fees", failOn: "pendingExecutionFees"},
 		{name: "execution logs", failOn: "executionLogs"},
 		{name: "next order id", failOn: "nextOrderID"},
 		{name: "config", failOn: "config"},

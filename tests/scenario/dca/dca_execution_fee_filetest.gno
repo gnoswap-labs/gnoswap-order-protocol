@@ -1,6 +1,6 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - protocol fee: ExecuteGroup deducts the configured protocol fee
+// DCA order - execution fee: ExecuteGroup deducts the configured execution fee
 // from each round's output once, forwards it to the protocol fee realm, and
 // credits only the rest to the orders. While collection is halted the fee is
 // held as pending and forwarded by the next round of the same token.
@@ -40,10 +40,10 @@ import (
 )
 
 const (
-	fee500          uint32 = 500
-	maxApprove      int64  = 9223372036854775806
-	minute          int64  = 60
-	protocolFeeRate int64  = 100 // 1%
+	fee500           uint32 = 500
+	maxApprove       int64  = 9223372036854775806
+	minute           int64  = 60
+	executionFeeRate int64  = 100 // 1%
 )
 
 var t = &testing.T{}
@@ -67,19 +67,19 @@ var (
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
 
-	println("[SCENARIO] 1. Only admin or governance sets a valid protocol fee rate")
+	println("[SCENARIO] 1. Only admin or governance sets a valid execution fee rate")
 	// The fee follows the router's swap fee: 15 bps by default, at most 10%.
-	eq(int64(15), mustConfig(dca.GetConfig()).ProtocolFeeRate())
-	eq(int64(1_000), pdca.MaxProtocolFeeRate)
+	eq(int64(15), mustConfig(dca.GetConfig()).ExecutionFeeRate())
+	eq(int64(1_000), pdca.MaxExecutionFeeRate)
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "unauthorized", func() { dca.SetProtocolFeeRate(cross(cur), protocolFeeRate) })
+	aborts(cur, "unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), executionFeeRate) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), 1_001) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetProtocolFeeRate(cross(cur), -1) })
-	dca.SetProtocolFeeRate(cross(cur), pdca.MaxProtocolFeeRate)
-	eq(pdca.MaxProtocolFeeRate, mustConfig(dca.GetConfig()).ProtocolFeeRate())
-	dca.SetProtocolFeeRate(cross(cur), protocolFeeRate)
-	eq(protocolFeeRate, mustConfig(dca.GetConfig()).ProtocolFeeRate())
+	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), 1_001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
+	dca.SetExecutionFeeRate(cross(cur), pdca.MaxExecutionFeeRate)
+	eq(pdca.MaxExecutionFeeRate, mustConfig(dca.GetConfig()).ExecutionFeeRate())
+	dca.SetExecutionFeeRate(cross(cur), executionFeeRate)
+	eq(executionFeeRate, mustConfig(dca.GetConfig()).ExecutionFeeRate())
 
 	println("[SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee")
 	foo.Transfer(cross(cur), aliceAddr, 30_000)
@@ -90,14 +90,14 @@ func main(cur realm) {
 	skipToSlot(groupID)
 
 	quote := dca.GetExecutionQuote(groupID)
-	ok(strings.Contains(quote, `"protocolFeeRate":"100"`), quote)
+	ok(strings.Contains(quote, `"executionFeeRate":"100"`), quote)
 	println("[INFO] quote:", quote)
 
 	println("[SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest")
 	// The quote and the round run in the same block, so they match exactly.
 	swapOut1 := parseInt(field(quote, "expectedAmountOut"))
-	fee1 := parseInt(field(quote, "expectedProtocolFeeAmount"))
-	eq(swapOut1*protocolFeeRate/pdca.BasisPointDenominator, fee1)
+	fee1 := parseInt(field(quote, "expectedExecutionFeeAmount"))
+	eq(swapOut1*executionFeeRate/pdca.BasisPointDenominator, fee1)
 	eq(swapOut1-fee1, parseInt(field(quote, "expectedOrderAmountOut")))
 
 	testing.SetRealm(keeperRealm)
@@ -109,7 +109,7 @@ func main(cur realm) {
 	eq(out1, bar.BalanceOf(dca.Address()))
 	// protocol_fee also receives the router fee of the swap.
 	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore >= fee1, "protocol_fee must receive the DCA fee")
-	eq(int64(0), dca.GetPendingProtocolFeeAmount(barPath))
+	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 
 	println("[INFO] round 1 swap out:", swapOut1, "fee:", fee1, "orders:", out1)
 
@@ -126,7 +126,7 @@ func main(cur realm) {
 
 	feeBefore = bar.BalanceOf(protocolFeeAddr)
 	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
-	pending := dca.GetPendingProtocolFeeAmount(barPath)
+	pending := dca.GetPendingExecutionFeeAmount(barPath)
 	ok(pending > 0, "the halted fee must stay pending")
 	eq(feeBefore, bar.BalanceOf(protocolFeeAddr))
 	eq(out1+out2+pending, bar.BalanceOf(dca.Address()))
@@ -140,12 +140,12 @@ func main(cur realm) {
 	_, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
 	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore > pending, "round 3 must forward the pending fee and its own")
-	eq(int64(0), dca.GetPendingProtocolFeeAmount(barPath))
+	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 	eq(out1+out2+out3, bar.BalanceOf(dca.Address()))
 
 	println("[SCENARIO] 7. Resetting the rate keeps earlier rounds net of their fee")
 	testing.SetRealm(adminRealm)
-	dca.SetProtocolFeeRate(cross(cur), 0)
+	dca.SetExecutionFeeRate(cross(cur), 0)
 	testing.SetRealm(aliceRealm)
 
 	claimed := dca.Claim(cross(cur), orderID)
@@ -254,9 +254,9 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
-// [SCENARIO] 1. Only admin or governance sets a valid protocol fee rate
+// [SCENARIO] 1. Only admin or governance sets a valid execution fee rate
 // [SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","protocolFeeRate":"100","expectedProtocolFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
+// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","executionFeeRate":"100","expectedExecutionFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
 // [SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest
 // [INFO] round 1 swap out: 9977 fee: 99 orders: 9878
 // [SCENARIO] 4. The order is paid only the output after the fee

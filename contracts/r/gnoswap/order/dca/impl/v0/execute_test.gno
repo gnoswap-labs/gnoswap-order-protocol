@@ -296,38 +296,38 @@ func TestExecuteGroupScalesAmountOutMin(cur realm, t *testing.T) {
 	}
 }
 
-func TestExecuteGroupProtocolFee(cur realm, t *testing.T) {
+func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	tests := []struct {
-		name            string
-		protocolFeeRate int64
-		halted          bool
-		expectPending   bool
+		name             string
+		executionFeeRate int64
+		halted           bool
+		expectPending    bool
 	}{
-		{name: "no fee", protocolFeeRate: 0},
-		{name: "default fee", protocolFeeRate: defaultProtocolFeeRate},
-		{name: "fee forwarded", protocolFeeRate: 100},
-		{name: "maximum fee", protocolFeeRate: pdca.MaxProtocolFeeRate},
-		{name: "fee held while halted", protocolFeeRate: 100, halted: true, expectPending: true},
+		{name: "no fee", executionFeeRate: 0},
+		{name: "default fee", executionFeeRate: defaultExecutionFeeRate},
+		{name: "fee forwarded", executionFeeRate: 100},
+		{name: "maximum fee", executionFeeRate: pdca.MaxExecutionFeeRate},
+		{name: "fee held while halted", executionFeeRate: 100, halted: true, expectPending: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
+			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
 			createFundedOrder(cur, d, testAliceAddr, 1000, 1)
 			skipToDue(d, testGroupID)
 
 			quote := d.GetExecutionQuote(testGroupID)
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
-			protocolFeeAmount := quoteInt(quote, "expectedProtocolFeeAmount")
-			uassert.Equal(t, swapAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, protocolFeeAmount)
+			executionFeeAmount := quoteInt(quote, "expectedExecutionFeeAmount")
+			uassert.Equal(t, swapAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, executionFeeAmount)
 
 			setHalted(cur, tt.halted)
 			defer setHalted(cur, false)
 
-			pendingBefore := d.GetPendingProtocolFeeAmount(testBarPath)
+			pendingBefore := d.GetPendingExecutionFeeAmount(testBarPath)
 			escrowBefore := bar.BalanceOf(testImplAddr)
 
 			executedAmountOut := int64(0)
@@ -337,16 +337,16 @@ func TestExecuteGroupProtocolFee(cur realm, t *testing.T) {
 			})
 			markClock()
 
-			uassert.Equal(t, swapAmountOut-protocolFeeAmount, executedAmountOut)
+			uassert.Equal(t, swapAmountOut-executionFeeAmount, executedAmountOut)
 
 			if tt.expectPending {
-				uassert.Equal(t, pendingBefore+protocolFeeAmount, d.GetPendingProtocolFeeAmount(testBarPath))
+				uassert.Equal(t, pendingBefore+executionFeeAmount, d.GetPendingExecutionFeeAmount(testBarPath))
 				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
 
 				return
 			}
 
-			uassert.Equal(t, int64(0), d.GetPendingProtocolFeeAmount(testBarPath))
+			uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
 			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
 		})
 	}
@@ -355,21 +355,21 @@ func TestExecuteGroupProtocolFee(cur realm, t *testing.T) {
 func TestExecuteGroupForwardsPendingFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 	d := newTestDCAOrder(cur)
-	d.store.GetConfig().SetProtocolFeeRate(100)
+	d.store.GetConfig().SetExecutionFeeRate(100)
 	createFundedOrder(cur, d, testAliceAddr, 1000, 2)
 
 	setHalted(cur, true)
 	executeDue(cur, d, testGroupID)
 	setHalted(cur, false)
 
-	pending := d.GetPendingProtocolFeeAmount(testBarPath)
+	pending := d.GetPendingExecutionFeeAmount(testBarPath)
 	uassert.True(t, pending > 0, "the halted round's fee is pending")
 
 	feeRealmBefore := bar.BalanceOf(testProtocolFeeAddr)
 
 	executeDue(cur, d, testGroupID)
 
-	uassert.Equal(t, int64(0), d.GetPendingProtocolFeeAmount(testBarPath))
+	uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
 	uassert.True(t, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore > pending, "pending and new fee are forwarded")
 }
 

@@ -29,7 +29,7 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 			return len(values)
 		}, expected: 0},
 		{name: "order ids by group", actual: func(d *dcaOrderImpl) any { values, _ := d.GetOrderIDsByGroup("missing", 0, 10); return len(values) }, expected: 0},
-		{name: "pending protocol fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingProtocolFeeAmount(testBarPath) }, expected: int64(0)},
+		{name: "pending execution fee amount", actual: func(d *dcaOrderImpl) any { return d.GetPendingExecutionFeeAmount(testBarPath) }, expected: int64(0)},
 		{name: "execution quote", actual: func(d *dcaOrderImpl) any { return d.GetExecutionQuote("missing") }, expected: ""},
 	}
 
@@ -380,7 +380,7 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 	tests := []struct {
 		name               string
 		setup              func(d *dcaOrderImpl) string // returns the group ID
-		protocolFeeRate    int64
+		executionFeeRate   int64
 		expectedAmountIn   string
 		expectedExecutable string
 		expectedPool       string
@@ -412,9 +412,9 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			expectedCandidates: []string{shallowPool, deepPool},
 		},
 		{
-			name:               "protocol fee is deducted from the expected output",
+			name:               "execution fee is deducted from the expected output",
 			setup:              func(d *dcaOrderImpl) string { return seedGroup(d, testFooPath, testBarPath, 10_000, time.Now().Unix()) },
-			protocolFeeRate:    100,
+			executionFeeRate:   100,
 			expectedAmountIn:   "10000",
 			expectedExecutable: "true",
 			expectedPool:       deepPool,
@@ -449,7 +449,7 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
-			d.store.GetConfig().SetProtocolFeeRate(tt.protocolFeeRate)
+			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
 
 			quote := d.GetExecutionQuote(tt.setup(d))
 
@@ -465,12 +465,12 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectIneligible, strings.Contains(quote, `"eligible":false`), quote)
 
 			expectedAmountOut := quoteInt(quote, "expectedAmountOut")
-			expectedFee := quoteInt(quote, "expectedProtocolFeeAmount")
+			expectedFee := quoteInt(quote, "expectedExecutionFeeAmount")
 
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*tt.protocolFeeRate/pdca.BasisPointDenominator, expectedFee)
+			uassert.Equal(t, expectedAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, expectedFee)
 			uassert.Equal(t, expectedAmountOut-expectedFee, quoteInt(quote, "expectedOrderAmountOut"))
-			uassert.Equal(t, utils.FormatInt(tt.protocolFeeRate), quoteField(quote, "protocolFeeRate"))
+			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "executionFeeRate"))
 		})
 	}
 }

@@ -124,40 +124,40 @@ func TestCalculateFirstSlotTimestamp(t *testing.T) {
 	}
 }
 
-func TestCalculateProtocolFeeAmount(t *testing.T) {
+func TestCalculateExecutionFeeAmount(t *testing.T) {
 	tests := []struct {
-		name            string
-		amount          int64
-		protocolFeeRate int64
-		expected        int64
-		expectedError   error
+		name             string
+		amount           int64
+		executionFeeRate int64
+		expected         int64
+		expectedError    error
 	}{
-		{name: "zero rate", amount: 1_000, protocolFeeRate: 0, expected: 0},
-		{name: "zero amount", amount: 0, protocolFeeRate: 30, expected: 0},
-		{name: "rounds down", amount: 999, protocolFeeRate: 30, expected: 2},
-		{name: "exact", amount: 10_000, protocolFeeRate: 30, expected: 30},
-		{name: "maximum rate is 10%", amount: 1_000, protocolFeeRate: MaxProtocolFeeRate, expected: 100},
-		{name: "router's default rate", amount: 10_000, protocolFeeRate: 15, expected: 15},
-		{name: "large amount stays exact", amount: math.MaxInt64, protocolFeeRate: 500, expected: math.MaxInt64 / 20},
-		{name: "negative amount", amount: -1, protocolFeeRate: 30, expectedError: ErrInvalidInput},
-		{name: "largest amount at the maximum rate", amount: math.MaxInt64, protocolFeeRate: MaxProtocolFeeRate, expected: math.MaxInt64 / 10},
-		{name: "fee below one unit rounds to zero", amount: 3, protocolFeeRate: 1, expected: 0},
-		{name: "zero amount and rate", amount: 0, protocolFeeRate: 0, expected: 0},
-		{name: "rate above maximum", amount: 1_000, protocolFeeRate: MaxProtocolFeeRate + 1, expectedError: ErrInvalidInput},
-		{name: "negative rate", amount: 1_000, protocolFeeRate: -1, expectedError: ErrInvalidInput},
-		{name: "invalid input is checked before a zero amount", amount: 0, protocolFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "zero rate", amount: 1_000, executionFeeRate: 0, expected: 0},
+		{name: "zero amount", amount: 0, executionFeeRate: 30, expected: 0},
+		{name: "rounds down", amount: 999, executionFeeRate: 30, expected: 2},
+		{name: "exact", amount: 10_000, executionFeeRate: 30, expected: 30},
+		{name: "maximum rate is 10%", amount: 1_000, executionFeeRate: MaxExecutionFeeRate, expected: 100},
+		{name: "router's default rate", amount: 10_000, executionFeeRate: 15, expected: 15},
+		{name: "large amount stays exact", amount: math.MaxInt64, executionFeeRate: 500, expected: math.MaxInt64 / 20},
+		{name: "negative amount", amount: -1, executionFeeRate: 30, expectedError: ErrInvalidInput},
+		{name: "largest amount at the maximum rate", amount: math.MaxInt64, executionFeeRate: MaxExecutionFeeRate, expected: math.MaxInt64 / 10},
+		{name: "fee below one unit rounds to zero", amount: 3, executionFeeRate: 1, expected: 0},
+		{name: "zero amount and rate", amount: 0, executionFeeRate: 0, expected: 0},
+		{name: "rate above maximum", amount: 1_000, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidInput},
+		{name: "negative rate", amount: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "invalid input is checked before a zero amount", amount: 0, executionFeeRate: -1, expectedError: ErrInvalidInput},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			protocolFeeAmount, err := CalculateProtocolFeeAmount(tt.amount, tt.protocolFeeRate)
+			executionFeeAmount, err := CalculateExecutionFeeAmount(tt.amount, tt.executionFeeRate)
 			if tt.expectedError != nil {
 				uassert.ErrorIs(t, err, tt.expectedError)
 				return
 			}
 
 			uassert.NoError(t, err)
-			uassert.Equal(t, tt.expected, protocolFeeAmount)
+			uassert.Equal(t, tt.expected, executionFeeAmount)
 		})
 	}
 }
