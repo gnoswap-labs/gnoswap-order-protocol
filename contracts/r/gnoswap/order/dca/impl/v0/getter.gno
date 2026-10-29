@@ -93,22 +93,7 @@ func (d *dcaOrderImpl) GetGroup(groupID string) (*pdca.Group, error) {
 		return nil, err
 	}
 
-	return marshal(map[string]*json.Node{
-		"id":              json.StringNode("", group.ID()),
-		"tokenIn":         json.StringNode("", group.TokenIn()),
-		"tokenOut":        json.StringNode("", group.TokenOut()),
-		"interval":        intNode(group.Interval()),
-		"round":           uintNode(group.Round()),
-		"rate":            intNode(group.Rate()),
-		"accX128":         json.StringNode("", group.AccX128().ToString()),
-		"nextExecutionAt": intNode(group.NextExecutionAt()),
-		"lastExecutedAt":  intNode(group.LastExecutedAt()),
-		"lastPoolPath":    json.StringNode("", group.LastPoolPath()),
-		"activeOrders":    intNode(group.ActiveOrders()),
-		"totalAmountIn":   json.StringNode("", group.TotalAmountIn().ToString()),
-		"totalAmountOut":  json.StringNode("", group.TotalAmountOut().ToString()),
-		"executable":      json.BoolNode("", d.isExecutable(group, time.Now().Unix())),
-	})
+	return group.Clone(), nil
 }
 
 // GetGroupIDs pages group IDs in key order.
@@ -130,6 +115,7 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
 // Pools are not quoted; a listed round may still revert.
+// Nothing is listed while rounds are halted.
 func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	if count <= 0 {
 		return []*pdca.Group{}, nil
@@ -141,12 +127,12 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 	}
 
 	// Rounds cannot run while execution or withdrawals are halted.
-	if d.executionHalted() {
-		return ""
+	if isExecutionHalted() {
+		return []*pdca.Group{}, nil
 	}
 
-	now := time.Now().Unix()
-	entries := []string{}
+	currentTimestamp := time.Now().Unix()
+	groupIDs := []string{}
 	d.store.GetScheduledGroups().Iterate(start, "", func(key string, value any) bool {
 		if key == start && start != "" {
 			return false
@@ -238,15 +224,17 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":           json.StringNode("", group.ID()),
-		"tokenIn":           json.StringNode("", group.TokenIn()),
-		"tokenOut":          json.StringNode("", group.TokenOut()),
-		"amountIn":          intNode(amountIn),
-		"executionFee":      intNode(executionFee),
-		"executable":        json.BoolNode("", d.isExecutable(group, time.Now().Unix())),
-		"selectedPool":      json.StringNode("", selectedPool),
-		"expectedAmountOut": intNode(expectedOut),
-		"candidates":        json.ArrayNode("", candidateNodes),
+		"groupId":                    json.StringNode("", group.ID()),
+		"inputToken":                 json.StringNode("", group.InputToken()),
+		"outputToken":                json.StringNode("", group.OutputToken()),
+		"amountIn":                   intNode(amountIn),
+		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
+		"selectedPool":               json.StringNode("", selectedPoolPath),
+		"expectedAmountOut":          intNode(expectedAmountOut),
+		"executionFeeRate":           intNode(executionFeeRate),
+		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
+		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
+		"candidates":                 json.ArrayNode("", candidateNodes),
 	})
 }
 
@@ -262,10 +250,11 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 	return payoutAmount, err
 }
 
-// isExecutable reports whether the schedule and halts allow
-// the group's next round now. The price guard is not evaluated here.
-func (d *dcaOrderImpl) isExecutable(group *pdca.Group, now int64) bool {
-	return group.Rate() > 0 && now >= group.NextExecutionAt() && !d.executionHalted()
+// isGroupExecutable reports whether the schedule and the halts allow
+// the group's next round now.
+// Pools are not quoted here.
+func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
+	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp() && !isExecutionHalted()
 }
 
 // isExecutionHalted reports whether rounds are halted,

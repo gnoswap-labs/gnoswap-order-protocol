@@ -117,9 +117,11 @@ string with an error code such as `[GNOSWAP-ORDER-DCA-006]`.
   entry point (and `UpgradeImpl`) during the swap and the execution and protocol
   fee transfers.
 - Swap results are verified against the realm's actual balance deltas.
-- No standing router allowance is left on escrowed funds.
-- Prepaid fees are tracked separately from order escrow; `WithdrawFee` never touches
-  order funds.
+- No standing router or execution fee allowance is left on escrowed funds.
+- Getters return deep copies (`Order.Clone`, `Group.Clone`, `Config.Clone`).
+  A stored pointer must never leave the realm: methods of `p/` types run with the
+  storing realm's authority, so a caller holding one could mutate state through
+  its setters.
 - Halt: DCA operations are halted by the order halt switches
   (`gno.land/r/gnoswap/order/halt`, see [Halt](#halt)), not by GnoSwap halt levels.
 
@@ -389,7 +391,12 @@ while owners cannot withdraw it. While rounds are halted,
 `GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
 `"executable":false`.
 The switches are reported by `halt.IsHalted(target, operation)` and
-`halt.GetHaltedJSON(target)`; halted calls fail with `027`.
+`halt.GetHaltedJSON(target)`; halted calls fail with `031`.
+
+The order halt is separate from GnoSwap's protocol fee halt: while GnoSwap halts
+protocol fee collection, rounds still run and the protocol fee waits in
+`pendingProtocolFees` (see Protocol fee); while the order halt stops rounds, no
+protocol fee is taken at all.
 
 ## Public API
 
@@ -458,8 +465,13 @@ divide the interval. Only new orders are checked: existing groups keep their slo
 even when the new step no longer allows it.
 
 Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaimed`,
-`DCAOrderCancelled`, `DCAConfigUpdated`, `DCAFeeWithdrawn`, `DCAAllowedIntervalUpdated`, `DCAGroupSettled` (the keeper realm emits `RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`, `TargetFunctionRoleUpdated`; `order/halt` emits `OrderHaltUpdated` and `OrderHaltTargetAdded`). Events carry the
-accumulator state so indexers can compute claimable amounts without state queries.
+`DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAExecutionFeeCollected`,
+`DCAExecutionFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
+`DCAAllowedIntervalUpdated` (the keeper realm emits
+`RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`,
+`TargetFunctionRoleUpdated`; `order/halt` emits `OrderHaltUpdated` and
+`OrderHaltTargetAdded`). Events carry the accumulator state so indexers can
+compute claimable amounts without state queries.
 
 <details>
 <summary>Error codes</summary>
@@ -478,8 +490,12 @@ accumulator state so indexers can compute claimable amounts without state querie
 | `017` / `021`           | re-entrant call / upgrade during execution                   |
 | `020`                   | invalid cursor                                               |
 | `025`                   | caller is not an authorized keeper                           |
-| `026`                   | no eligible pool for the round                               |
-| `027`                   | operation halted                                             |
+| `026`                   | no pool can fill the round                                   |
+| `027`                   | execution fee rate outside [0, 1000]                          |
+| `029`                   | slot step is not a positive divisor of the interval          |
+| `030`                   | nil initializer passed to `RegisterInitializer`              |
+| `031`                   | operation halted                                             |
+| `032`                   | round input differs from the quoted `expectedAmountIn`       |
 
 </details>
 
@@ -676,7 +692,7 @@ Options:
 
 ```sh
 make test-scenario RUN=halt                      # one scenario with its log
-make test-pkg PKG=gno.land/r/gnoswap/order/dca/impl/v0 RUN=TestSetCreationFeeBps EVENTS=1
+make test-pkg PKG=gno.land/r/gnoswap/order/dca/impl/v0 RUN=TestSetMinExecutionGapRate EVENTS=1
 make test-integration TEST=order_dca_lifecycle   # full node log
 make clean-logs
 ```
@@ -703,18 +719,17 @@ make clean-logs
 
 `tests/scenario/dca/*_filetest.gno` run the full GnoSwap stack in the GnoVM test
 runner: pool creation, liquidity, orders, keeper execution, halts, fees, and
-multi-user settlement. Assertions panic on failure and the `// Output:` block pins
+multi-user claims. Assertions panic on failure and the `// Output:` block pins
 the printed scenario.
 
 | File                                     | Covers                                               |
 | ---------------------------------------- | ---------------------------------------------------- |
 | `dca_basic_lifecycle_filetest.gno`       | create, scheduled execution, partial and final claim |
-| `dca_cancel_fee_validation_filetest.gno` | cancel/refund, creation fee, validation errors       |
+| `dca_cancel_fee_validation_filetest.gno` | cancel/refund, exact escrow of the order input, admin-only limits, validation errors |
 | `dca_halt_filetest.gno`                  | `order/halt` execute and withdraw switches for DCA, another target, and every target; adding targets |
-| `dca_execution_fee_filetest.gno` | global execution fee paid to the executor, quote reports it, orders share net output |
 | `dca_allowed_interval_filetest.gno` | removing an interval blocks new orders but keeps existing ones running; added intervals open new groups |
 | `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, per-order execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
-| `dca_protocol_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
+| `dca_execution_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
 | `dca_keeper_filetest.gno` | `ExecuteGroup` restricted to DCA keepers from deployment, custom roles, revocation, public again |

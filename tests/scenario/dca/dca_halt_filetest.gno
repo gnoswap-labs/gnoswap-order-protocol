@@ -16,6 +16,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 
 	_ "gno.land/r/gnoswap/common/v1"
@@ -30,6 +31,7 @@ import (
 	"gno.land/r/gnoswap/gns"
 	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/order/halt"
+	"gno.land/r/gnoswap/order/keeper"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -40,9 +42,6 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
-
-	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
-	twapWarmupHeights int64 = 61
 )
 
 var t = &testing.T{}
@@ -62,14 +61,21 @@ var (
 )
 
 func main(cur realm) {
+	// Rounds are restricted to DCA keepers from deployment.
+	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+
 	setupPoolAndLiquidity(cur)
-	groupID := fooPath + ":" + barPath + ":60"
+
+	groupID := fooPath + ":" + barPath + ":60:0"
 
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 10_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 10_000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 4)
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 4)
+
+	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 
@@ -81,8 +87,8 @@ func main(cur realm) {
 	testing.SkipHeights(minute / 5)
 
 	// Halted groups are not listed, so keepers do not send doomed rounds.
-	eq("", dca.GetExecutableGroups("", 10))
-	ok(strings.Contains(dca.GetGroupJSON(groupID), `"executable":false`), "halted group not executable")
+	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "halted group not executable")
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "operation halted", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 	testing.SetRealm(aliceRealm)
@@ -94,6 +100,7 @@ func main(cur realm) {
 	claimed := dca.Claim(cross(cur), orderID)
 	ok(claimed > 0, "claim during execute halt")
 	testing.SetRealm(aliceRealm)
+
 	refund, _ := dca.CancelOrder(cross(cur), orderID)
 	eq(int64(3000), refund)
 	eq(int64(9000), foo.BalanceOf(aliceAddr))
@@ -110,7 +117,8 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, true)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(aliceRealm)
-	limitProbeID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 1)
+
+	limitProbeID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
 	limitProbeRefund, _ := dca.CancelOrder(cross(cur), limitProbeID)
 	eq(int64(1000), limitProbeRefund)
 	testing.SetRealm(adminRealm)
@@ -128,9 +136,8 @@ func main(cur realm) {
 	aborts(cur, "operation(withdraw)", func() { dca.Claim(cross(cur), safeID) })
 	aborts(cur, "operation(withdraw)", func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "operation(withdraw)", func() { dca.WithdrawCreationFee(cross(cur), fooPath, adminAddr, 1) })
 	// Owners cannot cancel now, so their escrow is not sold either.
-	eq("", dca.GetExecutableGroups("", 10))
+	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "operation(withdraw)", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 
@@ -156,6 +163,7 @@ func main(cur realm) {
 	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(2000), executedAmountIn)
 	testing.SetRealm(aliceRealm)
+
 	safeRefund, _ := dca.CancelOrder(cross(cur), safeID)
 	eq(int64(1000), safeRefund)
 
@@ -163,6 +171,20 @@ func main(cur realm) {
 	eq(int64(1000), withdrawHaltRefund)
 
 	println("[SCENARIO] done")
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
@@ -185,15 +207,15 @@ func aborts(cur realm, substr string, fn func()) {
 	}
 }
 
-// dueIDs strips the "<nextExecutionAt>|" prefix from GetExecutableGroups entries.
-func dueIDs(entries string) string {
-	if entries == "" {
-		return ""
+// dueIDs joins the IDs of the groups returned by GetExecutableGroups.
+func dueIDs(groups []*pdca.Group, err error) string {
+	if err != nil {
+		panic(err.Error())
 	}
 
 	ids := []string{}
-	for _, entry := range strings.Split(entries, ",") {
-		ids = append(ids, entry[strings.Index(entry, "|")+1:])
+	for _, group := range groups {
+		ids = append(ids, group.ID())
 	}
 
 	return strings.Join(ids, ",")
@@ -224,11 +246,6 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
-
-	// Grow the oracle buffer and let a full TWAP window pass,
-	// so the default price guard can evaluate rounds.
-	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
-	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:

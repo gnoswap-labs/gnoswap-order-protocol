@@ -131,12 +131,6 @@ func haltEntryPoints() []haltEntryPoint {
 				markClock()
 			},
 		},
-		{
-			name: "WithdrawCreationFee",
-			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
-				callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.WithdrawCreationFee(0, rlm, testFooPath, testBobAddr, 1) })
-			},
-		},
 	}
 }
 
@@ -146,7 +140,7 @@ type haltState struct {
 	escrowBar   int64
 	round       uint64
 	orderAmount int64
-	pendingFee  int64
+	pendingFee  int64 // pending execution fee of the output token
 	orderCount  int
 }
 
@@ -158,20 +152,18 @@ func readHaltState(d *dcaOrderImpl) haltState {
 		escrowBar:   bar.BalanceOf(testImplAddr),
 		round:       group.Round(),
 		orderAmount: group.OrderAmount(),
-		pendingFee:  d.GetPendingCreationFeeAmount(testFooPath),
+		pendingFee:  d.GetPendingExecutionFeeAmount(testBarPath),
 		orderCount:  d.store.GetOrders().Size(),
 	}
 }
 
-// newHaltFixture creates alice's 3-round order, runs round 1,
-// and records a prepaid creation fee to withdraw.
+// newHaltFixture creates alice's 3-round order and runs round 1.
 func newHaltFixture(cur realm) (*dcaOrderImpl, uint64) {
 	ensureStack(cur)
 
 	d := newTestDCAOrder(cur)
 	orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 3)
 	executeDue(cur, d, haltGroupID)
-	d.store.GetPendingCreationFees().Set(testFooPath, int64(5))
 
 	return d, orderID
 }
@@ -271,13 +263,6 @@ func TestOrderHaltCheckedFirst(cur realm, t *testing.T) {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, "missing", 0, 0) })
 			},
 		},
-		{
-			name:      "WithdrawCreationFee before the caller and argument checks",
-			operation: halt.OperationWithdraw,
-			call: func(cur realm, d *dcaOrderImpl) {
-				callAs(cur, testMalloryAddr, func(_ int, rlm realm) { d.WithdrawCreationFee(0, rlm, testFooPath, address(""), -1) })
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -312,19 +297,9 @@ func TestAdminSettersRunUnderOrderHalts(cur realm, t *testing.T) {
 		check func(d *dcaOrderImpl) bool
 	}{
 		{
-			name:  "SetProtocolFeeRate",
-			call:  func(d *dcaOrderImpl, rlm realm) { d.SetProtocolFeeRate(0, rlm, 30) },
-			check: func(d *dcaOrderImpl) bool { return d.store.GetConfig().ProtocolFeeRate() == 30 },
-		},
-		{
-			name:  "SetCreationFeeRate",
-			call:  func(d *dcaOrderImpl, rlm realm) { d.SetCreationFeeRate(0, rlm, 30) },
-			check: func(d *dcaOrderImpl) bool { return d.store.GetConfig().CreationFeeRate() == 30 },
-		},
-		{
 			name:  "SetExecutionFeeRate",
-			call:  func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) },
-			check: func(d *dcaOrderImpl) bool { return d.store.GetConfig().ExecutionFeeRate() == 10 },
+			call:  func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 30) },
+			check: func(d *dcaOrderImpl) bool { return d.store.GetConfig().ExecutionFeeRate() == 30 },
 		},
 		{
 			name: "SetOrderLimits",

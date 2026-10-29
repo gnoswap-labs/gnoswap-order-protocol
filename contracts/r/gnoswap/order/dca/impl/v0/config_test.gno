@@ -435,6 +435,7 @@ func TestAssertIsNotHalted(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+
 			for _, operation := range tt.halted {
 				halt.SetHalted(cross(cur), tt.target, operation, true)
 			}

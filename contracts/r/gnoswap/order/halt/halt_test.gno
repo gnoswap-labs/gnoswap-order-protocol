@@ -26,6 +26,7 @@ type haltSwitch struct {
 // resetState restores the deployment targets and turns on switches.
 func resetState(switches []haltSwitch) {
 	targets = []string{TargetDCA, TargetLimit}
+
 	halted = map[string]bool{}
 	for _, s := range switches {
 		halted[switchKey(s.target, s.operation)] = true
@@ -81,6 +82,7 @@ func TestAddTarget(cur realm, t *testing.T) {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
 					AddTarget(cross(cur), tt.target)
 				})
+
 				return
 			}
 
@@ -123,6 +125,7 @@ func TestSetHalted(cur realm, t *testing.T) {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
 					SetHalted(cross(cur), tt.target, tt.operation, tt.halted)
 				})
+
 				return
 			}
 
@@ -212,6 +215,7 @@ func TestIsHalted(cur realm, t *testing.T) {
 				uassert.PanicsContains(t, cur, tt.expectedPanic, func() {
 					IsHalted(tt.target, tt.operation)
 				})
+
 				return
 			}
 
@@ -246,6 +250,7 @@ func TestGetHaltedJSON(cur realm, t *testing.T) {
 				uassert.PanicsContains(t, cur, tt.expectedPanic, func() {
 					GetHaltedJSON(tt.target)
 				})
+
 				return
 			}
 

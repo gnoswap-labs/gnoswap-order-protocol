@@ -58,6 +58,7 @@ func SetHalted(cur realm, target string, operation string, isHalted bool) {
 	}
 
 	key := switchKey(target, operation)
+
 	prevValue := halted[key]
 	if isHalted {
 		halted[key] = true
@@ -91,6 +92,7 @@ func IsHalted(target string, operation string) bool {
 func GetTargets() []string {
 	out := make([]string, len(targets))
 	copy(out, targets)
+
 	return out
 }
 

@@ -17,8 +17,14 @@ package dca
 // its rounds execute (see ClaimGroupOrders).
 //
 // Parameters:
-//   - tokenIn, tokenOut: at least one direct pool must connect them.
-//   - interval: one of GetConfigJSON().allowedIntervals.
+//   - inputToken, outputToken: at least one direct pool must connect them.
+//   - interval: one of GetConfig().AllowedIntervals().
+//   - slotOffset: seconds after each interval boundary of the unix epoch at
+//     which rounds run, a multiple of GetConfig().SlotStep(interval)
+//     in [0, interval). Boundaries are UTC midnights for daily intervals;
+//     weekly boundaries fall on Thursdays 00:00 UTC (1970-01-01 was one),
+//     so a Monday slot is 4 days.
+//     The first round waits for the next slot, or runs now if it is due.
 //
 // Reverts while the execute operation is halted for DCA
 // in gno.land/r/gnoswap/order/halt.
@@ -45,6 +51,8 @@ func CancelOrder(cur realm, orderID uint64) (int64, int64) {
 // Claim pays accrued output to the order owner and returns the amount.
 // Anyone may call it, e.g. a keeper delivering output;
 // proceeds always go to the owner.
+// The order's execution logs whose rounds all executed are released,
+// and their storage deposit is refunded to the caller.
 //
 // Reverts while the withdraw operation is halted.
 func Claim(cur realm, orderID uint64) int64 {
@@ -66,10 +74,9 @@ func Claim(cur realm, orderID uint64) int64 {
 //     The round reverts if the orderAmount differs;
 //     0 is accepted only with amountOutMin 0.
 //
-// Pool selection: among the pair's pools (one per fee tier), a pool is
-// eligible when its spot tick is within maxTickDeviation of its TWAP.
-// The eligible pool with the best quote for the full round is used.
-// The round reverts when no pool is eligible.
+// Pool selection: among the pair's pools (one per fee tier),
+// the pool with the best quote for the full round is used.
+// The round reverts when no pool can fill it.
 //
 // Reverts while the execute or withdraw operation is halted.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
@@ -84,12 +91,13 @@ func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMi
 // after startAfterOrderID, in ID order. It returns the number of orders paid
 // or completed and the cursor for the next call; repeat until the cursor is 0.
 //
-// Finished orders are deleted, and the freed storage deposit is refunded
-// to the caller.
+// Each order's execution logs whose rounds all executed are released and finished
+// orders are deleted; the freed storage deposit is refunded to the caller,
+// so the reward grows with the orders and rounds claimed.
 //
 // Reverts while the withdraw operation is halted.
-func SettleGroup(cur realm, groupID string, startAfterOrderID uint64, maxOrders int) (int, uint64) {
-	return getImplementation().SettleGroup(0, cur, groupID, startAfterOrderID, maxOrders)
+func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64) {
+	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
 }
 
 // SetExecutionFeeRate sets the share of each execution's output,
@@ -135,8 +143,15 @@ func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
 	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
-// WithdrawFee withdraws prepaid creation fees. Admin or governance only.
-// Reverts while the withdraw operation is halted.
-func WithdrawFee(cur realm, tokenPath string, recipient address, amount int64) {
-	getImplementation().WithdrawFee(0, cur, tokenPath, recipient, amount)
+// SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
+// may use at interval: slotStep must divide the interval, and the interval
+// then has interval/slotStep slots. slotStep == interval allows offset 0 only.
+//
+// Existing groups keep their slot, even one the new step no longer allows;
+// only new orders are checked. Finer steps split each pair's orders into
+// more groups, so each round sells less in more swaps.
+//
+// Admin or governance only.
+func SetSlotStep(cur realm, interval int64, slotStep int64) {
+	getImplementation().SetSlotStep(0, cur, interval, slotStep)
 }
