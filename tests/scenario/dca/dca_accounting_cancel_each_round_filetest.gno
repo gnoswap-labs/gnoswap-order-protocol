@@ -18,25 +18,38 @@ import (
 	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 )
 
-var groupID = h.FooBar(h.Minute)
+var (
+	groupID = h.FooBar(h.Minute)
+
+	orders []*h.Order
+	users  []runtime.Realm
+)
 
 func main(cur realm) {
+	setup(cur)
+	cancelBeforeAnyRound(cur)
+	cancelAfterEachRound(cur)
+	cancelCompletedOrder(cur)
+	checkEscrow()
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
 	h.SetExecutionFeeRate(0, cur, 150)
+	println()
+}
 
+func cancelBeforeAnyRound(cur realm) {
 	println("[SCENARIO] 1. Seven 6-round orders; one is cancelled before any round")
-
-	orders := []*h.Order{}
-	users := []runtime.Realm{}
 
 	for i := 0; i < 7; i++ {
 		users = append(users, h.User(ufmt.Sprintf("user%d", i)))
 		testing.SetRealm(users[i])
 		orders = append(orders, h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, int64(1200+i*311), 6))
 	}
-
-	g := h.ModelGroup(groupID)
 
 	testing.SetRealm(users[0])
 
@@ -47,9 +60,14 @@ func main(cur realm) {
 	h.Eq(orders[0].Ape*6, h.BalanceOf(h.FooPath, orders[0].Owner))
 	_, err := dca.GetExecutionLogs(orders[0].ID, 10)
 	h.Ok(err != nil, "a cancelled order's logs are gone with it")
-	println("[INFO] order", orders[0].ID, "refund", refund)
+	h.Info(ufmt.Sprintf("Order #%d got its whole deposit back: %d FOO; its execution logs are gone", orders[0].ID, refund))
+	println()
+}
 
+func cancelAfterEachRound(cur realm) {
 	println("[SCENARIO] 2. Each round executes, then the next order is cancelled")
+
+	g := h.ModelGroup(groupID)
 
 	for i := 1; i < 6; i++ {
 		h.SkipToNext(groupID)
@@ -80,11 +98,17 @@ func main(cur realm) {
 			h.Eq(amount, dca.GetClaimableAmount(id))
 		}
 
-		println("[INFO] round", g.Round, "order", o.ID, "refund", refund, "claimed", claimed, "group orderAmount", g.OrderAmount())
+		h.Info(ufmt.Sprintf("Round %d: order #%d cancelled with a %d FOO refund and %d BAR paid; group orderAmount %d -> %d FOO",
+			g.Round, o.ID, refund, claimed, amountBefore, g.OrderAmount()))
 	}
 
+	println()
+}
+
+func cancelCompletedOrder(cur realm) {
 	println("[SCENARIO] 3. The last order runs to the end; cancelling it completes it with no refund")
 
+	g := h.ModelGroup(groupID)
 	last := orders[6]
 
 	testing.SetRealm(h.KeeperRealm)
@@ -96,13 +120,18 @@ func main(cur realm) {
 
 	testing.SetRealm(users[6])
 
-	refund, claimed = h.Cancel(0, cur, last)
+	refund, claimed := h.Cancel(0, cur, last)
 	h.Eq(int64(0), refund)
 	h.Ok(claimed > 0, "the completed order is paid")
 	h.Aborts("[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), last.ID) })
-	println("[INFO] order", last.ID, "refund", refund, "claimed", claimed, "pro-rata floor", last.FloorSum)
+	h.Info(ufmt.Sprintf("Order #%d completed: no refund, %d BAR paid (pro-rata floor %d BAR)", last.ID, claimed, last.FloorSum))
+	println()
+}
 
+func checkEscrow() {
 	println("[SCENARIO] 4. Escrow: no FOO left, only rounding dust in BAR")
+
+	g := h.ModelGroup(groupID)
 	h.Eq(int64(0), h.Escrow(h.FooPath))
 
 	dust := h.Escrow(h.BarPath)
@@ -110,14 +139,14 @@ func main(cur realm) {
 	h.Ok(dust <= int64(len(orders)), "dust bounded")
 
 	h.Eq(int64(0), h.Escrow(h.FooPath))
-	println("[INFO] total out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", dust)
-
-	println("[SCENARIO] done")
+	h.Info(ufmt.Sprintf("Total: orders received %d BAR, owners were paid %d BAR, %d BAR dust stays in escrow", g.TotalOut, h.TotalPaid(h.BarPath), dust))
+	println()
 }
 
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] SetExecutionFeeRate 150 bps
+//
 // [SCENARIO] 1. Seven 6-round orders; one is cancelled before any round
 // [INFO] CreateOrder by user0
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1200 FOO per round, 6 rounds
@@ -158,7 +187,8 @@ func main(cur realm) {
 //     refund  : 7200 FOO
 //     paid    : 0 BAR to user0, 0 BAR claimed in total, completed
 //     escrow  : 82386 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] order 1 refund 7200
+// [INFO] Order #1 got its whole deposit back: 7200 FOO; its execution logs are gone
+//
 // [SCENARIO] 2. Each round executes, then the next order is cancelled
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 13731, amountOutMin 13696
@@ -169,7 +199,7 @@ func main(cur realm) {
 //     refund  : 7555 FOO
 //     paid    : 1484 BAR to user1, 1484 BAR claimed in total, completed
 //     escrow  : 61100 FOO, 12007 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] round 1 order 2 refund 7555 claimed 1484 group orderAmount 12220
+// [INFO] Round 1: order #2 cancelled with a 7555 FOO refund and 1484 BAR paid; group orderAmount 13731 -> 12220 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 12220, amountOutMin 12175
 //     round   : 2, sold 12220 FOO, swap out 12175 BAR, router fee 18 BAR, execution fee 182 BAR
@@ -179,7 +209,7 @@ func main(cur realm) {
 //     refund  : 7288 FOO
 //     paid    : 3578 BAR to user2, 3578 BAR claimed in total, completed
 //     escrow  : 41592 FOO, 20422 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] round 2 order 3 refund 7288 claimed 3578 group orderAmount 10398
+// [INFO] Round 2: order #3 cancelled with a 7288 FOO refund and 3578 BAR paid; group orderAmount 12220 -> 10398 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 10398, amountOutMin 10351
 //     round   : 3, sold 10398 FOO, swap out 10351 BAR, router fee 15 BAR, execution fee 155 BAR
@@ -189,7 +219,7 @@ func main(cur realm) {
 //     refund  : 6399 FOO
 //     paid    : 6280 BAR to user3, 6280 BAR claimed in total, completed
 //     escrow  : 24795 FOO, 24338 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] round 3 order 4 refund 6399 claimed 6280 group orderAmount 8265
+// [INFO] Round 3: order #4 cancelled with a 6399 FOO refund and 6280 BAR paid; group orderAmount 10398 -> 8265 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 8265, amountOutMin 8221
 //     round   : 4, sold 8265 FOO, swap out 8221 BAR, router fee 12 BAR, execution fee 123 BAR
@@ -199,7 +229,7 @@ func main(cur realm) {
 //     refund  : 4888 FOO
 //     paid    : 9591 BAR to user4, 9591 BAR claimed in total, completed
 //     escrow  : 11642 FOO, 22845 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] round 4 order 5 refund 4888 claimed 9591 group orderAmount 5821
+// [INFO] Round 4: order #5 cancelled with a 4888 FOO refund and 9591 BAR paid; group orderAmount 8265 -> 5821 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 5821, amountOutMin 5788
 //     round   : 5, sold 5821 FOO, swap out 5788 BAR, router fee 8 BAR, execution fee 86 BAR
@@ -209,7 +239,8 @@ func main(cur realm) {
 //     refund  : 2755 FOO
 //     paid    : 13510 BAR to user5, 13510 BAR claimed in total, completed
 //     escrow  : 3066 FOO, 15037 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] round 5 order 6 refund 2755 claimed 13510 group orderAmount 3066
+// [INFO] Round 5: order #6 cancelled with a 2755 FOO refund and 13510 BAR paid; group orderAmount 5821 -> 3066 FOO
+//
 // [SCENARIO] 3. The last order runs to the end; cancelling it completes it with no refund
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 3066, amountOutMin 3047
@@ -221,7 +252,9 @@ func main(cur realm) {
 //     paid    : 18037 BAR to user6, 18037 BAR claimed in total, completed
 //     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
-// [INFO] order 7 refund 0 claimed 18037 pro-rata floor 18036
+// [INFO] Order #7 completed: no refund, 18037 BAR paid (pro-rata floor 18036 BAR)
+//
 // [SCENARIO] 4. Escrow: no FOO left, only rounding dust in BAR
-// [INFO] total out 52482 paid 52480 dust 2
+// [INFO] Total: orders received 52482 BAR, owners were paid 52480 BAR, 2 BAR dust stays in escrow
+//
 // [SCENARIO] done

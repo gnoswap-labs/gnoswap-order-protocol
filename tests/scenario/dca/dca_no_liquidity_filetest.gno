@@ -15,25 +15,46 @@ import (
 	"strings"
 	"testing"
 
+	ufmt "gno.land/p/nt/ufmt/v0"
+
 	dca "gno.land/r/gnoswap/order/dca"
 	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 )
 
-var groupID = h.FooBar(h.Minute)
+var (
+	groupID = h.FooBar(h.Minute)
+
+	alice = h.User("alice")
+	order *h.Order
+)
 
 func main(cur realm) {
-	println("[SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)")
+	setup(cur)
+	rejectRoundWithEmptyPools(cur)
+	rejectRoundWithThinPools(cur)
+	runRoundWithDeepPool(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.SetupFaucet(0, cur)
 	h.GrantKeeper(0, cur, h.KeeperAddr)
 	h.CreatePool(0, cur, h.Fee500)
 	h.CreatePool(0, cur, h.Fee3000)
+	h.Info("CreatePool FOO/BAR by admin")
+	h.Detail("pools", "fee 500 and fee 3000 at tick 0, no liquidity")
 	h.SetExecutionFeeRate(0, cur, 30)
+	println()
+}
 
-	alice := h.User("alice")
+func rejectRoundWithEmptyPools(cur realm) {
+	println("[SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)")
+
 	testing.SetRealm(alice)
 
-	order := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 50_000, 3)
+	order = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 50_000, 3)
 	h.SkipToNext(groupID)
 
 	quote := dca.GetExecutionQuote(groupID)
@@ -41,6 +62,7 @@ func main(cur realm) {
 	h.Eq("0", h.Field(quote, "expectedAmountOut"))
 	h.Ok(strings.Count(quote, `"eligible":false`) == 2, quote)
 	h.Ok(strings.Contains(quote, "quote consumed 0 of 50000 input"), quote)
+	printQuote(quote)
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
@@ -48,26 +70,39 @@ func main(cur realm) {
 	h.Eq(int64(0), h.BalanceOf(h.BarPath, h.KeeperAddr))
 	h.Eq(groupID, h.DueIDs(dca.GetExecutableGroups("", 10))) // still due
 	h.CheckAll()
+	h.Info(ufmt.Sprintf("The round stays due with %d FOO in escrow", h.Escrow(h.FooPath)))
+	println()
+}
 
+func rejectRoundWithThinPools(cur realm) {
 	println("[SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes")
 	testing.SetRealm(h.AdminRealm)
 	h.Mint(0, cur, h.Fee500, "1000", -100, 100)
 	h.Mint(0, cur, h.Fee3000, "1000", -120, 120)
+	h.Info("Mint by admin")
+	h.Detail("fee 500", "liquidity 1000 in ticks [-100, 100]")
+	h.Detail("fee 3000", "liquidity 1000 in ticks [-120, 120]")
 
-	quote = dca.GetExecutionQuote(groupID)
+	quote := dca.GetExecutionQuote(groupID)
 	h.Ok(strings.Count(quote, "of 50000 input") == 2, quote) // both pools consume part only
+	printQuote(quote)
 	testing.SetRealm(h.KeeperRealm)
 	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 	h.CheckAll()
-	println("[INFO] thin quote:", quote)
+	println()
+}
 
+func runRoundWithDeepPool(cur realm) {
 	println("[SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts")
 	testing.SetRealm(h.AdminRealm)
 	h.Mint(0, cur, h.Fee3000, "10000000", -12000, 12000)
+	h.Info("Mint by admin")
+	h.Detail("fee 3000", "liquidity 10000000 in ticks [-12000, 12000]")
 
 	r := h.Quote(groupID)
 	h.Eq(h.Fee3000, r.PoolFee)
 	h.Ok(strings.Contains(r.JSON, `"ineligibleReason":"quote consumed`), r.JSON) // the 500 pool stays thin
+	printQuote(r.JSON)
 	testing.SetRealm(h.KeeperRealm)
 	h.Execute(0, cur, groupID)
 	h.SkipToNext(groupID)
@@ -75,24 +110,50 @@ func main(cur realm) {
 	testing.SetRealm(alice)
 	h.Cancel(0, cur, order)
 	h.Eq(int64(50_000), order.Refunded)
+	println()
+}
 
-	println("[SCENARIO] done")
+// printQuote prints the selected pool and expected output of a quote,
+// and the quote itself, which lists every pool's eligibility.
+func printQuote(quote string) {
+	h.Info("GetExecutionQuote " + h.Label(groupID))
+	h.Detail("result", "selected pool \""+h.Field(quote, "selectedPool")+"\", expected output "+h.Field(quote, "expectedAmountOut")+" BAR")
+	h.Detail("quote", quote)
 }
 
 // Output:
-// [SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)
 // [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] CreatePool FOO/BAR by admin
+//     pools   : fee 500 and fee 3000 at tick 0, no liquidity
 // [INFO] SetExecutionFeeRate 30 bps
+//
+// [SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)
 // [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 50000 FOO per round, 3 rounds
 //     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 150000 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 150000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetExecutionQuote FOO>BAR:60:0
+//     result  : selected pool "", expected output 0 BAR
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 0 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 0 of 50000 input","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026] no eligible pool"
+// [INFO] The round stays due with 150000 FOO in escrow
+//
 // [SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes
+// [INFO] Mint by admin
+//     fee 500 : liquidity 1000 in ticks [-100, 100]
+//     fee 3000: liquidity 1000 in ticks [-120, 120]
+// [INFO] GetExecutionQuote FOO>BAR:60:0
+//     result  : selected pool "", expected output 0 BAR
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026]"
-// [INFO] thin quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
+//
 // [SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts
+// [INFO] Mint by admin
+//     fee 3000: liquidity 10000000 in ticks [-12000, 12000]
+// [INFO] GetExecutionQuote FOO>BAR:60:0
+//     result  : selected pool "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000", expected output 49664 BAR
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49664","executionFeeRate":"30","expectedExecutionFeeAmount":"148","expectedOrderAmountOut":"49516","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49664"}]}
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 50000, amountOutMin 49664
 //     round   : 1, sold 50000 FOO, swap out 49664 BAR, router fee 74 BAR, execution fee 148 BAR
@@ -107,4 +168,5 @@ func main(cur realm) {
 //     refund  : 50000 FOO
 //     paid    : 98810 BAR to alice, 98810 BAR claimed in total, completed
 //     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+//
 // [SCENARIO] done
