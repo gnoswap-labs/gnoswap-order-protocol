@@ -40,7 +40,7 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 	}
 }
 
-// assertIsValidPair checks that tokenIn and tokenOut differ
+// assertIsValidPair checks that inputToken and outputToken differ
 // and that at least one direct pool connects them.
 func assertIsValidPair(inputToken string, outputToken string) {
 	if inputToken == outputToken {

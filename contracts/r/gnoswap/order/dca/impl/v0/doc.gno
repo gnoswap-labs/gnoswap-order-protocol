@@ -11,14 +11,12 @@
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// ExecuteGroup sells at a pool's spot price, so it is guarded:
-//   - price guard: a pool is eligible only while its spot tick is within
-//     maxTickDeviation of its TWAP, so a price moved inside the same block
-//     (e.g. a sandwich around the round) is not traded on
-//   - execution gap: a group's next round is at least minExecutionGapBps of
-//     its interval after the previous one, even after a late execution
-//   - keeper roles: gno.land/r/gnoswap/order/keeper can restrict rounds
-//     to accounts holding a keeper role
+// The executed amount is protected by the best-quote pool selection and the
+// keeper's amountOutMin, quoted for the round's input. The execution gap keeps
+// a group's next execution at least minExecutionGapRate of its interval after
+// the previous one, even after a late execution.
+// Keeper roles: gno.land/r/gnoswap/order/keeper can restrict executions to
+// accounts holding a keeper role.
 //
 // Keepers earn storage deposits: each order stores one execution log per
 // three rounds at creation, paid by its owner. Claim and ClaimGroupOrders

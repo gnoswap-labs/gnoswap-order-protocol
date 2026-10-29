@@ -7,10 +7,9 @@ A user escrows `amountPerExecution * executionCount` of a token and the realm se
 `interval` seconds, at a chosen slot of the interval (e.g. 09:00 UTC daily).
 The pool is not fixed by the order: each round trades on the
 pair's best pool at execution time.
-Rounds are executed by keepers holding the DCA keeper role, who earn an execution fee; like the
-router's swap fee, the execution and protocol fees are deducted from each round's
-swap output, and the rest of the bought token accrues to the order and can be
-claimed at any time.
+Rounds are executed by keepers holding the DCA keeper role; like the router's swap
+fee, the execution fee is deducted from each round's swap output, and the rest of
+the bought token accrues to the order and can be claimed at any time.
 
 ## Contents
 
@@ -76,11 +75,15 @@ so finished orders are paid without per-round history.
 
 ### Lifecycle
 
-1. **CreateOrder** – pulls `total + creationFee` from the caller (approve
-   `Address()` first) and joins the group. A new or idle group can run immediately.
-2. **ExecuteGroup** – anyone (or only keepers, see Keeper roles) may run a group once
-   `nextExecutionAt` has passed. The round trades on the best eligible pool
-   (see Pool selection). Late execution skips missed slots and keeps the cadence,
+1. **CreateOrder** – pulls exactly `amountPerExecution * executionCount`
+   from the caller (approve `Address()` first) and joins the group. The caller
+   also pays for the order's execution logs, one per three rounds (see Execution logs).
+   A new or idle group runs its next round at the first slot from now
+   (see Execution slots), not at creation.
+2. **ExecuteGroup** – only keepers (see Keeper roles) may run a group once
+   `nextExecutionTimestamp` has passed. The whole round input trades on the best
+   pool (see Pool selection); the execution fee is deducted from the swap
+   output (see Fees). Late execution skips missed slots and keeps the cadence,
    and the next round waits at least the execution gap. The keeper can pass an
    `amountOutMin` quoted for `expectedAmountIn`; the round reverts with `032`
    if the group `orderAmount` changed before inclusion, and the keeper quotes again.
@@ -320,11 +323,7 @@ followed right away by the next one. The next round still lands on the group's
 execution slot (see Execution slots). Admin or governance sets it with
 `SetMinExecutionGapRate` (`0` keeps the plain cadence).
 
-| Guard | Rule | Default | Setter |
-| --- | --- | --- | --- |
-| TWAP price guard | A pool is eligible only if \|spot tick − TWAP tick\| ≤ `maxTickDeviation`, TWAP over `twapWindow` seconds | 300s, 200 ticks (≈2%) | `SetPriceGuard` (window 0 disables) |
-| Execution gap | A group's next round is at least `minExecutionGapBps` of its interval after the previous one, keeping the slot cadence | 5000 bps (half an interval) | `SetExecutionGap` |
-| Keeper roles | When `ExecuteGroup` is assigned to a keeper role, only its members may call it | public | `gno.land/r/gnoswap/order/keeper` |
+### No TWAP price guard
 
 Rounds are not gated by a TWAP price guard. The executed amount is enforced by
 the best-quote pool selection and the keeper's `amountOutMin`, quoted for the
@@ -432,8 +431,12 @@ divide the interval. Only new orders are checked: existing groups keep their slo
 even when the new step no longer allows it.
 
 Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaimed`,
-`DCAOrderCancelled`, `DCAConfigUpdated`, `DCAFeeWithdrawn`, `DCAAllowedIntervalUpdated`, `DCAGroupSettled` (the keeper realm emits `RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`, `TargetFunctionRoleUpdated`). Events carry the
-accumulator state so indexers can compute claimable amounts without state queries.
+`DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAExecutionFeeCollected`,
+`DCAExecutionFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
+`DCAAllowedIntervalUpdated` (the keeper realm emits
+`RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`,
+`TargetFunctionRoleUpdated`). Events carry the accumulator state so indexers can
+compute claimable amounts without state queries.
 
 <details>
 <summary>Error codes</summary>
@@ -451,10 +454,12 @@ accumulator state so indexers can compute claimable amounts without state querie
 | `015` / `016`           | invalid accounting state / overflow                          |
 | `017` / `021`           | re-entrant call / upgrade during execution                   |
 | `020`                   | invalid cursor                                               |
-| `022`                   | accrued output exceeds one transfer; claim before cancelling |
-| `023` / `024`           | spot price deviates from TWAP / oracle history unavailable   |
 | `025`                   | caller is not an authorized keeper                           |
-| `026`                   | no eligible pool for the round                               |
+| `026`                   | no pool can fill the round                                   |
+| `027`                   | execution fee rate outside [0, 1000]                          |
+| `029`                   | slot step is not a positive divisor of the interval          |
+| `030`                   | nil initializer passed to `RegisterInitializer`              |
+| `032`                   | round input differs from the quoted `expectedAmountIn`       |
 
 </details>
 
@@ -683,7 +688,7 @@ the printed scenario.
 | `dca_cancel_fee_validation_filetest.gno` | cancel/refund, exact escrow of the order input, admin-only limits, validation errors |
 | `dca_allowed_interval_filetest.gno` | removing an interval blocks new orders but keeps existing ones running; added intervals open new groups |
 | `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, per-order execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
-| `dca_protocol_fee_filetest.gno` | `SetProtocolFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
+| `dca_protocol_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
 | `dca_keeper_filetest.gno` | `ExecuteGroup` restricted to DCA keepers from deployment, custom roles, revocation, public again |
@@ -697,9 +702,12 @@ GnoSwap stack and the DCA packages loaded at genesis, then drive it with real
 `gnokey` transactions. Files are linked into
 `tmp/gno/gno.land/pkg/integration/testdata` as `order_<name>.txtar`.
 
-The txtar node cannot advance time by a full TWAP window, so `dca_lifecycle.txtar`
-disables the price guard with `SetPriceGuard(0, 200)`; it exercises keeper
-roles with real signed transactions instead.
+`dca_lifecycle.txtar` exercises keeper roles with real signed transactions.
+
+`dca_claim_group_orders_refund.txtar` checks the keeper incentive: claiming ten
+finished orders refunds more storage deposit than the keeper pays in fees.
+`dca_lifecycle.txtar` checks that a claim one round into a three-round log pays
+the owner but releases no log, and the admin-only execution gap guard.
 
 `make test-integration` runs every selected txtar in a single `go test`
 invocation. The gno testscript harness starts one node per txtar and runs them in

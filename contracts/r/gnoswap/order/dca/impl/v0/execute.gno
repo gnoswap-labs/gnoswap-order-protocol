@@ -16,9 +16,8 @@ import (
 )
 
 // ExecuteGroup sells one round of a group through the router,
-// pays the execution fee to the caller and the protocol fee from the swap
-// output, as the router does with its swap fee,
-// and credits the rest to the group accumulator.
+// deducts the execution fee from the swap output, as the router does with its
+// swap fee, and credits the rest to the group accumulator.
 // Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
 // (DCAKeeperRole at deployment): the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.

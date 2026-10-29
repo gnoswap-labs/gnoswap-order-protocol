@@ -59,10 +59,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // may call it: the ExecuteGroup selector is assigned to DCAKeeperRole at
 // deployment, and admin or governance grants the role or reassigns it.
 // It returns the round input and the output credited to the orders,
-// after the router fee, the execution fee, and the protocol fee.
-// The whole round input is swapped; the caller receives executionFeeRate of
-// the swap output, in outputToken, and the protocol fee is protocolFeeRate of
-// the same output. See GetExecutionQuote for both fees.
+// after the router fee and the execution fee.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.

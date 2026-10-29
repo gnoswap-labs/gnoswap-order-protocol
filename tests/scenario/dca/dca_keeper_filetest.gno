@@ -39,9 +39,6 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
-
-	// Blocks advance 5 seconds; 61 blocks cover the default 300s TWAP window.
-	twapWarmupHeights int64 = 61
 )
 
 var t = &testing.T{}
@@ -64,13 +61,15 @@ var (
 
 func main(cur realm) {
 	setupPoolAndLiquidity(cur)
-	groupID := fooPath + ":" + barPath + ":60"
+
+	groupID := fooPath + ":" + barPath + ":60:0"
 
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 10_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 10_000)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 1000, 4)
+	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 4)
+	skipToSlot(groupID)
 
 	println("[SCENARIO] 1. Rounds are restricted to DCA keepers from deployment; only admin manages keeper roles")
 	eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
@@ -93,11 +92,13 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 	ok(keeper.HasRole(keeper.DCAKeeperRole, keeperAddr), "keeper granted")
 	testing.SetRealm(keeperRealm)
+
 	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), executedAmountIn)
 
 	println("[SCENARIO] 4. A custom role can be added and assigned")
 	testing.SetRealm(adminRealm)
+
 	customRoleID := keeper.AddRole(cross(cur), "DCA_BACKUP_KEEPER")
 	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, customRoleID)
 	keeper.GrantRole(cross(cur), customRoleID, bobAddr)
@@ -105,6 +106,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 	testing.SetRealm(bobRealm)
+
 	executedAmountIn, _ = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), executedAmountIn)
 
@@ -118,10 +120,25 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 	testing.SetRealm(bobRealm)
+
 	executedAmountIn, _ = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), executedAmountIn)
 
 	println("[SCENARIO] done")
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due:
+// a new group waits for the first slot of its interval.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait > 0 {
+		testing.SkipHeights((wait + 4) / 5)
+	}
 }
 
 // Assertion helpers panic so a failure aborts the filetest; uassert with a
@@ -169,11 +186,6 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
-
-	// Grow the oracle buffer and let a full TWAP window pass,
-	// so the default price guard can evaluate rounds.
-	pool.IncreaseObservationCardinalityNext(cross(cur), barPath, fooPath, fee500, 32)
-	testing.SkipHeights(twapWarmupHeights)
 }
 
 // Output:

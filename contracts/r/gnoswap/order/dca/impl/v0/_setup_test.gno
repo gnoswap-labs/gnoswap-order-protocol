@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
+	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
@@ -19,6 +20,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
 	"gno.land/r/gnoswap/halt/v1"
+	"gno.land/r/gnoswap/order/keeper"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -39,7 +41,8 @@ const (
 )
 
 var (
-	testImplAddr           = chain.PackageAddress("gno.land/r/gnoswap/order/dca/impl/v0")
+	testImplPath           = "gno.land/r/gnoswap/order/dca/impl/v0"
+	testImplAddr           = chain.PackageAddress(testImplPath)
 	testAdminAddr, _       = access.GetAddress(prbac.ROLE_ADMIN.String())
 	testPoolAddr, _        = access.GetAddress(prbac.ROLE_POOL.String())
 	testProtocolFeeAddr, _ = access.GetAddress(prbac.ROLE_PROTOCOL_FEE.String())
@@ -74,9 +77,22 @@ func markClock() {
 // by output, and a single 0.05% BAR/BAZ pool.
 func ensureStack(cur realm) {
 	syncClock()
+	ensurePublicRounds(cur)
 	ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
 	ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
 	ensurePool(cur, testBarPath, testBazPath, testFee500, "1000000")
+}
+
+// ensurePublicRounds makes ExecuteGroup public on the implementation path.
+// Entry points cross into this realm, so the keeper check sees
+// testImplPath instead of the proxy path wired public at deployment.
+func ensurePublicRounds(cur realm) {
+	if keeper.GetTargetFunctionRole(testImplPath, keeper.SelectorExecuteGroup) == manager.PublicRole {
+		return
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	keeper.SetTargetFunctionRole(cross(cur), testImplPath, keeper.SelectorExecuteGroup, manager.PublicRole)
 }
 
 // ensurePool creates the token0/token1 pool of fee at tick 0 with liquidity
