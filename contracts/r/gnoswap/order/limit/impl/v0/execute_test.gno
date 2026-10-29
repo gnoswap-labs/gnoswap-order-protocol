@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -167,6 +168,36 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 	})
 }
 
+func TestExecuteOrderRejectsOverflowBeforeRouterAndCanCancel(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	lo.SetExecutionFeeRate(cross(cur), plimit.MaxExecutionFeeRate)
+	lo.SetMinMakingAmount(cross(cur), 100)
+	lo.SetDustThreshold(cross(cur), 0)
+
+	orderID := unitCreate(cur, unitAlice, 100, math.MaxInt64, time.Now().Unix()+3600)
+	before := unitReadSettlement(orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitKeeper))
+	uassert.AbortsContains(t, cur, plimit.ErrAmountOverflow.Error(), func() {
+		lo.ExecuteOrder(cross(cur), orderID, 100, unitRoute, "100")
+	})
+	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	uassert.Equal(t, int64(100), lo.CancelOrder(cross(cur), orderID))
+	uassert.Equal(t, before.ownerInput+100, foo.BalanceOf(unitAlice))
+	uassert.Equal(t, before.escrowInput-100, foo.BalanceOf(lo.Address()))
+	uassert.Equal(t, before.ownerOutput, bar.BalanceOf(unitAlice))
+	uassert.Equal(t, before.escrowOutput, bar.BalanceOf(lo.Address()))
+	uassert.True(t, lo.GetOrder(orderID) == nil, "cancellation removes the order")
+	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "cancellation removes the owner index")
+}
+
 func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
@@ -190,6 +221,7 @@ func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.
 		remainder         int64
 		refund            int64
 	}{
+		{name: "one-unit remainder at threshold is refunded", thresholdAtCreate: 1, thresholdAtFill: 1, remainder: 1, refund: 1},
 		{name: "remainder exactly at threshold is refunded", thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 10, refund: 10},
 		{name: "remainder above threshold stays escrowed", thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 11},
 		{name: "zero threshold disables dust refund", thresholdAtCreate: 0, thresholdAtFill: 0, remainder: 1},

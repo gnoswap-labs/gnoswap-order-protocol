@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -219,4 +220,15 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 	uassert.Equal(t, int64(990), lo.CancelOrder(cross(cur), secondOrderID))
 	uassert.True(t, lo.GetOrder(secondOrderID) == nil, "cleanup removes the remaining order")
 	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitBob, secondOrderID)) == nil, "cleanup removes the owner index")
+}
+
+func TestCollectExecutionFeeOverflow(cur realm, t *testing.T) {
+	orderStore := newInitializedLimitOrderStore(cur)
+	implementation := NewLimitOrderImpl(orderStore).(*limitOrderImpl)
+	orderStore.GetPendingExecutionFees().Set(unitBarPath, int64(math.MaxInt64))
+
+	uassert.PanicsContains(t, cur, "int64 addition overflow", func() {
+		implementation.collectExecutionFee(0, cur, unitBarPath, 1)
+	})
+	uassert.Equal(t, int64(math.MaxInt64), orderStore.GetPendingExecutionFees().Get(unitBarPath).(int64))
 }
