@@ -166,6 +166,7 @@ func main(cur realm) {
 	h.PrintEscrow()
 
 	println("[SCENARIO] 3. Keeper B retries with the current quantity and the owner cancels the remaining principal")
+
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 200, routeArr, "100")
 	h.Eq(int64(200), secondInput)
 
@@ -267,6 +268,7 @@ func main(cur realm) {
 	inputEscrowBeforeExpiredCancel := foo.BalanceOf(lo.Address())
 	expiredCancelID := lo.CreateOrder(cross(cur), fooPath, barPath, 500, 450, 0, time.Now().Unix()+300)
 	ownerAllowanceAfterExpiredCreate := foo.Allowance(ownerAddr, lo.Address())
+
 	h.PrintOrder(expiredCancelID)
 	expiredCancelSnapshot := *lo.GetOrder(expiredCancelID)
 	h.Eq(plimit.OrderStatusOpen, expiredCancelSnapshot.Status(time.Now().Unix()))

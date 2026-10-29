@@ -138,6 +138,13 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	stillLive := remainingInput > 0
 	liveGlobalCount, liveOwnerCount := lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()
 	h.OrderIndexes(stillLive, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
+	h.Info("dust settlement", "id", orderID, "requestedResidual", residual, "fillRequested", fillAmount,
+		"inputFilled", actualInput, "grossOutput", grossOutput, "fee", fee,
+		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
+		"ownerInputRefund", refundIn, "remainingInputEscrow", remainingInput,
+		"globalIndex", liveGlobalCount, "ownerIndex", liveOwnerCount)
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
 	if stillLive {
 		order := lo.GetOrder(orderID)
@@ -154,6 +161,9 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 		h.Eq(remainingInput, lo.CancelOrder(cross(cur), orderID))
 		h.Eq(aliceFooBefore-fillAmount, foo.BalanceOf(aliceAddr))
 		h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
+		h.Info("owner cancellation above dust threshold", "id", orderID, "refund", remainingInput)
+		h.PrintOrder(orderID)
+		h.PrintEscrow()
 	} else {
 		h.Eq(true, lo.GetOrder(orderID) == nil)
 	}
@@ -163,14 +173,6 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 		halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 		h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	}
-
-	h.Info("dust settlement", "id", orderID, "requestedResidual", residual, "fillRequested", fillAmount,
-		"inputFilled", actualInput, "grossOutput", grossOutput, "fee", fee,
-		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
-		"ownerInputRefund", refundIn, "remainingInputEscrow", remainingInput,
-		"globalIndex", liveGlobalCount, "ownerIndex", liveOwnerCount)
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
 }
 
 func expectedDustRefund(residual int64) int64 {
@@ -288,6 +290,9 @@ func runDustConfigUpdateCase(cur realm) {
 // [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [INFO] order id=5 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
 // [INFO] dust settlement id=5 requestedResidual=101 fillRequested=9899 inputFilled=9899 grossOutput=9615 fee=48 ownerNetOutput=9567 ownerInputRefund=0 remainingInputEscrow=101 globalIndex=1 ownerIndex=1
+// [INFO] order id=5 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=PARTIALLY_FILLED making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=9899 refunded=0 remaining=101 gross=9615 executionFee=48 ownerNet=9567 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=101 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] owner cancellation above dust threshold id=5 refund=101
 // [INFO] order id=5 status=removed globalIndex=0 ownerIndex=0
 // [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [INFO] order id=6 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1

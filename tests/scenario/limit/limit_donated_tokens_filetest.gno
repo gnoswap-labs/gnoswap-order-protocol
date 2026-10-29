@@ -156,6 +156,7 @@ func main(cur realm) {
 	h.PrintEscrow()
 
 	println("[SCENARIO] 4. A full reverse fill leaves the unrelated donations in custody")
+
 	aliceFooBeforeFull := foo.BalanceOf(donationAliceAddr)
 	aliceBarBeforeFull := bar.BalanceOf(donationAliceAddr)
 

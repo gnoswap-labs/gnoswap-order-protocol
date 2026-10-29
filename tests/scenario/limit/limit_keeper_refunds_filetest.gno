@@ -54,7 +54,9 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), approve)
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
+
 	println("[SCENARIO] 1. Create an order and partially fill it before closing Limit execution")
+
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
 	executionFeeRate := lo.GetOrder(id).ExecutionFeeRate()
 	h.Info("owner order created", "order_id", id, "making_amount", lo.GetOrder(id).MakingAmount(), "minimum_output", lo.GetOrder(id).TakingAmount(), "execution_fee_rate_bps", executionFeeRate, "owner_input_debit", ownerInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", lo.GetOrder(id).RemainingInput())
@@ -88,6 +90,7 @@ func main(cur realm) {
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	println("[SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed")
 	testing.SetRealm(testing.NewUserRealm(alice))
+
 	ownerCancelRefund := lo.CancelOrder(cross(cur), id)
 	h.Eq(int64(500), ownerCancelRefund)
 	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
@@ -102,6 +105,7 @@ func main(cur realm) {
 	h.PrintEscrow()
 
 	println("[SCENARIO] 4. Public expiry cleanup refunds a later order while execution remains closed")
+
 	expiredID := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+300)
 	h.Info("expired cleanup order created", "order_id", expiredID, "making_amount", lo.GetOrder(expiredID).MakingAmount(), "expires_at", lo.GetOrder(expiredID).ExpiresAt(), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
 	h.PrintOrder(expiredID)
@@ -117,6 +121,7 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	h.PrintOrder(expiredID)
+
 	expiryOwnerBalanceBeforeCleanup := foo.BalanceOf(alice)
 
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)

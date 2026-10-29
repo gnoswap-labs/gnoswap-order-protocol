@@ -55,6 +55,7 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), approve)
 
 	println("[SCENARIO] 1. Create an open Limit order before changing keeper target access")
+
 	ownerOutputBefore := bar.BalanceOf(alice)
 	ownerInputBefore := foo.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)

@@ -53,6 +53,7 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), approve)
 
 	println("[SCENARIO] 1. Create an order under the original Limit keeper mapping")
+
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
@@ -91,6 +92,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 
 	println("[SCENARIO] 4. The remapped backup role continues filling the same order")
+
 	in2, out2 := lo.ExecuteOrder(cross(cur), id, 200, routePath, "100")
 	h.Eq(int64(200), in2)
 

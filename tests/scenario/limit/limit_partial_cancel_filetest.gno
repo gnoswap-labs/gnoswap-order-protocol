@@ -72,6 +72,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	println("[SCENARIO] 2. The first partial fill records cumulative input, output, and fee")
+
 	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")

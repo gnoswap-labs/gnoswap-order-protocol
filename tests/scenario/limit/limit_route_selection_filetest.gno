@@ -139,6 +139,7 @@ func main(cur realm) {
 	// A new pool appears after the first partial fill. The next keeper call
 	// selects it explicitly, proving route choice is per execution.
 	println("[SCENARIO] 3. Add a new best pool and compare its quote with both prior routes")
+
 	newBestPath := setupPool(cur, fee100, "10000000")
 	newBestRouteArr := barPath + ":" + fooPath + ":100"
 	newBestOutput := dryOutput(barPath, fooPath, 10000, newBestPath)
@@ -155,6 +156,7 @@ func main(cur realm) {
 	h.Eq(fee1, orderSnapshot.ExecutionFee())
 
 	println("[SCENARIO] 4. Keeper selects the new pool for the second fill and completes the order")
+
 	aliceBarBeforeFill2 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill2 := foo.BalanceOf(aliceAddr)
 

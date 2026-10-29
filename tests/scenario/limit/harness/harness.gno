@@ -1,11 +1,10 @@
 package harness
 
 import (
-	"testing"
+	"strings"
 	"time"
 
 	"gno.land/p/gnoswap/gnsmath/v1"
-	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	prbac "gno.land/p/gnoswap/rbac/v1"
@@ -24,8 +23,6 @@ const (
 	maxApprove int64 = 9223372036854775806
 )
 
-var t = &testing.T{}
-
 func Eq(want, got any) {
 	if want != got {
 		panic(ufmt.Sprintf("assertion failed: want %v, got %v", want, got))
@@ -38,10 +35,26 @@ func Ok(condition bool, message string) {
 	}
 }
 
-func Aborts(_ int, rlm realm, code string, fn func()) {
-	if !uassert.AbortsContains(t, rlm, code, fn) {
-		panic("expected abort " + code)
+func Aborts(_ int, _ realm, code string, fn func()) {
+	if code == "" {
+		panic("harness: Aborts requires a non-empty expected rejection message")
 	}
+
+	abortValue := revive(fn)
+	if abortValue == nil {
+		panic("harness: expected abort containing " + code + ", but call returned")
+	}
+
+	abortMessage := ufmt.Sprintf("%v", abortValue)
+	// Gno runtime panics include this marker and are not contract rejections.
+	if strings.Contains(abortMessage, "runtime error:") {
+		panic(ufmt.Sprintf("harness: unexpected runtime failure while expecting abort containing %q: %s", code, abortMessage))
+	}
+
+	if !strings.Contains(abortMessage, code) {
+		panic(ufmt.Sprintf("harness: expected abort containing %q, got %q", code, abortMessage))
+	}
+
 	Expect("abort", "contains", ufmt.Sprintf("%q", code))
 }
 

@@ -124,6 +124,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	println("[SCENARIO] 2. Keeper partially fills the order and forwards the execution fee")
+
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRouteArr, "100")
 	h.Eq(int64(400), actualInput)
 

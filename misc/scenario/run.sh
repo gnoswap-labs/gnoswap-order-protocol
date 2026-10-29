@@ -21,6 +21,9 @@ SCENARIO_ROOT="${SCENARIO_ROOT:-$ROOT/tests/scenario}"
 GNO_FLAGS="${GNO_FLAGS:--v}"
 FILTER="${1:-}"
 
+# Lifecycle scenarios must reach their end; expected rejections are caught inline.
+python3 "$ROOT/misc/scenario/golden.py" --root "$SCENARIO_ROOT" || exit 1
+
 passed=0
 failed=()
 

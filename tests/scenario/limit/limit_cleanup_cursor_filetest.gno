@@ -122,6 +122,7 @@ func main(cur realm) {
 	h.Eq(uint64(0), cursor)
 
 	println("[SCENARIO] 3. Resuming after a deleted cursor preserves the future order")
+
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
@@ -142,6 +143,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	println("[SCENARIO] 4. The future order remains executable and cancellable")
+
 	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(liveID).ExecutionFeeRate()
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), liveID, 400, routeArr, "100")

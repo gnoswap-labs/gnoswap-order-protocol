@@ -36,7 +36,6 @@ var (
 )
 
 func main(cur realm) {
-
 	println("[SCENARIO] 1. Initial deadline policy accepts the existing order's expiry")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
@@ -162,6 +161,7 @@ func main(cur realm) {
 	h.PrintOrder(oldOrderID)
 	h.PrintOrder(newOrderID)
 	h.PrintEscrow()
+
 	ownerBalanceAtExpiry := foo.BalanceOf(aliceAddr)
 	inputEscrowAtExpiry := foo.BalanceOf(lo.Address())
 	allowanceAtExpiry := foo.Allowance(aliceAddr, lo.Address())

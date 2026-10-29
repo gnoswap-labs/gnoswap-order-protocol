@@ -46,6 +46,7 @@ func main(cur realm) {
 	testing.SetRealm(ownerRealm)
 	foo.Approve(cross(cur), lo.Address(), readOnlyTreeApprove)
 	println("[SCENARIO] 1. Owner creates an order to inspect detached query snapshots")
+
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), orderID)
 
@@ -84,22 +85,22 @@ func main(cur realm) {
 	h.Eq(int64(0), orders.Get(orderKey).(*plimit.Order).RefundedInput())
 
 	println("[SCENARIO] 3. Mutating the returned global and owner trees is rejected")
-	h.Aborts(0, cur, "", func() {
+	h.Aborts(0, cur, "Set operation not supported on ReadOnlyTree", func() {
 		orders.Set(orderKey, lo.GetOrder(orderID))
 	})
-	h.Aborts(0, cur, "", func() {
+	h.Aborts(0, cur, "Remove operation not supported on ReadOnlyTree", func() {
 		orders.Remove(orderKey)
 	})
+	h.Eq(1, orders.Size())
 
 	ownerKey := plimit.OwnerOrderKey(ownerAddr, orderID)
 
-	h.Aborts(0, cur, "", func() {
+	h.Aborts(0, cur, "Set operation not supported on ReadOnlyTree", func() {
 		ownerOrders.Set(ownerKey, orderID)
 	})
-	h.Aborts(0, cur, "", func() {
+	h.Aborts(0, cur, "Remove operation not supported on ReadOnlyTree", func() {
 		ownerOrders.Remove(ownerKey)
 	})
-	h.Eq(1, orders.Size())
 	h.Eq(1, ownerOrders.Size())
 	h.Eq(true, lo.GetOrder(orderID) != nil)
 	h.Eq(false, orders.Has(missingOrderKey))
@@ -122,10 +123,10 @@ func main(cur realm) {
 // [INFO] order id=1 owner=g1w96k2une94hhwmn9wf047h6lta047h6lsczc7r pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
 // [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [SCENARIO] 3. Mutating the returned global and owner trees is rejected
-// [EXPECT] abort contains=""
-// [EXPECT] abort contains=""
-// [EXPECT] abort contains=""
-// [EXPECT] abort contains=""
+// [EXPECT] abort contains="Set operation not supported on ReadOnlyTree"
+// [EXPECT] abort contains="Remove operation not supported on ReadOnlyTree"
+// [EXPECT] abort contains="Set operation not supported on ReadOnlyTree"
+// [EXPECT] abort contains="Remove operation not supported on ReadOnlyTree"
 // [SCENARIO] 4. Rejected tree writes leave the stored order and both live indexes unchanged
 // [INFO] rejected tree writes preserved stored state id=1 globalIndex=1 ownerIndex=1 storedRefundedInput=0 snapshotRefundedInput=0
 // [INFO] order id=1 owner=g1w96k2une94hhwmn9wf047h6lta047h6lsczc7r pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1

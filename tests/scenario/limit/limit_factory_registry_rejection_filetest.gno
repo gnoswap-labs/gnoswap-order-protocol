@@ -45,6 +45,7 @@ func main(cur realm) {
 	inputAllowanceBefore := inputToken.Allowance(owner, lo.Address())
 	outputAllowanceBefore := outputToken.Allowance(owner, lo.Address())
 	expiresAt := time.Now().Unix() + 86400
+
 	h.Info("registered factory-token baseline", "input_token", inputKey, "output_token", outputKey, "test_amount", registryTestAmount, "owner_input_balance", inputToken.BalanceOf(owner), "owner_output_balance", outputToken.BalanceOf(owner), "input_escrow", inputToken.BalanceOf(lo.Address()), "output_escrow", outputToken.BalanceOf(lo.Address()), "owner_input_allowance", inputToken.Allowance(owner, lo.Address()), "owner_output_allowance", outputToken.Allowance(owner, lo.Address()))
 	println("[SCENARIO] 2. Reject malformed, unregistered, and non-token order keys")
 	h.Info("reject realm path as input", "input_key", "gno.land/r/demo/main", "output_key", outputKey)

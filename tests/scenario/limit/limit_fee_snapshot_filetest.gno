@@ -102,10 +102,10 @@ func main(cur realm) {
 	h.Ok(returnedConfig.SetExecutionFeeRate(returnedConfig.ExecutionFeeRate()+1) == nil, "returned config copy accepts a valid execution fee rate")
 	h.Eq(configSnapshot, *lo.GetConfig())
 	testing.SetRealm(aliceRealm)
-	h.Aborts(0, cur, "", func() { lo.SetExecutionFeeRate(cross(cur), 20) })
-	h.Aborts(0, cur, "", func() { lo.SetOrderDeadlines(cross(cur), 600, 7200) })
-	h.Aborts(0, cur, "", func() { lo.SetMaxCleanupBatchSize(cross(cur), 8) })
-	h.Aborts(0, cur, "", func() { lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0") })
+	h.Aborts(0, cur, "unauthorized: caller", func() { lo.SetExecutionFeeRate(cross(cur), 20) })
+	h.Aborts(0, cur, "unauthorized: caller", func() { lo.SetOrderDeadlines(cross(cur), 600, 7200) })
+	h.Aborts(0, cur, "unauthorized: caller", func() { lo.SetMaxCleanupBatchSize(cross(cur), 8) })
+	h.Aborts(0, cur, "unauthorized: caller", func() { lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0") })
 	assertConfig(10, 600, 86400, 7)
 	h.Eq(int64(30), lo.GetOrder(oldOrderID).ExecutionFeeRate())
 	h.Eq(int64(10), lo.GetOrder(newOrderID).ExecutionFeeRate())
@@ -116,6 +116,7 @@ func main(cur realm) {
 	h.PrintOrder(oldOrderID)
 	h.PrintOrder(newOrderID)
 	h.PrintEscrow()
+
 	routeArr := fooPath + ":" + barPath + ":500"
 	oldOrderSnapshot := *lo.GetOrder(oldOrderID)
 	oldInput, oldOutput := lo.ExecuteOrder(cross(cur), oldOrderID, 1000, routeArr, "100")
@@ -182,10 +183,10 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 // [INFO] order id=2 owner=g1vejk2ttzda397h6lta047h6lta047h6ly2349y pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=10 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
 // [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [INFO] config executionFeeRate=10 minMakingAmount=100 dustThreshold=100 minOrderDuration=600 maxOrderDuration=86400 maxCleanupBatchSize=7
-// [EXPECT] abort contains=""
-// [EXPECT] abort contains=""
-// [EXPECT] abort contains=""
-// [EXPECT] abort contains=""
+// [EXPECT] abort contains="unauthorized: caller"
+// [EXPECT] abort contains="unauthorized: caller"
+// [EXPECT] abort contains="unauthorized: caller"
+// [EXPECT] abort contains="unauthorized: caller"
 // [SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate
 // [INFO] order id=1 owner=g1vejk2ttpd35kxe2lta047h6lta047h6lgvnpkh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
 // [INFO] order id=2 owner=g1vejk2ttzda397h6lta047h6lta047h6ly2349y pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=10 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2

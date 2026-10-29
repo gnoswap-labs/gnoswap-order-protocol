@@ -93,6 +93,7 @@ func main(cur realm) {
 	h.PrintOrder(reverseOrderID)
 	h.PrintConfig()
 	h.PrintEscrow()
+
 	reverseRouteArr := slippageReverseBarPath + ":" + slippageReverseFooPath + ":500"
 
 	println("[SCENARIO] 2. Execute the full reverse-direction input and verify net output after the fee")

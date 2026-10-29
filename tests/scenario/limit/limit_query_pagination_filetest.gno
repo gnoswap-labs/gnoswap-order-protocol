@@ -55,7 +55,9 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
+
 	println("[SCENARIO] 1. Create seven Alice and Bob orders for global and owner pagination")
+
 	id1 := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, expiry)
 
 	testing.SetRealm(bobRealm)

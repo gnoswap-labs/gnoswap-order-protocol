@@ -114,6 +114,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	println("[SCENARIO] 3. The admin raises the minimum; the keeper fully settles the first order")
+
 	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), orderID, 1000, routeArr, "100")
@@ -174,6 +175,7 @@ func main(cur realm) {
 	h.PrintEscrow()
 
 	println("[SCENARIO] 5. A new order receives the next ID after both earlier settlements")
+
 	nextOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 2000, 1800, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(3), nextOrderID)
 	h.Eq(int64(2000), lo.GetOrder(nextOrderID).MakingAmount())

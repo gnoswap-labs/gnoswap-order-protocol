@@ -50,6 +50,7 @@ func main(cur realm) {
 	position.Mint(cross(cur), tokenIn, tokenOut, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, alice, "")
 	foo.Approve(cross(cur), lo.Address(), approve)
 	println("[SCENARIO] 1. Create a 1000 FOO order with no authorized Limit keeper")
+
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)

@@ -106,6 +106,7 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, executeHaltedID)))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
+
 	executeHaltCancelRefund := lo.CancelOrder(cross(cur), executeHaltedID)
 	h.Eq(int64(1000), executeHaltCancelRefund)
 	h.Eq(true, lo.GetOrder(executeHaltedID) == nil)
@@ -230,6 +231,7 @@ func main(cur realm) {
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
+
 	withdrawCreatedRefund := lo.CancelOrder(cross(cur), withdrawCreatedID)
 	h.Eq(int64(100), withdrawCreatedRefund)
 	h.Eq(true, lo.GetOrder(withdrawCreatedID) == nil)
@@ -243,6 +245,7 @@ func main(cur realm) {
 	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
+
 	withdrawRemainingRefund := lo.CancelOrder(cross(cur), withdrawHaltedID)
 	h.Eq(int64(600), withdrawRemainingRefund)
 	h.Eq(true, lo.GetOrder(withdrawHaltedID) == nil)
@@ -281,6 +284,7 @@ func main(cur realm) {
 	h.Eq(true, halt.IsHalted(halt.TargetAll, halt.OperationExecute))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
+
 	globalCancelRefund := lo.CancelOrder(cross(cur), refundableID)
 	h.Eq(int64(100), globalCancelRefund)
 	h.Eq(true, lo.GetOrder(refundableID) == nil)
@@ -402,6 +406,7 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetAll, halt.OperationWithdraw))
 	testing.SetRealm(testing.NewUserRealm(outsider))
+
 	ownerBalanceBeforeRecovery := foo.BalanceOf(alice)
 
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
@@ -423,6 +428,7 @@ func main(cur realm) {
 	h.PrintOrder(expiringID)
 	h.PrintEscrow()
 	testing.SetRealm(testing.NewUserRealm(alice))
+
 	withdrawAllowedRefund := lo.CancelOrder(cross(cur), withdrawAllowedID)
 	h.Eq(int64(100), withdrawAllowedRefund)
 	h.Eq(true, lo.GetOrder(withdrawAllowedID) == nil)

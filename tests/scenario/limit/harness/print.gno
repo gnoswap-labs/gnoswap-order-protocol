@@ -40,8 +40,10 @@ func formatValue(value any) string {
 		for _, id := range ids {
 			items = append(items, ufmt.Sprintf("%d", id))
 		}
+
 		return "[" + strings.Join(items, " ") + "]"
 	}
+
 	return ufmt.Sprintf("%v", value)
 }
 

@@ -44,6 +44,7 @@ func main(cur realm) {
 	h.PrintConfig()
 
 	println("[SCENARIO] 1. Three owners submit a future-expiring prefix and an expired suffix")
+
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, initialFunds)
 	}

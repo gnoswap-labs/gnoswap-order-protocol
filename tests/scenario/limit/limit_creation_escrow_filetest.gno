@@ -92,7 +92,7 @@ func main(cur realm) {
 
 	println("[SCENARIO] 3. Bob cannot change the fee policy or withdraw Alice's order principal")
 	testing.SetRealm(bobRealm)
-	h.Aborts(0, cur, "", func() {
+	h.Aborts(0, cur, "unauthorized: caller", func() {
 		lo.SetExecutionFeeRate(cross(cur), 25)
 	})
 	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
@@ -122,7 +122,7 @@ func main(cur realm) {
 // [INFO] order id=1 owner=g1vdex2ct5v5kkzmrfvdj47h6lta047h6leug2gu pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
 // [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [SCENARIO] 3. Bob cannot change the fee policy or withdraw Alice's order principal
-// [EXPECT] abort contains=""
+// [EXPECT] abort contains="unauthorized: caller"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-017]"
 // [INFO] unauthorized attempts left order unchanged id=1 filled=0 remaining=1000 inputEscrowDelta=1000 ownerInputDebit=1000 globalIndex=1 ownerIndex=1
 // [INFO] order id=1 owner=g1vdex2ct5v5kkzmrfvdj47h6lta047h6leug2gu pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1

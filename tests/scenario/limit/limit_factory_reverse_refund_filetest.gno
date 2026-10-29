@@ -111,6 +111,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	println("[SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee")
+
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, factoryReverseFill, reverseRouteArr, "100")
 	h.Eq(factoryReverseFill, actualInput)
 

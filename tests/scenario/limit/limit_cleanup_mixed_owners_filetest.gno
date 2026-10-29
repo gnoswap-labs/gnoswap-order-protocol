@@ -75,6 +75,7 @@ func main(cur realm) {
 	h.PrintConfig()
 
 	println("[SCENARIO] 1. Three owners create orders with mixed expiry deadlines")
+
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, ownerFunds)
 	}
@@ -134,10 +135,12 @@ func main(cur realm) {
 	requests := []int{1, 100, 2, 100}
 
 	println("[SCENARIO] 3. The first bounded scan removes each expired order once across multiple pages")
+
 	for pass := 0; pass < 2; pass++ {
 		if pass == 1 {
 			println("[SCENARIO] 4. A second cleanup pass confirms removed orders cannot be refunded again")
 		}
+
 		cursor := uint64(0)
 
 		pages, refunds := 0, 0
