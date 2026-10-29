@@ -50,6 +50,14 @@ var (
 )
 
 func main(cur realm) {
+	setupDustThreshold(cur)
+	verifyMinimumAmountBoundary(cur)
+	runDefaultDustThresholdCases(cur)
+	runDustConfigUpdateCase(cur)
+	println("[SCENARIO] done")
+}
+
+func setupDustThreshold(cur realm) {
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
@@ -59,12 +67,16 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), 50)
-
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(aliceAddr, "alice")
+	h.RegisterName(keeperAddr, "keeper")
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
 	h.Eq(dustLimit, lo.GetConfig().DustThreshold())
 	h.PrintConfig()
-	println("[SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals")
+}
 
+func verifyMinimumAmountBoundary(cur realm) {
+	println("[SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals")
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	inputEscrowBeforeMinimum := foo.BalanceOf(lo.Address())
@@ -73,26 +85,30 @@ func main(cur realm) {
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-004]", func() {
 		lo.CreateOrder(cross(cur), fooPath, barPath, 99, 90, 0, time.Now().Unix()+3600)
 	})
-	minimumOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	minimumOrderID := h.Create(0, cur, fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	h.Eq(int64(100), lo.GetOrder(minimumOrderID).MakingAmount())
 	minimumMaking := lo.GetOrder(minimumOrderID).MakingAmount()
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
-	h.Eq(int64(100), lo.CancelOrder(cross(cur), minimumOrderID))
+	h.Eq(int64(100), h.Cancel(0, cur, minimumOrderID))
 	h.Eq(aliceFooBeforeMinimum, foo.BalanceOf(aliceAddr))
 	h.Eq(inputEscrowBeforeMinimum, foo.BalanceOf(lo.Address()))
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	h.Info("minimum amount boundary", "acceptedMaking", minimumMaking,
-		"rejectedMaking", int64(99), "globalIndex", lo.GetOrders().Size(),
-		"ownerIndex", lo.GetOrdersByOwner().Size(), "inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBeforeMinimum)
+	h.Info("minimum amount boundary")
+	h.Detail("configured minimum raw amount", lo.GetConfig().MinMakingAmount())
+	h.Detail("accepted order amount", minimumMaking)
+	h.Detail("rejected below-minimum amount", int64(99))
+	println()
+}
 
+func runDefaultDustThresholdCases(cur realm) {
 	println("[SCENARIO] 2. Default dust handling refunds residuals through 100 and keeps larger residuals live")
 	runDefaultDustCase(cur, 1, false)
 	runDefaultDustCase(cur, 99, false)
 	runDefaultDustCase(cur, 100, true)
 	runDefaultDustCase(cur, 101, false)
 	runDefaultDustCase(cur, 0, false)
-	runDustConfigUpdateCase(cur)
+	println()
 }
 
 func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
@@ -103,9 +119,8 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
 	inputEscrowBefore := foo.BalanceOf(lo.Address())
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
-	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
+	orderID := h.Create(0, cur, fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	h.PrintOrder(orderID)
 
 	fillAmount := dustMaking - residual
 	if residual == 0 {
@@ -120,7 +135,7 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 
 	testing.SetRealm(keeperRealm)
 
-	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), orderID, fillAmount, routePath, "100")
+	actualInput, grossOutput := h.Execute(0, cur, orderID, fillAmount, routePath, "100")
 	fee := h.FeeFor(grossOutput, feeRate)
 	h.Eq(fillAmount, actualInput)
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
@@ -136,15 +151,10 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	h.Eq(aliceFooBefore-dustMaking+refundIn, foo.BalanceOf(aliceAddr))
 	h.Eq(inputEscrowBefore+remainingInput, foo.BalanceOf(lo.Address()))
 	stillLive := remainingInput > 0
-	liveGlobalCount, liveOwnerCount := lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()
 	h.OrderIndexes(stillLive, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	h.Info("dust settlement", "id", orderID, "requestedResidual", residual, "fillRequested", fillAmount,
-		"inputFilled", actualInput, "grossOutput", grossOutput, "fee", fee,
-		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
-		"ownerInputRefund", refundIn, "remainingInputEscrow", remainingInput,
-		"globalIndex", liveGlobalCount, "ownerIndex", liveOwnerCount)
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
+	h.Info("dust threshold boundary")
+	h.Detail("requested residual in raw token units", residual)
+	h.Detail("configured dust threshold in raw token units", dustLimit)
 
 	if stillLive {
 		order := lo.GetOrder(orderID)
@@ -158,12 +168,9 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 		}
 
 		testing.SetRealm(aliceRealm)
-		h.Eq(remainingInput, lo.CancelOrder(cross(cur), orderID))
+		h.Eq(remainingInput, h.Cancel(0, cur, orderID))
 		h.Eq(aliceFooBefore-fillAmount, foo.BalanceOf(aliceAddr))
 		h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
-		h.Info("owner cancellation above dust threshold", "id", orderID, "refund", remainingInput)
-		h.PrintOrder(orderID)
-		h.PrintEscrow()
 	} else {
 		h.Eq(true, lo.GetOrder(orderID) == nil)
 	}
@@ -205,13 +212,12 @@ func runDustConfigUpdateCase(cur realm) {
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
 	inputEscrowBefore := foo.BalanceOf(lo.Address())
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
-	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
+	orderID := h.Create(0, cur, fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	h.PrintOrder(orderID)
 
 	testing.SetRealm(keeperRealm)
 
-	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, dustMaking-100, routePath, "100")
+	firstInput, firstOutput := h.Execute(0, cur, orderID, dustMaking-100, routePath, "100")
 	firstFee := h.FeeFor(firstOutput, feeRate)
 	h.Eq(dustMaking-100, firstInput)
 	firstRefundIn := foo.BalanceOf(aliceAddr) - (aliceFooBefore - dustMaking)
@@ -230,15 +236,14 @@ func runDustConfigUpdateCase(cur realm) {
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
 
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
 	testing.SetRealm(adminRealm)
 	lo.SetDustThreshold(cross(cur), dustLimit)
 	h.Eq(dustLimit, lo.GetConfig().DustThreshold())
 	h.PrintConfig()
+	h.Info("threshold restored while the existing order remains open")
 	testing.SetRealm(keeperRealm)
 
-	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 50, routePath, "100")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 50, routePath, "100")
 	cumulativeOutput := firstOutput + secondOutput
 	cumulativeFee := h.FeeFor(cumulativeOutput, feeRate)
 	secondFee := cumulativeFee - firstFee
@@ -246,7 +251,6 @@ func runDustConfigUpdateCase(cur realm) {
 	refundIn := foo.BalanceOf(aliceAddr) - (aliceFooBefore - dustMaking)
 	remainingInput := foo.BalanceOf(lo.Address()) - inputEscrowBefore
 
-	h.PrintOrder(orderID)
 	h.Eq(int64(50), secondInput)
 	h.Eq(int64(50), refundIn)
 	h.Eq(int64(0), remainingInput)
@@ -260,52 +264,205 @@ func runDustConfigUpdateCase(cur realm) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	h.Info("existing order after threshold update", "id", orderID, "firstInput", firstInput,
-		"firstGrossOutput", firstOutput, "firstFee", firstFee, "secondInput", secondInput,
-		"secondGrossOutput", secondOutput, "secondFee", secondFee, "cumulativeInput", totalFilled,
-		"ownerInputRefund", refundIn, "remainingInputEscrow", remainingInput,
-		"pendingFee", lo.GetPendingExecutionFeeAmount(barPath), "globalIndex", lo.GetOrders().Size(),
-		"ownerIndex", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
+	h.Info("existing order settles after threshold update")
+	println()
 }
 
 // Output:
-// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] Limit configuration
+//     fees    : execution fee 50 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
 // [SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-004]"
-// [INFO] minimum amount boundary acceptedMaking=100 rejectedMaking=99 globalIndex=0 ownerIndex=0 inputEscrowDelta=0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-004]"
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
+//     debited : 100 FOO from alice
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CancelOrder #1 by alice
+//     refund  : 100 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] minimum amount boundary
+//     configured minimum raw amount: 100
+//     accepted order amount: 100
+//     rejected below-minimum amount: 99
+//
 // [SCENARIO] 2. Default dust handling refunds residuals through 100 and keeps larger residuals live
-// [INFO] order id=2 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] dust settlement id=2 requestedResidual=1 fillRequested=9999 inputFilled=9999 grossOutput=9940 fee=49 ownerNetOutput=9891 ownerInputRefund=1 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
-// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] order id=3 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] dust settlement id=3 requestedResidual=99 fillRequested=9901 inputFilled=9901 grossOutput=9766 fee=48 ownerNetOutput=9718 ownerInputRefund=99 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
-// [INFO] order id=3 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] order id=4 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] dust settlement id=4 requestedResidual=100 fillRequested=9900 inputFilled=9900 grossOutput=9690 fee=48 ownerNetOutput=9642 ownerInputRefund=100 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
-// [INFO] order id=4 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] order id=5 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] dust settlement id=5 requestedResidual=101 fillRequested=9899 inputFilled=9899 grossOutput=9615 fee=48 ownerNetOutput=9567 ownerInputRefund=0 remainingInputEscrow=101 globalIndex=1 ownerIndex=1
-// [INFO] order id=5 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=PARTIALLY_FILLED making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=9899 refunded=0 remaining=101 gross=9615 executionFee=48 ownerNet=9567 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=101 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] owner cancellation above dust threshold id=5 refund=101
-// [INFO] order id=5 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] order id=6 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] dust settlement id=6 requestedResidual=0 fillRequested=10000 inputFilled=10000 grossOutput=9638 fee=48 ownerNetOutput=9590 ownerInputRefund=0 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
-// [INFO] order id=6 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #2 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #2 by keeper
+//     input   : requested 9999 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 9999 FOO, gross 9940 BAR, execution fee 49 BAR
+//     owner   : paid 9891 BAR to alice, input refund 1 FOO
+//     total   : filled 9999 FOO, gross 9940 BAR, execution fee 49 BAR, remaining 0 FOO
+//     order   : #2 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] dust threshold boundary
+//     requested residual in raw token units: 1
+//     configured dust threshold in raw token units: 100
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #3 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #3 by keeper
+//     input   : requested 9901 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 9901 FOO, gross 9766 BAR, execution fee 48 BAR
+//     owner   : paid 9718 BAR to alice, input refund 99 FOO
+//     total   : filled 9901 FOO, gross 9766 BAR, execution fee 48 BAR, remaining 0 FOO
+//     order   : #3 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] dust threshold boundary
+//     requested residual in raw token units: 99
+//     configured dust threshold in raw token units: 100
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #4 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #4 by keeper
+//     input   : requested 9900 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 9900 FOO, gross 9690 BAR, execution fee 48 BAR
+//     owner   : paid 9642 BAR to alice, input refund 100 FOO
+//     total   : filled 9900 FOO, gross 9690 BAR, execution fee 48 BAR, remaining 0 FOO
+//     order   : #4 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] dust threshold boundary
+//     requested residual in raw token units: 100
+//     configured dust threshold in raw token units: 100
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #5 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #5 by keeper
+//     input   : requested 9899 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 9899 FOO, gross 9615 BAR, execution fee 48 BAR
+//     owner   : paid 9567 BAR to alice, input refund 0 FOO
+//     total   : filled 9899 FOO, gross 9615 BAR, execution fee 48 BAR, remaining 101 FOO
+//     order   : #5 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 9899 FOO, refunded 0 FOO, remaining 101 FOO
+//     output  : gross 9615 BAR, execution fee 48 BAR, owner net 9567 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 101 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] dust threshold boundary
+//     requested residual in raw token units: 101
+//     configured dust threshold in raw token units: 100
+// [INFO] CancelOrder #5 by alice
+//     refund  : 101 FOO
+//     settled : previously filled 9899 FOO, gross 9615 BAR, execution fee 48 BAR
+//     order   : #5 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #6 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #6 by keeper
+//     input   : requested 10000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 10000 FOO, gross 9638 BAR, execution fee 48 BAR
+//     owner   : paid 9590 BAR to alice, input refund 0 FOO
+//     total   : filled 10000 FOO, gross 9638 BAR, execution fee 48 BAR, remaining 0 FOO
+//     order   : #6 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] dust threshold boundary
+//     requested residual in raw token units: 0
+//     configured dust threshold in raw token units: 100
+//
 // [SCENARIO] 3. Updating the threshold changes how an existing order's later residual is settled
-// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=0 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] order id=7 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] order id=7 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=PARTIALLY_FILLED making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=9900 refunded=0 remaining=100 gross=9469 executionFee=47 ownerNet=9422 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] order id=7 status=removed globalIndex=0 ownerIndex=0
-// [INFO] existing order after threshold update id=7 firstInput=9900 firstGrossOutput=9469 firstFee=47 secondInput=50 secondGrossOutput=46 secondFee=0 cumulativeInput=9950 ownerInputRefund=50 remainingInputEscrow=0 pendingFee=0 globalIndex=0 ownerIndex=0
-// [INFO] order id=7 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] Limit configuration
+//     fees    : execution fee 50 bps
+//     amounts : minimum input 100 raw units, dust threshold 0 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #7 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #7 by keeper
+//     input   : requested 9900 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 9900 FOO, gross 9469 BAR, execution fee 47 BAR
+//     owner   : paid 9422 BAR to alice, input refund 0 FOO
+//     total   : filled 9900 FOO, gross 9469 BAR, execution fee 47 BAR, remaining 100 FOO
+//     order   : #7 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 9900 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 9469 BAR, execution fee 47 BAR, owner net 9422 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit configuration
+//     fees    : execution fee 50 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+// [INFO] threshold restored while the existing order remains open
+// [INFO] ExecuteOrder #7 by keeper
+//     input   : requested 50 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 50 FOO, gross 46 BAR, execution fee 0 BAR
+//     owner   : paid 46 BAR to alice, input refund 50 FOO
+//     total   : filled 9950 FOO, gross 9515 BAR, execution fee 47 BAR, remaining 0 FOO
+//     order   : #7 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] existing order settles after threshold update
+//
+// [SCENARIO] done

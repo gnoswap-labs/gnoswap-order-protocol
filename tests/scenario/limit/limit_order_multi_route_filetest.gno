@@ -56,19 +56,69 @@ var (
 	multiRouteKeeperRealm     = testing.NewUserRealm(multiRouteKeeperAddr)
 	multiRouteProtocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	multiRouteDevopsAddr      = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
+	alpha                     *grc20.Token
+	alphaLedger               *grc20.PrivateLedger
+	beta                      *grc20.Token
+	gamma                     *grc20.Token
+	delta                     *grc20.Token
+	deltaLedger               *grc20.PrivateLedger
+	alphaPath                 string
+	betaPath                  string
+	gammaPath                 string
+	deltaPath                 string
+	alphaBetaDeltaRoute       string
+	alphaBetaGammaDeltaRoute  string
+	alphaDeltaDirectRoute     string
+	alphaGammaDeltaRoute      string
+	allTokens                 []*grc20.Token
+	orderID                   uint64
+	directPoolMissing         bool
+	ownerAlphaBeforeOrder     int64
+	ownerDeltaBeforeOrder     int64
+	ownerBetaBefore           int64
+	ownerGammaBefore          int64
+	routerCustodyBefore       []int64
+	orderIntermediateBefore   []int64
+	ownerOutputBefore         int64
+	protocolFeeBefore         int64
+	protocolFeeAccounting     int64
+	devopsBefore              int64
+	keeperBefore              int64
+	firstRouterOutput         int64
+	firstFee                  int64
+	cumulativeOutputAfterTwo  int64
+	cumulativeFeeAfterTwo     int64
+	partialSnapshot           plimit.Order
 )
 
 func main(cur realm) {
-	println("[SCENARIO] 1. Create a registered factory-token order with multi-hop routes available")
+	setupMultiRoute(cur)
+	createMultiRouteOrder(cur)
+	executeTwoHopFill(cur)
+	executeThreeHopFill(cur)
+	executeSplitRouteCompletion(cur)
+	checkMultiRoutePostconditions()
+	println("[SCENARIO] done")
+}
 
-	alpha, alphaLedger := grc20.NewToken("Limit Multi-route Alpha", "MRALPHA", 6, 0, cur)
-	alphaPath := grc20reg.Register(cross(cur), alpha, "")
-	beta, betaLedger := grc20.NewToken("Limit Multi-route Beta", "MRBETA", 6, 1, cur)
-	betaPath := grc20reg.Register(cross(cur), beta, "")
-	gamma, gammaLedger := grc20.NewToken("Limit Multi-route Gamma", "MRGAMMA", 6, 2, cur)
-	gammaPath := grc20reg.Register(cross(cur), gamma, "")
-	delta, deltaLedger := grc20.NewToken("Limit Multi-route Delta", "MRDELTA", 6, 3, cur)
-	deltaPath := grc20reg.Register(cross(cur), delta, "")
+func setupMultiRoute(cur realm) {
+	h.RegisterName(multiRouteAdminAddr, "admin")
+	h.RegisterName(multiRouteOwnerAddr, "owner")
+	h.RegisterName(multiRouteKeeperAddr, "keeper")
+
+	var (
+		betaLedger  *grc20.PrivateLedger
+		gammaLedger *grc20.PrivateLedger
+	)
+
+	alpha, alphaLedger = grc20.NewToken("Limit Multi-route Alpha", "MRALPHA", 6, 0, cur)
+	alphaPath = grc20reg.Register(cross(cur), alpha, "")
+	beta, betaLedger = grc20.NewToken("Limit Multi-route Beta", "MRBETA", 6, 1, cur)
+	betaPath = grc20reg.Register(cross(cur), beta, "")
+	gamma, gammaLedger = grc20.NewToken("Limit Multi-route Gamma", "MRGAMMA", 6, 2, cur)
+	gammaPath = grc20reg.Register(cross(cur), gamma, "")
+	delta, deltaLedger = grc20.NewToken("Limit Multi-route Delta", "MRDELTA", 6, 3, cur)
+	deltaPath = grc20reg.Register(cross(cur), delta, "")
 
 	for _, ledger := range []*grc20.PrivateLedger{alphaLedger, betaLedger, gammaLedger, deltaLedger} {
 		multiRouteMustMint(ledger, multiRouteOwnerAddr, 50_000)
@@ -76,19 +126,17 @@ func main(cur realm) {
 	}
 
 	// Seed two-hop, three-hop, and split routes. No Alpha/Delta pool exists yet.
+	alphaBetaDeltaRoute = alphaPath + ":" + betaPath + ":500*POOL*" + betaPath + ":" + deltaPath + ":500"
+	alphaBetaGammaDeltaRoute = alphaPath + ":" + betaPath + ":500*POOL*" + betaPath + ":" + gammaPath + ":500*POOL*" + gammaPath + ":" + deltaPath + ":500"
+	alphaDeltaDirectRoute = alphaPath + ":" + deltaPath + ":500"
+	alphaGammaDeltaRoute = alphaPath + ":" + gammaPath + ":500*POOL*" + gammaPath + ":" + deltaPath + ":500"
+
 	multiRouteAddPool(cur, alphaPath, betaPath, alphaLedger, betaLedger)
 	multiRouteAddPool(cur, betaPath, deltaPath, betaLedger, deltaLedger)
 	multiRouteAddPool(cur, betaPath, gammaPath, betaLedger, gammaLedger)
 	multiRouteAddPool(cur, gammaPath, deltaPath, gammaLedger, deltaLedger)
 	multiRouteAddPool(cur, alphaPath, gammaPath, alphaLedger, gammaLedger)
 
-	alphaBetaDeltaRoute := alphaPath + ":" + betaPath + ":500*POOL*" + betaPath + ":" + deltaPath + ":500"
-	alphaBetaGammaDeltaRoute := alphaPath + ":" + betaPath + ":500*POOL*" + betaPath + ":" + gammaPath + ":500*POOL*" + gammaPath + ":" + deltaPath + ":500"
-	alphaDeltaDirectRoute := alphaPath + ":" + deltaPath + ":500"
-	alphaGammaDeltaRoute := alphaPath + ":" + gammaPath + ":500*POOL*" + gammaPath + ":" + deltaPath + ":500"
-
-	// Router confirms the direct input/output pool is absent, while the
-	// order can still be created against its registered tokens.
 	testing.SetRealm(multiRouteAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, multiRouteKeeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), multiRouteExecutionFeeRate)
@@ -97,14 +145,19 @@ func main(cur realm) {
 		alphaPath, deltaPath, "1000", "EXACT_IN", alphaDeltaDirectRoute, "100", "1",
 	)
 	h.Ok(directErr != nil && strings.Contains(directErr.Error(), "pool does not exist"), "fixture must have no direct Alpha/Delta pool before order creation")
+	directPoolMissing = directErr != nil
 
 	testing.SetRealm(multiRouteOwnerRealm)
 	multiRouteApprove(cross(cur), alphaLedger, lo.Address(), multiRouteAmount)
+}
 
-	ownerAlphaBeforeOrder := alpha.BalanceOf(multiRouteOwnerAddr)
-	ownerDeltaBeforeOrder := delta.BalanceOf(multiRouteOwnerAddr)
-	orderID := lo.CreateOrder(
-		cross(cur), alphaPath, deltaPath, multiRouteAmount, 1, 0, time.Now().Unix()+86400,
+func createMultiRouteOrder(cur realm) {
+	println("[SCENARIO] 1. Create a registered factory-token order with multi-hop routes available")
+
+	ownerAlphaBeforeOrder = alpha.BalanceOf(multiRouteOwnerAddr)
+	ownerDeltaBeforeOrder = delta.BalanceOf(multiRouteOwnerAddr)
+	orderID = h.Create(
+		0, cur, alphaPath, deltaPath, multiRouteAmount, 1, 0, time.Now().Unix()+86400,
 	)
 	h.Eq(uint64(1), orderID)
 	order := lo.GetOrder(orderID)
@@ -115,42 +168,43 @@ func main(cur realm) {
 	h.Eq(alphaPath, order.TokenIn())
 	h.Eq(deltaPath, order.TokenOut())
 	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
+	h.Detail("direct route", ufmt.Sprintf("pool available at creation: %t", !directPoolMissing))
 
-	h.Info("factory-token multi-route order created", "order_id", orderID, "input_token", alphaPath, "output_token", deltaPath, "making_amount", lo.GetOrder(orderID).MakingAmount(), "minimum_output", lo.GetOrder(orderID).TakingAmount(), "execution_fee_rate_bps", order.ExecutionFeeRate(), "owner_input_debit", ownerAlphaBeforeOrder-alpha.BalanceOf(multiRouteOwnerAddr), "input_escrow", alpha.BalanceOf(lo.Address()), "direct_pool_missing", directErr != nil, "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
-	// First fill is an explicit two-hop route even though no direct Alpha/Delta
-	// pool exists. Router dry output is the backend-style quote; execution must
-	// consume the complete input and deliver that output.
-	allTokens := []*grc20.Token{alpha, beta, gamma, delta}
-	ownerBetaBefore := beta.BalanceOf(multiRouteOwnerAddr)
-	ownerGammaBefore := gamma.BalanceOf(multiRouteOwnerAddr)
-	routerCustodyBefore := multiRouteBalances(allTokens, []address{multiRouteRouterAddr})
-	orderIntermediateCustodyBefore := multiRouteBalances(
+	allTokens = []*grc20.Token{alpha, beta, gamma, delta}
+	ownerBetaBefore = beta.BalanceOf(multiRouteOwnerAddr)
+	ownerGammaBefore = gamma.BalanceOf(multiRouteOwnerAddr)
+	routerCustodyBefore = multiRouteBalances(allTokens, []address{multiRouteRouterAddr})
+	orderIntermediateBefore = multiRouteBalances(
 		[]*grc20.Token{beta, gamma, delta}, []address{lo.Address()},
 	)
-	ownerOutputBefore := delta.BalanceOf(multiRouteOwnerAddr)
-	protocolFeeBefore := delta.BalanceOf(multiRouteProtocolFeeAddr)
-	protocolFeeAccountingBefore := multiRouteFeeAccrued(deltaPath)
-	devopsBefore := delta.BalanceOf(multiRouteDevopsAddr)
-	keeperBefore := delta.BalanceOf(multiRouteKeeperAddr)
+	ownerOutputBefore = delta.BalanceOf(multiRouteOwnerAddr)
+	protocolFeeBefore = delta.BalanceOf(multiRouteProtocolFeeAddr)
+	protocolFeeAccounting = multiRouteFeeAccrued(deltaPath)
+	devopsBefore = delta.BalanceOf(multiRouteDevopsAddr)
+	keeperBefore = delta.BalanceOf(multiRouteKeeperAddr)
 
+	println()
+}
+
+func executeTwoHopFill(cur realm) {
 	println("[SCENARIO] 2. Keeper selects the two-hop route for the first partial fill")
 	testing.SetRealm(multiRouteKeeperRealm)
 
 	firstInput := int64(3001)
-	firstRouterOutput := multiRouteExpectedOutput(
+	quotedFirstOutput := multiRouteExpectedOutput(
 		alphaPath, deltaPath, firstInput, alphaBetaDeltaRoute, "100",
 	)
-	actualFirstInput, actualFirstOutput := lo.ExecuteOrder(
-		cross(cur), orderID, firstInput, alphaBetaDeltaRoute, "100",
+	actualFirstInput, actualFirstOutput := h.Execute(
+		0, cur, orderID, firstInput, alphaBetaDeltaRoute, "100",
 	)
 	h.Eq(firstInput, actualFirstInput)
-	h.Eq(firstRouterOutput, actualFirstOutput)
-	firstFee := h.FeeFor(firstRouterOutput, multiRouteExecutionFeeRate)
+	h.Eq(quotedFirstOutput, actualFirstOutput)
+	firstRouterOutput = quotedFirstOutput
+	firstFee = h.FeeFor(firstRouterOutput, multiRouteExecutionFeeRate)
 	h.Ok(firstFee > 0, "first multi-hop fill must charge an execution fee")
 	h.Eq(ownerOutputBefore+firstRouterOutput-firstFee, delta.BalanceOf(multiRouteOwnerAddr))
 	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= firstFee, "protocol_fee must receive the Limit execution fee")
-	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= firstFee, "protocol_fee must account for the Limit execution fee")
+	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting >= firstFee, "protocol_fee must account for the Limit execution fee")
 	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
 	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
 	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
@@ -160,12 +214,16 @@ func main(cur realm) {
 	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
 	multiRouteAssertEqualIntSlices(routerCustodyBefore, multiRouteBalances(allTokens, []address{multiRouteRouterAddr}))
-	h.Eq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
-	h.Eq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
-	h.Eq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
-	h.Info("two-hop partial fill", "order_id", orderID, "route", alphaBetaDeltaRoute, "input", actualFirstInput, "gross_output", actualFirstOutput, "execution_fee", firstFee, "owner_net_delta", delta.BalanceOf(multiRouteOwnerAddr)-ownerOutputBefore, "remaining_input", lo.GetOrder(orderID).RemainingInput(), "input_escrow", alpha.BalanceOf(lo.Address()), "intermediate_beta_custody", beta.BalanceOf(lo.Address()), "intermediate_gamma_custody", gamma.BalanceOf(lo.Address()), "output_delta_custody", delta.BalanceOf(lo.Address()), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
+	h.Eq(orderIntermediateBefore[0], beta.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateBefore[1], gamma.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateBefore[2], delta.BalanceOf(lo.Address()))
+	h.Detail("intermediate custody", ufmt.Sprintf("MRBETA %d, MRGAMMA %d",
+		beta.BalanceOf(lo.Address()), gamma.BalanceOf(lo.Address())))
 
+	println()
+}
+
+func executeThreeHopFill(cur realm) {
 	// The next keeper call uses a different route plan; all incremental fees
 	// still accumulate in the same ProtocolFee collector.
 	testing.SetRealm(multiRouteKeeperRealm)
@@ -175,19 +233,19 @@ func main(cur realm) {
 	secondRouterOutput := multiRouteExpectedOutput(
 		alphaPath, deltaPath, secondInput, alphaBetaGammaDeltaRoute, "100",
 	)
-	actualSecondInput, actualSecondOutput := lo.ExecuteOrder(
-		cross(cur), orderID, secondInput, alphaBetaGammaDeltaRoute, "100",
+	actualSecondInput, actualSecondOutput := h.Execute(
+		0, cur, orderID, secondInput, alphaBetaGammaDeltaRoute, "100",
 	)
 	h.Eq(secondInput, actualSecondInput)
 	h.Eq(secondRouterOutput, actualSecondOutput)
-	cumulativeOutputAfterSecond := firstRouterOutput + secondRouterOutput
-	cumulativeFeeAfterSecond := h.FeeFor(cumulativeOutputAfterSecond, multiRouteExecutionFeeRate)
-	secondFee := cumulativeFeeAfterSecond - firstFee
+	cumulativeOutputAfterTwo = firstRouterOutput + secondRouterOutput
+	cumulativeFeeAfterTwo = h.FeeFor(cumulativeOutputAfterTwo, multiRouteExecutionFeeRate)
+	secondFee := cumulativeFeeAfterTwo - firstFee
 	h.Ok(secondFee > 0, "second multi-hop fill must charge its cumulative fee delta")
 	h.Ok(secondFee != h.FeeFor(secondRouterOutput, multiRouteExecutionFeeRate), "second incremental fee must include the cumulative rounding carry")
-	h.Eq(ownerOutputBefore+cumulativeOutputAfterSecond-cumulativeFeeAfterSecond, delta.BalanceOf(multiRouteOwnerAddr))
-	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFeeAfterSecond, "protocol_fee must receive the cumulative Limit execution fees")
-	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= cumulativeFeeAfterSecond, "protocol_fee must account for the cumulative Limit execution fees")
+	h.Eq(ownerOutputBefore+cumulativeOutputAfterTwo-cumulativeFeeAfterTwo, delta.BalanceOf(multiRouteOwnerAddr))
+	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFeeAfterTwo, "protocol_fee must receive the cumulative Limit execution fees")
+	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting >= cumulativeFeeAfterTwo, "protocol_fee must account for the cumulative Limit execution fees")
 	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
 	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
 	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
@@ -195,18 +253,24 @@ func main(cur realm) {
 	h.Eq(int64(3999), alpha.BalanceOf(lo.Address()))
 	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
-	h.Info("three-hop partial fill", "order_id", orderID, "route", alphaBetaGammaDeltaRoute, "input", actualSecondInput, "gross_output", actualSecondOutput, "incremental_fee", secondFee, "cumulative_gross", cumulativeOutputAfterSecond, "cumulative_fee", cumulativeFeeAfterSecond, "rounding_carry", secondFee-h.FeeFor(secondRouterOutput, multiRouteExecutionFeeRate), "owner_net_delta", delta.BalanceOf(multiRouteOwnerAddr)-ownerOutputBefore, "remaining_input", lo.GetOrder(orderID).RemainingInput(), "input_escrow", alpha.BalanceOf(lo.Address()), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
+	h.Detail("rounding carry", secondFee-h.FeeFor(secondRouterOutput, multiRouteExecutionFeeRate))
+	h.Detail("cumulative fee", h.Amount(cumulativeFeeAfterTwo, deltaPath))
 
+	order := lo.GetOrder(orderID)
+	h.Eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
+	h.Eq(int64(6002), order.FilledInput())
+	h.Eq(int64(3999), order.RemainingInput())
+	h.Eq(cumulativeOutputAfterTwo, order.GrossOutput())
+	h.Eq(cumulativeFeeAfterTwo, order.ExecutionFee())
+	partialSnapshot = *order
+
+	println()
+}
+
+func executeSplitRouteCompletion(cur realm) {
 	// Add the direct pool only after the multi-hop fills. The final 3999 input
 	// is split 70/30; 70% rounds down to 2799 and the Router assigns the 1200
 	// remainder to route two. The direct and multi-hop routes use disjoint pools.
-	partialSnapshot := *lo.GetOrder(orderID)
-	h.Eq(plimit.OrderStatusPartiallyFilled, partialSnapshot.Status(time.Now().Unix()))
-	h.Eq(int64(6002), partialSnapshot.FilledInput())
-	h.Eq(int64(3999), partialSnapshot.RemainingInput())
-	h.Eq(cumulativeOutputAfterSecond, partialSnapshot.GrossOutput())
-	h.Eq(cumulativeFeeAfterSecond, partialSnapshot.ExecutionFee())
 	println("[SCENARIO] 4. Add the direct pool and split the final input across routes")
 	multiRouteAddPool(cur, alphaPath, deltaPath, alphaLedger, deltaLedger)
 	testing.SetRealm(multiRouteKeeperRealm)
@@ -217,8 +281,8 @@ func main(cur realm) {
 	thirdRouterOutput := multiRouteExpectedOutput(
 		alphaPath, deltaPath, thirdInput, splitRoutes, splitQuotes,
 	)
-	actualThirdInput, actualThirdOutput := lo.ExecuteOrder(
-		cross(cur), orderID, thirdInput, splitRoutes, splitQuotes,
+	actualThirdInput, actualThirdOutput := h.Execute(
+		0, cur, orderID, thirdInput, splitRoutes, splitQuotes,
 	)
 	h.Eq(thirdInput, actualThirdInput)
 	h.Eq(thirdRouterOutput, actualThirdOutput)
@@ -226,13 +290,13 @@ func main(cur realm) {
 	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
 	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteRouterAddr))
 
-	cumulativeOutput := cumulativeOutputAfterSecond + thirdRouterOutput
+	cumulativeOutput := cumulativeOutputAfterTwo + thirdRouterOutput
 	cumulativeFee := h.FeeFor(cumulativeOutput, multiRouteExecutionFeeRate)
-	thirdFee := cumulativeFee - cumulativeFeeAfterSecond
+	thirdFee := cumulativeFee - cumulativeFeeAfterTwo
 	h.Ok(thirdFee > 0, "split fill must charge its cumulative fee delta")
 	h.Eq(ownerOutputBefore+cumulativeOutput-cumulativeFee, delta.BalanceOf(multiRouteOwnerAddr))
 	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFee, "protocol_fee must receive the total Limit execution fees")
-	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBefore >= cumulativeFee, "protocol_fee must account for the total Limit execution fees")
+	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting >= cumulativeFee, "protocol_fee must account for the total Limit execution fees")
 	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
 	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
 	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
@@ -241,22 +305,27 @@ func main(cur realm) {
 	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
 	multiRouteAssertEqualIntSlices(routerCustodyBefore, multiRouteBalances(allTokens, []address{multiRouteRouterAddr}))
-	h.Eq(orderIntermediateCustodyBefore[0], beta.BalanceOf(lo.Address()))
-	h.Eq(orderIntermediateCustodyBefore[1], gamma.BalanceOf(lo.Address()))
-	h.Eq(orderIntermediateCustodyBefore[2], delta.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateBefore[0], beta.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateBefore[1], gamma.BalanceOf(lo.Address()))
+	h.Eq(orderIntermediateBefore[2], delta.BalanceOf(lo.Address()))
 	h.Eq(int64(6002), partialSnapshot.FilledInput())
 	h.Eq(int64(3999), partialSnapshot.RemainingInput())
-	h.Eq(cumulativeOutputAfterSecond, partialSnapshot.GrossOutput())
-	h.Eq(cumulativeFeeAfterSecond, partialSnapshot.ExecutionFee())
+	h.Eq(cumulativeOutputAfterTwo, partialSnapshot.GrossOutput())
+	h.Eq(cumulativeFeeAfterTwo, partialSnapshot.ExecutionFee())
 	h.Ok(lo.GetOrder(orderID) == nil, "completed order must be absent")
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
 	h.Eq(false, orders.Has(plimit.OrderKey(orderID)))
 	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(multiRouteOwnerAddr, orderID)))
-	h.Info("split-route completion", "order_id", orderID, "routes", splitRoutes, "route_quotes", splitQuotes, "input", actualThirdInput, "gross_output", actualThirdOutput, "incremental_fee", thirdFee, "cumulative_gross", cumulativeOutput, "cumulative_fee", cumulativeFee, "owner_net_delta", delta.BalanceOf(multiRouteOwnerAddr)-ownerOutputBefore, "protocol_fee_delta", delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore, "input_escrow", alpha.BalanceOf(lo.Address()), "intermediate_beta_custody", beta.BalanceOf(lo.Address()), "intermediate_gamma_custody", gamma.BalanceOf(lo.Address()), "output_delta_custody", delta.BalanceOf(lo.Address()), "pending_fee", lo.GetPendingExecutionFeeAmount(deltaPath), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
+	h.Detail("protocol fee collected", h.Amount(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore, deltaPath))
+	h.Detail("intermediate custody", ufmt.Sprintf("MRBETA %d, MRGAMMA %d",
+		beta.BalanceOf(lo.Address()), gamma.BalanceOf(lo.Address())))
 
+	println()
+}
+
+func checkMultiRoutePostconditions() {
 	h.Eq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
 
 	for _, token := range allTokens {
@@ -361,14 +430,60 @@ func multiRouteIntString(value int64) string {
 
 // Output:
 // [SCENARIO] 1. Create a registered factory-token order with multi-hop routes available
-// [INFO] factory-token multi-route order created order_id=1 input_token=gno.land/r/demo/main.MRALPHA output_token=gno.land/r/demo/main.MRDELTA making_amount=10001 minimum_output=1 execution_fee_rate_bps=50 owner_input_debit=10001 input_escrow=10001 direct_pool_missing=true global_index=1 owner_index=1
-// [INFO] order id=1 owner=g1d4ez6mmhdejhyh6lta047h6lta047h6lu9lfsv pair=MRALPHA>MRDELTA status=OPEN making=10001 taking=1 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=10001 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] CreateOrder by owner
+//     input   : MRALPHA -> MRDELTA, deposit 10001 MRALPHA, minimum output 1 MRDELTA
+//     debited : 10001 MRALPHA from owner
+//     order   : #1 by owner, MRALPHA -> MRDELTA, OPEN
+//     terms   : 10001 MRALPHA for 1 MRDELTA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
+//     settled : filled 0 MRALPHA, refunded 0 MRALPHA, remaining 10001 MRALPHA
+//     output  : gross 0 MRDELTA, execution fee 0 MRDELTA, owner net 0 MRDELTA
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10001 MRALPHA, 0 MRDELTA
+//     pending : 0 MRALPHA / 0 MRDELTA execution fees
+//     direct route: pool available at creation: false
+//
 // [SCENARIO] 2. Keeper selects the two-hop route for the first partial fill
-// [INFO] two-hop partial fill order_id=1 route=gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRBETA:500*POOL*gno.land/r/demo/main.MRBETA:gno.land/r/demo/main.MRDELTA:500 input=3001 gross_output=2985 execution_fee=14 owner_net_delta=2971 remaining_input=7000 input_escrow=7000 intermediate_beta_custody=0 intermediate_gamma_custody=0 output_delta_custody=0 global_index=1 owner_index=1
-// [INFO] order id=1 owner=g1d4ez6mmhdejhyh6lta047h6lta047h6lu9lfsv pair=MRALPHA>MRDELTA status=PARTIALLY_FILLED making=10001 taking=1 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=3001 refunded=0 remaining=7000 gross=2985 executionFee=14 ownerNet=2971 globalIndex=1 ownerIndex=1
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 3001 MRALPHA, routes gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRBETA:500*POOL*gno.land/r/demo/main.MRBETA:gno.land/r/demo/main.MRDELTA:500, quotes 100
+//     fill    : sold 3001 MRALPHA, gross 2985 MRDELTA, execution fee 14 MRDELTA
+//     owner   : paid 2971 MRDELTA to owner, input refund 0 MRALPHA
+//     total   : filled 3001 MRALPHA, gross 2985 MRDELTA, execution fee 14 MRDELTA, remaining 7000 MRALPHA
+//     order   : #1 by owner, MRALPHA -> MRDELTA, PARTIALLY_FILLED
+//     terms   : 10001 MRALPHA for 1 MRDELTA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
+//     settled : filled 3001 MRALPHA, refunded 0 MRALPHA, remaining 7000 MRALPHA
+//     output  : gross 2985 MRDELTA, execution fee 14 MRDELTA, owner net 2971 MRDELTA
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 7000 MRALPHA, 0 MRDELTA
+//     pending : 0 MRALPHA / 0 MRDELTA execution fees
+//     intermediate custody: MRBETA 0, MRGAMMA 0
+//
 // [SCENARIO] 3. Keeper switches to the three-hop route for the second partial fill
-// [INFO] three-hop partial fill order_id=1 route=gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRBETA:500*POOL*gno.land/r/demo/main.MRBETA:gno.land/r/demo/main.MRGAMMA:500*POOL*gno.land/r/demo/main.MRGAMMA:gno.land/r/demo/main.MRDELTA:500 input=3001 gross_output=2972 incremental_fee=15 cumulative_gross=5957 cumulative_fee=29 rounding_carry=1 owner_net_delta=5928 remaining_input=3999 input_escrow=3999 global_index=1 owner_index=1
-// [INFO] order id=1 owner=g1d4ez6mmhdejhyh6lta047h6lta047h6lu9lfsv pair=MRALPHA>MRDELTA status=PARTIALLY_FILLED making=10001 taking=1 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=6002 refunded=0 remaining=3999 gross=5957 executionFee=29 ownerNet=5928 globalIndex=1 ownerIndex=1
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 3001 MRALPHA, routes gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRBETA:500*POOL*gno.land/r/demo/main.MRBETA:gno.land/r/demo/main.MRGAMMA:500*POOL*gno.land/r/demo/main.MRGAMMA:gno.land/r/demo/main.MRDELTA:500, quotes 100
+//     fill    : sold 3001 MRALPHA, gross 2972 MRDELTA, execution fee 15 MRDELTA
+//     owner   : paid 2957 MRDELTA to owner, input refund 0 MRALPHA
+//     total   : filled 6002 MRALPHA, gross 5957 MRDELTA, execution fee 29 MRDELTA, remaining 3999 MRALPHA
+//     order   : #1 by owner, MRALPHA -> MRDELTA, PARTIALLY_FILLED
+//     terms   : 10001 MRALPHA for 1 MRDELTA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
+//     settled : filled 6002 MRALPHA, refunded 0 MRALPHA, remaining 3999 MRALPHA
+//     output  : gross 5957 MRDELTA, execution fee 29 MRDELTA, owner net 5928 MRDELTA
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 3999 MRALPHA, 0 MRDELTA
+//     pending : 0 MRALPHA / 0 MRDELTA execution fees
+//     rounding carry: 1
+//     cumulative fee: 29 MRDELTA
+//
 // [SCENARIO] 4. Add the direct pool and split the final input across routes
-// [INFO] split-route completion order_id=1 routes=gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRDELTA:500,gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRGAMMA:500*POOL*gno.land/r/demo/main.MRGAMMA:gno.land/r/demo/main.MRDELTA:500 route_quotes=70,30 input=3999 gross_output=3981 incremental_fee=20 cumulative_gross=9938 cumulative_fee=49 owner_net_delta=9889 protocol_fee_delta=62 input_escrow=0 intermediate_beta_custody=0 intermediate_gamma_custody=0 output_delta_custody=0 pending_fee=0 live_global_index=0 live_owner_index=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 3999 MRALPHA, routes gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRDELTA:500,gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRGAMMA:500*POOL*gno.land/r/demo/main.MRGAMMA:gno.land/r/demo/main.MRDELTA:500, quotes 70,30
+//     fill    : sold 3999 MRALPHA, gross 3981 MRDELTA, execution fee 20 MRDELTA
+//     owner   : paid 3961 MRDELTA to owner, input refund 0 MRALPHA
+//     total   : filled 10001 MRALPHA, gross 9938 MRDELTA, execution fee 49 MRDELTA, remaining 0 MRALPHA
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 MRALPHA, 0 MRDELTA
+//     pending : 0 MRALPHA / 0 MRDELTA execution fees
+//     protocol fee collected: 62 MRDELTA
+//     intermediate custody: MRBETA 0, MRGAMMA 0
+//
+// [SCENARIO] done

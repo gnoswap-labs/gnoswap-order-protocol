@@ -22,84 +22,133 @@ const (
 	registryTestAmount int64 = 1000
 )
 
+var (
+	owner                 address
+	inputToken            *grc20.Token
+	outputToken           *grc20.Token
+	inputLedger           *grc20.PrivateLedger
+	outputLedger          *grc20.PrivateLedger
+	inputKey              string
+	outputKey             string
+	inputBalanceBefore    int64
+	outputBalanceBefore   int64
+	inputEscrowBefore     int64
+	outputEscrowBefore    int64
+	inputAllowanceBefore  int64
+	outputAllowanceBefore int64
+	expiresAt             int64
+)
+
 func main(cur realm) {
-	owner := testutils.TestAddress("registry-owner")
-	ownerRealm := testing.NewUserRealm(owner)
-	inputToken, inputLedger := grc20.NewToken("Registry Alpha", "RGALPHA", 6, 0, cur)
-	inputKey := grc20reg.Register(cross(cur), inputToken, "")
-	outputToken, outputLedger := grc20.NewToken("Registry Beta", "RGBETA", 6, 1, cur)
-	outputKey := grc20reg.Register(cross(cur), outputToken, "")
+	setupRegistryTokens(cur)
+	prepareRegisteredTokens(cur)
+	rejectRegistryKeys(cur)
+	verifyRegistryRejections()
+
+	println("[SCENARIO] done")
+}
+
+func setupRegistryTokens(cur realm) {
+	owner = testutils.TestAddress("registry-owner")
+	h.RegisterName(owner, "owner")
+
+	inputToken, inputLedger = grc20.NewToken("Registry Alpha", "RGALPHA", 6, 0, cur)
+	inputKey = grc20reg.Register(cross(cur), inputToken, "")
+	outputToken, outputLedger = grc20.NewToken("Registry Beta", "RGBETA", 6, 1, cur)
+	outputKey = grc20reg.Register(cross(cur), outputToken, "")
 
 	registryMustMint(inputLedger, owner, 30_000_000)
 	registryMustMint(outputLedger, owner, 30_000_000)
 
+	println()
+}
+
+func prepareRegisteredTokens(cur realm) {
 	println("[SCENARIO] 1. Prepare registered factory tokens and owner allowances")
-	testing.SetRealm(ownerRealm)
+
+	testing.SetRealm(testing.NewUserRealm(owner))
 	registryApprove(cross(cur), inputLedger, lo.Address(), registryTestAmount)
 	registryApprove(cross(cur), outputLedger, lo.Address(), registryTestAmount)
 
-	inputBalanceBefore := inputToken.BalanceOf(owner)
-	outputBalanceBefore := outputToken.BalanceOf(owner)
-	inputEscrowBefore := inputToken.BalanceOf(lo.Address())
-	outputEscrowBefore := outputToken.BalanceOf(lo.Address())
-	inputAllowanceBefore := inputToken.Allowance(owner, lo.Address())
-	outputAllowanceBefore := outputToken.Allowance(owner, lo.Address())
-	expiresAt := time.Now().Unix() + 86400
+	inputBalanceBefore = inputToken.BalanceOf(owner)
+	outputBalanceBefore = outputToken.BalanceOf(owner)
+	inputEscrowBefore = inputToken.BalanceOf(lo.Address())
+	outputEscrowBefore = outputToken.BalanceOf(lo.Address())
+	inputAllowanceBefore = inputToken.Allowance(owner, lo.Address())
+	outputAllowanceBefore = outputToken.Allowance(owner, lo.Address())
+	expiresAt = time.Now().Unix() + 86400
 
-	h.Info("registered factory-token baseline", "input_token", inputKey, "output_token", outputKey, "test_amount", registryTestAmount, "owner_input_balance", inputToken.BalanceOf(owner), "owner_output_balance", outputToken.BalanceOf(owner), "input_escrow", inputToken.BalanceOf(lo.Address()), "output_escrow", outputToken.BalanceOf(lo.Address()), "owner_input_allowance", inputToken.Allowance(owner, lo.Address()), "owner_output_allowance", outputToken.Allowance(owner, lo.Address()))
-	println("[SCENARIO] 2. Reject malformed, unregistered, and non-token order keys")
-	h.Info("reject realm path as input", "input_key", "gno.land/r/demo/main", "output_key", outputKey)
-	assertInvalidRegistryOrderNoEffects(
-		cur, "gno.land/r/demo/main", outputKey, "[GNOSWAP-ORDER-LIMIT-001]",
-		inputToken, outputToken, owner, inputBalanceBefore, outputBalanceBefore,
-		inputEscrowBefore, outputEscrowBefore, inputAllowanceBefore,
-		outputAllowanceBefore, expiresAt,
-	)
-	h.Info("reject address-shaped output key", "input_key", inputKey, "output_key", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5")
-	assertInvalidRegistryOrderNoEffects(
-		cur, inputKey, "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", "[GNOSWAP-ORDER-LIMIT-002]",
-		inputToken, outputToken, owner, inputBalanceBefore, outputBalanceBefore,
-		inputEscrowBefore, outputEscrowBefore, inputAllowanceBefore,
-		outputAllowanceBefore, expiresAt,
-	)
-	h.Info("reject unregistered input token", "input_key", "gno.land/r/demo/main.UNREGISTERED", "output_key", outputKey)
-	assertInvalidRegistryOrderNoEffects(
-		cur, "gno.land/r/demo/main.UNREGISTERED", outputKey, "[GNOSWAP-ORDER-LIMIT-001]",
-		inputToken, outputToken, owner, inputBalanceBefore, outputBalanceBefore,
-		inputEscrowBefore, outputEscrowBefore, inputAllowanceBefore,
-		outputAllowanceBefore, expiresAt,
-	)
-	h.Info("reject unregistered output token", "input_key", inputKey, "output_key", "gno.land/r/demo/main.UNREGISTERED")
-	assertInvalidRegistryOrderNoEffects(
-		cur, inputKey, "gno.land/r/demo/main.UNREGISTERED", "[GNOSWAP-ORDER-LIMIT-002]",
-		inputToken, outputToken, owner, inputBalanceBefore, outputBalanceBefore,
-		inputEscrowBefore, outputEscrowBefore, inputAllowanceBefore,
-		outputAllowanceBefore, expiresAt,
-	)
-	h.Eq(0, lo.GetOrders().Size())
-	h.Eq(0, lo.GetOrdersByOwner().Size())
-	println("[SCENARIO] 3. Confirm every rejection leaves owner funds and indexes unchanged")
-	h.Info("factory-token registry rejections left balances and indexes unchanged", "owner_input_debit", inputBalanceBefore-inputToken.BalanceOf(owner), "owner_output_delta", outputToken.BalanceOf(owner)-outputBalanceBefore, "input_escrow_delta", inputToken.BalanceOf(lo.Address())-inputEscrowBefore, "output_escrow_delta", outputToken.BalanceOf(lo.Address())-outputEscrowBefore, "input_allowance", inputToken.Allowance(owner, lo.Address()), "output_allowance", outputToken.Allowance(owner, lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.Info("registered factory-token baseline")
+	h.Detail("tokens", inputKey+" -> "+outputKey)
+	h.Detail("test amount", registryTestAmount)
+	h.Detail("owner input balance", inputBalanceBefore)
+	h.Detail("owner output balance", outputBalanceBefore)
+	h.Detail("input escrow", inputEscrowBefore)
+	h.Detail("output escrow", outputEscrowBefore)
+	h.Detail("input allowance", inputAllowanceBefore)
+	h.Detail("output allowance", outputAllowanceBefore)
+
+	println()
 }
 
-func assertInvalidRegistryOrderNoEffects(
-	cur realm,
-	inputKey, outputKey, code string,
-	inputToken, outputToken *grc20.Token,
-	owner address,
-	inputBalance, outputBalance, inputEscrow, outputEscrow int64,
-	inputAllowance, outputAllowance int64,
-	expiresAt int64,
-) {
+func rejectRegistryKeys(cur realm) {
+	println("[SCENARIO] 2. Reject malformed, unregistered, and non-token order keys")
+
+	rejectRegistryKey(
+		cur, "reject realm path as input", "gno.land/r/demo/main", outputKey,
+		"[GNOSWAP-ORDER-LIMIT-001]",
+	)
+	rejectRegistryKey(
+		cur, "reject address-shaped output key", inputKey, "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
+		"[GNOSWAP-ORDER-LIMIT-002]",
+	)
+	rejectRegistryKey(
+		cur, "reject unregistered input token", "gno.land/r/demo/main.UNREGISTERED", outputKey,
+		"[GNOSWAP-ORDER-LIMIT-001]",
+	)
+	rejectRegistryKey(
+		cur, "reject unregistered output token", inputKey, "gno.land/r/demo/main.UNREGISTERED",
+		"[GNOSWAP-ORDER-LIMIT-002]",
+	)
+
+	println()
+}
+
+func verifyRegistryRejections() {
+	println("[SCENARIO] 3. Confirm every rejection leaves owner funds and indexes unchanged")
+
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Info("factory-token registry rejections left balances, allowances, and indexes unchanged")
+	h.Detail("owner input debit", inputBalanceBefore-inputToken.BalanceOf(owner))
+	h.Detail("owner output delta", outputToken.BalanceOf(owner)-outputBalanceBefore)
+	h.Detail("input escrow delta", inputToken.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Detail("output escrow delta", outputToken.BalanceOf(lo.Address())-outputEscrowBefore)
+	h.Detail("input allowance", inputToken.Allowance(owner, lo.Address()))
+	h.Detail("output allowance", outputToken.Allowance(owner, lo.Address()))
+	h.Detail("global index size", lo.GetOrders().Size())
+	h.Detail("owner index size", lo.GetOrdersByOwner().Size())
+
+	println()
+}
+
+func rejectRegistryKey(cur realm, description, inputKey, outputKey, code string) {
+	h.Info(description)
+	h.Detail("input key", inputKey)
+	h.Detail("output key", outputKey)
+	assertInvalidRegistryOrderNoEffects(cur, inputKey, outputKey, code)
+}
+
+func assertInvalidRegistryOrderNoEffects(cur realm, inputKey, outputKey, code string) {
 	h.Aborts(0, cur, code, func() {
 		lo.CreateOrder(cross(cur), inputKey, outputKey, registryTestAmount, 900, 0, expiresAt)
 	})
-	h.Eq(inputBalance, inputToken.BalanceOf(owner))
-	h.Eq(outputBalance, outputToken.BalanceOf(owner))
-	h.Eq(inputEscrow, inputToken.BalanceOf(lo.Address()))
-	h.Eq(outputEscrow, outputToken.BalanceOf(lo.Address()))
-	h.Eq(inputAllowance, inputToken.Allowance(owner, lo.Address()))
-	h.Eq(outputAllowance, outputToken.Allowance(owner, lo.Address()))
+	h.Eq(inputBalanceBefore, inputToken.BalanceOf(owner))
+	h.Eq(outputBalanceBefore, outputToken.BalanceOf(owner))
+	h.Eq(inputEscrowBefore, inputToken.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, outputToken.BalanceOf(lo.Address()))
+	h.Eq(inputAllowanceBefore, inputToken.Allowance(owner, lo.Address()))
+	h.Eq(outputAllowanceBefore, outputToken.Allowance(owner, lo.Address()))
 	h.Eq(true, lo.GetOrder(1) == nil)
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
@@ -118,16 +167,45 @@ func registryApprove(cur realm, ledger *grc20.PrivateLedger, spender address, am
 }
 
 // Output:
+//
 // [SCENARIO] 1. Prepare registered factory tokens and owner allowances
-// [INFO] registered factory-token baseline input_token=gno.land/r/demo/main.RGALPHA output_token=gno.land/r/demo/main.RGBETA test_amount=1000 owner_input_balance=30000000 owner_output_balance=30000000 input_escrow=0 output_escrow=0 owner_input_allowance=1000 owner_output_allowance=1000
+// [INFO] registered factory-token baseline
+//     tokens  : gno.land/r/demo/main.RGALPHA -> gno.land/r/demo/main.RGBETA
+//     test amount: 1000
+//     owner input balance: 30000000
+//     owner output balance: 30000000
+//     input escrow: 0
+//     output escrow: 0
+//     input allowance: 1000
+//     output allowance: 1000
+//
 // [SCENARIO] 2. Reject malformed, unregistered, and non-token order keys
-// [INFO] reject realm path as input input_key=gno.land/r/demo/main output_key=gno.land/r/demo/main.RGBETA
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-001]"
-// [INFO] reject address-shaped output key input_key=gno.land/r/demo/main.RGALPHA output_key=g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-002]"
-// [INFO] reject unregistered input token input_key=gno.land/r/demo/main.UNREGISTERED output_key=gno.land/r/demo/main.RGBETA
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-001]"
-// [INFO] reject unregistered output token input_key=gno.land/r/demo/main.RGALPHA output_key=gno.land/r/demo/main.UNREGISTERED
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-002]"
+// [INFO] reject realm path as input
+//     input key: gno.land/r/demo/main
+//     output key: gno.land/r/demo/main.RGBETA
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-001]"
+// [INFO] reject address-shaped output key
+//     input key: gno.land/r/demo/main.RGALPHA
+//     output key: g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-002]"
+// [INFO] reject unregistered input token
+//     input key: gno.land/r/demo/main.UNREGISTERED
+//     output key: gno.land/r/demo/main.RGBETA
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-001]"
+// [INFO] reject unregistered output token
+//     input key: gno.land/r/demo/main.RGALPHA
+//     output key: gno.land/r/demo/main.UNREGISTERED
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-002]"
+//
 // [SCENARIO] 3. Confirm every rejection leaves owner funds and indexes unchanged
-// [INFO] factory-token registry rejections left balances and indexes unchanged owner_input_debit=0 owner_output_delta=0 input_escrow_delta=0 output_escrow_delta=0 input_allowance=1000 output_allowance=1000 live_global_index=0 live_owner_index=0
+// [INFO] factory-token registry rejections left balances, allowances, and indexes unchanged
+//     owner input debit: 0
+//     owner output delta: 0
+//     input escrow delta: 0
+//     output escrow delta: 0
+//     input allowance: 1000
+//     output allowance: 1000
+//     global index size: 0
+//     owner index size: 0
+//
+// [SCENARIO] done

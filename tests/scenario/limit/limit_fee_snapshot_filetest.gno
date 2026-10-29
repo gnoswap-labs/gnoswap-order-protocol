@@ -45,7 +45,34 @@ var (
 	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
 
+var (
+	oldOrderID           uint64
+	newOrderID           uint64
+	aliceFooBefore       int64
+	aliceBarBefore       int64
+	bobFooBefore         int64
+	bobBarBefore         int64
+	protocolFeeBarBefore int64
+	keeperBarBefore      int64
+	inputEscrowBefore    int64
+	outputEscrowBefore   int64
+	routeArr             string
+)
+
 func main(cur realm) {
+	setupFeeSnapshot(cur)
+	scenarioCreateAliceOrder(cur)
+	scenarioChangeFeePolicy(cur)
+	scenarioSettleAtSnapshottedRates(cur)
+	println("[SCENARIO] done")
+}
+
+func setupFeeSnapshot(cur realm) {
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(aliceAddr, "Alice")
+	h.RegisterName(bobAddr, "Bob")
+	h.RegisterName(keeperAddr, "keeper")
+	h.RegisterName(protocolFeeAddr, "ProtocolFee")
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
@@ -61,40 +88,39 @@ func main(cur realm) {
 	lo.SetMaxCleanupBatchSize(cross(cur), 7)
 	assertConfig(30, 600, 86400, 7)
 	h.PrintConfig()
-	println("[SCENARIO] 1. Alice creates an order using the current 30-bps fee policy")
+}
 
+func scenarioCreateAliceOrder(cur realm) {
+	println("[SCENARIO] 1. Alice creates an order using the current 30-bps fee policy")
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
-	aliceFooBefore := foo.BalanceOf(aliceAddr)
-	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
-	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	inputEscrowBefore := foo.BalanceOf(lo.Address())
-	outputEscrowBefore := bar.BalanceOf(lo.Address())
-	oldOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	aliceFooBefore = foo.BalanceOf(aliceAddr)
+	aliceBarBefore = bar.BalanceOf(aliceAddr)
+	protocolFeeBarBefore = bar.BalanceOf(protocolFeeAddr)
+	keeperBarBefore = bar.BalanceOf(keeperAddr)
+	inputEscrowBefore = foo.BalanceOf(lo.Address())
+	outputEscrowBefore = bar.BalanceOf(lo.Address())
+	oldOrderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), oldOrderID)
 	h.Eq(int64(30), lo.GetOrder(oldOrderID).ExecutionFeeRate())
-	h.PrintOrder(oldOrderID)
-	h.PrintEscrow()
+	println()
+}
 
+func scenarioChangeFeePolicy(cur realm) {
 	println("[SCENARIO] 2. The fee policy changes to 10 bps for Bob's later order")
 	testing.SetRealm(adminRealm)
 	lo.SetExecutionFeeRate(cross(cur), 10)
 	assertConfig(10, 600, 86400, 7)
 	testing.SetRealm(bobRealm)
 	foo.Approve(cross(cur), lo.Address(), 1000)
-	bobFooBefore := foo.BalanceOf(bobAddr)
-	bobBarBefore := bar.BalanceOf(bobAddr)
-	newOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	bobFooBefore = foo.BalanceOf(bobAddr)
+	bobBarBefore = bar.BalanceOf(bobAddr)
+	newOrderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(2), newOrderID)
 	h.Eq(int64(10), lo.GetOrder(newOrderID).ExecutionFeeRate())
 	h.Eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
-	h.Info("fee policy snapshots", "oldOrderID", oldOrderID, "oldFeeRateBps", lo.GetOrder(oldOrderID).ExecutionFeeRate(),
-		"newOrderID", newOrderID, "newFeeRateBps", lo.GetOrder(newOrderID).ExecutionFeeRate(),
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.Eq(int64(30), lo.GetOrder(oldOrderID).ExecutionFeeRate())
 	h.PrintOrder(oldOrderID)
-	h.PrintOrder(newOrderID)
-	h.PrintEscrow()
 	h.PrintConfig()
 
 	configSnapshot := *lo.GetConfig()
@@ -109,19 +135,18 @@ func main(cur realm) {
 	assertConfig(10, 600, 86400, 7)
 	h.Eq(int64(30), lo.GetOrder(oldOrderID).ExecutionFeeRate())
 	h.Eq(int64(10), lo.GetOrder(newOrderID).ExecutionFeeRate())
+	println()
+}
 
+func scenarioSettleAtSnapshottedRates(cur realm) {
 	println("[SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate")
 	testing.SetRealm(keeperRealm)
 
-	h.PrintOrder(oldOrderID)
-	h.PrintOrder(newOrderID)
-	h.PrintEscrow()
+	routeArr = fooPath + ":" + barPath + ":500"
 
-	routeArr := fooPath + ":" + barPath + ":500"
 	oldOrderSnapshot := *lo.GetOrder(oldOrderID)
-	oldInput, oldOutput := lo.ExecuteOrder(cross(cur), oldOrderID, 1000, routeArr, "100")
+	oldInput, oldOutput := h.Execute(0, cur, oldOrderID, 1000, routeArr, "100")
 	oldFee := h.FeeFor(oldOutput, oldOrderSnapshot.ExecutionFeeRate())
-
 	h.Eq(int64(1000), oldInput)
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+oldOutput-oldFee, bar.BalanceOf(aliceAddr))
@@ -132,9 +157,8 @@ func main(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	newOrderSnapshot := *lo.GetOrder(newOrderID)
-	newInput, newOutput := lo.ExecuteOrder(cross(cur), newOrderID, 1000, routeArr, "100")
+	newInput, newOutput := h.Execute(0, cur, newOrderID, 1000, routeArr, "100")
 	newFee := h.FeeFor(newOutput, newOrderSnapshot.ExecutionFeeRate())
-
 	h.Eq(int64(1000), newInput)
 	h.Eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
 	h.Eq(bobBarBefore+newOutput-newFee, bar.BalanceOf(bobAddr))
@@ -153,15 +177,10 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, oldOrderID)))
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(newOrderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(bobAddr, newOrderID)))
-	h.Info("orders settled at snapshotted rates", "oldOrderID", oldOrderID, "oldGrossOutput", oldOutput,
-		"oldFee", oldFee, "oldOwnerNet", bar.BalanceOf(aliceAddr)-aliceBarBefore,
-		"newOrderID", newOrderID, "newGrossOutput", newOutput, "newFee", newFee,
-		"newOwnerNet", bar.BalanceOf(bobAddr)-bobBarBefore,
-		"protocolFeeDelta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore,
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(oldOrderID)
-	h.PrintOrder(newOrderID)
-	h.PrintEscrow()
+	h.Info("Both orders settle at their creation-time fee rates")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore)
+	h.Detail("Order indexes", lo.GetOrders().Size())
+	println()
 }
 
 func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, maxCleanupBatchSize int64) {
@@ -173,25 +192,70 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 }
 
 // Output:
-// [INFO] config executionFeeRate=30 minMakingAmount=100 dustThreshold=100 minOrderDuration=600 maxOrderDuration=86400 maxCleanupBatchSize=7
+// [INFO] Limit configuration
+//     fees    : execution fee 30 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 600-86400s
+//     cleanup : at most 7 orders examined per page
 // [SCENARIO] 1. Alice creates an order using the current 30-bps fee policy
-// [INFO] order id=1 owner=g1vejk2ttpd35kxe2lta047h6lta047h6lgvnpkh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by Alice
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from Alice
+//     order   : #1 by Alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 30 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 2. The fee policy changes to 10 bps for Bob's later order
-// [INFO] fee policy snapshots oldOrderID=1 oldFeeRateBps=30 newOrderID=2 newFeeRateBps=10 globalIndex=2 ownerIndex=2
-// [INFO] order id=1 owner=g1vejk2ttpd35kxe2lta047h6lta047h6lgvnpkh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] order id=2 owner=g1vejk2ttzda397h6lta047h6lta047h6ly2349y pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=10 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] config executionFeeRate=10 minMakingAmount=100 dustThreshold=100 minOrderDuration=600 maxOrderDuration=86400 maxCleanupBatchSize=7
-// [EXPECT] abort contains="unauthorized: caller"
-// [EXPECT] abort contains="unauthorized: caller"
-// [EXPECT] abort contains="unauthorized: caller"
-// [EXPECT] abort contains="unauthorized: caller"
+// [INFO] CreateOrder by Bob
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from Bob
+//     order   : #2 by Bob, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 10 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 2000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//     order   : #1 by Alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 30 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+// [INFO] Limit configuration
+//     fees    : execution fee 10 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 600-86400s
+//     cleanup : at most 7 orders examined per page
+// [EXPECT] reverted with "unauthorized: caller"
+// [EXPECT] reverted with "unauthorized: caller"
+// [EXPECT] reverted with "unauthorized: caller"
+// [EXPECT] reverted with "unauthorized: caller"
+//
 // [SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate
-// [INFO] order id=1 owner=g1vejk2ttpd35kxe2lta047h6lta047h6lgvnpkh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] order id=2 owner=g1vejk2ttzda397h6lta047h6lta047h6ly2349y pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=10 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] orders settled at snapshotted rates oldOrderID=1 oldGrossOutput=997 oldFee=2 oldOwnerNet=995 newOrderID=2 newGrossOutput=997 newFee=0 newOwnerNet=997 protocolFeeDelta=4 globalIndex=0 ownerIndex=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 2 BAR
+//     owner   : paid 995 BAR to Alice, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 997 BAR, execution fee 2 BAR, remaining 0 FOO
+//     order   : #1 removed
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #2 by keeper
+//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 0 BAR
+//     owner   : paid 997 BAR to Bob, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 997 BAR, execution fee 0 BAR, remaining 0 FOO
+//     order   : #2 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Both orders settle at their creation-time fee rates
+//     ProtocolFee BAR delta: 4
+//     Order indexes: 0
+//
+// [SCENARIO] done

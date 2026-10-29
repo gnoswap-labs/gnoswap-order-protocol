@@ -6,32 +6,43 @@ import (
 
 	ufmt "gno.land/p/nt/ufmt/v0"
 
+	"gno.land/r/gnoswap/common"
 	lo "gno.land/r/gnoswap/order/limit"
-	"gno.land/r/onbloc/bar"
-	"gno.land/r/onbloc/foo"
 )
 
-// Info prints measured action results in the same key=value format as DCA scenarios.
-func Info(action string, kv ...any) {
-	println("[INFO] " + action + formatPairs(kv))
+var names = map[address]string{}
+
+func RegisterName(addr address, name string) {
+	names[addr] = name
 }
 
-// Expect prints a rejection only after the expected abort has been observed.
-func Expect(outcome string, kv ...any) {
-	println("[EXPECT] " + outcome + formatPairs(kv))
+func Name(addr address) string {
+	if name, ok := names[addr]; ok {
+		return name
+	}
+
+	return addr.String()
 }
 
-func formatPairs(kv []any) string {
-	if len(kv)%2 != 0 {
-		panic("harness: output requires key/value pairs")
+// Info and Detail follow the DCA harness: an action, then its exact results.
+func Info(text string) {
+	println("[INFO] " + text)
+}
+
+func Detail(key string, value any) {
+	for len(key) < 8 {
+		key += " "
 	}
 
-	text := ""
-	for i := 0; i < len(kv); i += 2 {
-		text += " " + kv[i].(string) + "=" + formatValue(kv[i+1])
-	}
+	println("    " + key + ": " + formatValue(value))
+}
 
-	return text
+func Expect(text string) {
+	println("[EXPECT] " + text)
+}
+
+func Amount(amount int64, tokenPath string) string {
+	return ufmt.Sprintf("%d %s", amount, symbol(tokenPath))
 }
 
 func formatValue(value any) string {
@@ -41,41 +52,64 @@ func formatValue(value any) string {
 			items = append(items, ufmt.Sprintf("%d", id))
 		}
 
-		return "[" + strings.Join(items, " ") + "]"
+		return "[" + strings.Join(items, ", ") + "]"
 	}
 
-	return ufmt.Sprintf("%v", value)
+	if addr, ok := value.(address); ok {
+		return Name(addr)
+	}
+
+	switch value.(type) {
+	case nil, string, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float64, interface{ String() string }:
+		return ufmt.Sprintf("%v", value)
+	default:
+		panic(ufmt.Sprintf("harness: unsupported detail value %T", value))
+	}
 }
 
 func symbol(tokenPath string) string {
 	return tokenPath[strings.LastIndex(tokenPath, ".")+1:]
 }
 
-// PrintOrder reads the live order; removed orders are not labelled as filled or cancelled.
+// PrintOrder reports live state; removed orders are not labelled as filled or cancelled.
 func PrintOrder(orderID uint64) {
 	o := lo.GetOrder(orderID)
 	if o == nil {
-		Info("order", "id", orderID, "status", "removed", "globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+		Detail("order", ufmt.Sprintf("#%d removed", orderID))
+		printIndexes()
+
 		return
 	}
 
-	Info("order", "id", o.ID(), "owner", o.Owner().String(), "pair", symbol(o.TokenIn())+">"+symbol(o.TokenOut()),
-		"status", o.Status(time.Now().Unix()).String(), "making", o.MakingAmount(), "taking", o.TakingAmount(),
-		"slippageBps", o.SlippageBps(), "executionFeeRate", o.ExecutionFeeRate(), "expiresAt", o.ExpiresAt(),
-		"filled", o.FilledInput(), "refunded", o.RefundedInput(), "remaining", o.RemainingInput(),
-		"gross", o.GrossOutput(), "executionFee", o.ExecutionFee(), "ownerNet", o.GrossOutput()-o.ExecutionFee(),
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	Detail("order", ufmt.Sprintf("#%d by %s, %s -> %s, %s", o.ID(), Name(o.Owner()), symbol(o.TokenIn()), symbol(o.TokenOut()), o.Status(time.Now().Unix()).String()))
+	Detail("terms", ufmt.Sprintf("%s for %s, slippage %d bps, execution fee %d bps, expires at %d",
+		Amount(o.MakingAmount(), o.TokenIn()), Amount(o.TakingAmount(), o.TokenOut()), o.SlippageBps(), o.ExecutionFeeRate(), o.ExpiresAt()))
+	Detail("settled", ufmt.Sprintf("filled %s, refunded %s, remaining %s",
+		Amount(o.FilledInput(), o.TokenIn()), Amount(o.RefundedInput(), o.TokenIn()), Amount(o.RemainingInput(), o.TokenIn())))
+	Detail("output", ufmt.Sprintf("gross %s, execution fee %s, owner net %s",
+		Amount(o.GrossOutput(), o.TokenOut()), Amount(o.ExecutionFee(), o.TokenOut()), Amount(o.GrossOutput()-o.ExecutionFee(), o.TokenOut())))
+	printIndexes()
 }
 
-// PrintEscrow reports custody, including donations and fees awaiting collection.
+func printIndexes() {
+	Detail("indexes", ufmt.Sprintf("%d global, %d owner entries", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()))
+}
+
 func PrintEscrow() {
-	Info("escrow", "FOO", foo.BalanceOf(lo.Address()), "BAR", bar.BalanceOf(lo.Address()),
-		"pendingFeeFOO", lo.GetPendingExecutionFeeAmount(fooPath), "pendingFeeBAR", lo.GetPendingExecutionFeeAmount(barPath))
+	printCustody(fooPath, barPath)
+}
+
+func printCustody(tokenIn, tokenOut string) {
+	Detail("escrow", Amount(common.BalanceOf(tokenIn, lo.Address()), tokenIn)+", "+Amount(common.BalanceOf(tokenOut, lo.Address()), tokenOut))
+	Detail("pending", Amount(lo.GetPendingExecutionFeeAmount(tokenIn), tokenIn)+" / "+Amount(lo.GetPendingExecutionFeeAmount(tokenOut), tokenOut)+" execution fees")
 }
 
 func PrintConfig() {
 	c := lo.GetConfig()
-	Info("config", "executionFeeRate", c.ExecutionFeeRate(), "minMakingAmount", c.MinMakingAmount(),
-		"dustThreshold", c.DustThreshold(), "minOrderDuration", c.MinOrderDuration(),
-		"maxOrderDuration", c.MaxOrderDuration(), "maxCleanupBatchSize", c.MaxCleanupBatchSize())
+
+	Info("Limit configuration")
+	Detail("fees", ufmt.Sprintf("execution fee %d bps", c.ExecutionFeeRate()))
+	Detail("amounts", ufmt.Sprintf("minimum input %d raw units, dust threshold %d raw units", c.MinMakingAmount(), c.DustThreshold()))
+	Detail("expiry", ufmt.Sprintf("duration %d-%ds", c.MinOrderDuration(), c.MaxOrderDuration()))
+	Detail("cleanup", ufmt.Sprintf("at most %d orders examined per page", c.MaxCleanupBatchSize()))
 }

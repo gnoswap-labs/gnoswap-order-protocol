@@ -36,13 +36,29 @@ var owners = []address{
 }
 
 func main(cur realm) {
+	cleaner := setupCleanupScanLimit(cur)
+	createCleanupScanOrders(cur)
+	refunded := scanCleanupPages(cur, cleaner)
+	verifyCleanupScanFinalState(refunded)
+	println("[SCENARIO] done")
+}
+func setupCleanupScanLimit(cur realm) address {
 	admin := access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	cleaner := testutils.TestAddress("prefix-cleaner")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	lo.SetMaxCleanupBatchSize(cross(cur), 16)
+	h.RegisterName(admin, "admin")
+	h.RegisterName(owners[0], "alice")
+	h.RegisterName(owners[1], "bob")
+	h.RegisterName(owners[2], "carol")
+	h.RegisterName(cleaner, "outsider")
 	h.PrintConfig()
 
+	return cleaner
+}
+
+func createCleanupScanOrders(cur realm) {
 	println("[SCENARIO] 1. Three owners submit a future-expiring prefix and an expired suffix")
 
 	for _, owner := range owners {
@@ -61,22 +77,32 @@ func main(cur realm) {
 			expires = createdAt + 600
 		}
 
+		// Bulk fixture creation is summarized below; cleanup is the action under test.
 		id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expires)
 		h.Eq(uint64(i+1), id)
 	}
 
-	testing.SetRealm(testing.NewUserRealm(owners[(int(deletedID)-1)%len(owners)]))
-	h.Eq(principal, lo.CancelOrder(cross(cur), deletedID))
-	testing.SkipHeights(121)
+	h.Info("Seeded the cleanup scan with future and expired orders")
+	h.Detail("submitted orders", prefixSize+expiredSize)
+	h.Detail("principal per order", h.Amount(principal, fooPath))
+	h.PrintEscrow()
+
+	println()
+}
+
+func scanCleanupPages(cur realm, cleaner address) int {
 	println("[SCENARIO] 2. The bounded scan advances through live orders and a deleted ID")
-	h.Info("submitted cleanup set", "orders", prefixSize+expiredSize, "preCancelledID", deletedID,
-		"livePrefix", prefixSize-1, "expiredSuffix", expiredSize,
-		"configuredScanBatch", lo.GetConfig().MaxCleanupBatchSize())
+	testing.SetRealm(testing.NewUserRealm(owners[(int(deletedID)-1)%len(owners)]))
+	h.Eq(principal, h.Cancel(0, cur, deletedID))
+	testing.SkipHeights(121)
+	h.Info("submitted cleanup set")
+	h.Detail("total orders submitted", prefixSize+expiredSize)
+	h.Detail("live prefix length", prefixSize-1)
+	h.Detail("expired suffix length", expiredSize)
 	h.PrintOrder(1)
-	h.PrintOrder(deletedID)
 	h.PrintOrder(uint64(prefixSize + 1))
 	h.PrintOrder(uint64(prefixSize + expiredSize))
-	h.PrintEscrow()
+	println()
 
 	cursor := uint64(0)
 	refunded := 0
@@ -106,7 +132,7 @@ func main(cur realm) {
 
 		testing.SetRealm(testing.NewUserRealm(cleaner))
 
-		count, actualCursor := lo.CleanupExpiredOrders(cross(cur), cursor, 999)
+		count, actualCursor := h.Cleanup(0, cur, cursor, 999)
 		h.Eq(expectedRefunds, count)
 		h.Eq(next, actualCursor)
 
@@ -120,9 +146,9 @@ func main(cur realm) {
 		}
 
 		assertPrefixState(last)
-		h.Info("cleanup page", "page", page, "lastExamined", last, "ordersRefunded", count,
-			"cursor", actualCursor, "remainingOrders", lo.GetOrders().Size(),
-			"FOOcustody", foo.BalanceOf(lo.Address()))
+		h.Info("bounded scan page checked against submitted IDs")
+		h.Detail("page", page)
+		h.Detail("last examined order ID", last)
 
 		cursor = actualCursor
 		if cursor == 0 {
@@ -135,20 +161,27 @@ func main(cur realm) {
 		}
 	}
 
+	println()
+
+	return refunded
+}
+
+func verifyCleanupScanFinalState(refunded int) {
 	println("[SCENARIO] 3. The expired suffix is refunded exactly once and future orders survive")
 	h.Eq(expiredSize, refunded)
 	h.Eq(prefixSize-1, lo.GetOrders().Size())
-	h.Eq(int64(0), foo.BalanceOf(cleaner))
-	h.Eq(int64(0), bar.BalanceOf(cleaner))
+	h.Eq(int64(0), foo.BalanceOf(testutils.TestAddress("prefix-cleaner")))
+	h.Eq(int64(0), bar.BalanceOf(testutils.TestAddress("prefix-cleaner")))
 	h.PrintOrder(1)
 	h.PrintOrder(deletedID)
 	h.PrintOrder(uint64(prefixSize + expiredSize))
-	h.PrintEscrow()
-	h.Info("cleanup final state", "expiredOrdersRefunded", refunded,
-		"survivingFutureOrders", lo.GetOrders().Size(), "FOOcustody", foo.BalanceOf(lo.Address()),
-		"owner0FOO", foo.BalanceOf(owners[0]), "owner1FOO", foo.BalanceOf(owners[1]),
-		"owner2FOO", foo.BalanceOf(owners[2]), "globalIndex", lo.GetOrders().Size(),
-		"ownerIndex", lo.GetOrdersByOwner().Size())
+	h.Info("cleanup final state")
+	h.Detail("expired orders refunded", refunded)
+	h.Detail("surviving future orders", lo.GetOrders().Size())
+	h.Detail("owner 1 FOO balance", foo.BalanceOf(owners[0]))
+	h.Detail("owner 2 FOO balance", foo.BalanceOf(owners[1]))
+	h.Detail("owner 3 FOO balance", foo.BalanceOf(owners[2]))
+	println()
 }
 
 func assertPrefixState(lastExamined uint64) {
@@ -203,27 +236,143 @@ func assertPrefixState(lastExamined uint64) {
 }
 
 // Output:
-// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=16
+// [INFO] Limit configuration
+//     fees    : execution fee 15 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 16 orders examined per page
 // [SCENARIO] 1. Three owners submit a future-expiring prefix and an expired suffix
+// [INFO] Seeded the cleanup scan with future and expired orders
+//     submitted orders: 136
+//     principal per order: 100 FOO
+//     escrow  : 13600 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 2. The bounded scan advances through live orders and a deleted ID
-// [INFO] submitted cleanup set orders=136 preCancelledID=64 livePrefix=127 expiredSuffix=8 configuredScanBatch=16
-// [INFO] order id=1 owner=g1wpex2enf0qkkzmrfvdj47h6lta047h6ldrhyzv pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=135 ownerIndex=135
-// [INFO] order id=64 status=removed globalIndex=135 ownerIndex=135
-// [INFO] order id=129 owner=g1wpex2enf0qkkxctjdak97h6lta047h6lldsn5g pair=FOO>BAR status=EXPIRED making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234568490 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=135 ownerIndex=135
-// [INFO] order id=136 owner=g1wpex2enf0qkkzmrfvdj47h6lta047h6ldrhyzv pair=FOO>BAR status=EXPIRED making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234568490 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=135 ownerIndex=135
-// [INFO] escrow FOO=13500 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] cleanup page page=1 lastExamined=16 ordersRefunded=0 cursor=16 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=2 lastExamined=32 ordersRefunded=0 cursor=32 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=3 lastExamined=48 ordersRefunded=0 cursor=48 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=4 lastExamined=65 ordersRefunded=0 cursor=65 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=5 lastExamined=81 ordersRefunded=0 cursor=81 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=6 lastExamined=97 ordersRefunded=0 cursor=97 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=7 lastExamined=113 ordersRefunded=0 cursor=113 remainingOrders=135 FOOcustody=13500
-// [INFO] cleanup page page=8 lastExamined=129 ordersRefunded=1 cursor=129 remainingOrders=134 FOOcustody=13400
-// [INFO] cleanup page page=9 lastExamined=136 ordersRefunded=7 cursor=0 remainingOrders=127 FOOcustody=12700
+// [INFO] CancelOrder #64 by alice
+//     refund  : 100 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #64 removed
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] submitted cleanup set
+//     total orders submitted: 136
+//     live prefix length: 127
+//     expired suffix length: 8
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234654290
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 135 global, 135 owner entries
+//     order   : #129 by carol, FOO -> BAR, EXPIRED
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 135 global, 135 owner entries
+//     order   : #136 by alice, FOO -> BAR, EXPIRED
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 135 global, 135 owner entries
+//
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #0, requested 999 orders
+//     result  : 0 orders refunded, next cursor 16
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 1
+//     last examined order ID: 16
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #16, requested 999 orders
+//     result  : 0 orders refunded, next cursor 32
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 2
+//     last examined order ID: 32
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #32, requested 999 orders
+//     result  : 0 orders refunded, next cursor 48
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 3
+//     last examined order ID: 48
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #48, requested 999 orders
+//     result  : 0 orders refunded, next cursor 65
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 4
+//     last examined order ID: 65
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #65, requested 999 orders
+//     result  : 0 orders refunded, next cursor 81
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 5
+//     last examined order ID: 81
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #81, requested 999 orders
+//     result  : 0 orders refunded, next cursor 97
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 6
+//     last examined order ID: 97
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #97, requested 999 orders
+//     result  : 0 orders refunded, next cursor 113
+//     indexes : 135 global, 135 owner entries
+//     escrow  : 13500 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 7
+//     last examined order ID: 113
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #113, requested 999 orders
+//     result  : 1 orders refunded, next cursor 129
+//     indexes : 134 global, 134 owner entries
+//     escrow  : 13400 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 8
+//     last examined order ID: 129
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #129, requested 999 orders
+//     result  : 7 orders refunded, next cursor 0
+//     indexes : 127 global, 127 owner entries
+//     escrow  : 12700 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] bounded scan page checked against submitted IDs
+//     page    : 9
+//     last examined order ID: 136
+//
 // [SCENARIO] 3. The expired suffix is refunded exactly once and future orders survive
-// [INFO] order id=1 owner=g1wpex2enf0qkkzmrfvdj47h6lta047h6ldrhyzv pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=127 ownerIndex=127
-// [INFO] order id=64 status=removed globalIndex=127 ownerIndex=127
-// [INFO] order id=136 status=removed globalIndex=127 ownerIndex=127
-// [INFO] escrow FOO=12700 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] cleanup final state expiredOrdersRefunded=8 survivingFutureOrders=127 FOOcustody=12700 owner0FOO=95800 owner1FOO=95700 owner2FOO=95800 globalIndex=127 ownerIndex=127
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234654290
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 127 global, 127 owner entries
+//     order   : #64 removed
+//     indexes : 127 global, 127 owner entries
+//     order   : #136 removed
+//     indexes : 127 global, 127 owner entries
+// [INFO] cleanup final state
+//     expired orders refunded: 8
+//     surviving future orders: 127
+//     owner 1 FOO balance: 95800
+//     owner 2 FOO balance: 95700
+//     owner 3 FOO balance: 95800
+//
+// [SCENARIO] done

@@ -30,33 +30,53 @@ const (
 )
 
 func main(cur realm) {
+	ownerAddr := setupReadOnlyTree(cur)
+	orderID := createReadOnlyQueryTarget(cur, ownerAddr)
+	inspectDetachedQueryTrees(ownerAddr, orderID)
+	rejectReadOnlyTreeWrites(cur, ownerAddr, orderID)
+	verifyReadOnlyTreeState(ownerAddr, orderID)
+	println("[SCENARIO] done")
+}
+
+func setupReadOnlyTree(cur realm) address {
 	adminAddr, _ := access.GetAddress(prbac.ROLE_ADMIN.String())
 	adminRealm := testing.NewUserRealm(adminAddr)
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	ownerAddr := testutils.TestAddress("query-owner")
-	ownerRealm := testing.NewUserRealm(ownerAddr)
 	fooPath := "gno.land/r/onbloc/foo.FOO"
 	barPath := "gno.land/r/onbloc/bar.BAR"
 
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(ownerAddr, "owner")
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, readOnlyTreeFeeTier, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	foo.Transfer(cross(cur), ownerAddr, 10000)
 
-	testing.SetRealm(ownerRealm)
+	testing.SetRealm(testing.NewUserRealm(ownerAddr))
 	foo.Approve(cross(cur), lo.Address(), readOnlyTreeApprove)
+
+	return ownerAddr
+}
+
+func createReadOnlyQueryTarget(cur realm, ownerAddr address) uint64 {
 	println("[SCENARIO] 1. Owner creates an order to inspect detached query snapshots")
+	testing.SetRealm(testing.NewUserRealm(ownerAddr))
 
-	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	fooPath := "gno.land/r/onbloc/foo.FOO"
+	barPath := "gno.land/r/onbloc/bar.BAR"
+
+	orderID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), orderID)
+	println()
 
+	return orderID
+}
+
+func inspectDetachedQueryTrees(ownerAddr address, orderID uint64) {
 	println("[SCENARIO] 2. Global and owner query trees expose detached, read-only order state")
-	h.Info("created read-only query target", "id", orderID, "making", lo.GetOrder(orderID).MakingAmount(),
-		"inputEscrow", foo.BalanceOf(lo.Address()), "globalIndex", lo.GetOrders().Size(),
-		"ownerIndex", lo.GetOrdersByOwner().Size())
+	h.Info("global and owner query snapshots")
 	h.PrintConfig()
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
 
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
@@ -65,6 +85,8 @@ func main(cur realm) {
 	h.Eq(1, ownerOrders.Size())
 	h.Eq(true, orders.Has(plimit.OrderKey(orderID)))
 	h.Eq(true, ownerOrders.Has(plimit.OwnerOrderKey(ownerAddr, orderID)))
+	h.Detail("global query tree entries", orders.Size())
+	h.Detail("owner query tree entries", ownerOrders.Size())
 
 	missingOrderKey := plimit.OrderKey(999)
 	missingOwnerKey := plimit.OwnerOrderKey(ownerAddr, 999)
@@ -83,8 +105,17 @@ func main(cur realm) {
 	h.Eq(int64(0), treeOrderSnapshot.RefundedInput())
 	h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
 	h.Eq(int64(0), orders.Get(orderKey).(*plimit.Order).RefundedInput())
+	println()
+}
 
+func rejectReadOnlyTreeWrites(cur realm, ownerAddr address, orderID uint64) {
 	println("[SCENARIO] 3. Mutating the returned global and owner trees is rejected")
+
+	orders := lo.GetOrders()
+	ownerOrders := lo.GetOrdersByOwner()
+	orderKey := plimit.OrderKey(orderID)
+	ownerKey := plimit.OwnerOrderKey(ownerAddr, orderID)
+
 	h.Aborts(0, cur, "Set operation not supported on ReadOnlyTree", func() {
 		orders.Set(orderKey, lo.GetOrder(orderID))
 	})
@@ -92,8 +123,6 @@ func main(cur realm) {
 		orders.Remove(orderKey)
 	})
 	h.Eq(1, orders.Size())
-
-	ownerKey := plimit.OwnerOrderKey(ownerAddr, orderID)
 
 	h.Aborts(0, cur, "Set operation not supported on ReadOnlyTree", func() {
 		ownerOrders.Set(ownerKey, orderID)
@@ -103,31 +132,60 @@ func main(cur realm) {
 	})
 	h.Eq(1, ownerOrders.Size())
 	h.Eq(true, lo.GetOrder(orderID) != nil)
-	h.Eq(false, orders.Has(missingOrderKey))
-	h.Eq(false, ownerOrders.Has(missingOwnerKey))
+	h.Eq(false, orders.Has(plimit.OrderKey(999)))
+	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(ownerAddr, 999)))
 	h.Eq(uint64(orderID), ownerOrders.Get(ownerKey).(uint64))
+	println()
+}
+
+func verifyReadOnlyTreeState(ownerAddr address, orderID uint64) {
 	println("[SCENARIO] 4. Rejected tree writes leave the stored order and both live indexes unchanged")
-	h.Info("rejected tree writes preserved stored state", "id", orderID,
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
-		"storedRefundedInput", lo.GetOrder(orderID).RefundedInput(),
-		"snapshotRefundedInput", treeOrderSnapshot.RefundedInput())
+	h.Eq(true, lo.GetOrder(orderID) != nil)
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, orderID)))
+	h.Info("rejected tree writes preserved stored state")
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
+	println()
 }
 
 // Output:
 // [SCENARIO] 1. Owner creates an order to inspect detached query snapshots
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from owner
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 2. Global and owner query trees expose detached, read-only order state
-// [INFO] created read-only query target id=1 making=1000 inputEscrow=1000 globalIndex=1 ownerIndex=1
-// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] order id=1 owner=g1w96k2une94hhwmn9wf047h6lta047h6lsczc7r pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] global and owner query snapshots
+// [INFO] Limit configuration
+//     fees    : execution fee 15 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+//     global query tree entries: 1
+//     owner query tree entries: 1
+//
 // [SCENARIO] 3. Mutating the returned global and owner trees is rejected
-// [EXPECT] abort contains="Set operation not supported on ReadOnlyTree"
-// [EXPECT] abort contains="Remove operation not supported on ReadOnlyTree"
-// [EXPECT] abort contains="Set operation not supported on ReadOnlyTree"
-// [EXPECT] abort contains="Remove operation not supported on ReadOnlyTree"
+// [EXPECT] reverted with "Set operation not supported on ReadOnlyTree"
+// [EXPECT] reverted with "Remove operation not supported on ReadOnlyTree"
+// [EXPECT] reverted with "Set operation not supported on ReadOnlyTree"
+// [EXPECT] reverted with "Remove operation not supported on ReadOnlyTree"
+//
 // [SCENARIO] 4. Rejected tree writes leave the stored order and both live indexes unchanged
-// [INFO] rejected tree writes preserved stored state id=1 globalIndex=1 ownerIndex=1 storedRefundedInput=0 snapshotRefundedInput=0
-// [INFO] order id=1 owner=g1w96k2une94hhwmn9wf047h6lta047h6lsczc7r pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] rejected tree writes preserved stored state
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
+// [SCENARIO] done

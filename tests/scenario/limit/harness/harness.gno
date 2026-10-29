@@ -55,7 +55,7 @@ func Aborts(_ int, _ realm, code string, fn func()) {
 		panic(ufmt.Sprintf("harness: expected abort containing %q, got %q", code, abortMessage))
 	}
 
-	Expect("abort", "contains", ufmt.Sprintf("%q", code))
+	Expect(ufmt.Sprintf("reverted with %q", code))
 }
 
 func FeeFor(cumulativeOutput, executionFeeRate int64) int64 {

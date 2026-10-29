@@ -35,20 +35,43 @@ const (
 )
 
 var (
-	slippageReverseAdminAddr   = access.MustGetAddress(prbac.ROLE_ADMIN.String())
-	slippageReverseAdminRealm  = testing.NewUserRealm(slippageReverseAdminAddr)
-	slippageReversePoolAddr    = access.MustGetAddress(prbac.ROLE_POOL.String())
-	slippageReverseOwnerAddr   = testutils.TestAddress("slippage-alice")
-	slippageReverseOwnerRealm  = testing.NewUserRealm(slippageReverseOwnerAddr)
-	slippageReverseKeeperAddr  = testutils.TestAddress("slippage-keeper")
-	slippageReverseKeeperRealm = testing.NewUserRealm(slippageReverseKeeperAddr)
-	slippageReverseDevopsAddr  = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	slippageReverseFeeAddr     = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	slippageReverseFooPath     = "gno.land/r/onbloc/foo.FOO"
-	slippageReverseBarPath     = "gno.land/r/onbloc/bar.BAR"
+	slippageReverseAdminAddr    = access.MustGetAddress(prbac.ROLE_ADMIN.String())
+	slippageReverseAdminRealm   = testing.NewUserRealm(slippageReverseAdminAddr)
+	slippageReversePoolAddr     = access.MustGetAddress(prbac.ROLE_POOL.String())
+	slippageReverseOwnerAddr    = testutils.TestAddress("slippage-alice")
+	slippageReverseOwnerRealm   = testing.NewUserRealm(slippageReverseOwnerAddr)
+	slippageReverseKeeperAddr   = testutils.TestAddress("slippage-keeper")
+	slippageReverseKeeperRealm  = testing.NewUserRealm(slippageReverseKeeperAddr)
+	slippageReverseDevopsAddr   = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
+	slippageReverseFeeAddr      = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	slippageReverseFooPath      = "gno.land/r/onbloc/foo.FOO"
+	slippageReverseBarPath      = "gno.land/r/onbloc/bar.BAR"
+	reverseRouteArr             string
+	reverseOrderID              uint64
+	ownerFooBefore              int64
+	ownerBarBefore              int64
+	devopsFooBefore             int64
+	keeperFooBefore             int64
+	barEscrowBefore             int64
+	protocolFeeFooBefore        int64
+	protocolFeeAccountingBefore int64
+	fooEscrowBefore             int64
+	reverseOrderSnapshot        plimit.Order
 )
 
 func main(cur realm) {
+	setupSlippageReverse(cur)
+	createReverseSlippageOrder(cur)
+	executeReverseSlippageOrder(cur)
+	checkReverseSlippageCompletion()
+	println("[SCENARIO] done")
+}
+
+func setupSlippageReverse(cur realm) {
+	h.RegisterName(slippageReverseAdminAddr, "admin")
+	h.RegisterName(slippageReverseOwnerAddr, "owner")
+	h.RegisterName(slippageReverseKeeperAddr, "keeper")
+
 	testing.SetRealm(slippageReverseAdminRealm)
 	h.CreatePool(0, cur, slippageReverseFeeTier)
 	h.Fund(0, cur, slippageReverseFooPath, slippageReverseOwnerAddr, 5_000_000_000)
@@ -63,67 +86,85 @@ func main(cur realm) {
 	)
 	testing.SetRealm(slippageReverseAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, slippageReverseKeeperAddr)
+}
+
+func createReverseSlippageOrder(cur realm) {
 	println("[SCENARIO] 1. Create a reverse-direction order with a slippage-adjusted owner minimum")
 
 	testing.SetRealm(slippageReverseOwnerRealm)
 	foo.Approve(cross(cur), lo.Address(), slippageReverseApprove)
 	bar.Approve(cross(cur), lo.Address(), slippageReverseApprove)
 
-	ownerFooBefore := foo.BalanceOf(slippageReverseOwnerAddr)
-	ownerBarBefore := bar.BalanceOf(slippageReverseOwnerAddr)
-	devopsFooBefore := foo.BalanceOf(slippageReverseDevopsAddr)
-	keeperFooBefore := foo.BalanceOf(slippageReverseKeeperAddr)
-	barEscrowBefore := bar.BalanceOf(lo.Address())
-	protocolFeeFooBefore := foo.BalanceOf(slippageReverseFeeAddr)
-	protocolFeeAccountingFooBefore := slippageReverseFeeAccrued(slippageReverseFooPath)
-	fooEscrowBefore := foo.BalanceOf(lo.Address())
-	reverseOrderID := lo.CreateOrder(
-		cross(cur), slippageReverseBarPath, slippageReverseFooPath,
+	ownerFooBefore = foo.BalanceOf(slippageReverseOwnerAddr)
+	ownerBarBefore = bar.BalanceOf(slippageReverseOwnerAddr)
+	devopsFooBefore = foo.BalanceOf(slippageReverseDevopsAddr)
+	keeperFooBefore = foo.BalanceOf(slippageReverseKeeperAddr)
+	barEscrowBefore = bar.BalanceOf(lo.Address())
+	protocolFeeFooBefore = foo.BalanceOf(slippageReverseFeeAddr)
+	protocolFeeAccountingBefore = slippageReverseFeeAccrued(slippageReverseFooPath)
+	fooEscrowBefore = foo.BalanceOf(lo.Address())
+	reverseOrderID = h.Create(
+		0, cur, slippageReverseBarPath, slippageReverseFooPath,
 		1000, 900, 100, time.Now().Unix()+86400,
 	)
-	reverseOrderSnapshot := *lo.GetOrder(reverseOrderID)
+	reverseOrderSnapshot = *lo.GetOrder(reverseOrderID)
 	h.Eq(plimit.OrderStatusOpen, reverseOrderSnapshot.Status(time.Now().Unix()))
 	h.Eq(uint64(1), reverseOrderID)
 	h.Eq(ownerBarBefore-1000, bar.BalanceOf(slippageReverseOwnerAddr))
 	h.Eq(ownerFooBefore, foo.BalanceOf(slippageReverseOwnerAddr))
 	h.Eq(barEscrowBefore+1000, bar.BalanceOf(lo.Address()))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
-
-	h.Info("reverse slippage order created", "order_id", reverseOrderID, "input_token", slippageReverseBarPath, "output_token", slippageReverseFooPath, "making_amount", reverseOrderSnapshot.MakingAmount(), "taking_amount", reverseOrderSnapshot.TakingAmount(), "slippage_bps", reverseOrderSnapshot.SlippageBps(), "minimum_owner_net", reverseOrderSnapshot.TakingAmount()*(10000-reverseOrderSnapshot.SlippageBps())/10000, "execution_fee_rate_bps", reverseOrderSnapshot.ExecutionFeeRate(), "owner_input_debit", ownerBarBefore-bar.BalanceOf(slippageReverseOwnerAddr), "input_escrow", bar.BalanceOf(lo.Address()), "remaining_input", reverseOrderSnapshot.RemainingInput())
-	h.PrintOrder(reverseOrderID)
+	h.Detail("minimum owner net", h.Amount(
+		reverseOrderSnapshot.TakingAmount()*(10000-reverseOrderSnapshot.SlippageBps())/10000,
+		slippageReverseFooPath,
+	))
 	h.PrintConfig()
-	h.PrintEscrow()
 
-	reverseRouteArr := slippageReverseBarPath + ":" + slippageReverseFooPath + ":500"
+	reverseRouteArr = slippageReverseBarPath + ":" + slippageReverseFooPath + ":500"
 
+	println()
+}
+
+func executeReverseSlippageOrder(cur realm) {
 	println("[SCENARIO] 2. Execute the full reverse-direction input and verify net output after the fee")
 	testing.SetRealm(slippageReverseKeeperRealm)
 
-	reverseInput, reverseRouterOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, 1000, reverseRouteArr, "100")
+	reverseInput, reverseRouterOutput := h.Execute(
+		0, cur, reverseOrderID, 1000, reverseRouteArr, "100",
+	)
 	h.Eq(int64(1000), reverseInput)
 
 	reverseFee := h.FeeFor(reverseRouterOutput, reverseOrderSnapshot.ExecutionFeeRate())
 	reverseOwnerNet := reverseRouterOutput - reverseFee
+	minimumOwnerNet := reverseOrderSnapshot.TakingAmount() * (10000 - reverseOrderSnapshot.SlippageBps()) / 10000
+
 	h.Ok(reverseOwnerNet >= 891, "reverse-direction owner output must meet the 891 slippage-adjusted minimum")
 	h.Eq(ownerFooBefore+reverseOwnerNet, foo.BalanceOf(slippageReverseOwnerAddr))
 	h.Eq(ownerBarBefore-1000, bar.BalanceOf(slippageReverseOwnerAddr))
 	h.Eq(devopsFooBefore, foo.BalanceOf(slippageReverseDevopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(slippageReverseKeeperAddr))
 	h.Ok(foo.BalanceOf(slippageReverseFeeAddr)-protocolFeeFooBefore >= reverseFee, "protocol_fee must receive the reverse Limit execution fee")
-	h.Ok(slippageReverseFeeAccrued(slippageReverseFooPath)-protocolFeeAccountingFooBefore >= reverseFee, "protocol_fee must account for the reverse Limit execution fee")
+	h.Ok(slippageReverseFeeAccrued(slippageReverseFooPath)-protocolFeeAccountingBefore >= reverseFee, "protocol_fee must account for the reverse Limit execution fee")
 	h.Eq(int64(0), foo.Allowance(lo.Address(), slippageReverseFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(slippageReverseFooPath))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Detail("minimum owner net", h.Amount(minimumOwnerNet, slippageReverseFooPath))
+	h.Detail("protocol fee credited", h.Amount(
+		foo.BalanceOf(slippageReverseFeeAddr)-protocolFeeFooBefore,
+		slippageReverseFooPath,
+	))
+
+	println()
+}
+
+func checkReverseSlippageCompletion() {
 	h.Eq(int64(15), reverseOrderSnapshot.ExecutionFeeRate())
 	h.Eq(int64(1000), reverseOrderSnapshot.RemainingInput())
 	h.Eq(int64(0), reverseOrderSnapshot.FilledInput())
 	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(slippageReverseOwnerAddr, reverseOrderID)))
-	h.Info("reverse slippage full fill", "order_id", reverseOrderID, "input", reverseInput, "gross_output", reverseRouterOutput, "execution_fee", reverseFee, "owner_net", foo.BalanceOf(slippageReverseOwnerAddr)-ownerFooBefore, "minimum_owner_net", reverseOrderSnapshot.TakingAmount()*(10000-reverseOrderSnapshot.SlippageBps())/10000, "fee_rate_bps", reverseOrderSnapshot.ExecutionFeeRate(), "protocol_fee_delta", foo.BalanceOf(slippageReverseFeeAddr)-protocolFeeFooBefore, "input_escrow", bar.BalanceOf(lo.Address()), "output_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(reverseOrderID)
-	h.PrintEscrow()
 }
 
 func slippageReverseFeeAccrued(tokenPath string) int64 {
@@ -133,11 +174,34 @@ func slippageReverseFeeAccrued(tokenPath string) int64 {
 
 // Output:
 // [SCENARIO] 1. Create a reverse-direction order with a slippage-adjusted owner minimum
-// [INFO] reverse slippage order created order_id=1 input_token=gno.land/r/onbloc/bar.BAR output_token=gno.land/r/onbloc/foo.FOO making_amount=1000 taking_amount=900 slippage_bps=100 minimum_owner_net=891 execution_fee_rate_bps=15 owner_input_debit=1000 input_escrow=1000 remaining_input=1000
-// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=BAR>FOO status=OPEN making=1000 taking=900 slippageBps=100 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] escrow FOO=0 BAR=1000 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by owner
+//     input   : BAR -> FOO, deposit 1000 BAR, minimum output 900 FOO
+//     debited : 1000 BAR from owner
+//     order   : #1 by owner, BAR -> FOO, OPEN
+//     terms   : 1000 BAR for 900 FOO, slippage 100 bps, execution fee 15 bps, expires at 1234654290
+//     settled : filled 0 BAR, refunded 0 BAR, remaining 1000 BAR
+//     output  : gross 0 FOO, execution fee 0 FOO, owner net 0 FOO
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 BAR, 0 FOO
+//     pending : 0 BAR / 0 FOO execution fees
+//     minimum owner net: 891 FOO
+// [INFO] Limit configuration
+//     fees    : execution fee 15 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+//
 // [SCENARIO] 2. Execute the full reverse-direction input and verify net output after the fee
-// [INFO] reverse slippage full fill order_id=1 input=1000 gross_output=997 execution_fee=1 owner_net=996 minimum_owner_net=891 fee_rate_bps=15 protocol_fee_delta=2 input_escrow=0 output_escrow=0 live_global_index=0 live_owner_index=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 1000 BAR, routes gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, quotes 100
+//     fill    : sold 1000 BAR, gross 997 FOO, execution fee 1 FOO
+//     owner   : paid 996 FOO to owner, input refund 0 BAR
+//     total   : filled 1000 BAR, gross 997 FOO, execution fee 1 FOO, remaining 0 BAR
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 BAR, 0 FOO
+//     pending : 0 BAR / 0 FOO execution fees
+//     minimum owner net: 891 FOO
+//     protocol fee credited: 2 FOO
+//
+// [SCENARIO] done

@@ -32,15 +32,34 @@ const (
 	maxApprove = 9223372036854775806
 )
 
-func main(cur realm) {
-	admin := access.MustGetAddress(prbac.ROLE_ADMIN.String())
-	alice := testutils.TestAddress("limit-owner")
-	keeperAddr := testutils.TestAddress("limit-executor")
-	outsider := testutils.TestAddress("limit-outsider")
-	routePath := fooPath + ":" + barPath + ":500"
+var (
+	admin      address
+	alice      address
+	keeperAddr address
+	outsider   address
+)
 
-	// Keep the actor in the filetest frame explicit; fixture helpers forward
-	// calls from this realm and do not switch identities on their own.
+func main(cur realm) {
+	setup(cur)
+	exerciseExecuteHalt(cur)
+	exerciseWithdrawalHalt(cur)
+	exerciseGlobalHalts(cur)
+	exerciseDCAIsolation(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
+	admin = access.MustGetAddress(prbac.ROLE_ADMIN.String())
+	alice = testutils.TestAddress("limit-owner")
+	keeperAddr = testutils.TestAddress("limit-executor")
+	outsider = testutils.TestAddress("limit-outsider")
+
+	h.RegisterName(admin, "admin")
+	h.RegisterName(alice, "owner")
+	h.RegisterName(keeperAddr, "keeper")
+	h.RegisterName(outsider, "outsider")
+
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, admin)
@@ -52,23 +71,25 @@ func main(cur realm) {
 	h.Mint(0, cur, 500, "1000000")
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 
+	println()
+}
+
+func exerciseExecuteHalt(cur realm) {
 	println("[SCENARIO] 1. A Limit execute halt rejects new orders and keeper/admin fills but leaves owner cancellation available")
 	h.PrintConfig()
 
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
-	executeHaltedID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Info("execute-halt order created", "order_id", executeHaltedID, "making_amount", lo.GetOrder(executeHaltedID).MakingAmount(), "minimum_output", lo.GetOrder(executeHaltedID).TakingAmount(), "owner_input_debit", ownerInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", lo.GetOrder(executeHaltedID).RemainingInput(), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(executeHaltedID)
-	h.PrintEscrow()
-
+	executeHaltedID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(ownerInputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, true)
 	h.Eq(true, halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
-	h.Info("Limit execute halt enabled", "limit_execute_halted", halt.IsHalted(halt.TargetLimit, halt.OperationExecute), "order_id", executeHaltedID, "filled_input", lo.GetOrder(executeHaltedID).FilledInput(), "remaining_input", lo.GetOrder(executeHaltedID).RemainingInput(), "input_escrow", foo.BalanceOf(lo.Address()))
+	h.Info("Limit execute halt blocks creation and fills while leaving cancellation available")
+	h.Detail("execute halted", halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
+
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
@@ -82,7 +103,7 @@ func main(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, routePath, "100")
+		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "100")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -95,7 +116,7 @@ func main(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, routePath, "100")
+		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "100")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -104,49 +125,56 @@ func main(cur realm) {
 	h.Eq(ownerOutputBefore, bar.BalanceOf(alice))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(executeHaltedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, executeHaltedID)))
+	h.Info("keeper and admin fill attempts left the open order unchanged")
+	h.PrintOrder(executeHaltedID)
+	h.PrintEscrow()
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	executeHaltCancelRefund := lo.CancelOrder(cross(cur), executeHaltedID)
-	h.Eq(int64(1000), executeHaltCancelRefund)
+	refund := h.Cancel(0, cur, executeHaltedID)
+	h.Eq(int64(1000), refund)
 	h.Eq(true, lo.GetOrder(executeHaltedID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(executeHaltedID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, executeHaltedID)))
 	h.Eq(ownerInputBefore, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
 	h.Eq(ownerOutputBefore, bar.BalanceOf(alice))
-	h.Info("owner cancellation remains available during execute halt", "order_id", executeHaltedID, "refund", executeHaltCancelRefund, "owner_input_debit_after_refund", ownerInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size(), "owner_output_delta", bar.BalanceOf(alice)-ownerOutputBefore)
-	h.PrintOrder(executeHaltedID)
-	h.PrintEscrow()
 
+	println()
+}
+
+func exerciseWithdrawalHalt(cur realm) {
 	println("[SCENARIO] 2. A Limit withdrawal halt allows creation and keeper/admin fills but blocks cancellation and cleanup")
 
 	withdrawInputBefore := foo.BalanceOf(alice)
 	withdrawOutputBefore := bar.BalanceOf(alice)
+	withdrawHaltedID, withdrawCreatedID := createWithdrawalHaltOrders(cur, withdrawInputBefore)
+	rejectWithdrawalHaltRefunds(cur, withdrawHaltedID, withdrawInputBefore, withdrawOutputBefore)
+	gross, fee := fillDuringWithdrawalHalt(cur, withdrawHaltedID, withdrawInputBefore, withdrawOutputBefore)
+	recoverWithdrawalHalt(cur, withdrawHaltedID, withdrawCreatedID, withdrawInputBefore, withdrawOutputBefore, gross, fee)
 
+	println()
+}
+
+func createWithdrawalHaltOrders(cur realm, inputBefore int64) (uint64, uint64) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
 	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	withdrawHaltedID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Info("withdraw-halt order created", "order_id", withdrawHaltedID, "making_amount", lo.GetOrder(withdrawHaltedID).MakingAmount(), "minimum_output", lo.GetOrder(withdrawHaltedID).TakingAmount(), "owner_input_debit", withdrawInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(withdrawHaltedID)
-
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
+	withdrawHaltedID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
+
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, true)
 	h.Eq(true, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	withdrawCreatedID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
-	h.Info("withdrawal halt allows new order creation", "order_id", withdrawCreatedID, "second_order_input", lo.GetOrder(withdrawCreatedID).MakingAmount(), "owner_input_debit_total", withdrawInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(withdrawCreatedID)
-	h.PrintEscrow()
+	withdrawCreatedID := h.Create(0, cur, fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(withdrawHaltedID+1), withdrawCreatedID)
-	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
@@ -154,179 +182,194 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawCreatedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
 
+	return withdrawHaltedID, withdrawCreatedID
+}
+
+func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputBefore int64) {
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.CancelOrder(cross(cur), withdrawHaltedID)
+		lo.CancelOrder(cross(cur), orderID)
 	})
-	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(withdrawHaltedID).Status(time.Now().Unix()))
-	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
-	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).RefundedInput())
-	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(orderID).Status(time.Now().Unix()))
+	h.Eq(int64(0), lo.GetOrder(orderID).FilledInput())
+	h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawOutputBefore, bar.BalanceOf(alice))
+	h.Eq(outputBefore, bar.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
-	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
-	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawCreatedID)))
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	})
-	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(withdrawHaltedID).Status(time.Now().Unix()))
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(orderID).Status(time.Now().Unix()))
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
-	h.Info("withdrawal halt rejected cancel and cleanup", "order_id", withdrawHaltedID, "filled_input", lo.GetOrder(withdrawHaltedID).FilledInput(), "remaining_input", lo.GetOrder(withdrawHaltedID).RemainingInput(), "owner_input_debit", withdrawInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(withdrawHaltedID)
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Info("withdrawal halt rejected owner cancellation and public cleanup")
+	h.PrintOrder(orderID)
 	h.PrintEscrow()
+}
 
+func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefore int64) (int64, int64) {
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
-	in, out := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 200, routePath, "100")
-	h.Eq(int64(200), in)
-	h.Eq(int64(200), lo.GetOrder(withdrawHaltedID).FilledInput())
-	h.Eq(int64(800), lo.GetOrder(withdrawHaltedID).RemainingInput())
+	keeperInput, keeperOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "100")
+	h.Eq(int64(200), keeperInput)
+	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
+	h.Eq(int64(800), lo.GetOrder(orderID).RemainingInput())
 	h.Eq(int64(900), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
-	h.Eq(withdrawOutputBefore+out, bar.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(outputBefore+keeperOutput, bar.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 
-	adminIn, adminOut := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 200, routePath, "100")
-	h.Eq(int64(200), adminIn)
+	adminInput, adminOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "100")
+	h.Eq(int64(200), adminInput)
 
-	out += adminOut
-
-	fee := h.FeeFor(out, lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
-	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
-	h.Eq(int64(600), lo.GetOrder(withdrawHaltedID).RemainingInput())
-	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).RefundedInput())
-	h.Eq(fee, lo.GetOrder(withdrawHaltedID).ExecutionFee())
+	gross := keeperOutput + adminOutput
+	fee := h.FeeFor(gross, lo.GetOrder(orderID).ExecutionFeeRate())
+	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
+	h.Eq(int64(600), lo.GetOrder(orderID).RemainingInput())
+	h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
+	h.Eq(fee, lo.GetOrder(orderID).ExecutionFee())
 	h.Eq(int64(700), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
-	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(outputBefore+gross-fee, bar.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
-	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
-	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawCreatedID)))
-	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 
-	// Configuration and the implementation upgrade remain available while
-	// withdrawals are halted; each order keeps its creation-time fee snapshot.
 	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
-	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
+	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
 	lo.SetExecutionFeeRate(cross(cur), 20)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
 	h.Eq(int64(20), lo.GetConfig().ExecutionFeeRate())
-	h.Eq(int64(15), lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
+	h.Eq(int64(15), lo.GetOrder(orderID).ExecutionFeeRate())
 	h.PrintConfig()
-	h.Info("withdrawal halt permits keeper and admin fills", "order_id", withdrawHaltedID, "keeper_input", in, "keeper_gross_output", out-adminOut, "admin_input", adminIn, "admin_gross_output", adminOut, "cumulative_input", lo.GetOrder(withdrawHaltedID).FilledInput(), "cumulative_gross_output", out, "execution_fee", fee, "owner_net", bar.BalanceOf(alice)-withdrawOutputBefore, "remaining_input", lo.GetOrder(withdrawHaltedID).RemainingInput(), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(withdrawHaltedID)
-	h.PrintEscrow()
+	h.Info("withdrawal halt permits keeper and admin fills while retaining the order's creation-time fee snapshot")
+
+	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 
+	return gross, fee
+}
+
+func recoverWithdrawalHalt(cur realm, haltedID, createdID uint64, inputBefore, outputBefore, gross, fee int64) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	withdrawCreatedRefund := lo.CancelOrder(cross(cur), withdrawCreatedID)
-	h.Eq(int64(100), withdrawCreatedRefund)
-	h.Eq(true, lo.GetOrder(withdrawCreatedID) == nil)
+	createdRefund := h.Cancel(0, cur, createdID)
+	h.Eq(int64(100), createdRefund)
+	h.Eq(true, lo.GetOrder(createdID) == nil)
 	h.Eq(1, lo.GetOrders().Size())
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
-	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
-	h.Eq(int64(600), lo.GetOrder(withdrawHaltedID).RemainingInput())
-	h.Eq(fee, lo.GetOrder(withdrawHaltedID).ExecutionFee())
-	h.Eq(int64(15), lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
-	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
+	h.Eq(int64(400), lo.GetOrder(haltedID).FilledInput())
+	h.Eq(int64(600), lo.GetOrder(haltedID).RemainingInput())
+	h.Eq(fee, lo.GetOrder(haltedID).ExecutionFee())
+	h.Eq(int64(15), lo.GetOrder(haltedID).ExecutionFeeRate())
+	h.Eq(outputBefore+gross-fee, bar.BalanceOf(alice))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	withdrawRemainingRefund := lo.CancelOrder(cross(cur), withdrawHaltedID)
-	h.Eq(int64(600), withdrawRemainingRefund)
-	h.Eq(true, lo.GetOrder(withdrawHaltedID) == nil)
-	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
-	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
-	h.Eq(withdrawInputBefore-400, foo.BalanceOf(alice))
+	remainingRefund := h.Cancel(0, cur, haltedID)
+	h.Eq(int64(600), remainingRefund)
+	h.Eq(true, lo.GetOrder(haltedID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(haltedID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, haltedID)))
+	h.Eq(inputBefore-400, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
-	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
-	h.Info("owner cancellations after withdrawal recovery", "first_order_id", withdrawHaltedID, "remaining_refund", withdrawRemainingRefund, "second_order_id", withdrawCreatedID, "new_order_refund", withdrawCreatedRefund, "owner_input_debit_total", withdrawInputBefore-foo.BalanceOf(alice), "owner_net_output", bar.BalanceOf(alice)-withdrawOutputBefore, "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(withdrawHaltedID)
-	h.PrintOrder(withdrawCreatedID)
-	h.PrintEscrow()
+	h.Eq(outputBefore+gross-fee, bar.BalanceOf(alice))
+	h.Info("owner cancellations resumed after withdrawal recovery")
+}
 
+func exerciseGlobalHalts(cur realm) {
 	println("[SCENARIO] 3. Global execute and withdrawal halts apply without an administrator bypass")
 
-	globalInputBefore := foo.BalanceOf(alice)
-	globalOutputBefore := bar.BalanceOf(alice)
+	inputBefore := foo.BalanceOf(alice)
+	outputBefore := bar.BalanceOf(alice)
+	expiringID, refundableID := createGlobalHaltOrders(cur, inputBefore)
+	rejectGlobalExecuteOperations(cur, expiringID, refundableID, inputBefore, outputBefore)
+	withdrawAllowedID := allowCreationDuringGlobalWithdrawalHalt(cur, expiringID, refundableID, inputBefore)
+	expiringSnapshot := rejectGlobalWithdrawalOperations(cur, expiringID, withdrawAllowedID, inputBefore)
+	recoverGlobalWithdrawalHalt(cur, expiringID, withdrawAllowedID, inputBefore, outputBefore, expiringSnapshot)
 
+	println()
+}
+
+func createGlobalHaltOrders(cur realm, inputBefore int64) (uint64, uint64) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	expiringID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+300)
-	refundableID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
-	h.Info("global-halt orders created", "expiring_order_id", expiringID, "expiring_input", lo.GetOrder(expiringID).MakingAmount(), "refundable_order_id", refundableID, "refundable_input", lo.GetOrder(refundableID).MakingAmount(), "owner_input_debit", globalInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(expiringID)
-	h.PrintOrder(refundableID)
-	h.PrintEscrow()
-
-	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	expiringID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+300)
+	refundableID := h.Create(0, cur, fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
 
+	return expiringID, refundableID
+}
+
+func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, inputBefore, outputBefore int64) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationExecute, true)
 	h.Eq(true, halt.IsHalted(halt.TargetAll, halt.OperationExecute))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	globalCancelRefund := lo.CancelOrder(cross(cur), refundableID)
-	h.Eq(int64(100), globalCancelRefund)
+	refund := h.Cancel(0, cur, refundableID)
+	h.Eq(int64(100), refund)
 	h.Eq(true, lo.GetOrder(refundableID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(refundableID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, refundableID)))
 	h.Eq(1, lo.GetOrders().Size())
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
+	h.Eq(outputBefore, bar.BalanceOf(alice))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	})
 	h.Eq(true, lo.GetOrder(refundableID+1) == nil)
 	h.Eq(1, lo.GetOrders().Size())
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), expiringID, 100, routePath, "100")
+		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "100")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(outputBefore, bar.BalanceOf(alice))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), expiringID, 100, routePath, "100")
+		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "100")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(outputBefore, bar.BalanceOf(alice))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
-	h.Info("global execute halt blocks creation and execution but leaves cancellation available", "expiring_order_id", expiringID, "cancelled_order_id", refundableID, "cancellation_refund", globalCancelRefund, "filled_input", lo.GetOrder(expiringID).FilledInput(), "remaining_input", lo.GetOrder(expiringID).RemainingInput(), "new_order_absent", lo.GetOrder(refundableID+1) == nil, "owner_input_debit", globalInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.Info("global execute halt blocks creation and execution but allows cancellation")
+	h.Detail("new order absent", lo.GetOrder(refundableID+1) == nil)
 	h.PrintOrder(expiringID)
 	h.PrintEscrow()
 
@@ -336,34 +379,38 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, true)
 	h.Eq(true, halt.IsHalted(halt.TargetAll, halt.OperationWithdraw))
 	testing.SkipHeights(61)
+}
 
+func allowCreationDuringGlobalWithdrawalHalt(cur realm, expiringID, refundableID uint64, inputBefore int64) uint64 {
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	withdrawAllowedID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	withdrawAllowedID := h.Create(0, cur, fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	h.Eq(refundableID+1, withdrawAllowedID)
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
 	h.Eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
 	h.Eq(int64(1000), lo.GetOrder(expiringID).RemainingInput())
-	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawAllowedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
-	h.Info("global withdrawal halt allows creation while expiry remains escrowed", "expired_order_id", expiringID, "new_order_id", withdrawAllowedID, "expired_status", lo.GetOrder(expiringID).Status(time.Now().Unix()), "expired_remaining_input", lo.GetOrder(expiringID).RemainingInput(), "owner_input_debit", globalInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.Info("global withdrawal halt allows creation while expiry remains escrowed")
 	h.PrintOrder(expiringID)
-	h.PrintOrder(withdrawAllowedID)
-	h.PrintEscrow()
 
+	return withdrawAllowedID
+}
+
+func rejectGlobalWithdrawalOperations(cur realm, expiringID, withdrawAllowedID uint64, inputBefore int64) plimit.Order {
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
 		lo.CancelOrder(cross(cur), expiringID)
 	})
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
@@ -378,7 +425,7 @@ func main(cur realm) {
 	h.Eq(int64(0), lo.GetOrder(expiringID).RefundedInput())
 	h.Eq(int64(1000), lo.GetOrder(expiringID).RemainingInput())
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
@@ -397,19 +444,21 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawAllowedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
-	h.Eq(globalInputBefore-1100, foo.BalanceOf(alice))
-	h.Info("global withdrawal halt blocks owner and public refunds", "expired_order_id", expiringID, "remaining_input", lo.GetOrder(expiringID).RemainingInput(), "refunded_input", lo.GetOrder(expiringID).RefundedInput(), "owner_input_debit", globalInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
+	h.Info("global withdrawal halt blocks owner and public refunds")
 	h.PrintOrder(expiringID)
 	h.PrintEscrow()
 
+	return expiringSnapshot
+}
+
+func recoverGlobalWithdrawalHalt(cur realm, expiringID, withdrawAllowedID uint64, inputBefore, outputBefore int64, expiringSnapshot plimit.Order) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetAll, halt.OperationWithdraw))
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
-	ownerBalanceBeforeRecovery := foo.BalanceOf(alice)
-
-	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
+	expired, cursor := h.Cleanup(0, cur, 0, 10)
 	h.Eq(1, expired)
 	h.Eq(uint64(0), cursor)
 	h.Eq(int64(1000), expiringSnapshot.RemainingInput())
@@ -421,27 +470,30 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
-	h.Eq(globalInputBefore-100, foo.BalanceOf(alice))
+	h.Eq(inputBefore-100, foo.BalanceOf(alice))
 	h.Eq(int64(100), foo.BalanceOf(lo.Address()))
-	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
-	h.Info("global withdrawal recovery cleanup", "expired_order_id", expiringID, "refunded_orders", expired, "refund_amount", foo.BalanceOf(alice)-ownerBalanceBeforeRecovery, "next_cursor", cursor, "owner_input_delta", foo.BalanceOf(alice)-globalInputBefore, "input_escrow", foo.BalanceOf(lo.Address()), "surviving_order_id", withdrawAllowedID, "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(expiringID)
-	h.PrintEscrow()
+	h.Eq(outputBefore, bar.BalanceOf(alice))
+	h.Info("global withdrawal recovery cleanup refunded the expired order")
+	h.Detail("surviving order id", withdrawAllowedID)
+	h.Detail("live global index", lo.GetOrders().Size())
+	h.Detail("live owner index", lo.GetOrdersByOwner().Size())
+	h.Detail("owner input change", foo.BalanceOf(alice)-inputBefore)
+
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	withdrawAllowedRefund := lo.CancelOrder(cross(cur), withdrawAllowedID)
-	h.Eq(int64(100), withdrawAllowedRefund)
+	refund := h.Cancel(0, cur, withdrawAllowedID)
+	h.Eq(int64(100), refund)
 	h.Eq(true, lo.GetOrder(withdrawAllowedID) == nil)
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	h.Eq(globalInputBefore, foo.BalanceOf(alice))
+	h.Eq(inputBefore, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
-	h.Eq(globalOutputBefore, bar.BalanceOf(alice))
-	h.Info("owner cancellation after global withdrawal recovery", "order_id", withdrawAllowedID, "refund", withdrawAllowedRefund, "owner_input_delta", foo.BalanceOf(alice)-globalInputBefore, "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(withdrawAllowedID)
-	h.PrintEscrow()
+	h.Eq(outputBefore, bar.BalanceOf(alice))
+}
 
+func exerciseDCAIsolation(cur realm) {
 	println("[SCENARIO] 4. DCA-specific execute and withdrawal halts do not affect Limit orders")
+
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationExecute, true)
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationWithdraw, true)
@@ -450,106 +502,274 @@ func main(cur realm) {
 	h.Eq(int64(20), lo.GetConfig().ExecutionFeeRate())
 
 	testing.SetRealm(testing.NewUserRealm(alice))
-	dcaIsolationInputBefore := foo.BalanceOf(alice)
-	dcaIsolationOutputBefore := bar.BalanceOf(alice)
-	dcaIsolationID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Eq(int64(20), lo.GetOrder(dcaIsolationID).ExecutionFeeRate())
-	h.Eq(dcaIsolationInputBefore-1000, foo.BalanceOf(alice))
+	inputBefore := foo.BalanceOf(alice)
+	outputBefore := bar.BalanceOf(alice)
+	orderID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	h.Eq(int64(20), lo.GetOrder(orderID).ExecutionFeeRate())
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.Info("Limit order created during DCA halts", "order_id", dcaIsolationID, "making_amount", lo.GetOrder(dcaIsolationID).MakingAmount(), "execution_fee_rate_bps", lo.GetOrder(dcaIsolationID).ExecutionFeeRate(), "owner_input_debit", dcaIsolationInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(dcaIsolationID)
 	h.PrintConfig()
-	h.PrintEscrow()
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
-	dcaFeeRate := lo.GetOrder(dcaIsolationID).ExecutionFeeRate()
-	in, out = lo.ExecuteOrder(cross(cur), dcaIsolationID, 1000, routePath, "100")
-	dcaFee := h.FeeFor(out, dcaFeeRate)
+	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
+	in, out := h.Execute(0, cur, orderID, 1000, fooPath+":"+barPath+":500", "100")
+	fee := h.FeeFor(out, feeRate)
 	h.Eq(int64(1000), in)
-	h.Eq(dcaIsolationOutputBefore+out-dcaFee, bar.BalanceOf(alice))
-	h.Eq(true, lo.GetOrder(dcaIsolationID) == nil)
-	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(dcaIsolationID)))
-	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, dcaIsolationID)))
-	h.Eq(dcaIsolationInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(outputBefore+out-fee, bar.BalanceOf(alice))
+	h.Eq(true, lo.GetOrder(orderID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
-	h.Info("Limit full fill remains available during DCA halts", "order_id", dcaIsolationID, "input", in, "gross_output", out, "execution_fee", dcaFee, "owner_net", bar.BalanceOf(alice)-dcaIsolationOutputBefore, "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(dcaIsolationID)
-	h.PrintEscrow()
+	h.Info("Limit full fill remained available during DCA halts")
+	h.Detail("DCA execute halted", halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Detail("DCA withdrawal halted", halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationExecute, false)
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(false, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
-	h.Info("DCA halt targets cleared independently", "dca_execute_halted", halt.IsHalted(halt.TargetDCA, halt.OperationExecute), "dca_withdraw_halted", halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+	h.Info("DCA halt targets cleared independently")
+	h.Detail("DCA execute halted", halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Detail("DCA withdrawal halted", halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+
+	println()
 }
 
 // Output:
+//
 // [SCENARIO] 1. A Limit execute halt rejects new orders and keeper/admin fills but leaves owner cancellation available
-// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] execute-halt order created order_id=1 making_amount=1000 minimum_output=900 owner_input_debit=1000 input_escrow=1000 remaining_input=1000 live_global_index=1 live_owner_index=1
-// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] Limit execute halt enabled limit_execute_halted=true order_id=1 filled_input=0 remaining_input=1000 input_escrow=1000
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [INFO] owner cancellation remains available during execute halt order_id=1 refund=1000 owner_input_debit_after_refund=0 input_escrow=0 live_global_index=0 live_owner_index=0 owner_output_delta=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] Limit configuration
+//     fees    : execution fee 15 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from owner
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit execute halt blocks creation and fills while leaving cancellation available
+//     execute halted: true
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [INFO] keeper and admin fill attempts left the open order unchanged
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CancelOrder #1 by owner
+//     refund  : 1000 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 2. A Limit withdrawal halt allows creation and keeper/admin fills but blocks cancellation and cleanup
-// [INFO] withdraw-halt order created order_id=2 making_amount=1000 minimum_output=900 owner_input_debit=1000 input_escrow=1000 live_global_index=1 live_owner_index=1
-// [INFO] order id=2 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] withdrawal halt allows new order creation order_id=3 second_order_input=100 owner_input_debit_total=1100 input_escrow=1100 live_global_index=2 live_owner_index=2
-// [INFO] order id=3 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=1100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [INFO] withdrawal halt rejected cancel and cleanup order_id=2 filled_input=0 remaining_input=1000 owner_input_debit=1100 input_escrow=1100 live_global_index=2 live_owner_index=2
-// [INFO] order id=2 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=1100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] config executionFeeRate=20 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] withdrawal halt permits keeper and admin fills order_id=2 keeper_input=200 keeper_gross_output=198 admin_input=200 admin_gross_output=198 cumulative_input=400 cumulative_gross_output=396 execution_fee=0 owner_net=396 remaining_input=600 input_escrow=700 live_global_index=2 live_owner_index=2
-// [INFO] order id=2 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=396 executionFee=0 ownerNet=396 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=700 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] owner cancellations after withdrawal recovery first_order_id=2 remaining_refund=600 second_order_id=3 new_order_refund=100 owner_input_debit_total=400 owner_net_output=396 input_escrow=0 live_global_index=0 live_owner_index=0
-// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
-// [INFO] order id=3 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from owner
+//     order   : #2 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
+//     debited : 100 FOO from owner
+//     order   : #3 by owner, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 1100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [INFO] withdrawal halt rejected owner cancellation and public cleanup
+//     order   : #2 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 1100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #2 by keeper
+//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
+//     owner   : paid 198 BAR to owner, input refund 0 FOO
+//     total   : filled 200 FOO, gross 198 BAR, execution fee 0 BAR, remaining 800 FOO
+//     order   : #2 by owner, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
+//     output  : gross 198 BAR, execution fee 0 BAR, owner net 198 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 900 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #2 by admin
+//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
+//     owner   : paid 198 BAR to owner, input refund 0 FOO
+//     total   : filled 400 FOO, gross 396 BAR, execution fee 0 BAR, remaining 600 FOO
+//     order   : #2 by owner, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
+//     output  : gross 396 BAR, execution fee 0 BAR, owner net 396 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 700 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit configuration
+//     fees    : execution fee 20 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+// [INFO] withdrawal halt permits keeper and admin fills while retaining the order's creation-time fee snapshot
+// [INFO] CancelOrder #3 by owner
+//     refund  : 100 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #3 removed
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 600 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CancelOrder #2 by owner
+//     refund  : 600 FOO
+//     settled : previously filled 400 FOO, gross 396 BAR, execution fee 0 BAR
+//     order   : #2 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] owner cancellations resumed after withdrawal recovery
+//
 // [SCENARIO] 3. Global execute and withdrawal halts apply without an administrator bypass
-// [INFO] global-halt orders created expiring_order_id=4 expiring_input=1000 refundable_order_id=5 refundable_input=100 owner_input_debit=1100 input_escrow=1100 live_global_index=2 live_owner_index=2
-// [INFO] order id=4 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=20 expiresAt=1234568190 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] order id=5 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=20 expiresAt=1234571490 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=1100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [INFO] global execute halt blocks creation and execution but leaves cancellation available expiring_order_id=4 cancelled_order_id=5 cancellation_refund=100 filled_input=0 remaining_input=1000 new_order_absent=true owner_input_debit=1000 input_escrow=1000 live_global_index=1 live_owner_index=1
-// [INFO] order id=4 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=20 expiresAt=1234568190 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] global withdrawal halt allows creation while expiry remains escrowed expired_order_id=4 new_order_id=6 expired_status=EXPIRED expired_remaining_input=1000 owner_input_debit=1100 input_escrow=1100 live_global_index=2 live_owner_index=2
-// [INFO] order id=4 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=EXPIRED making=1000 taking=900 slippageBps=0 executionFeeRate=20 expiresAt=1234568190 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] order id=6 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=20 expiresAt=1234571795 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=1100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-027]"
-// [INFO] global withdrawal halt blocks owner and public refunds expired_order_id=4 remaining_input=1000 refunded_input=0 owner_input_debit=1100 input_escrow=1100 live_global_index=2 live_owner_index=2
-// [INFO] order id=4 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=EXPIRED making=1000 taking=900 slippageBps=0 executionFeeRate=20 expiresAt=1234568190 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=1100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] global withdrawal recovery cleanup expired_order_id=4 refunded_orders=1 refund_amount=1000 next_cursor=0 owner_input_delta=-100 input_escrow=100 surviving_order_id=6 live_global_index=1 live_owner_index=1
-// [INFO] order id=4 status=removed globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] owner cancellation after global withdrawal recovery order_id=6 refund=100 owner_input_delta=0 input_escrow=0 live_global_index=0 live_owner_index=0
-// [INFO] order id=6 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from owner
+//     order   : #4 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
+//     debited : 100 FOO from owner
+//     order   : #5 by owner, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 1100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CancelOrder #5 by owner
+//     refund  : 100 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #5 removed
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [INFO] global execute halt blocks creation and execution but allows cancellation
+//     new order absent: true
+//     order   : #4 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
+//     debited : 100 FOO from owner
+//     order   : #6 by owner, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571795
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 1100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] global withdrawal halt allows creation while expiry remains escrowed
+//     order   : #4 by owner, FOO -> BAR, EXPIRED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [INFO] global withdrawal halt blocks owner and public refunds
+//     order   : #4 by owner, FOO -> BAR, EXPIRED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 1100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #0, requested 10 orders
+//     result  : 1 orders refunded, next cursor 0
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] global withdrawal recovery cleanup refunded the expired order
+//     surviving order id: 6
+//     live global index: 1
+//     live owner index: 1
+//     owner input change: -100
+// [INFO] CancelOrder #6 by owner
+//     refund  : 100 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #6 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 4. DCA-specific execute and withdrawal halts do not affect Limit orders
-// [INFO] Limit order created during DCA halts order_id=7 making_amount=1000 execution_fee_rate_bps=20 owner_input_debit=1000 input_escrow=1000 live_global_index=1 live_owner_index=1
-// [INFO] order id=7 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=20 expiresAt=1234571795 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] config executionFeeRate=20 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] Limit full fill remains available during DCA halts order_id=7 input=1000 gross_output=997 execution_fee=1 owner_net=996 input_escrow=0 live_global_index=0 live_owner_index=0
-// [INFO] order id=7 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] DCA halt targets cleared independently dca_execute_halted=false dca_withdraw_halted=false
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from owner
+//     order   : #7 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571795
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit configuration
+//     fees    : execution fee 20 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+// [INFO] ExecuteOrder #7 by keeper
+//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 1 BAR
+//     owner   : paid 996 BAR to owner, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 997 BAR, execution fee 1 BAR, remaining 0 FOO
+//     order   : #7 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit full fill remained available during DCA halts
+//     DCA execute halted: true
+//     DCA withdrawal halted: true
+// [INFO] DCA halt targets cleared independently
+//     DCA execute halted: false
+//     DCA withdrawal halted: false
+//
+// [SCENARIO] done

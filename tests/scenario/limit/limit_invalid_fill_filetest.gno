@@ -31,20 +31,39 @@ const (
 )
 
 var (
-	adminAddr, _    = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm      = testing.NewUserRealm(adminAddr)
-	aliceAddr       = testutils.TestAddress("invalid-alice")
-	aliceRealm      = testing.NewUserRealm(aliceAddr)
-	bobAddr         = testutils.TestAddress("invalid-bob")
-	bobRealm        = testing.NewUserRealm(bobAddr)
-	keeperAddr      = testutils.TestAddress("invalid-keeper")
-	keeperRealm     = testing.NewUserRealm(keeperAddr)
-	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	fooPath         = "gno.land/r/onbloc/foo.FOO"
-	barPath         = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _         = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm           = testing.NewUserRealm(adminAddr)
+	aliceAddr            = testutils.TestAddress("invalid-alice")
+	aliceRealm           = testing.NewUserRealm(aliceAddr)
+	bobAddr              = testutils.TestAddress("invalid-bob")
+	bobRealm             = testing.NewUserRealm(bobAddr)
+	keeperAddr           = testutils.TestAddress("invalid-keeper")
+	keeperRealm          = testing.NewUserRealm(keeperAddr)
+	protocolFeeAddr      = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	fooPath              = "gno.land/r/onbloc/foo.FOO"
+	barPath              = "gno.land/r/onbloc/bar.BAR"
+	aliceOrderID         uint64
+	bobOrderID           uint64
+	aliceFooBefore       int64
+	aliceBarBefore       int64
+	bobFooBefore         int64
+	bobBarBefore         int64
+	escrowBeforeInvalid  int64
+	protocolFeeBarBefore int64
+	keeperBarBefore      int64
+	outputEscrowBefore   int64
 )
 
 func main(cur realm) {
+	setup(cur)
+	createOrders(cur)
+	attemptInvalidFills(cur)
+	verifyInvalidFillsUnchanged()
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
@@ -55,41 +74,62 @@ func main(cur realm) {
 	h.Mint(0, cur, fee500, "10000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
+
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(aliceAddr, "alice")
+	h.RegisterName(bobAddr, "bob")
+	h.RegisterName(keeperAddr, "keeper")
+
+	println()
+}
+
+func createOrders(cur realm) {
 	println("[SCENARIO] 1. Create two open orders before the keeper submits invalid fill sizes")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
-	aliceFooBefore := foo.BalanceOf(aliceAddr)
-	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	aliceOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	aliceFooBefore = foo.BalanceOf(aliceAddr)
+	aliceBarBefore = bar.BalanceOf(aliceAddr)
+	aliceOrderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 
 	testing.SetRealm(bobRealm)
 	foo.Approve(cross(cur), lo.Address(), 1000)
-	bobFooBefore := foo.BalanceOf(bobAddr)
-	bobBarBefore := bar.BalanceOf(bobAddr)
-	bobOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	bobFooBefore = foo.BalanceOf(bobAddr)
+	bobBarBefore = bar.BalanceOf(bobAddr)
+	bobOrderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 
 	h.Eq(uint64(1), aliceOrderID)
 	h.Eq(uint64(2), bobOrderID)
-	h.Info("two open orders created", "alice_order_id", aliceOrderID, "bob_order_id", bobOrderID, "making_amount_each", lo.GetOrder(aliceOrderID).MakingAmount(), "alice_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "bob_input_debit", bobFooBefore-foo.BalanceOf(bobAddr), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(aliceOrderID)
-	h.PrintOrder(bobOrderID)
-	h.PrintEscrow()
+
+	println()
+}
+
+func attemptInvalidFills(cur realm) {
 	println("[SCENARIO] 2. Keeper attempts zero-input and over-remaining fills")
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
-	escrowBeforeInvalid := foo.BalanceOf(lo.Address())
-	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
-	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	outputEscrowBefore := bar.BalanceOf(lo.Address())
+	escrowBeforeInvalid = foo.BalanceOf(lo.Address())
+	protocolFeeBarBefore = bar.BalanceOf(protocolFeeAddr)
+	keeperBarBefore = bar.BalanceOf(keeperAddr)
+	outputEscrowBefore = bar.BalanceOf(lo.Address())
 
+	h.Info("keeper attempts invalid fill sizes")
+	h.Detail("zero input", int64(0))
+	h.Detail("over-remaining input", int64(1001))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
 		lo.ExecuteOrder(cross(cur), aliceOrderID, 0, routeArr, "100")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
 		lo.ExecuteOrder(cross(cur), aliceOrderID, 1001, routeArr, "100")
 	})
+
+	println()
+}
+
+func verifyInvalidFillsUnchanged() {
+	println("[SCENARIO] 3. Confirm rejected fills left both orders and all balances unchanged")
+
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
 	h.Eq(bobFooBefore-1000, foo.BalanceOf(bobAddr))
 	h.Eq(aliceBarBefore, bar.BalanceOf(aliceAddr))
@@ -100,24 +140,70 @@ func main(cur realm) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetOrder(aliceOrderID).FilledInput())
 	h.Eq(int64(0), lo.GetOrder(bobOrderID).FilledInput())
-	println("[SCENARIO] 3. Confirm rejected fills left both orders and all balances unchanged")
-	h.Info("invalid fills preserved both open orders", "zero_input_attempt", int64(0), "oversized_input_attempt", int64(1001), "alice_order_id", aliceOrderID, "alice_filled_input", lo.GetOrder(aliceOrderID).FilledInput(), "alice_remaining_input", lo.GetOrder(aliceOrderID).RemainingInput(), "alice_output_delta", bar.BalanceOf(aliceAddr)-aliceBarBefore, "bob_order_id", bobOrderID, "bob_filled_input", lo.GetOrder(bobOrderID).FilledInput(), "bob_remaining_input", lo.GetOrder(bobOrderID).RemainingInput(), "bob_output_delta", bar.BalanceOf(bobAddr)-bobBarBefore, "input_escrow_delta", foo.BalanceOf(lo.Address())-escrowBeforeInvalid, "output_escrow_delta", bar.BalanceOf(lo.Address())-outputEscrowBefore, "protocol_fee_delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore, "keeper_output_delta", bar.BalanceOf(keeperAddr)-keeperBarBefore, "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.Info("invalid fills preserved both open orders and all balances")
+	h.Detail("alice output delta", bar.BalanceOf(aliceAddr)-aliceBarBefore)
+	h.Detail("bob output delta", bar.BalanceOf(bobAddr)-bobBarBefore)
+	h.Detail("input escrow delta", foo.BalanceOf(lo.Address())-escrowBeforeInvalid)
+	h.Detail("output escrow delta", bar.BalanceOf(lo.Address())-outputEscrowBefore)
+	h.Detail("protocol fee delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore)
+	h.Detail("keeper output delta", bar.BalanceOf(keeperAddr)-keeperBarBefore)
 	h.PrintOrder(aliceOrderID)
 	h.PrintOrder(bobOrderID)
 	h.PrintEscrow()
+
+	println()
 }
 
 // Output:
+//
 // [SCENARIO] 1. Create two open orders before the keeper submits invalid fill sizes
-// [INFO] two open orders created alice_order_id=1 bob_order_id=2 making_amount_each=1000 alice_input_debit=1000 bob_input_debit=1000 input_escrow=2000 live_global_index=2 live_owner_index=2
-// [INFO] order id=1 owner=g1d9h8vctvd9jz6ctvd93k2h6lta047h6lgjqp6p pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] order id=2 owner=g1d9h8vctvd9jz6cn0vf047h6lta047h6ljfvcqv pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from alice
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from bob
+//     order   : #2 by bob, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 2000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 2. Keeper attempts zero-input and over-remaining fills
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-014]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-014]"
+// [INFO] keeper attempts invalid fill sizes
+//     zero input: 0
+//     over-remaining input: 1001
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-014]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-014]"
+//
 // [SCENARIO] 3. Confirm rejected fills left both orders and all balances unchanged
-// [INFO] invalid fills preserved both open orders zero_input_attempt=0 oversized_input_attempt=1001 alice_order_id=1 alice_filled_input=0 alice_remaining_input=1000 alice_output_delta=0 bob_order_id=2 bob_filled_input=0 bob_remaining_input=1000 bob_output_delta=0 input_escrow_delta=0 output_escrow_delta=0 protocol_fee_delta=0 keeper_output_delta=0 live_global_index=2 live_owner_index=2
-// [INFO] order id=1 owner=g1d9h8vctvd9jz6ctvd93k2h6lta047h6lgjqp6p pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] order id=2 owner=g1d9h8vctvd9jz6cn0vf047h6lta047h6ljfvcqv pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] invalid fills preserved both open orders and all balances
+//     alice output delta: 0
+//     bob output delta: 0
+//     input escrow delta: 0
+//     output escrow delta: 0
+//     protocol fee delta: 0
+//     keeper output delta: 0
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     order   : #2 by bob, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 2000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
+// [SCENARIO] done

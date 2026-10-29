@@ -57,45 +57,70 @@ var (
 	reverseRouteFeeAddr     = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	reverseRouteFooPath     = "gno.land/r/onbloc/foo.FOO"
 	reverseRouteBarPath     = "gno.land/r/onbloc/bar.BAR"
+	reverseRouteArr         string
+	reverseOrderID          uint64
+	ownerFooBeforeOrder     int64
+	ownerBarBeforeOrder     int64
+	fooEscrowBefore         int64
+	barEscrowBefore         int64
+	orderSnapshot           plimit.Order
 )
 
 func main(cur realm) {
-	println("[SCENARIO] 1. Create a FOO-to-BAR order against an independently selected reverse-direction pool")
+	setupReverseRoute(cur)
+	createReverseRouteOrder(cur)
+	executeReverseRouteOrder(cur)
+	checkReverseRouteCompletion()
+	println("[SCENARIO] done")
+}
+
+func setupReverseRoute(cur realm) {
+	h.RegisterName(reverseRouteAdminAddr, "admin")
+	h.RegisterName(reverseRouteOwnerAddr, "owner")
+	h.RegisterName(reverseRouteKeeperAddr, "keeper")
+
 	testing.SetRealm(reverseRouteAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, reverseRouteKeeperAddr)
 	reverseRouteSetupPool(cur)
 	testing.SetRealm(reverseRouteAdminRealm)
 	foo.Transfer(cross(cur), reverseRouteOwnerAddr, 30_000)
 	bar.Transfer(cross(cur), reverseRouteOwnerAddr, 30_000)
+}
 
-	reverseRouteArr := reverseRouteFooPath + ":" + reverseRouteBarPath + ":100"
+func createReverseRouteOrder(cur realm) {
+	println("[SCENARIO] 1. Create a FOO-to-BAR order against an independently selected reverse-direction pool")
+
+	reverseRouteArr = reverseRouteFooPath + ":" + reverseRouteBarPath + ":100"
 	canonicalPoolPath := pool.GetPoolPath(reverseRouteFooPath, reverseRouteBarPath, reverseRouteFeeTier)
 	h.Ok(reverseRouteArr != canonicalPoolPath, "reverse route must not use the canonical sorted pool path")
 
 	testing.SetRealm(reverseRouteOwnerRealm)
 	foo.Approve(cross(cur), lo.Address(), reverseRouteAmount)
-	ownerFooBeforeOrder := foo.BalanceOf(reverseRouteOwnerAddr)
-	ownerBarBeforeOrder := bar.BalanceOf(reverseRouteOwnerAddr)
-	fooEscrowBefore := foo.BalanceOf(lo.Address())
-	barEscrowBefore := bar.BalanceOf(lo.Address())
-	orderID := lo.CreateOrder(
-		cross(cur), reverseRouteFooPath, reverseRouteBarPath,
+	ownerFooBeforeOrder = foo.BalanceOf(reverseRouteOwnerAddr)
+	ownerBarBeforeOrder = bar.BalanceOf(reverseRouteOwnerAddr)
+	fooEscrowBefore = foo.BalanceOf(lo.Address())
+	barEscrowBefore = bar.BalanceOf(lo.Address())
+	reverseOrderID = h.Create(
+		0, cur, reverseRouteFooPath, reverseRouteBarPath,
 		reverseRouteAmount, 1, 0, time.Now().Unix()+3600,
 	)
-	h.Eq(uint64(1), orderID)
+	h.Eq(uint64(1), reverseOrderID)
 	h.Eq(ownerFooBeforeOrder-reverseRouteAmount, foo.BalanceOf(reverseRouteOwnerAddr))
 	h.Eq(ownerBarBeforeOrder, bar.BalanceOf(reverseRouteOwnerAddr))
 	h.Eq(fooEscrowBefore+reverseRouteAmount, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
-	h.Eq(reverseRouteFooPath, lo.GetOrder(orderID).TokenIn())
-	h.Eq(reverseRouteBarPath, lo.GetOrder(orderID).TokenOut())
-	orderSnapshot := *lo.GetOrder(orderID)
-	h.Info("reverse-route order created", "order_id", orderID, "input_token", reverseRouteFooPath, "output_token", reverseRouteBarPath, "route", reverseRouteArr, "making_amount", lo.GetOrder(orderID).MakingAmount(), "minimum_output", lo.GetOrder(orderID).TakingAmount(), "owner_input_debit", ownerFooBeforeOrder-foo.BalanceOf(reverseRouteOwnerAddr), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", lo.GetOrder(orderID).RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
+	h.Eq(reverseRouteFooPath, lo.GetOrder(reverseOrderID).TokenIn())
+	h.Eq(reverseRouteBarPath, lo.GetOrder(reverseOrderID).TokenOut())
+	orderSnapshot = *lo.GetOrder(reverseOrderID)
 	h.Eq(plimit.OrderStatusOpen, orderSnapshot.Status(time.Now().Unix()))
+	h.Detail("execution route", reverseRouteArr)
+	h.Detail("pool path", canonicalPoolPath)
 
+	println()
+}
+
+func executeReverseRouteOrder(cur realm) {
 	testing.SetRealm(reverseRouteKeeperRealm)
 	println("[SCENARIO] 2. Keeper executes the order using the reverse-direction route")
 
@@ -105,7 +130,7 @@ func main(cur realm) {
 	keeperOutputBefore := bar.BalanceOf(reverseRouteKeeperAddr)
 	protocolFeeOutputBefore := bar.BalanceOf(reverseRouteFeeAddr)
 	protocolFeeAccountingBefore := reverseRouteFeeAccrued(reverseRouteBarPath)
-	actualInput, actualOutput := lo.ExecuteOrder(cross(cur), orderID, reverseRouteAmount, reverseRouteArr, "100")
+	actualInput, actualOutput := h.Execute(0, cur, reverseOrderID, reverseRouteAmount, reverseRouteArr, "100")
 	h.Eq(reverseRouteAmount, actualInput)
 	h.Eq(routerOutput, actualOutput)
 	fee := h.FeeFor(routerOutput, orderSnapshot.ExecutionFeeRate())
@@ -122,14 +147,16 @@ func main(cur realm) {
 	h.Eq(int64(0), foo.Allowance(lo.Address(), reverseRouteRouterAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), reverseRouteRouterAddr))
 	h.Eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
-	h.Eq(true, lo.GetOrder(orderID) == nil)
-	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
-	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(reverseRouteOwnerAddr, orderID)))
+
+	println()
+}
+
+func checkReverseRouteCompletion() {
+	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(reverseRouteOwnerAddr, reverseOrderID)))
 	h.Eq(int64(0), orderSnapshot.FilledInput())
 	h.Eq(reverseRouteAmount, orderSnapshot.RemainingInput())
-	h.Info("reverse-route full fill", "order_id", orderID, "route", reverseRouteArr, "input", actualInput, "gross_output", actualOutput, "execution_fee", fee, "owner_net", bar.BalanceOf(reverseRouteOwnerAddr)-ownerOutputBefore, "owner_input_debit", ownerFooBeforeOrder-foo.BalanceOf(reverseRouteOwnerAddr), "input_escrow", foo.BalanceOf(lo.Address())-fooEscrowBefore, "output_escrow", bar.BalanceOf(lo.Address())-barEscrowBefore, "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
 }
 
 func reverseRouteSetupPool(cur realm) {
@@ -187,10 +214,28 @@ func reverseRouteIntString(value int64) string {
 
 // Output:
 // [SCENARIO] 1. Create a FOO-to-BAR order against an independently selected reverse-direction pool
-// [INFO] reverse-route order created order_id=1 input_token=gno.land/r/onbloc/foo.FOO output_token=gno.land/r/onbloc/bar.BAR route=gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100 making_amount=1000 minimum_output=1 owner_input_debit=1000 input_escrow=1000 remaining_input=1000 global_index=1 owner_index=1
-// [INFO] order id=1 owner=g1wfex2a3ddamkuetjta047h6lta047h6l827p4j pair=FOO>BAR status=OPEN making=1000 taking=1 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 1 BAR
+//     debited : 1000 FOO from owner
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 1 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//     execution route: gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100
+//     pool path: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100
+//
 // [SCENARIO] 2. Keeper executes the order using the reverse-direction route
-// [INFO] reverse-route full fill order_id=1 route=gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100 input=1000 gross_output=997 execution_fee=1 owner_net=996 owner_input_debit=1000 input_escrow=0 output_escrow=0 live_global_index=0 live_owner_index=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100, quotes 100
+//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 1 BAR
+//     owner   : paid 996 BAR to owner, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 997 BAR, execution fee 1 BAR, remaining 0 FOO
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
+// [SCENARIO] done

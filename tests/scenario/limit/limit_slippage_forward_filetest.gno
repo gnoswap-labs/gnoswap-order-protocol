@@ -23,7 +23,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
-	position "gno.land/r/gnoswap/position"
+	"gno.land/r/gnoswap/position"
 	pf "gno.land/r/gnoswap/protocol_fee"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -35,20 +35,43 @@ const (
 )
 
 var (
-	adminAddr, _    = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm      = testing.NewUserRealm(adminAddr)
-	poolAddr, _     = access.GetAddress(prbac.ROLE_POOL.String())
-	aliceAddr       = testutils.TestAddress("slippage-alice")
-	aliceRealm      = testing.NewUserRealm(aliceAddr)
-	keeperAddr      = testutils.TestAddress("slippage-keeper")
-	keeperRealm     = testing.NewUserRealm(keeperAddr)
-	devopsAddr      = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
-	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	fooPath         = "gno.land/r/onbloc/foo.FOO"
-	barPath         = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _             = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm               = testing.NewUserRealm(adminAddr)
+	poolAddr, _              = access.GetAddress(prbac.ROLE_POOL.String())
+	aliceAddr                = testutils.TestAddress("slippage-alice")
+	aliceRealm               = testing.NewUserRealm(aliceAddr)
+	keeperAddr               = testutils.TestAddress("slippage-keeper")
+	keeperRealm              = testing.NewUserRealm(keeperAddr)
+	devopsAddr               = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
+	protocolFeeAddr          = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	fooPath                  = "gno.land/r/onbloc/foo.FOO"
+	barPath                  = "gno.land/r/onbloc/bar.BAR"
+	forwardRoute             string
+	slippageOrderID          uint64
+	aliceFooBefore           int64
+	aliceBarBefore           int64
+	devopsBarBefore          int64
+	protocolBarBefore        int64
+	protocolAccountingBefore int64
+	barEscrowBefore          int64
+	keeperBarBefore          int64
+	fooEscrowBefore          int64
+	slippageOrderSnapshot    plimit.Order
 )
 
 func main(cur realm) {
+	setupSlippageForward(cur)
+	createForwardSlippageOrder(cur)
+	executeForwardSlippageOrder(cur)
+	checkForwardSlippageCompletion()
+	println("[SCENARIO] done")
+}
+
+func setupSlippageForward(cur realm) {
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(aliceAddr, "owner")
+	h.RegisterName(keeperAddr, "keeper")
+
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
@@ -73,24 +96,27 @@ func main(cur realm) {
 	)
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
+}
+
+func createForwardSlippageOrder(cur realm) {
 	println("[SCENARIO] 1. Create a forward order with a slippage-adjusted owner minimum")
 
-	forwardRouteArr := fooPath + ":" + barPath + ":500"
+	forwardRoute = fooPath + ":" + barPath + ":500"
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	bar.Approve(cross(cur), lo.Address(), maxApprove)
 
-	aliceFooBefore := foo.BalanceOf(aliceAddr)
-	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	devopsBarBefore := bar.BalanceOf(devopsAddr)
-	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
-	protocolFeeAccountingBarBefore := feeAccruedByProtocolFee(barPath)
-	barEscrowBefore := bar.BalanceOf(lo.Address())
-	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	fooEscrowBefore := foo.BalanceOf(lo.Address())
-	slippageOrderID := lo.CreateOrder(
-		cross(cur), fooPath, barPath,
+	aliceFooBefore = foo.BalanceOf(aliceAddr)
+	aliceBarBefore = bar.BalanceOf(aliceAddr)
+	devopsBarBefore = bar.BalanceOf(devopsAddr)
+	protocolBarBefore = bar.BalanceOf(protocolFeeAddr)
+	protocolAccountingBefore = feeAccruedByProtocolFee(barPath)
+	barEscrowBefore = bar.BalanceOf(lo.Address())
+	keeperBarBefore = bar.BalanceOf(keeperAddr)
+	fooEscrowBefore = foo.BalanceOf(lo.Address())
+	slippageOrderID = h.Create(
+		0, cur, fooPath, barPath,
 		10000, 9500, 100, time.Now().Unix()+86400,
 	)
 	h.Eq(uint64(1), slippageOrderID)
@@ -102,34 +128,44 @@ func main(cur realm) {
 	h.Eq(int64(100), order.SlippageBps())
 	h.Eq(fooPath, order.TokenIn())
 	h.Eq(barPath, order.TokenOut())
-	slippageOrderSnapshot := *order
+	slippageOrderSnapshot = *order
 	h.Eq(plimit.OrderStatusOpen, slippageOrderSnapshot.Status(time.Now().Unix()))
-	h.Info("forward slippage order created", "order_id", slippageOrderID, "input_token", fooPath, "output_token", barPath, "making_amount", order.MakingAmount(), "taking_amount", order.TakingAmount(), "slippage_bps", order.SlippageBps(), "minimum_owner_net", order.TakingAmount()*(10000-order.SlippageBps())/10000, "execution_fee_rate_bps", order.ExecutionFeeRate(), "owner_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", order.RemainingInput())
-	h.PrintOrder(slippageOrderID)
+	h.Detail("minimum owner net", h.Amount(
+		slippageOrderSnapshot.TakingAmount()*(10000-slippageOrderSnapshot.SlippageBps())/10000,
+		barPath,
+	))
 	h.PrintConfig()
-	h.PrintEscrow()
+
+	println()
+}
+
+func executeForwardSlippageOrder(cur realm) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Execute the full input and verify net output after the fee")
 
-	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), slippageOrderID, 10000, forwardRouteArr, "100")
+	actualInput, routerOutput := h.Execute(0, cur, slippageOrderID, 10000, forwardRoute, "100")
 	h.Eq(int64(10000), actualInput)
 
-	fee := h.FeeFor(routerNetOutput, slippageOrderSnapshot.ExecutionFeeRate())
-	h.Ok(routerNetOutput-fee >= 9405, "owner must receive the 9,405 slippage-adjusted minimum after execution fee")
-	h.Eq(aliceBarBefore+routerNetOutput-fee, bar.BalanceOf(aliceAddr))
+	fee := h.FeeFor(routerOutput, slippageOrderSnapshot.ExecutionFeeRate())
+	minimumOwnerNet := slippageOrderSnapshot.TakingAmount() * (10000 - slippageOrderSnapshot.SlippageBps()) / 10000
+
+	h.Ok(routerOutput-fee >= 9405, "owner must receive the 9,405 slippage-adjusted minimum after execution fee")
+	h.Eq(aliceBarBefore+routerOutput-fee, bar.BalanceOf(aliceAddr))
 	h.Eq(devopsBarBefore, bar.BalanceOf(devopsAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	h.Ok(bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore >= fee, "protocol_fee must receive the Limit execution fee")
-	h.Ok(feeAccruedByProtocolFee(barPath)-protocolFeeAccountingBarBefore >= fee, "protocol_fee must account for the Limit execution fee")
+	h.Ok(bar.BalanceOf(protocolFeeAddr)-protocolBarBefore >= fee, "protocol_fee must receive the Limit execution fee")
+	h.Ok(feeAccruedByProtocolFee(barPath)-protocolAccountingBefore >= fee, "protocol_fee must account for the Limit execution fee")
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceFooBefore-10000, foo.BalanceOf(aliceAddr))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
-	h.Info("forward slippage full fill", "order_id", slippageOrderID, "input", actualInput, "gross_output", routerNetOutput, "execution_fee", fee, "owner_net", bar.BalanceOf(aliceAddr)-aliceBarBefore, "minimum_owner_net", slippageOrderSnapshot.TakingAmount()*(10000-slippageOrderSnapshot.SlippageBps())/10000, "fee_rate_bps", slippageOrderSnapshot.ExecutionFeeRate(), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size(), "input_escrow", foo.BalanceOf(lo.Address()), "output_escrow", bar.BalanceOf(lo.Address()))
-	h.PrintOrder(slippageOrderID)
-	h.PrintEscrow()
+	h.Detail("required net output", h.Amount(minimumOwnerNet, barPath))
 
+	println()
+}
+
+func checkForwardSlippageCompletion() {
 	h.Eq(int64(15), slippageOrderSnapshot.ExecutionFeeRate())
 	h.Eq(int64(10000), slippageOrderSnapshot.RemainingInput())
 	h.Eq(int64(0), slippageOrderSnapshot.FilledInput())
@@ -148,11 +184,33 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 
 // Output:
 // [SCENARIO] 1. Create a forward order with a slippage-adjusted owner minimum
-// [INFO] forward slippage order created order_id=1 input_token=gno.land/r/onbloc/foo.FOO output_token=gno.land/r/onbloc/bar.BAR making_amount=10000 taking_amount=9500 slippage_bps=100 minimum_owner_net=9405 execution_fee_rate_bps=15 owner_input_debit=10000 input_escrow=10000 remaining_input=10000
-// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=FOO>BAR status=OPEN making=10000 taking=9500 slippageBps=100 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] escrow FOO=10000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9500 BAR
+//     debited : 10000 FOO from owner
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9500 BAR, slippage 100 bps, execution fee 15 bps, expires at 1234654290
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//     minimum owner net: 9405 BAR
+// [INFO] Limit configuration
+//     fees    : execution fee 15 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+//
 // [SCENARIO] 2. Execute the full input and verify net output after the fee
-// [INFO] forward slippage full fill order_id=1 input=10000 gross_output=9971 execution_fee=14 owner_net=9957 minimum_owner_net=9405 fee_rate_bps=15 live_global_index=0 live_owner_index=0 input_escrow=0 output_escrow=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 10000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 10000 FOO, gross 9971 BAR, execution fee 14 BAR
+//     owner   : paid 9957 BAR to owner, input refund 0 FOO
+//     total   : filled 10000 FOO, gross 9971 BAR, execution fee 14 BAR, remaining 0 FOO
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//     required net output: 9405 BAR
+//
+// [SCENARIO] done

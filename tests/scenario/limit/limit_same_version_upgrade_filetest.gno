@@ -43,7 +43,34 @@ var (
 	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
 
+var (
+	orderID              uint64
+	aliceFooBefore       int64
+	aliceBarBefore       int64
+	protocolFeeBarBefore int64
+	keeperBarBefore      int64
+	inputEscrowBefore    int64
+	outputEscrowBefore   int64
+	routeArr             string
+	executionFeeRate     int64
+	firstOutput          int64
+	firstFee             int64
+	partialSnapshot      plimit.Order
+)
+
 func main(cur realm) {
+	setupSameVersionUpgrade(cur)
+	scenarioPartialFillBeforeUpgrade(cur)
+	scenarioUpgradePreservesState(cur)
+	scenarioCompleteUpgradedOrder(cur)
+	println("[SCENARIO] done")
+}
+
+func setupSameVersionUpgrade(cur realm) {
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(aliceAddr, "Alice")
+	h.RegisterName(keeperAddr, "keeper")
+	h.RegisterName(protocolFeeAddr, "ProtocolFee")
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
@@ -54,27 +81,29 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), 30)
 	h.PrintConfig()
+}
+
+func scenarioPartialFillBeforeUpgrade(cur realm) {
 	println("[SCENARIO] 1. Alice's partial fill establishes the state before a same-version implementation upgrade")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
-	aliceFooBefore := foo.BalanceOf(aliceAddr)
-	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
-	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	inputEscrowBefore := foo.BalanceOf(lo.Address())
-	outputEscrowBefore := bar.BalanceOf(lo.Address())
-	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	aliceFooBefore = foo.BalanceOf(aliceAddr)
+	aliceBarBefore = bar.BalanceOf(aliceAddr)
+	protocolFeeBarBefore = bar.BalanceOf(protocolFeeAddr)
+	keeperBarBefore = bar.BalanceOf(keeperAddr)
+	inputEscrowBefore = foo.BalanceOf(lo.Address())
+	outputEscrowBefore = bar.BalanceOf(lo.Address())
+	orderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), orderID)
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
 
 	testing.SetRealm(keeperRealm)
 
-	routeArr := fooPath + ":" + barPath + ":500"
-	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")
-	firstFee := h.FeeFor(firstOutput, feeRate)
+	routeArr = fooPath + ":" + barPath + ":500"
+	executionFeeRate = lo.GetOrder(orderID).ExecutionFeeRate()
+	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "100")
+	firstOutput = output
+	firstFee = h.FeeFor(firstOutput, executionFeeRate)
 
 	h.Eq(int64(400), firstInput)
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
@@ -94,11 +123,12 @@ func main(cur realm) {
 	h.Eq(int64(600), oldPartial.RemainingInput())
 	h.Eq(firstOutput, oldPartial.GrossOutput())
 	h.Eq(firstFee, oldPartial.ExecutionFee())
-	h.Info("partial fill before upgrade", "id", orderID, "input", firstInput,
-		"grossOutput", firstOutput, "fee", firstFee, "remaining", oldPartial.RemainingInput())
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
+	h.Info("The partial fill forwarded its fee before the implementation upgrade")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore)
+	println()
+}
 
+func scenarioUpgradePreservesState(cur realm) {
 	println("[SCENARIO] 2. Same-version upgrade retains the live order and its cumulative settlement fields")
 	testing.SetRealm(adminRealm)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
@@ -110,26 +140,27 @@ func main(cur realm) {
 	h.Eq(int64(30), upgradedOrder.ExecutionFeeRate())
 	h.Eq(firstOutput, upgradedOrder.GrossOutput())
 	h.Eq(firstFee, upgradedOrder.ExecutionFee())
-	partialSnapshot := *upgradedOrder
+	partialSnapshot = *upgradedOrder
+	executionFeeRate = upgradedOrder.ExecutionFeeRate()
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
 	h.Eq(orderID, orders.Get(plimit.OrderKey(orderID)).(*plimit.Order).ID())
 	h.Eq(1, orders.Size())
 	h.Eq(1, ownerOrders.Size())
-	h.Info("state retained after upgrade", "id", orderID,
-		"status", upgradedOrder.Status(time.Now().Unix()).String(), "filled", upgradedOrder.FilledInput(),
-		"remaining", upgradedOrder.RemainingInput(), "grossOutput", upgradedOrder.GrossOutput(),
-		"executionFee", upgradedOrder.ExecutionFee(), "globalIndex", orders.Size(), "ownerIndex", ownerOrders.Size())
+	h.Info("The same-version upgrade retains the live order and fee snapshot")
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
+	println()
+}
 
+func scenarioCompleteUpgradedOrder(cur realm) {
 	println("[SCENARIO] 3. The upgraded order completes using its original cumulative fee snapshot")
 	testing.SetRealm(keeperRealm)
 
-	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 600, routeArr, "100")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 600, routeArr, "100")
 	totalGross := firstOutput + secondOutput
-	totalFee := h.FeeFor(totalGross, upgradedOrder.ExecutionFeeRate())
+	totalFee := h.FeeFor(totalGross, executionFeeRate)
 
 	h.Eq(int64(600), secondInput)
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(aliceAddr))
@@ -151,27 +182,64 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	h.Info("post-upgrade completion", "id", orderID, "secondInput", secondInput,
-		"cumulativeGross", totalGross, "cumulativeFee", totalFee,
-		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(orderID)
-	h.PrintEscrow()
+	h.Info("The completed order retained its original cumulative fee calculation")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore)
+	println()
 }
 
 // Output:
-// [INFO] config executionFeeRate=30 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] Limit configuration
+//     fees    : execution fee 30 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
 // [SCENARIO] 1. Alice's partial fill establishes the state before a same-version implementation upgrade
-// [INFO] order id=1 owner=g1w4cxwunpv3jj6ctvd93k2h6lta047h6l25lhty pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] partial fill before upgrade id=1 input=400 grossOutput=398 fee=1 remaining=600
-// [INFO] order id=1 owner=g1w4cxwunpv3jj6ctvd93k2h6lta047h6l25lhty pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by Alice
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from Alice
+//     order   : #1 by Alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 30 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     owner   : paid 397 BAR to Alice, input refund 0 FOO
+//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 30 bps, expires at 1234571490
+//     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
+//     output  : gross 398 BAR, execution fee 1 BAR, owner net 397 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 600 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] The partial fill forwarded its fee before the implementation upgrade
+//     ProtocolFee BAR delta: 1
+//
 // [SCENARIO] 2. Same-version upgrade retains the live order and its cumulative settlement fields
-// [INFO] state retained after upgrade id=1 status=PARTIALLY_FILLED filled=400 remaining=600 grossOutput=398 executionFee=1 globalIndex=1 ownerIndex=1
-// [INFO] order id=1 owner=g1w4cxwunpv3jj6ctvd93k2h6lta047h6l25lhty pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] The same-version upgrade retains the live order and fee snapshot
+//     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 30 bps, expires at 1234571490
+//     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
+//     output  : gross 398 BAR, execution fee 1 BAR, owner net 397 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 600 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 3. The upgraded order completes using its original cumulative fee snapshot
-// [INFO] post-upgrade completion id=1 secondInput=600 cumulativeGross=996 cumulativeFee=2 ownerNetOutput=994 globalIndex=0 ownerIndex=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 600 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 600 FOO, gross 598 BAR, execution fee 1 BAR
+//     owner   : paid 597 BAR to Alice, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 996 BAR, execution fee 2 BAR, remaining 0 FOO
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] The completed order retained its original cumulative fee calculation
+//     ProtocolFee BAR delta: 2
+//
+// [SCENARIO] done

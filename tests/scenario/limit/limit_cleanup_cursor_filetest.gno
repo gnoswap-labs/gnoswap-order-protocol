@@ -43,7 +43,25 @@ var (
 	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
 
+type cleanupCursorState struct {
+	aliceFooBefore, aliceBarBefore        int64
+	protocolFeeBarBefore, keeperBarBefore int64
+	inputEscrowBefore, outputEscrowBefore int64
+	liveID, firstExpiredID, lastExpiredID uint64
+}
+
 func main(cur realm) {
+	setupCleanupCursor(cur)
+
+	state := &cleanupCursorState{}
+	createCleanupCursorSet(cur, state)
+	cleanupCursorPages(cur, state)
+	verifyCursorResume(cur, state)
+	executeAndCancelFutureOrder(cur, state)
+	println("[SCENARIO] done")
+}
+
+func setupCleanupCursor(cur realm) {
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
@@ -55,72 +73,74 @@ func main(cur realm) {
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	lo.SetMaxCleanupBatchSize(cross(cur), 2)
 	h.Eq(int64(2), lo.GetConfig().MaxCleanupBatchSize())
+	h.RegisterName(adminAddr, "admin")
+	h.RegisterName(aliceAddr, "alice")
+	h.RegisterName(keeperAddr, "keeper")
 	h.PrintConfig()
+}
+
+func createCleanupCursorSet(cur realm, state *cleanupCursorState) {
 	println("[SCENARIO] 1. Alice creates one future-expiring order and two orders that expire together")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
-	aliceFooBefore := foo.BalanceOf(aliceAddr)
-	aliceBarBefore := bar.BalanceOf(aliceAddr)
-	protocolFeeBarBefore := bar.BalanceOf(protocolFeeAddr)
-	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	inputEscrowBefore := foo.BalanceOf(lo.Address())
-	outputEscrowBefore := bar.BalanceOf(lo.Address())
+	state.aliceFooBefore = foo.BalanceOf(aliceAddr)
+	state.aliceBarBefore = bar.BalanceOf(aliceAddr)
+	state.protocolFeeBarBefore = bar.BalanceOf(protocolFeeAddr)
+	state.keeperBarBefore = bar.BalanceOf(keeperAddr)
+	state.inputEscrowBefore = foo.BalanceOf(lo.Address())
+	state.outputEscrowBefore = bar.BalanceOf(lo.Address())
 	liveExpiry := time.Now().Unix() + 86400
-	liveID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, liveExpiry)
+	state.liveID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, liveExpiry)
 	expiry := time.Now().Unix() + 600
-	firstExpiredID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, expiry)
-	lastExpiredID := lo.CreateOrder(cross(cur), fooPath, barPath, 2000, 1800, 0, expiry)
+	state.firstExpiredID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, expiry)
+	state.lastExpiredID = h.Create(0, cur, fooPath, barPath, 2000, 1800, 0, expiry)
 
-	h.Eq(uint64(1), liveID)
-	h.Eq(uint64(2), firstExpiredID)
-	h.Eq(uint64(3), lastExpiredID)
-	h.Eq(liveExpiry, lo.GetOrder(liveID).ExpiresAt())
+	h.Eq(uint64(1), state.liveID)
+	h.Eq(uint64(2), state.firstExpiredID)
+	h.Eq(uint64(3), state.lastExpiredID)
+	h.Eq(liveExpiry, lo.GetOrder(state.liveID).ExpiresAt())
 	h.Eq(3, lo.GetOrders().Size())
 	h.Eq(3, lo.GetOrdersByOwner().Size())
-	h.Info("created cleanup set", "liveID", liveID, "firstExpiredID", firstExpiredID,
-		"lastExpiredID", lastExpiredID, "globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
-	h.PrintOrder(liveID)
-	h.PrintOrder(firstExpiredID)
-	h.PrintOrder(lastExpiredID)
-	h.PrintEscrow()
+	h.Info("submitted cleanup set")
+	h.Detail("orders submitted", lo.GetOrders().Size())
+	println()
+}
 
+func cleanupCursorPages(cur realm, state *cleanupCursorState) {
 	println("[SCENARIO] 2. Cleanup page one removes the first expired order and returns its cursor")
 	testing.SkipHeights(121)
 
-	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
+	expired, cursor := h.Cleanup(0, cur, 0, 10)
 	h.Eq(1, expired)
-	h.Eq(uint64(firstExpiredID), cursor)
-	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(liveID).Status(time.Now().Unix()))
-	h.Eq(true, lo.GetOrder(firstExpiredID) == nil)
-	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(firstExpiredID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, firstExpiredID)))
-	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(lastExpiredID)))
-	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 3000, 3000)
-	h.Info("cleanup page one", "ordersRefunded", expired, "cursor", cursor,
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
-		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
-	h.PrintOrder(firstExpiredID)
-	h.PrintEscrow()
+	h.Eq(uint64(state.firstExpiredID), cursor)
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(state.liveID).Status(time.Now().Unix()))
+	h.Eq(true, lo.GetOrder(state.firstExpiredID) == nil)
+	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(state.firstExpiredID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, state.firstExpiredID)))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(state.lastExpiredID)))
+	h.PrincipalEscrow(state.aliceFooBefore, foo.BalanceOf(aliceAddr), state.inputEscrowBefore, foo.BalanceOf(lo.Address()), 3000, 3000)
+	h.Info("first cursor page")
+	h.PrintOrder(state.firstExpiredID)
 
-	expired, cursor = lo.CleanupExpiredOrders(cross(cur), cursor, 1)
+	expired, cursor = h.Cleanup(0, cur, cursor, 1)
 	h.Eq(1, expired)
 	h.Eq(uint64(0), cursor)
-	h.Eq(true, lo.GetOrder(lastExpiredID) == nil)
-	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(lastExpiredID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, lastExpiredID)))
-	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 1000)
-	h.Info("cleanup page two", "ordersRefunded", expired, "cursor", cursor,
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
-		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
-	h.PrintOrder(lastExpiredID)
-	h.PrintEscrow()
+	h.Eq(true, lo.GetOrder(state.lastExpiredID) == nil)
+	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(state.lastExpiredID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, state.lastExpiredID)))
+	h.PrincipalEscrow(state.aliceFooBefore, foo.BalanceOf(aliceAddr), state.inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 1000)
+	h.Info("second cursor page")
+	h.PrintOrder(state.lastExpiredID)
 
-	expired, cursor = lo.CleanupExpiredOrders(cross(cur), lastExpiredID, 10)
+	expired, cursor = h.Cleanup(0, cur, state.lastExpiredID, 10)
 	h.Eq(0, expired)
 	h.Eq(uint64(0), cursor)
-	expired, cursor = lo.CleanupExpiredOrders(cross(cur), 0, 0)
+	expired, cursor = h.Cleanup(0, cur, 0, 0)
 	h.Eq(0, expired)
 	h.Eq(uint64(0), cursor)
+	println()
+}
 
+func verifyCursorResume(cur realm, state *cleanupCursorState) {
 	println("[SCENARIO] 3. Resuming after a deleted cursor preserves the future order")
 
 	orders := lo.GetOrders()
@@ -128,88 +148,166 @@ func main(cur realm) {
 
 	h.Eq(1, orders.Size())
 	h.Eq(1, ownerOrders.Size())
-	h.Eq(true, orders.Has(plimit.OrderKey(liveID)))
-	h.Eq(true, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, liveID)))
-	h.Eq(true, lo.GetOrder(firstExpiredID) == nil)
-	h.Eq(true, lo.GetOrder(lastExpiredID) == nil)
-	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(liveID).Status(time.Now().Unix()))
-	h.Eq(true, lo.GetOrder(liveID).IsActive(time.Now().Unix()))
-	h.Info("future order remains live after cleanup", "id", liveID,
-		"status", lo.GetOrder(liveID).Status(time.Now().Unix()).String(),
-		"globalIndex", orders.Size(), "ownerIndex", ownerOrders.Size())
-	h.PrintOrder(liveID)
-	h.PrintEscrow()
+	h.Eq(true, orders.Has(plimit.OrderKey(state.liveID)))
+	h.Eq(true, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, state.liveID)))
+	h.Eq(true, lo.GetOrder(state.firstExpiredID) == nil)
+	h.Eq(true, lo.GetOrder(state.lastExpiredID) == nil)
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(state.liveID).Status(time.Now().Unix()))
+	h.Eq(true, lo.GetOrder(state.liveID).IsActive(time.Now().Unix()))
+	h.Info("future order survives cleanup")
+	h.Detail("live order", state.liveID)
+	h.Detail("status", lo.GetOrder(state.liveID).Status(time.Now().Unix()).String())
+	h.Detail("global index entries", orders.Size())
+	h.Detail("owner index entries", ownerOrders.Size())
+	h.PrintOrder(state.liveID)
+	println()
+}
 
+func executeAndCancelFutureOrder(cur realm, state *cleanupCursorState) {
 	testing.SetRealm(keeperRealm)
-
 	println("[SCENARIO] 4. The future order remains executable and cancellable")
 
 	routeArr := fooPath + ":" + barPath + ":500"
-	feeRate := lo.GetOrder(liveID).ExecutionFeeRate()
-	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), liveID, 400, routeArr, "100")
+	feeRate := lo.GetOrder(state.liveID).ExecutionFeeRate()
+	actualInput, grossOutput := h.Execute(0, cur, state.liveID, 400, routeArr, "100")
 	fee := h.FeeFor(grossOutput, feeRate)
 
 	h.Eq(int64(400), actualInput)
-	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(liveID).Status(time.Now().Unix()))
-	h.Eq(int64(400), lo.GetOrder(liveID).FilledInput())
-	h.Eq(int64(600), lo.GetOrder(liveID).RemainingInput())
-	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
+	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(state.liveID).Status(time.Now().Unix()))
+	h.Eq(int64(400), lo.GetOrder(state.liveID).FilledInput())
+	h.Eq(int64(600), lo.GetOrder(state.liveID).RemainingInput())
+	h.Eq(state.aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 
-	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
+	if bar.BalanceOf(protocolFeeAddr) < state.protocolFeeBarBefore+fee {
 		panic("protocol_fee must receive the future-expiry order's execution fee")
 	}
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Eq(inputEscrowBefore+600, foo.BalanceOf(lo.Address()))
-	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	h.PrintOrder(liveID)
-	h.PrintEscrow()
+	h.Eq(state.outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(state.inputEscrowBefore+600, foo.BalanceOf(lo.Address()))
+	h.Eq(state.keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	testing.SetRealm(aliceRealm)
 
-	refundIn := lo.CancelOrder(cross(cur), liveID)
+	refundIn := h.Cancel(0, cur, state.liveID)
 	h.Eq(int64(600), refundIn)
-	h.Eq(true, lo.GetOrder(liveID) == nil)
-	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(liveID)))
-	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, liveID)))
-	h.Eq(aliceFooBefore-400, foo.BalanceOf(aliceAddr))
-	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
-	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
+	h.Eq(true, lo.GetOrder(state.liveID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(state.liveID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, state.liveID)))
+	h.Eq(state.aliceFooBefore-400, foo.BalanceOf(aliceAddr))
+	h.Eq(state.inputEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(state.aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	h.Info("future order cancellation", "id", liveID, "refund", refundIn,
-		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
-		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
-	h.PrintOrder(liveID)
-	h.PrintEscrow()
+	h.Eq(state.outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(state.keeperBarBefore, bar.BalanceOf(keeperAddr))
+	println()
 }
 
 // Output:
-// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=2
+// [INFO] Limit configuration
+//     fees    : execution fee 50 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 2 orders examined per page
 // [SCENARIO] 1. Alice creates one future-expiring order and two orders that expire together
-// [INFO] created cleanup set liveID=1 firstExpiredID=2 lastExpiredID=3 globalIndex=3 ownerIndex=3
-// [INFO] order id=1 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=3 ownerIndex=3
-// [INFO] order id=2 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234568490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=3 ownerIndex=3
-// [INFO] order id=3 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=2000 taking=1800 slippageBps=0 executionFeeRate=50 expiresAt=1234568490 filled=0 refunded=0 remaining=2000 gross=0 executionFee=0 ownerNet=0 globalIndex=3 ownerIndex=3
-// [INFO] escrow FOO=4000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from alice
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234654290
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from alice
+//     order   : #2 by alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 2000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 2000 FOO, minimum output 1800 BAR
+//     debited : 2000 FOO from alice
+//     order   : #3 by alice, FOO -> BAR, OPEN
+//     terms   : 2000 FOO for 1800 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 2000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 3 global, 3 owner entries
+//     escrow  : 4000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] submitted cleanup set
+//     orders submitted: 3
+//
 // [SCENARIO] 2. Cleanup page one removes the first expired order and returns its cursor
-// [INFO] cleanup page one ordersRefunded=1 cursor=2 globalIndex=2 ownerIndex=2 inputEscrowDelta=3000
-// [INFO] order id=2 status=removed globalIndex=2 ownerIndex=2
-// [INFO] escrow FOO=3000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] cleanup page two ordersRefunded=1 cursor=0 globalIndex=1 ownerIndex=1 inputEscrowDelta=1000
-// [INFO] order id=3 status=removed globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CleanupExpiredOrders by alice
+//     input   : after order #0, requested 10 orders
+//     result  : 1 orders refunded, next cursor 2
+//     indexes : 2 global, 2 owner entries
+//     escrow  : 3000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] first cursor page
+//     order   : #2 removed
+//     indexes : 2 global, 2 owner entries
+// [INFO] CleanupExpiredOrders by alice
+//     input   : after order #2, requested 1 orders
+//     result  : 1 orders refunded, next cursor 0
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] second cursor page
+//     order   : #3 removed
+//     indexes : 1 global, 1 owner entries
+// [INFO] CleanupExpiredOrders by alice
+//     input   : after order #3, requested 10 orders
+//     result  : 0 orders refunded, next cursor 0
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CleanupExpiredOrders by alice
+//     input   : after order #0, requested 0 orders
+//     result  : 0 orders refunded, next cursor 0
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
 // [SCENARIO] 3. Resuming after a deleted cursor preserves the future order
-// [INFO] future order remains live after cleanup id=1 status=OPEN globalIndex=1 ownerIndex=1
-// [INFO] order id=1 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] future order survives cleanup
+//     live order: 1
+//     status  : OPEN
+//     global index entries: 1
+//     owner index entries: 1
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234654290
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//
 // [SCENARIO] 4. The future order remains executable and cancellable
-// [INFO] order id=1 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
-// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
-// [INFO] future order cancellation id=1 refund=600 globalIndex=0 ownerIndex=0 inputEscrowDelta=0
-// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
-// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] ExecuteOrder #1 by keeper
+//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     owner   : paid 397 BAR to alice, input refund 0 FOO
+//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234654290
+//     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
+//     output  : gross 398 BAR, execution fee 1 BAR, owner net 397 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 600 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CancelOrder #1 by alice
+//     refund  : 600 FOO
+//     settled : previously filled 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     order   : #1 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
+// [SCENARIO] done

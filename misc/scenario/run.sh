@@ -25,6 +25,7 @@ FILTER="${1:-}"
 python3 "$ROOT/misc/scenario/golden.py" --root "$SCENARIO_ROOT" || exit 1
 
 passed=0
+unit_passed=0
 failed=()
 
 shopt -s nullglob
@@ -42,6 +43,19 @@ for modfile in ${modfiles[@]+"${modfiles[@]}"}; do
   module=$(sed -n 's/^module *= *"gno.land\/\(.*\)"/\1/p' "$modfile")
   [[ -n "$module" ]] || { echo "error: no module in $modfile" >&2; exit 1; }
   pkg_dir="./gno.land/$module"
+
+  unit_files=("$dir"/*_test.gno)
+  if [[ ${#unit_files[@]} -gt 0 ]]; then
+    echo "━━━ $module unit tests"
+    # Unit tests use function names; filetests use their package/file path.
+    # shellcheck disable=SC2086
+    if "$GNO" test -C "$GNO_DIR/examples" $GNO_FLAGS -run '^Test' "$pkg_dir"; then
+      unit_passed=$((unit_passed + 1))
+    else
+      failed+=("$module unit tests")
+    fi
+    echo
+  fi
 
   for file in "$dir"/*_filetest.gno; do
     name="$(basename "$file")"
@@ -62,6 +76,7 @@ for modfile in ${modfiles[@]+"${modfiles[@]}"}; do
 done
 
 echo "scenario: ${passed} passed, ${#failed[@]} failed"
+echo "scenario unit packages: ${unit_passed} passed"
 if [[ ${#failed[@]} -gt 0 ]]; then
   printf '  FAIL %s\n' "${failed[@]}"
   exit 1

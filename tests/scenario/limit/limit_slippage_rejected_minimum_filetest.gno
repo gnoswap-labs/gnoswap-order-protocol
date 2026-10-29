@@ -48,9 +48,26 @@ var (
 	slippageRejectKeeperRealm = testing.NewUserRealm(slippageRejectKeeperAddr)
 	slippageRejectFooPath     = "gno.land/r/onbloc/foo.FOO"
 	slippageRejectBarPath     = "gno.land/r/onbloc/bar.BAR"
+	forwardRouteArr           string
+	orderID                   uint64
+	ownerFooBefore            int64
+	fooEscrowBefore           int64
 )
 
 func main(cur realm) {
+	setupRejectedMinimum(cur)
+	createMinimumOutputOrder(cur)
+	movePoolBeforeKeeperFill(cur)
+	rejectBelowMinimum(cur)
+	println("[SCENARIO] done")
+}
+
+func setupRejectedMinimum(cur realm) {
+	h.RegisterName(slippageRejectAdminAddr, "admin")
+	h.RegisterName(slippageRejectOwnerAddr, "owner")
+	h.RegisterName(slippageRejectBobAddr, "swap trader")
+	h.RegisterName(slippageRejectKeeperAddr, "keeper")
+
 	testing.SetRealm(slippageRejectAdminRealm)
 	h.CreatePool(0, cur, slippageRejectFeeTier)
 	h.Fund(0, cur, slippageRejectFooPath, slippageRejectOwnerAddr, 5_000_000_000)
@@ -65,18 +82,20 @@ func main(cur realm) {
 	)
 	testing.SetRealm(slippageRejectAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, slippageRejectKeeperAddr)
+}
 
-	forwardRouteArr := slippageRejectFooPath + ":" + slippageRejectBarPath + ":500"
+func createMinimumOutputOrder(cur realm) {
+	println("[SCENARIO] 1. Create a forward order with a 9500 minimum and no slippage tolerance")
+
+	forwardRouteArr = slippageRejectFooPath + ":" + slippageRejectBarPath + ":500"
 
 	testing.SetRealm(slippageRejectOwnerRealm)
 	foo.Approve(cross(cur), lo.Address(), slippageRejectApprove)
-	ownerFooBefore := foo.BalanceOf(slippageRejectOwnerAddr)
-	fooEscrowBefore := foo.BalanceOf(lo.Address())
+	ownerFooBefore = foo.BalanceOf(slippageRejectOwnerAddr)
+	fooEscrowBefore = foo.BalanceOf(lo.Address())
 
-	println("[SCENARIO] 1. Create a forward order with a 9500 minimum and no slippage tolerance")
-
-	orderID := lo.CreateOrder(
-		cross(cur), slippageRejectFooPath, slippageRejectBarPath,
+	orderID = h.Create(
+		0, cur, slippageRejectFooPath, slippageRejectBarPath,
 		slippageRejectAmount, 9500, 0, time.Now().Unix()+86400,
 	)
 	h.Eq(uint64(1), orderID)
@@ -89,11 +108,12 @@ func main(cur realm) {
 	h.Eq(plimit.OrderStatusOpen, order.Status(time.Now().Unix()))
 	h.Eq(int64(slippageRejectAmount), order.RemainingInput())
 	h.Eq(fooEscrowBefore+slippageRejectAmount, foo.BalanceOf(lo.Address()))
-	h.Info("exact-input Limit order created", "order_id", orderID, "making_amount", order.MakingAmount(), "taking_amount", order.TakingAmount(), "slippage_bps", order.SlippageBps(), "owner_input_debit", ownerFooBefore-foo.BalanceOf(slippageRejectOwnerAddr), "input_escrow", foo.BalanceOf(lo.Address())-fooEscrowBefore, "remaining_input", order.RemainingInput())
-	h.PrintOrder(orderID)
 	h.PrintConfig()
-	h.PrintEscrow()
 
+	println()
+}
+
+func movePoolBeforeKeeperFill(cur realm) {
 	println("[SCENARIO] 2. A separate exact-input swap moves the pool before the keeper fill")
 	testing.SetRealm(slippageRejectAdminRealm)
 	h.Fund(0, cur, slippageRejectFooPath, slippageRejectBobAddr, 5_000_000_000)
@@ -117,26 +137,62 @@ func main(cur realm) {
 	h.Eq(slippageRejectAmount, lo.GetOrder(orderID).RemainingInput())
 	h.Eq(fooEscrowBefore+slippageRejectAmount, foo.BalanceOf(lo.Address()))
 	h.Eq(ownerFooBefore-slippageRejectAmount, foo.BalanceOf(slippageRejectOwnerAddr))
-	h.Info("external swap shifted the route output", "swap_input", bobFooBeforeSwap-foo.BalanceOf(slippageRejectBobAddr), "swap_output", bar.BalanceOf(slippageRejectBobAddr)-bobBarBeforeSwap, "order_id", orderID, "order_minimum_output", lo.GetOrder(orderID).TakingAmount(), "remaining_input", lo.GetOrder(orderID).RemainingInput(), "input_escrow", foo.BalanceOf(lo.Address())-fooEscrowBefore)
+	h.Info("External swap shifts the route output")
+	h.Detail("swap input", h.Amount(bobFooBeforeSwap-foo.BalanceOf(slippageRejectBobAddr), slippageRejectFooPath))
+	h.Detail("swap output", h.Amount(bar.BalanceOf(slippageRejectBobAddr)-bobBarBeforeSwap, slippageRejectBarPath))
+	h.Detail("order minimum", h.Amount(lo.GetOrder(orderID).TakingAmount(), slippageRejectBarPath))
+	h.Detail("order ID", orderID)
+	h.Detail("remaining input", h.Amount(lo.GetOrder(orderID).RemainingInput(), slippageRejectFooPath))
+	h.Detail("input escrow", h.Amount(foo.BalanceOf(lo.Address())-fooEscrowBefore, slippageRejectFooPath))
 
+	println()
+}
+
+func rejectBelowMinimum(cur realm) {
 	// revive does not roll back VM state; node tests cover transaction atomicity.
 	println("[SCENARIO] 3. Verify the Router minimum-output rejection; transaction rollback is checked separately on a node")
 	testing.SetRealm(slippageRejectKeeperRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ROUTER-001]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, slippageRejectAmount, forwardRouteArr, "100")
 	})
-	h.Info("minimum-output rejection", "order_id", orderID, "requested_input", slippageRejectAmount,
-		"scope", "error-code-only", "rollback_test", "limit_minimum_output_rollback.txtar")
+	h.Info("Minimum-output rejection")
+	h.Detail("scope", "error code only; post-revive VM state is not rollback evidence")
+	h.Detail("rollback reference", "limit_minimum_output_rollback.txtar")
+
+	println()
 }
 
 // Output:
 // [SCENARIO] 1. Create a forward order with a 9500 minimum and no slippage tolerance
-// [INFO] exact-input Limit order created order_id=1 making_amount=10000 taking_amount=9500 slippage_bps=0 owner_input_debit=10000 input_escrow=10000 remaining_input=10000
-// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=FOO>BAR status=OPEN making=10000 taking=9500 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
-// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
-// [INFO] escrow FOO=10000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9500 BAR
+//     debited : 10000 FOO from owner
+//     order   : #1 by owner, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9500 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234654290
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit configuration
+//     fees    : execution fee 15 bps
+//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+//
 // [SCENARIO] 2. A separate exact-input swap moves the pool before the keeper fill
-// [INFO] external swap shifted the route output swap_input=5000000 swap_output=3420801 order_id=1 order_minimum_output=9500 remaining_input=10000 input_escrow=10000
+// [INFO] External swap shifts the route output
+//     swap input: 5000000 FOO
+//     swap output: 3420801 BAR
+//     order minimum: 9500 BAR
+//     order ID: 1
+//     remaining input: 10000 FOO
+//     input escrow: 10000 FOO
+//
 // [SCENARIO] 3. Verify the Router minimum-output rejection; transaction rollback is checked separately on a node
-// [EXPECT] abort contains="[GNOSWAP-ROUTER-001]"
-// [INFO] minimum-output rejection order_id=1 requested_input=10000 scope=error-code-only rollback_test=limit_minimum_output_rollback.txtar
+// [EXPECT] reverted with "[GNOSWAP-ROUTER-001]"
+// [INFO] Minimum-output rejection
+//     scope   : error code only; post-revive VM state is not rollback evidence
+//     rollback reference: limit_minimum_output_rollback.txtar
+//
+// [SCENARIO] done
