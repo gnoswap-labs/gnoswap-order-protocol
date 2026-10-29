@@ -110,7 +110,7 @@ func main(cur realm) {
 	h.Eq(ownerOutputBefore, bar.BalanceOf(alice))
 	println("[RESULT] 1. Keeper and admin fills were blocked; owner cancellation refunded 1000 and removed both indexes")
 
-	println("[SCENARIO] 2. A Limit withdrawal halt blocks execution and withdrawals but allows creation until recovery")
+	println("[SCENARIO] 2. A Limit withdrawal halt allows creation and keeper/admin fills but blocks cancellation and cleanup")
 
 	withdrawInputBefore := foo.BalanceOf(alice)
 	withdrawOutputBefore := bar.BalanceOf(alice)
@@ -165,27 +165,33 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), withdrawHaltedID, 400, routePath, "100")
-	})
-	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
-	h.Eq(int64(1000), lo.GetOrder(withdrawHaltedID).RemainingInput())
-	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+
+	in, out := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 200, routePath, "100")
+	h.Eq(int64(200), in)
+	h.Eq(int64(200), lo.GetOrder(withdrawHaltedID).FilledInput())
+	h.Eq(int64(800), lo.GetOrder(withdrawHaltedID).RemainingInput())
+	h.Eq(int64(900), foo.BalanceOf(lo.Address()))
 	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
-	h.Eq(withdrawOutputBefore, bar.BalanceOf(alice))
+	h.Eq(withdrawOutputBefore+out, bar.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawCreatedID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), withdrawHaltedID, 400, routePath, "100")
-	})
-	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
+
+	adminIn, adminOut := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 200, routePath, "100")
+	h.Eq(int64(200), adminIn)
+
+	out += adminOut
+
+	fee := h.FeeFor(out, lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
+	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
+	h.Eq(int64(600), lo.GetOrder(withdrawHaltedID).RemainingInput())
 	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).RefundedInput())
-	h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+	h.Eq(fee, lo.GetOrder(withdrawHaltedID).ExecutionFee())
+	h.Eq(int64(700), foo.BalanceOf(lo.Address()))
 	h.Eq(withdrawInputBefore-1100, foo.BalanceOf(alice))
-	h.Eq(withdrawOutputBefore, bar.BalanceOf(alice))
+	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(withdrawHaltedID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawHaltedID)))
@@ -195,11 +201,12 @@ func main(cur realm) {
 	// Configuration and the implementation upgrade remain available while
 	// withdrawals are halted; each order keeps its creation-time fee snapshot.
 	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
-	h.Eq(int64(0), lo.GetOrder(withdrawHaltedID).FilledInput())
+	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
 	lo.SetExecutionFeeRate(cross(cur), 20)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
 	h.Eq(int64(20), lo.GetConfig().ExecutionFeeRate())
 	h.Eq(int64(15), lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
+	println("[INFO] 2. Withdrawal halt allowed keeper/admin fills: filled", lo.GetOrder(withdrawHaltedID).FilledInput(), "remaining", lo.GetOrder(withdrawHaltedID).RemainingInput())
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 
@@ -208,20 +215,12 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(withdrawCreatedID) == nil)
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	testing.SetRealm(testing.NewUserRealm(keeperAddr))
-
-	in, out := lo.ExecuteOrder(cross(cur), withdrawHaltedID, 400, routePath, "100")
-	fee := h.FeeFor(out, lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
-	h.Eq(int64(400), in)
-	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
+	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
 	h.Eq(int64(400), lo.GetOrder(withdrawHaltedID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(withdrawHaltedID).RemainingInput())
 	h.Eq(fee, lo.GetOrder(withdrawHaltedID).ExecutionFee())
 	h.Eq(int64(15), lo.GetOrder(withdrawHaltedID).ExecutionFeeRate())
-	h.Eq(withdrawInputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
-	println("[INFO] 2. Withdrawal recovery resumed execution: input", in, "router output", out, "fee", fee, "filled", lo.GetOrder(withdrawHaltedID).FilledInput())
+	h.Eq(withdrawOutputBefore+out-fee, bar.BalanceOf(alice))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Eq(int64(600), lo.CancelOrder(cross(cur), withdrawHaltedID))
@@ -433,8 +432,8 @@ func main(cur realm) {
 // Output:
 // [SCENARIO] 1. A Limit execute halt rejects new orders and keeper/admin fills but leaves owner cancellation available
 // [RESULT] 1. Keeper and admin fills were blocked; owner cancellation refunded 1000 and removed both indexes
-// [SCENARIO] 2. A Limit withdrawal halt blocks execution and withdrawals but allows creation until recovery
-// [INFO] 2. Withdrawal recovery resumed execution: input 400 router output 398 fee 0 filled 400
+// [SCENARIO] 2. A Limit withdrawal halt allows creation and keeper/admin fills but blocks cancellation and cleanup
+// [INFO] 2. Withdrawal halt allowed keeper/admin fills: filled 400 remaining 600
 // [RESULT] 2. After recovery owner cancellation refunded 600 remaining FOO and deleted both indexes
 // [SCENARIO] 3. Global execute and withdrawal halts apply without an administrator bypass
 // [EXPECTED] 3. Global execute halt blocked new orders and keeper/admin fills while allowing cancellation

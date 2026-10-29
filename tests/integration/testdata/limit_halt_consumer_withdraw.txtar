@@ -1,4 +1,4 @@
-# A withdraw halt blocks execution, cancellation, and cleanup while allowing
+# A withdraw halt blocks cancellation and cleanup while allowing execution,
 # new orders, admin recovery, configuration, implementation upgrades, and reads.
 
 loadpkg gno.land/p/nt/bptree/v0
@@ -81,12 +81,13 @@ stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
 stdout '"key":"amount","value":"1"'
 stdout '(?s)"type":"LimitExecutionFeeCollected".*"key":"prevAddr","value":"g1mp8leljmzzjgq7u0c7wjuusxv76t9h4tth4jve".*"key":"prevRealm","value":"gno.land/r/demo/limit_relay".*"key":"orderId","value":"1".*"key":"tokenPath","value":"gno\.land/r/onbloc/bar\.BAR".*"key":"executionFeeAmount","value":"1".*"key":"forwardedAmount","value":"1".*"key":"pendingAmount","value":"0"'
 
-# A withdrawal halt allows creation but blocks execution, cancellation, and cleanup.
+# A withdrawal halt allows creation and execution but blocks cancellation and cleanup.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 100 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-LIMIT-027'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 100 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(100 int64\)'
+stdout '"type":"LimitOrderFilled"'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-027'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -104,11 +105,11 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -ar
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
-stdout '\(400 int64\)'
+stdout '\(500 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RefundedInput()"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
-stdout '\(600 int64\)'
+stdout '\(500 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFeeRate()"
 stdout '\(50 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
@@ -118,7 +119,7 @@ stdout '\(2 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
 stdout '\(2 int\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
-stdout '\(1600 int64\)'
+stdout '\(1500 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(8000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"$user1_user_addr\", \"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
@@ -132,15 +133,15 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-017'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(600 int64\)'
+stdout '\(500 int64\)'
 stdout '"type":"LimitOrderCancelled"'
-stdout '(?s)"type":"LimitOrderCancelled".*"key":"orderId","value":"1".*"key":"refundIn","value":"600".*"key":"refundedInput","value":"600".*"key":"filledInput","value":"400".*"key":"remainingInput","value":"0"'
+stdout '(?s)"type":"LimitOrderCancelled".*"key":"orderId","value":"1".*"key":"refundIn","value":"500".*"key":"refundedInput","value":"500".*"key":"filledInput","value":"500".*"key":"remainingInput","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
 stdout '\(false bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
 stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
-stdout '\(8600 int64\)'
+stdout '\(8500 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(1000 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -149,7 +150,7 @@ stdout '"type":"LimitOrderCancelled"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
-stdout '\(9600 int64\)'
+stdout '\(9500 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
