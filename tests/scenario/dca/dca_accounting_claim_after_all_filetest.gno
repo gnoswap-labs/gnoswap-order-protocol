@@ -18,16 +18,33 @@ import (
 	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 )
 
-var groupID = h.FooBar(h.Minute)
+var (
+	groupID = h.FooBar(h.Minute)
+	hourID  = h.FooBar(h.Hour)
+
+	orders []*h.Order
+)
 
 func main(cur realm) {
+	setup(cur)
+	runRoundsWithoutClaims(cur)
+	restartIdleGroup(cur)
+	claimEveryOrderInOnePage(cur)
+	claimHourlyOrdersByThirdParty(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
 	h.SetExecutionFeeRate(0, cur, 75)
+	println()
+}
 
+func runRoundsWithoutClaims(cur realm) {
 	println("[SCENARIO] 1. Eight orders (two join late) run every round, nobody claims")
 
-	orders := []*h.Order{}
 	for i := 0; i < 6; i++ {
 		testing.SetRealm(h.User(ufmt.Sprintf("user%d", i)))
 		orders = append(orders, h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, int64(800+i*997), int64(2+i%4)))
@@ -52,9 +69,13 @@ func main(cur realm) {
 	for _, o := range orders {
 		h.Eq(int64(0), h.BalanceOf(h.BarPath, o.Owner))
 		h.Eq(int64(o.End-o.Start+2)/3, h.MustOrder(dca.GetOrder(o.ID)).ExecutionLogCount()) // one log per 3 rounds, none released
-		println("[INFO] order", o.ID, "rounds", o.Start+1, "-", o.End, "claimable", dca.GetClaimableAmount(o.ID))
+		h.Info(ufmt.Sprintf("GetClaimableAmount order #%d (rounds %d-%d): %d BAR, nothing claimed yet", o.ID, o.Start+1, o.End, dca.GetClaimableAmount(o.ID)))
 	}
 
+	println()
+}
+
+func restartIdleGroup(cur realm) {
 	println("[SCENARIO] 2. A joiner restarts the idle group while ended orders are unclaimed")
 
 	frozen := map[uint64]int64{}
@@ -74,9 +95,17 @@ func main(cur realm) {
 		h.Eq(frozen[o.ID], dca.GetClaimableAmount(o.ID)) // ended orders do not share round 6
 	}
 
+	h.Info(ufmt.Sprintf("Round 6 sold only the joiner's %d FOO; the claimable amounts of the %d ended orders did not change", in6, len(orders)))
+
 	orders = append(orders, joiner)
 
+	println()
+}
+
+func claimEveryOrderInOnePage(cur realm) {
 	println("[SCENARIO] 3. One ClaimGroupOrders page pays every order exactly")
+
+	g := h.ModelGroup(groupID)
 
 	count, cursor := h.ClaimGroup(0, cur, groupID, 0, 50)
 	h.Eq(len(orders), count)
@@ -91,11 +120,14 @@ func main(cur realm) {
 
 	dust := h.Escrow(h.BarPath)
 	h.Ok(dust <= int64(len(orders)), "one final claim leaves at most one unit per order")
-	println("[INFO] group 60 out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", dust)
+	h.Info(ufmt.Sprintf("Minute group total: orders received %d BAR, owners were paid %d BAR, %d BAR dust stays in escrow", g.TotalOut, h.TotalPaid(h.BarPath), dust))
 
+	println()
+}
+
+func claimHourlyOrdersByThirdParty(cur realm) {
 	println("[SCENARIO] 4. Hourly group: four rounds without claims, then one Claim per order by a third party")
 
-	hourID := h.FooBar(h.Hour)
 	hourOrders := []*h.Order{}
 
 	for i := 0; i < 3; i++ {
@@ -126,14 +158,15 @@ func main(cur realm) {
 	}
 
 	h.Ok(hg.TotalOut-(h.TotalPaid(h.BarPath)-paidBefore) <= int64(len(hourOrders)), "hourly dust bounded")
-	println("[INFO] group 3600 out", hg.TotalOut, "paid", h.TotalPaid(h.BarPath)-paidBefore)
+	h.Info(ufmt.Sprintf("Hourly group total: orders received %d BAR, owners were paid %d BAR", hg.TotalOut, h.TotalPaid(h.BarPath)-paidBefore))
 
-	println("[SCENARIO] done")
+	println()
 }
 
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] SetExecutionFeeRate 75 bps
+//
 // [SCENARIO] 1. Eight orders (two join late) run every round, nobody claims
 // [INFO] CreateOrder by user0
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 800 FOO per round, 2 rounds
@@ -200,14 +233,15 @@ func main(cur realm) {
 //     round   : 5, sold 8004 FOO, swap out 7942 BAR, router fee 11 BAR, execution fee 59 BAR
 //     orders  : receive 7883 BAR, next round at 1234568220
 //     escrow  : 0 FOO, 75736 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] order 1 rounds 1 - 2 claimable 1582
-// [INFO] order 2 rounds 1 - 3 claimable 5327
-// [INFO] order 3 rounds 1 - 4 claimable 11037
-// [INFO] order 4 rounds 1 - 5 claimable 18709
-// [INFO] order 5 rounds 1 - 2 claimable 9470
-// [INFO] order 6 rounds 1 - 3 claimable 17150
-// [INFO] order 7 rounds 3 - 5 claimable 6227
-// [INFO] order 8 rounds 3 - 5 claimable 6230
+// [INFO] GetClaimableAmount order #1 (rounds 1-2): 1582 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #2 (rounds 1-3): 5327 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #3 (rounds 1-4): 11037 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #4 (rounds 1-5): 18709 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #5 (rounds 1-2): 9470 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #6 (rounds 1-3): 17150 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #7 (rounds 3-5): 6227 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #8 (rounds 3-5): 6230 BAR, nothing claimed yet
+//
 // [SCENARIO] 2. A joiner restarts the idle group while ended orders are unclaimed
 // [INFO] CreateOrder by joiner
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 4321 FOO per round, 1 rounds
@@ -219,6 +253,8 @@ func main(cur realm) {
 //     round   : 6, sold 4321 FOO, swap out 4285 BAR, router fee 6 BAR, execution fee 32 BAR
 //     orders  : receive 4253 BAR, next round at 1234568220
 //     escrow  : 0 FOO, 79989 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 6 sold only the joiner's 4321 FOO; the claimable amounts of the 8 ended orders did not change
+//
 // [SCENARIO] 3. One ClaimGroupOrders page pays every order exactly
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
@@ -233,7 +269,8 @@ func main(cur realm) {
 //     order #8: 6230 BAR to user7, 6230 BAR claimed in total, completed
 //     order #9: 4252 BAR to joiner, 4252 BAR claimed in total, completed
 //     escrow  : 0 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] group 60 out 79989 paid 79984 dust 5
+// [INFO] Minute group total: orders received 79989 BAR, owners were paid 79984 BAR, 5 BAR dust stays in escrow
+//
 // [SCENARIO] 4. Hourly group: four rounds without claims, then one Claim per order by a third party
 // [INFO] CreateOrder by hour0
 //     input   : FOO -> BAR, interval 3600s, slot offset 0, 5000 FOO per round, 2 rounds
@@ -279,5 +316,6 @@ func main(cur realm) {
 // [INFO] Claim order #12 by anyone
 //     paid    : 28358 BAR to hour2, 28358 BAR claimed in total, completed
 //     escrow  : 0 FOO, 7 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] group 3600 out 56192 paid 56190
+// [INFO] Hourly group total: orders received 56192 BAR, owners were paid 56190 BAR
+//
 // [SCENARIO] done
