@@ -2,6 +2,7 @@ package impl
 
 import (
 	"testing"
+	"time"
 
 	manager "gno.land/p/gnoswap/order/access/manager/v0"
 	plimit "gno.land/p/gnoswap/order/limit/v0"
@@ -236,6 +237,32 @@ func unitAssertSettlementUnchanged(t *testing.T, before unitSettlementSnapshot, 
 	uassert.Equal(t, before.orders, after.orders)
 	uassert.Equal(t, before.owners, after.owners)
 	uassert.Equal(t, orderID, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(owner, orderID)).(uint64))
+}
+
+// newInactiveTestOrder stores no principal, a state unreachable through public
+// transitions because exhausted orders are removed in the same call.
+func newInactiveTestOrder(id uint64, owner address) *plimit.Order {
+	order, err := plimit.NewOrder(id, owner, "in", "out", 20, 1, 0, 0, 100, time.Now().Unix()+3600)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	order.RefundInput()
+
+	return order
+}
+
+func unitAssertStoredOrderValueUnchanged(t *testing.T, orderStore plimit.ILimitOrderStore, orderID uint64, want any) {
+	t.Helper()
+
+	got := orderStore.GetOrders().Get(plimit.OrderKey(orderID))
+	uassert.True(t, got == want, "the rejected call left the stored value in place")
+
+	if order, ok := want.(*plimit.Order); ok && order != nil {
+		uassert.Equal(t, int64(0), order.RemainingInput())
+		uassert.Equal(t, int64(20), order.RefundedInput())
+		uassert.Equal(t, int64(0), order.FilledInput())
+	}
 }
 
 func unitRestoreConfig(cur realm, config *plimit.Config) {

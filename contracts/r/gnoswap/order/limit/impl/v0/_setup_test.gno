@@ -117,6 +117,10 @@ func cleanupTestOrders(cur realm, implementation plimit.ILimitOrder, startAfter 
 	return implementation.CleanupExpiredOrders(0, cur, startAfter, maxOrders)
 }
 
+func cancelTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64) int64 {
+	return implementation.CancelOrder(0, cur, orderID)
+}
+
 func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
 	return implementation.ExecuteOrder(0, cur, orderID, amountIn, routeArr, quoteArr)
 }

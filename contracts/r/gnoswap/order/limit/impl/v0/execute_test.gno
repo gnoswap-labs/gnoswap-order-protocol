@@ -75,6 +75,46 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, caller)
 }
 
+func TestExecuteOrderRejectsInactiveOrInvalidStoredOrders(cur realm, t *testing.T) {
+	owner := testutils.TestAddress("lim-exec-st-owner")
+	tests := []struct {
+		name          string
+		value         any
+		expectedError string
+	}{
+		{name: "order without remaining input", value: newInactiveTestOrder(5, owner), expectedError: errOrderNotActive},
+		{name: "non-order value", value: "invalid", expectedError: errInvalidState},
+		{name: "nil order pointer", value: (*plimit.Order)(nil), expectedError: errInvalidState},
+	}
+	caller := testutils.TestAddress("lim-exec-st-caller")
+	target := cur.PkgPath()
+	admin := access.MustGetAddress(prbac.ROLE_ADMIN.String())
+	testing.SetRealm(testing.NewUserRealm(admin))
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, caller)
+	// The unit crossing helper runs under the implementation package, not the proxy.
+	keeper.SetTargetFunctionRole(cross(cur), target, keeper.SelectorExecuteOrder, keeper.LimitKeeperRole)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			orderStore := newInitializedLimitOrderStore(cur)
+			orderStore.GetOrders().Set(plimit.OrderKey(5), tt.value)
+			orderStore.GetOrdersByOwner().Set(plimit.OwnerOrderKey(owner, 5), uint64(5))
+			implementation := NewLimitOrderImpl(orderStore)
+
+			testing.SetRealm(testing.NewUserRealm(caller))
+			uassert.AbortsContains(t, cur, tt.expectedError, func() {
+				executeTestOrder(cross(cur), implementation, 5, 1, "", "")
+			})
+
+			unitAssertStoredOrderValueUnchanged(t, orderStore, 5, tt.value)
+			uassert.Equal(t, uint64(5), orderStore.GetOrdersByOwner().Get(plimit.OwnerOrderKey(owner, 5)).(uint64))
+		})
+	}
+
+	testing.SetRealm(testing.NewUserRealm(admin))
+	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, caller)
+}
+
 func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
@@ -211,11 +251,9 @@ func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.
 
 	const making int64 = 1_000
 
-	testing.SetRealm(testing.NewUserRealm(unitAdmin))
-	lo.SetExecutionFeeRate(cross(cur), 0)
-
 	tests := []struct {
 		name              string
+		feeRate           int64
 		thresholdAtCreate int64
 		thresholdAtFill   int64
 		remainder         int64
@@ -226,12 +264,15 @@ func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.
 		{name: "remainder above threshold stays escrowed", thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 11},
 		{name: "zero threshold disables dust refund", thresholdAtCreate: 0, thresholdAtFill: 0, remainder: 1},
 		{name: "updated threshold applies to an existing order", thresholdAtCreate: 10, thresholdAtFill: 20, remainder: 15, refund: 15},
+		{name: "refunded remainder still pays the execution fee", feeRate: 1_000, thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 10, refund: 10},
+		{name: "escrowed remainder keeps the execution fee", feeRate: 1_000, thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 11},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			unitPrepare(cur)
 			testing.SetRealm(testing.NewUserRealm(unitAdmin))
+			lo.SetExecutionFeeRate(cross(cur), tt.feeRate)
 			lo.SetDustThreshold(cross(cur), tt.thresholdAtCreate)
 			orderID := unitCreate(cur, unitAlice, making, 1, time.Now().Unix()+3600)
 			ownerInputAfterCreate := foo.BalanceOf(unitAlice)
@@ -243,11 +284,17 @@ func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.
 			unitPrepare(cur)
 
 			inputEscrowBefore := foo.BalanceOf(lo.Address())
+			outputEscrowBefore := bar.BalanceOf(lo.Address())
+			pendingBefore := lo.GetPendingExecutionFeeAmount(unitBarPath)
 			actualInput, routerOutput := unitExecute(cur, orderID, making-tt.remainder)
 			uassert.Equal(t, making-tt.remainder, actualInput)
 			uassert.True(t, routerOutput > 0, "the fill receives router output")
-			uassert.Equal(t, routerOutput, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+			fee := routerOutput * tt.feeRate / plimit.BpsDenominator
+			uassert.True(t, (tt.feeRate > 0) == (fee > 0), "a positive fee rate charges a positive execution fee")
+			uassert.Equal(t, routerOutput-fee, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+			uassert.Equal(t, -pendingBefore, bar.BalanceOf(lo.Address())-outputEscrowBefore)
 			uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_ROUTER.String())))
+			uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())))
 			uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
 
 			if tt.refund > 0 {
@@ -263,6 +310,7 @@ func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.
 			uassert.True(t, order != nil, "a remainder above the threshold stays active")
 			uassert.Equal(t, tt.remainder, order.RemainingInput())
 			uassert.Equal(t, int64(0), order.RefundedInput())
+			uassert.Equal(t, fee, order.ExecutionFee())
 			uassert.True(t, order.Status(time.Now().Unix()) == plimit.OrderStatusPartiallyFilled)
 			uassert.Equal(t, ownerInputAfterCreate, foo.BalanceOf(unitAlice))
 			uassert.Equal(t, -(making - tt.remainder), foo.BalanceOf(lo.Address())-inputEscrowBefore)

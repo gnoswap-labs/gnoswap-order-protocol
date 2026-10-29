@@ -408,6 +408,103 @@ func TestCleanupExpiredOrdersRefundMixedOwnersAndCountUnexpiredRecords(cur realm
 	}
 }
 
+// The returned cursor names the last examined order even when cleanup removed it.
+func TestCleanupExpiredOrdersResumesAfterRemovedCursorAndRefundsRemainder(cur realm, t *testing.T) {
+	tests := []struct {
+		name        string
+		filledInput int64
+		wantRefund  int64
+	}{
+		{name: "unfilled expired order", filledInput: 0, wantRefund: 1_000},
+		{name: "partially filled expired order", filledInput: 400, wantRefund: 600},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			unitPrepare(cur)
+
+			originalConfig := lo.GetConfig()
+			defer unitRestoreConfig(cur, originalConfig)
+
+			testing.SetRealm(testing.NewUserRealm(unitAdmin))
+			lo.SetExecutionFeeRate(cross(cur), 0)
+			lo.SetDustThreshold(cross(cur), 0)
+			lo.SetOrderDeadlines(cross(cur), 1, originalConfig.MaxOrderDuration())
+			lo.SetMaxCleanupBatchSize(cross(cur), 1)
+
+			expiresAt := time.Now().Unix() + 10
+			aliceInputBefore := foo.BalanceOf(unitAlice)
+			bobInputBefore := foo.BalanceOf(unitBob)
+			escrowBefore := foo.BalanceOf(lo.Address())
+			aliceOrderID := unitCreate(cur, unitAlice, 1_000, 1, expiresAt)
+			bobOrderID := unitCreate(cur, unitBob, 500, 1, expiresAt)
+
+			if tt.filledInput > 0 {
+				actualInput, output := unitExecute(cur, aliceOrderID, tt.filledInput)
+				uassert.Equal(t, tt.filledInput, actualInput)
+				uassert.True(t, output > 0, "the order has a real partial fill before expiry")
+			}
+
+			testing.SkipHeights(3)
+
+			if now := time.Now().Unix(); now <= expiresAt {
+				testing.SkipHeights((expiresAt-now)/5 + 1)
+			}
+
+			testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("lim-cleanup-cursor")))
+
+			expired, cursor := lo.CleanupExpiredOrders(cross(cur), aliceOrderID-1, 10)
+			uassert.Equal(t, 1, expired)
+			uassert.Equal(t, aliceOrderID, cursor)
+			uassert.True(t, lo.GetOrder(aliceOrderID) == nil, "the first page removes the cursor order")
+			uassert.True(t, !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(unitAlice, aliceOrderID)), "the first page removes the cursor owner index")
+			uassert.Equal(t, tt.wantRefund, foo.BalanceOf(unitAlice)-aliceInputBefore)
+			uassert.Equal(t, bobInputBefore, foo.BalanceOf(unitBob))
+			uassert.Equal(t, int64(500), foo.BalanceOf(lo.Address())-escrowBefore)
+			uassert.True(t, lo.GetOrder(bobOrderID) != nil, "the unexamined order stays escrowed")
+
+			expired, cursor = lo.CleanupExpiredOrders(cross(cur), cursor, 10)
+			uassert.Equal(t, 1, expired)
+			uassert.Equal(t, uint64(0), cursor)
+			uassert.True(t, lo.GetOrder(bobOrderID) == nil, "the removed cursor resumes at the next order")
+			uassert.True(t, !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(unitBob, bobOrderID)), "the resumed page removes the owner index")
+			uassert.Equal(t, int64(500), foo.BalanceOf(unitBob)-bobInputBefore)
+			uassert.Equal(t, tt.wantRefund, foo.BalanceOf(unitAlice)-aliceInputBefore)
+			uassert.Equal(t, escrowBefore, foo.BalanceOf(lo.Address()))
+		})
+	}
+}
+
+func TestCancelOrderRejectsInactiveOrInvalidStoredOrders(cur realm, t *testing.T) {
+	owner := testutils.TestAddress("lim-cancel-st-owner")
+	tests := []struct {
+		name          string
+		value         any
+		expectedError string
+	}{
+		{name: "order without remaining input", value: newInactiveTestOrder(3, owner), expectedError: errOrderNotActive},
+		{name: "non-order value", value: "invalid", expectedError: errInvalidState},
+		{name: "nil order pointer", value: (*plimit.Order)(nil), expectedError: errInvalidState},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			orderStore := newInitializedLimitOrderStore(cur)
+			orderStore.GetOrders().Set(plimit.OrderKey(3), tt.value)
+			orderStore.GetOrdersByOwner().Set(plimit.OwnerOrderKey(owner, 3), uint64(3))
+			implementation := NewLimitOrderImpl(orderStore)
+
+			testing.SetRealm(testing.NewUserRealm(owner))
+			uassert.AbortsContains(t, cur, tt.expectedError, func() {
+				cancelTestOrder(cross(cur), implementation, 3)
+			})
+
+			unitAssertStoredOrderValueUnchanged(t, orderStore, 3, tt.value)
+			uassert.Equal(t, uint64(3), orderStore.GetOrdersByOwner().Get(plimit.OwnerOrderKey(owner, 3)).(uint64))
+		})
+	}
+}
+
 func TestCreateOrderEscrowsAndSnapshotsFeeRate(cur realm, t *testing.T) {
 	unitPrepare(cur)
 

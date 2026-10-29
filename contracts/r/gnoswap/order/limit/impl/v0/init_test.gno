@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
+	uassert "gno.land/p/nt/uassert/v0"
 	urequire "gno.land/p/nt/urequire/v0"
 )
 
@@ -47,18 +48,23 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 }
 
 func TestInitStoreDataUsesConfigDefaults(cur realm, t *testing.T) {
-	orderStore := newInitializedLimitOrderStore(cur)
-	config := orderStore.GetConfig()
-
-	if got := config.ExecutionFeeRate(); got != 15 {
-		t.Fatalf("default execution fee rate = %d, want 15", got)
+	config := newInitializedLimitOrderStore(cur).GetConfig()
+	tests := []struct {
+		name string
+		got  int64
+		want int64
+	}{
+		{name: "execution fee rate", got: config.ExecutionFeeRate(), want: 15},
+		{name: "minimum making amount", got: config.MinMakingAmount(), want: 100},
+		{name: "dust threshold", got: config.DustThreshold(), want: 100},
+		{name: "minimum order duration", got: config.MinOrderDuration(), want: 300},
+		{name: "maximum order duration", got: config.MaxOrderDuration(), want: 2_592_000},
+		{name: "maximum cleanup batch size", got: config.MaxCleanupBatchSize(), want: 100},
 	}
 
-	if got := config.MinMakingAmount(); got != 100 {
-		t.Fatalf("default minimum making amount = %d, want 100", got)
-	}
-
-	if got := config.DustThreshold(); got != 100 {
-		t.Fatalf("default dust threshold = %d, want 100", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			uassert.Equal(t, tt.want, tt.got)
+		})
 	}
 }
