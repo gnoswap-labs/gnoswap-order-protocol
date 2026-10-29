@@ -1,4 +1,4 @@
-# A real-node v0 -> separately registered testv1 -> v0 round trip retains orders, config, custody and fee snapshots.
+# A real-node v0 -> independent impl/v1 -> v0 round trip retains orders, config, custody and fee snapshots.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -41,7 +41,7 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
-loadpkg gno.land/r/gnoswap/order/limit/impl/testv1 $WORK/upgrade
+loadpkg gno.land/r/gnoswap/order/limit/impl/v1
 loadpkg gno.land/r/demo/limit_upgrade_round_trip $WORK/observer
 
 adduser user1
@@ -85,10 +85,14 @@ gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow
 stdout '\("OPEN" string\)'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func Capture -args 1 -args 2 -args 0 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
-# Activate testv1 through its distinct real initializer and compare detached snapshots of both live orders, all config, custody and allowances.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/testv1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+# Activate the independent v1 implementation through its real initializer and compare detached snapshots of both live orders, all config, custody and allowances.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(0 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
-stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
+stdout '\("gno.land/r/gnoswap/order/limit/impl/v1" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Unchanged()"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(50,100,1,10800,10)"
@@ -156,6 +160,8 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func Captu
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Unchanged()"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,50,1,7200,2)"
@@ -238,24 +244,6 @@ stdout '\(0 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
 stdout '\(0 int\)'
 
--- upgrade/gnomod.toml --
-module = "gno.land/r/gnoswap/order/limit/impl/testv1"
-gno = "0.9"
-
--- upgrade/testonly.gno --
-package testv1
-
-import (
-    plimit "gno.land/p/gnoswap/order/limit/v0"
-    lo "gno.land/r/gnoswap/order/limit"
-    impl "gno.land/r/gnoswap/order/limit/impl/v0"
-)
-
-func init(cur realm) {
-    lo.RegisterInitializer(cross(cur), func(_ int, _ realm, store plimit.ILimitOrderStore) plimit.ILimitOrder {
-        return impl.NewLimitOrderImpl(store)
-    })
-}
 
 -- observer/gnomod.toml --
 module = "gno.land/r/demo/limit_upgrade_round_trip"

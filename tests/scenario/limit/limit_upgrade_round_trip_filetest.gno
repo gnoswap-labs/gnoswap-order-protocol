@@ -17,8 +17,8 @@ import (
 	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
-	_ "gno.land/r/gnoswap/order/limit/impl/testv1"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
+	implv1 "gno.land/r/gnoswap/order/limit/impl/v1"
 	_ "gno.land/r/gnoswap/pool/v1"
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
@@ -33,7 +33,7 @@ const (
 	roundTripFooPath          = "gno.land/r/onbloc/foo.FOO"
 	roundTripBarPath          = "gno.land/r/onbloc/bar.BAR"
 	roundTripMaxApprove int64 = 9223372036854775806
-	roundTripTestV1           = "gno.land/r/gnoswap/order/limit/impl/testv1"
+	roundTripV1               = "gno.land/r/gnoswap/order/limit/impl/v1"
 	roundTripV0               = "gno.land/r/gnoswap/order/limit/impl/v0"
 )
 
@@ -128,6 +128,8 @@ func setupLimitUpgradeRoundTrip(cur realm) *roundTripState {
 
 	assertRoundTripConfig(50, 100, 10, 10800, 10)
 	h.Eq(roundTripV0, lo.GetImplementationPackagePath())
+	h.Eq(0, implv1.InitializeCount())
+	h.Detail("v1 initializer runs", implv1.InitializeCount())
 	h.PrintConfig()
 
 	return state
@@ -166,7 +168,7 @@ func prepareV0Orders(cur realm, state *roundTripState) {
 }
 
 func upgradeToV1(cur realm, state *roundTripState) {
-	println("[SCENARIO] 2. Testv1 activates over detached orders, config, pending fees, custody and allowances")
+	println("[SCENARIO] 2. Independent V1 activates over detached orders, config, pending fees, custody and allowances")
 
 	state.forwardSnapshot = captureRoundTripSnapshot(
 		state, state.order1, state.expiryBeforeV1,
@@ -175,10 +177,12 @@ func upgradeToV1(cur realm, state *roundTripState) {
 	h.Eq(roundTripV0, lo.GetImplementationPackagePath())
 
 	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
-	lo.UpgradeImpl(cross(cur), roundTripTestV1)
-	h.Eq(roundTripTestV1, lo.GetImplementationPackagePath())
+	lo.UpgradeImpl(cross(cur), roundTripV1)
+	h.Eq(roundTripV1, lo.GetImplementationPackagePath())
+	h.Eq(1, implv1.InitializeCount())
+	h.Detail("v1 initializer runs", implv1.InitializeCount())
 	assertRoundTripSnapshot(state.forwardSnapshot, state)
-	h.Info("the testv1 initializer retained the shared persistent store")
+	h.Info("the independent v1 initializer retained the shared persistent store")
 	h.PrintOrder(state.order1)
 	h.PrintOrder(state.expiryBeforeV1)
 	h.PrintEscrow()
@@ -186,7 +190,7 @@ func upgradeToV1(cur realm, state *roundTripState) {
 }
 
 func continueOrdersOnV1(cur realm, state *roundTripState) {
-	println("[SCENARIO] 3. Testv1 continues the old fee snapshot and creates a new order under changed config")
+	println("[SCENARIO] 3. Independent V1 continues the old fee snapshot and creates a new order under changed config")
 	testing.SetRealm(testing.NewUserRealm(roundTripKeeper))
 
 	_, output, totalFee := executeRoundTripFill(cur, state.order1, 200)
@@ -278,11 +282,13 @@ func rollbackToV0(cur realm, state *roundTripState) {
 		state, state.order1, state.order3, state.expiryAfterRollback,
 	)
 
-	h.Eq(roundTripTestV1, lo.GetImplementationPackagePath())
+	h.Eq(roundTripV1, lo.GetImplementationPackagePath())
 
 	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
 	lo.UpgradeImpl(cross(cur), roundTripV0)
 	h.Eq(roundTripV0, lo.GetImplementationPackagePath())
+	h.Eq(1, implv1.InitializeCount())
+	h.Detail("v1 initializer runs", implv1.InitializeCount())
 	assertRoundTripSnapshot(state.rollbackSnapshot, state)
 	h.Eq(true, lo.GetOrder(state.expiryBeforeV1) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(state.expiryBeforeV1)))
@@ -617,6 +623,7 @@ func assertNoRoundTripSpenderAllowances() {
 }
 
 // Output:
+//     v1 initializer runs: 0
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
@@ -656,8 +663,9 @@ func assertNoRoundTripSpenderAllowances() {
 //     escrow  : 1300 FOO, 1 BAR
 //     pending : 0 FOO / 1 BAR execution fees
 //
-// [SCENARIO] 2. Testv1 activates over detached orders, config, pending fees, custody and allowances
-// [INFO] the testv1 initializer retained the shared persistent store
+// [SCENARIO] 2. Independent V1 activates over detached orders, config, pending fees, custody and allowances
+//     v1 initializer runs: 1
+// [INFO] the independent v1 initializer retained the shared persistent store
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -671,7 +679,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     escrow  : 1300 FOO, 1 BAR
 //     pending : 0 FOO / 1 BAR execution fees
 //
-// [SCENARIO] 3. Testv1 continues the old fee snapshot and creates a new order under changed config
+// [SCENARIO] 3. Independent V1 continues the old fee snapshot and creates a new order under changed config
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
 //     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
@@ -741,6 +749,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     pending : 0 FOO / 5 BAR execution fees
 //
 // [SCENARIO] 6. V0 rollback retains detached v1-era snapshots, configuration and pending custody
+//     v1 initializer runs: 1
 // [INFO] rollback preserved the stateful implementation data without reinitializing it
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490

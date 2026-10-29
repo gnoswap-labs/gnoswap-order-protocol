@@ -41,7 +41,7 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
-loadpkg gno.land/r/gnoswap/order/limit/impl/testv1 $WORK/upgrade
+loadpkg gno.land/r/gnoswap/order/limit/impl/v1
 
 adduser user1
 gnoland start
@@ -100,10 +100,14 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().
 stdout '\(0 int\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/check_pending_custody.gno
 
-# Pending token buckets and their exact custody survive a distinct implementation activation and rollback.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/testv1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+# Pending token buckets and exact custody survive independent v1 activation and rollback.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(0 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
-stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
+stdout '\("gno.land/r/gnoswap/order/limit/impl/v1" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(1 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
@@ -112,6 +116,8 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
 stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(1 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
@@ -162,24 +168,6 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecution
 stdout '\(0 int64\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/check_pending_custody.gno
 
--- upgrade/gnomod.toml --
-module = "gno.land/r/gnoswap/order/limit/impl/testv1"
-gno = "0.9"
-
--- upgrade/upgrade.gno --
-package testv1
-
-import (
-    plimit "gno.land/p/gnoswap/order/limit/v0"
-    lo "gno.land/r/gnoswap/order/limit"
-    impl "gno.land/r/gnoswap/order/limit/impl/v0"
-)
-
-func init(cur realm) {
-    lo.RegisterInitializer(cross(cur), func(_ int, rlm realm, s plimit.ILimitOrderStore) plimit.ILimitOrder {
-        return impl.NewLimitOrderImpl(s)
-    })
-}
 
 -- halt_protocol_fee.gno --
 package main

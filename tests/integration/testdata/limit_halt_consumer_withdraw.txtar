@@ -43,7 +43,7 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
-loadpkg gno.land/r/gnoswap/order/limit/impl/testv1 $WORK/upgrade
+loadpkg gno.land/r/gnoswap/order/limit/impl/v1
 loadpkg gno.land/r/demo/limit_relay $WORK/relay
 
 adduser user1
@@ -93,17 +93,17 @@ stderr 'GNOSWAP-ORDER-LIMIT-027'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-027'
 
-# Admin configuration and a distinct registered implementation remain usable
-# while withdrawals are halted; read-only state and both indexes stay intact.
+# Admin configuration and independent impl/v1 remain usable while withdrawals
+# are halted; read-only state and both indexes stay intact.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitExecutionFeeRateChanged"'
 stdout '"key":"prevAddr","value":"'$test1_user_addr
 stdout '"key":"prevRealm","value":""'
 stdout '"key":"previousExecutionFeeRate","value":"50"'
 stdout '"key":"executionFeeRate","value":"20"'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/testv1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
-stdout '\("gno.land/r/gnoswap/order/limit/impl/testv1" string\)'
+stdout '\("gno.land/r/gnoswap/order/limit/impl/v1" string\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
 stdout '\(500 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RefundedInput()"
@@ -159,25 +159,6 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().
 stdout '\(0 int\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-010'
-
--- upgrade/gnomod.toml --
-module = "gno.land/r/gnoswap/order/limit/impl/testv1"
-gno = "0.9"
-
--- upgrade/upgrade.gno --
-package testv1
-
-import (
-    plimit "gno.land/p/gnoswap/order/limit/v0"
-    lo "gno.land/r/gnoswap/order/limit"
-    impl "gno.land/r/gnoswap/order/limit/impl/v0"
-)
-
-func init(cur realm) {
-    lo.RegisterInitializer(cross(cur), func(_ int, rlm realm, s plimit.ILimitOrderStore) plimit.ILimitOrder {
-        return impl.NewLimitOrderImpl(s)
-    })
-}
 
 -- relay/gnomod.toml --
 module = "gno.land/r/demo/limit_relay"
