@@ -23,6 +23,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
+	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -91,6 +92,8 @@ func setupSettlementOrdering(cur realm) {
 	h.RegisterName(protocolFeeAddr, "ProtocolFee")
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
+	router.SetSwapFee(cross(cur), 0)
+	h.Eq(uint64(0), router.GetSwapFee())
 	h.Fund(0, cur, fooPath, ownerAddr, 5_000_000_000)
 	h.Fund(0, cur, barPath, ownerAddr, 5_000_000_000)
 	testing.SetRealm(ownerRealm)
@@ -136,11 +139,11 @@ func scenarioFirstKeeperFill(cur realm) {
 	h.PrincipalEscrow(ownerFooStart, foo.BalanceOf(ownerAddr), inputEscrowStart, foo.BalanceOf(lo.Address()), 1000, 600)
 	h.Eq(outputEscrowStart, bar.BalanceOf(lo.Address()))
 
-	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarStart+firstFee {
-		panic("protocol_fee must receive the first Limit execution fee")
-	}
+	h.Ok(firstFee > 0, "the first Limit execution fee must be nonzero")
+	h.Eq(protocolFeeBarStart+firstFee, bar.BalanceOf(protocolFeeAddr))
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
@@ -201,7 +204,7 @@ func scenarioRejectStaleQuantity(cur realm) {
 }
 
 func scenarioKeeperBValidRetry(cur realm) {
-	println("[SCENARIO] 3. Keeper B retries with the current quantity and the owner cancels the remaining principal")
+	println("[SCENARIO] 3. Keeper B retries with the current quantity")
 	testing.SetRealm(keeperBRealm)
 
 	secondInput, secondOutput := h.Execute(0, cur, orderID, 200, routeArr, "100")
@@ -209,7 +212,8 @@ func scenarioKeeperBValidRetry(cur realm) {
 
 	cumulativeGross = firstOutput + secondOutput
 	secondOrder := lo.GetOrder(orderID)
-	cumulativeFee = h.FeeFor(cumulativeGross, secondOrder.ExecutionFeeRate())
+	feeDelta := h.FeeFor(cumulativeGross, secondOrder.ExecutionFeeRate()) - firstFee
+	cumulativeFee = firstFee + feeDelta
 
 	h.Eq(int64(600), secondOrder.FilledInput())
 	h.Eq(int64(400), secondOrder.RemainingInput())
@@ -219,11 +223,11 @@ func scenarioKeeperBValidRetry(cur realm) {
 	h.PrincipalEscrow(ownerFooStart, foo.BalanceOf(ownerAddr), inputEscrowStart, foo.BalanceOf(lo.Address()), 1000, 400)
 	h.Eq(outputEscrowStart, bar.BalanceOf(lo.Address()))
 
-	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarStart+cumulativeFee {
-		panic("protocol_fee must receive both authorized Limit execution fees")
-	}
+	h.Ok(feeDelta > 0, "the retry must accrue its cumulative Limit execution fee delta")
+	h.Eq(protocolFeeBarStart+cumulativeFee, bar.BalanceOf(protocolFeeAddr))
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
@@ -231,7 +235,7 @@ func scenarioKeeperBValidRetry(cur realm) {
 }
 
 func scenarioOwnerCancellation(cur realm) {
-	println("[SCENARIO] 4. Owner cancellation removes the order after its partial fills")
+	println("[SCENARIO] 4. Owner cancels the partially filled order")
 	testing.SetRealm(ownerRealm)
 
 	settlementSnapshot := *lo.GetOrder(orderID)
@@ -336,7 +340,7 @@ func scenarioOwnerCancelsExpiredOrder(cur realm) {
 }
 
 func scenarioCleanupExpiredOrder(cur realm) {
-	println("[SCENARIO] 7. Cleanup refunds an expired order before any owner or keeper can settle it")
+	println("[SCENARIO] 7. Public cleanup refunds an expired order")
 	testing.SetRealm(ownerRealm)
 
 	ownerBeforeCleanup = foo.BalanceOf(ownerAddr)
@@ -461,7 +465,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     escrow  : 600 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
-// [SCENARIO] 3. Keeper B retries with the current quantity and the owner cancels the remaining principal
+// [SCENARIO] 3. Keeper B retries with the current quantity
 // [INFO] ExecuteOrder #1 by keeper B
 //     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
 //     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
@@ -475,7 +479,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     escrow  : 400 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
-// [SCENARIO] 4. Owner cancellation removes the order after its partial fills
+// [SCENARIO] 4. Owner cancels the partially filled order
 // [INFO] CancelOrder #1 by owner
 //     refund  : 400 FOO
 //     settled : previously filled 600 FOO, gross 596 BAR, execution fee 2 BAR
@@ -526,7 +530,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] Cleanup cannot refund the already-cancelled expired order
 //
-// [SCENARIO] 7. Cleanup refunds an expired order before any owner or keeper can settle it
+// [SCENARIO] 7. Public cleanup refunds an expired order
 // [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 700 FOO, minimum output 630 BAR
 //     debited : 700 FOO from owner

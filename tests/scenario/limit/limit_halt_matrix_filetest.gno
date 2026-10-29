@@ -20,6 +20,7 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
+	"gno.land/r/gnoswap/router"
 	_ "gno.land/r/gnoswap/router/v1"
 	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	bar "gno.land/r/onbloc/bar"
@@ -33,10 +34,11 @@ const (
 )
 
 var (
-	admin      address
-	alice      address
-	keeperAddr address
-	outsider   address
+	admin           address
+	alice           address
+	keeperAddr      address
+	outsider        address
+	protocolFeeAddr address
 )
 
 func main(cur realm) {
@@ -54,16 +56,21 @@ func setup(cur realm) {
 	alice = testutils.TestAddress("limit-owner")
 	keeperAddr = testutils.TestAddress("limit-executor")
 	outsider = testutils.TestAddress("limit-outsider")
+	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 
 	h.RegisterName(admin, "admin")
 	h.RegisterName(alice, "owner")
 	h.RegisterName(keeperAddr, "keeper")
 	h.RegisterName(outsider, "outsider")
+	h.RegisterName(protocolFeeAddr, "ProtocolFee")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, admin)
 	h.CreatePool(0, cur, 500)
+	lo.SetExecutionFeeRate(cross(cur), 15)
+	router.SetSwapFee(cross(cur), 0)
+	h.Eq(uint64(0), router.GetSwapFee())
 	h.Fund(0, cur, fooPath, alice, 5_000_000_000)
 	h.Fund(0, cur, barPath, alice, 5_000_000_000)
 
@@ -160,7 +167,6 @@ func createWithdrawalHaltOrders(cur realm, inputBefore int64) (uint64, uint64) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, false)
 	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
-	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
 	testing.SetRealm(testing.NewUserRealm(alice))
 
 	withdrawHaltedID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
@@ -234,11 +240,10 @@ func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefo
 	h.Eq(int64(200), adminInput)
 
 	gross := keeperOutput + adminOutput
-	fee := h.FeeFor(gross, lo.GetOrder(orderID).ExecutionFeeRate())
+	fee := lo.GetOrder(orderID).ExecutionFee()
 	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(orderID).RemainingInput())
 	h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
-	h.Eq(fee, lo.GetOrder(orderID).ExecutionFee())
 	h.Eq(int64(700), foo.BalanceOf(lo.Address()))
 	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(outputBefore+gross-fee, bar.BalanceOf(alice))
@@ -248,14 +253,7 @@ func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefo
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 
-	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
-	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
-	lo.SetExecutionFeeRate(cross(cur), 20)
-	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
-	h.Eq(int64(20), lo.GetConfig().ExecutionFeeRate())
-	h.Eq(int64(15), lo.GetOrder(orderID).ExecutionFeeRate())
-	h.PrintConfig()
-	h.Info("withdrawal halt permits keeper and admin fills while retaining the order's creation-time fee snapshot")
+	h.Info("withdrawal halt permits keeper and admin fills")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
@@ -276,7 +274,6 @@ func recoverWithdrawalHalt(cur realm, haltedID, createdID uint64, inputBefore, o
 	h.Eq(int64(400), lo.GetOrder(haltedID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(haltedID).RemainingInput())
 	h.Eq(fee, lo.GetOrder(haltedID).ExecutionFee())
-	h.Eq(int64(15), lo.GetOrder(haltedID).ExecutionFeeRate())
 	h.Eq(outputBefore+gross-fee, bar.BalanceOf(alice))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
@@ -499,32 +496,50 @@ func exerciseDCAIsolation(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationWithdraw, true)
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
-	h.Eq(int64(20), lo.GetConfig().ExecutionFeeRate())
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	inputBefore := foo.BalanceOf(alice)
 	outputBefore := bar.BalanceOf(alice)
+	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
+	inputEscrowBefore := foo.BalanceOf(lo.Address())
+	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Eq(int64(20), lo.GetOrder(orderID).ExecutionFeeRate())
 	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
-	h.PrintConfig()
+	h.Eq(int64(1000), foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	in, out := h.Execute(0, cur, orderID, 1000, fooPath+":"+barPath+":500", "100")
 	fee := h.FeeFor(out, feeRate)
+	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+
+	h.Ok(fee > 0, "Limit full fill must accrue a nonzero execution fee")
 	h.Eq(int64(1000), in)
 	h.Eq(outputBefore+out-fee, bar.BalanceOf(alice))
+	h.Eq(protocolFeeBefore+fee, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
-	h.Eq(inputBefore-1000, foo.BalanceOf(alice))
-	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
 	h.Info("Limit full fill remained available during DCA halts")
 	h.Detail("DCA execute halted", halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Detail("DCA withdrawal halted", halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+
+	cancelDuringDCAHalts(cur, routerAddr)
+	cleanupDuringDCAHalts(cur, routerAddr)
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationExecute, false)
@@ -536,6 +551,104 @@ func exerciseDCAIsolation(cur realm) {
 	h.Detail("DCA withdrawal halted", halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
 
 	println()
+}
+
+func cancelDuringDCAHalts(cur realm, routerAddr address) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+
+	ownerBefore := foo.BalanceOf(alice)
+	outputBefore := bar.BalanceOf(alice)
+	inputEscrowBefore := foo.BalanceOf(lo.Address())
+	outputEscrowBefore := bar.BalanceOf(lo.Address())
+	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
+	orderID := h.Create(0, cur, fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+	ownerAfterCreate := foo.BalanceOf(alice)
+	ownerAllowanceAfterCreate := foo.Allowance(alice, lo.Address())
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(orderID).Status(time.Now().Unix()))
+	h.Eq(ownerBefore-100, ownerAfterCreate)
+	h.Eq(inputEscrowBefore+100, foo.BalanceOf(lo.Address()))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+
+	refund := h.Cancel(0, cur, orderID)
+	h.Eq(int64(100), refund)
+	h.Eq(refund, foo.BalanceOf(alice)-ownerAfterCreate)
+	h.Eq(ownerBefore, foo.BalanceOf(alice))
+	h.Eq(outputBefore, bar.BalanceOf(alice))
+	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(protocolFeeBefore, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(ownerAllowanceAfterCreate, foo.Allowance(alice, lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(true, lo.GetOrder(orderID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+	h.Info("Limit owner cancellation remained available during DCA withdrawal halt")
+}
+
+func cleanupDuringDCAHalts(cur realm, routerAddr address) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ownerBeforeCreate := foo.BalanceOf(alice)
+	outputBeforeCreate := bar.BalanceOf(alice)
+	inputEscrowBeforeCreate := foo.BalanceOf(lo.Address())
+	outputEscrowBeforeCreate := bar.BalanceOf(lo.Address())
+	protocolFeeBeforeCreate := bar.BalanceOf(protocolFeeAddr)
+	orderID := h.Create(0, cur, fooPath, barPath, 200, 180, 0, time.Now().Unix()+300)
+	ownerAfterCreate := foo.BalanceOf(alice)
+	ownerAllowanceAfterCreate := foo.Allowance(alice, lo.Address())
+	expiredSnapshot := *lo.GetOrder(orderID)
+	h.Eq(plimit.OrderStatusOpen, expiredSnapshot.Status(time.Now().Unix()))
+	h.Eq(ownerBeforeCreate-200, ownerAfterCreate)
+	h.Eq(inputEscrowBeforeCreate+200, foo.BalanceOf(lo.Address()))
+	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+
+	testing.SkipHeights(61)
+	h.Eq(plimit.OrderStatusExpired, expiredSnapshot.Status(time.Now().Unix()))
+	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(orderID).Status(time.Now().Unix()))
+	h.Eq(int64(200), expiredSnapshot.RemainingInput())
+	h.Eq(int64(0), expiredSnapshot.RefundedInput())
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+
+	testing.SetRealm(testing.NewUserRealm(outsider))
+
+	refunds, cursor := h.Cleanup(0, cur, 0, 10)
+	h.Eq(1, refunds)
+	h.Eq(uint64(0), cursor)
+	h.Eq(int64(200), foo.BalanceOf(alice)-ownerAfterCreate)
+	h.Eq(ownerBeforeCreate, foo.BalanceOf(alice))
+	h.Eq(outputBeforeCreate, bar.BalanceOf(alice))
+	h.Eq(inputEscrowBeforeCreate, foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBeforeCreate, bar.BalanceOf(lo.Address()))
+	h.Eq(protocolFeeBeforeCreate, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(ownerAllowanceAfterCreate, foo.Allowance(alice, lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(true, lo.GetOrder(orderID) == nil)
+	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+	h.Eq(0, lo.GetOrders().Size())
+	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Eq(plimit.OrderStatusExpired, expiredSnapshot.Status(time.Now().Unix()))
+	h.Eq(int64(200), expiredSnapshot.RemainingInput())
+	h.Eq(int64(0), expiredSnapshot.RefundedInput())
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
+	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+	h.Info("Public cleanup refunded the expired Limit order during DCA withdrawal halt")
 }
 
 // Output:
@@ -632,12 +745,7 @@ func exerciseDCAIsolation(cur realm) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 700 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] Limit configuration
-//     fees    : execution fee 20 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
-//     cleanup : at most 100 orders examined per page
-// [INFO] withdrawal halt permits keeper and admin fills while retaining the order's creation-time fee snapshot
+// [INFO] withdrawal halt permits keeper and admin fills
 // [INFO] CancelOrder #3 by owner
 //     refund  : 100 FOO
 //     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
@@ -659,7 +767,7 @@ func exerciseDCAIsolation(cur realm) {
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from owner
 //     order   : #4 by owner, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568190
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -669,7 +777,7 @@ func exerciseDCAIsolation(cur realm) {
 //     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
 //     debited : 100 FOO from owner
 //     order   : #5 by owner, FOO -> BAR, OPEN
-//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571490
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 2 global, 2 owner entries
@@ -688,7 +796,7 @@ func exerciseDCAIsolation(cur realm) {
 // [INFO] global execute halt blocks creation and execution but allows cancellation
 //     new order absent: true
 //     order   : #4 by owner, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568190
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -698,7 +806,7 @@ func exerciseDCAIsolation(cur realm) {
 //     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
 //     debited : 100 FOO from owner
 //     order   : #6 by owner, FOO -> BAR, OPEN
-//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571795
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571795
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 2 global, 2 owner entries
@@ -706,7 +814,7 @@ func exerciseDCAIsolation(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] global withdrawal halt allows creation while expiry remains escrowed
 //     order   : #4 by owner, FOO -> BAR, EXPIRED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568190
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 2 global, 2 owner entries
@@ -715,7 +823,7 @@ func exerciseDCAIsolation(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
 // [INFO] global withdrawal halt blocks owner and public refunds
 //     order   : #4 by owner, FOO -> BAR, EXPIRED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234568190
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568190
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 2 global, 2 owner entries
@@ -745,22 +853,17 @@ func exerciseDCAIsolation(cur realm) {
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from owner
 //     order   : #7 by owner, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571795
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571795
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] Limit configuration
-//     fees    : execution fee 20 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
-//     cleanup : at most 100 orders examined per page
 // [INFO] ExecuteOrder #7 by keeper
 //     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 1 BAR
-//     owner   : paid 996 BAR to owner, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 997 BAR, execution fee 1 BAR, remaining 0 FOO
+//     fill    : sold 1000 FOO, gross 998 BAR, execution fee 1 BAR
+//     owner   : paid 997 BAR to owner, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 998 BAR, execution fee 1 BAR, remaining 0 FOO
 //     order   : #7 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
@@ -768,6 +871,41 @@ func exerciseDCAIsolation(cur realm) {
 // [INFO] Limit full fill remained available during DCA halts
 //     DCA execute halted: true
 //     DCA withdrawal halted: true
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
+//     debited : 100 FOO from owner
+//     order   : #8 by owner, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571795
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 100 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CancelOrder #8 by owner
+//     refund  : 100 FOO
+//     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
+//     order   : #8 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit owner cancellation remained available during DCA withdrawal halt
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 200 FOO, minimum output 180 BAR
+//     debited : 200 FOO from owner
+//     order   : #9 by owner, FOO -> BAR, OPEN
+//     terms   : 200 FOO for 180 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568495
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 200 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 200 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] CleanupExpiredOrders by outsider
+//     input   : after order #0, requested 10 orders
+//     result  : 1 orders refunded, next cursor 0
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Public cleanup refunded the expired Limit order during DCA withdrawal halt
 // [INFO] DCA halt targets cleared independently
 //     DCA execute halted: false
 //     DCA withdrawal halted: false

@@ -18,10 +18,12 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
+	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
+	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -39,6 +41,7 @@ var (
 	keeperAddr      = testutils.TestAddress("fill-keeper")
 	keeperRealm     = testing.NewUserRealm(keeperAddr)
 	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	routerAddr, _   = access.GetAddress(prbac.ROLE_ROUTER.String())
 	fooPath         = "gno.land/r/onbloc/foo.FOO"
 	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
@@ -74,6 +77,9 @@ func setupFullFill(cur realm) {
 	h.RegisterName(protocolFeeAddr, "ProtocolFee")
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
+	lo.SetExecutionFeeRate(cross(cur), 15)
+	router.SetSwapFee(cross(cur), 0)
+	h.Eq(uint64(0), router.GetSwapFee())
 	h.Fund(0, cur, fooPath, aliceAddr, 5_000_000_000)
 	h.Fund(0, cur, barPath, aliceAddr, 5_000_000_000)
 	testing.SetRealm(aliceRealm)
@@ -140,16 +146,17 @@ func scenarioRejectedAndValidCreates(cur realm) {
 	h.Eq(int64(1000), lo.GetOrder(secondOrderID).MakingAmount())
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 2000, 2000)
 
-	testing.SetRealm(adminRealm)
-	lo.SetMinMakingAmount(cross(cur), 2000)
-	h.Eq(int64(2000), lo.GetConfig().MinMakingAmount())
-	h.PrintConfig()
-	testing.SetRealm(keeperRealm)
 	println()
 }
 
 func scenarioFullFill(cur realm) {
 	println("[SCENARIO] 3. The admin raises the minimum; the keeper fully settles the first order")
+
+	testing.SetRealm(adminRealm)
+	lo.SetMinMakingAmount(cross(cur), 2000)
+	h.Eq(int64(2000), lo.GetConfig().MinMakingAmount())
+	h.PrintConfig()
+	testing.SetRealm(keeperRealm)
 
 	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
@@ -160,12 +167,14 @@ func scenarioFullFill(cur realm) {
 	h.Eq(int64(1000), actualInput)
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 
-	if bar.BalanceOf(protocolFeeAddr) < protocolFeeBarBefore+fee {
-		panic("protocol_fee must receive the full-fill execution fee")
-	}
+	h.Ok(fee > 0, "the full fill must accrue a nonzero execution fee")
+	h.Eq(protocolFeeBarBefore+fee, bar.BalanceOf(protocolFeeAddr))
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 2000, 1000)
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
@@ -254,18 +263,18 @@ func scenarioNextOrderID(cur realm) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 2000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
+//
+// [SCENARIO] 3. The admin raises the minimum; the keeper fully settles the first order
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 2000 raw units, dust threshold 100 raw units
 //     expiry  : duration 300-2592000s
 //     cleanup : at most 100 orders examined per page
-//
-// [SCENARIO] 3. The admin raises the minimum; the keeper fully settles the first order
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 1 BAR
-//     owner   : paid 996 BAR to Alice, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 997 BAR, execution fee 1 BAR, remaining 0 FOO
+//     fill    : sold 1000 FOO, gross 998 BAR, execution fee 1 BAR
+//     owner   : paid 997 BAR to Alice, input refund 0 FOO
+//     total   : filled 1000 FOO, gross 998 BAR, execution fee 1 BAR, remaining 0 FOO
 //     order   : #1 removed
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
