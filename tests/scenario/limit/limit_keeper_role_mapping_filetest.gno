@@ -23,6 +23,7 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
+	"gno.land/r/gnoswap/router"
 	_ "gno.land/r/gnoswap/router/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -35,13 +36,18 @@ const (
 )
 
 var (
-	admin             address
-	alice             address
-	bob               address
-	orderID           uint64
-	ownerOutputBefore int64
-	executionFeeRate  int64
-	firstFillOutput   int64
+	admin              address
+	alice              address
+	bob                address
+	protocolFeeAddr    address
+	routerAddr         address
+	orderID            uint64
+	ownerOutputBefore  int64
+	executionFeeRate   int64
+	firstFillOutput    int64
+	firstFillFee       int64
+	protocolFeeBefore  int64
+	outputEscrowBefore int64
 )
 
 func main(cur realm) {
@@ -58,17 +64,23 @@ func setup(cur realm) {
 	admin = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	alice = testutils.TestAddress("limit-owner")
 	bob = testutils.TestAddress("limit-executor")
+	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	routerAddr = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 
 	h.RegisterName(admin, "admin")
-	h.RegisterName(alice, "owner")
-	h.RegisterName(bob, "keeper")
+	h.RegisterName(alice, "alice")
+	h.RegisterName(bob, "bob")
 
 	const approve int64 = 9223372036854775806
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, alice)
+	router.SetSwapFee(cross(cur), 0)
+	lo.SetExecutionFeeRate(cross(cur), 100)
+	h.Eq(uint64(0), router.GetSwapFee())
+	h.Eq(int64(100), lo.GetConfig().ExecutionFeeRate())
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), tokenIn, tokenOut, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	foo.Transfer(cross(cur), alice, 10000000)
@@ -89,6 +101,7 @@ func createOrder(cur realm) {
 	ownerOutputBefore = bar.BalanceOf(alice)
 	orderID = h.Create(0, cur, tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
 	executionFeeRate = lo.GetOrder(orderID).ExecutionFeeRate()
+	h.Eq(int64(100), executionFeeRate)
 
 	println()
 }
@@ -96,11 +109,25 @@ func createOrder(cur realm) {
 func fillWithOriginalKeeper(cur realm) {
 	println("[SCENARIO] 2. The original keeper role fills part of the existing order")
 
-	testing.SetRealm(testing.NewUserRealm(bob))
+	testing.SetRealm(testing.NewUserRealm(alice))
 
+	before := *lo.GetOrder(orderID)
+	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
+	outputEscrowBefore = bar.BalanceOf(lo.Address())
 	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "100")
+	firstFillFee = h.FeeFor(before.GrossOutput()+out1, before.ExecutionFeeRate()) - before.ExecutionFee()
+	h.Ok(firstFillFee > 0, "original keeper role fill must charge a positive execution fee")
 	h.Eq(int64(200), in1)
-	h.Eq(ownerOutputBefore+out1-out1*executionFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+out1-firstFillFee, bar.BalanceOf(alice))
+	h.Eq(protocolFeeBefore+firstFillFee, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+
 	firstFillOutput = out1
 
 	println()
@@ -120,8 +147,17 @@ func remapSelector(cur realm) {
 		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "100")
 	})
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
-	h.Eq(ownerOutputBefore+firstFillOutput-firstFillOutput*executionFeeRate/10000, bar.BalanceOf(alice))
-	h.Info("original role was rejected after selector remapping")
+	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
+	h.Eq(protocolFeeBefore+firstFillFee, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.Info("Alice's original Limit role was rejected after selector remapping")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBefore)
 	h.Detail("selector role", "LIMIT_BACKUP_KEEPER")
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
@@ -134,15 +170,26 @@ func fillWithBackupRole(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 
+	before := *lo.GetOrder(orderID)
 	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "100")
+	gross := before.GrossOutput() + out2
+	cumulativeFee := h.FeeFor(gross, before.ExecutionFeeRate())
+	secondFee := cumulativeFee - before.ExecutionFee()
+	h.Ok(secondFee > 0, "backup keeper fill must charge its cumulative fee delta")
 	h.Eq(int64(200), in2)
-
-	gross := firstFillOutput + out2
-
 	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
-	h.Eq(ownerOutputBefore+gross-gross*executionFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+gross-cumulativeFee, bar.BalanceOf(alice))
+	h.Eq(protocolFeeBefore+cumulativeFee, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Info("backup role continued filling the same order")
 	h.Detail("active selector role", "LIMIT_BACKUP_KEEPER")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBefore)
 
 	println()
 }
@@ -150,11 +197,11 @@ func fillWithBackupRole(cur realm) {
 // Output:
 //
 // [SCENARIO] 1. Create an order under the original Limit keeper mapping
-// [INFO] CreateOrder by owner
+// [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
-//     debited : 1000 FOO from owner
-//     order   : #1 by owner, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     debited : 1000 FOO from alice
+//     order   : #1 by alice, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -162,45 +209,47 @@ func fillWithBackupRole(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. The original keeper role fills part of the existing order
-// [INFO] ExecuteOrder #1 by keeper
+// [INFO] ExecuteOrder #1 by alice
 //     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
-//     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 0 BAR, remaining 800 FOO
-//     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
+//     owner   : paid 197 BAR to alice, input refund 0 FOO
+//     total   : filled 200 FOO, gross 198 BAR, execution fee 1 BAR, remaining 800 FOO
+//     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
-//     output  : gross 198 BAR, execution fee 0 BAR, owner net 198 BAR
+//     output  : gross 198 BAR, execution fee 1 BAR, owner net 197 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Remapping the selector rejects the old role before backup-role fills
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
-// [INFO] original role was rejected after selector remapping
+// [INFO] Alice's original Limit role was rejected after selector remapping
+//     ProtocolFee BAR delta: 1
 //     selector role: LIMIT_BACKUP_KEEPER
-//     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
-//     output  : gross 198 BAR, execution fee 0 BAR, owner net 198 BAR
+//     output  : gross 198 BAR, execution fee 1 BAR, owner net 197 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 4. The remapped backup role continues filling the same order
-// [INFO] ExecuteOrder #1 by keeper
+// [INFO] ExecuteOrder #1 by bob
 //     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
-//     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 396 BAR, execution fee 0 BAR, remaining 600 FOO
-//     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     fill    : sold 200 FOO, gross 198 BAR, execution fee 2 BAR
+//     owner   : paid 196 BAR to alice, input refund 0 FOO
+//     total   : filled 400 FOO, gross 396 BAR, execution fee 3 BAR, remaining 600 FOO
+//     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
-//     output  : gross 396 BAR, execution fee 0 BAR, owner net 396 BAR
+//     output  : gross 396 BAR, execution fee 3 BAR, owner net 393 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 600 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] backup role continued filling the same order
 //     active selector role: LIMIT_BACKUP_KEEPER
+//     ProtocolFee BAR delta: 3
 //
 // [SCENARIO] done

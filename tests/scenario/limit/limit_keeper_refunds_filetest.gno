@@ -89,10 +89,9 @@ func setup(cur realm) {
 }
 
 func createOwnerOrder(cur realm) {
-	println("[SCENARIO] 1. Create an order and partially fill it before closing Limit execution")
+	println("[SCENARIO] 1. Create an order before closing Limit execution")
 
 	orderID = h.Create(0, cur, tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
-	h.Eq(int64(15), lo.GetOrder(orderID).ExecutionFeeRate())
 	h.Eq(ownerInputBefore-1000, foo.BalanceOf(alice))
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 
@@ -128,6 +127,16 @@ func cancelDuringClosure(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
+	h.Eq(true, keeper.IsTargetClosed(keeper.LimitTarget))
+
+	testing.SetRealm(testing.NewUserRealm(bob))
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "100")
+	})
+	h.Eq(int64(500), lo.GetOrder(orderID).FilledInput())
+	h.Eq(int64(500), lo.GetOrder(orderID).RemainingInput())
+	h.Info("closed Limit target rejected keeper execution before owner cancellation")
+	h.Detail("Limit target closed", keeper.IsTargetClosed(keeper.LimitTarget))
 	testing.SetRealm(testing.NewUserRealm(alice))
 
 	refund := h.Cancel(0, cur, orderID)
@@ -161,6 +170,8 @@ func cleanupExpiredDuringClosure(cur realm) {
 	h.Eq(int64(1000), expiredSnapshot.RemainingInput())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiredID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
+	h.Eq(true, keeper.IsTargetClosed(keeper.LimitTarget))
+	h.Detail("Limit target closed before cleanup", keeper.IsTargetClosed(keeper.LimitTarget))
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	h.PrintOrder(expiredID)
 
@@ -174,7 +185,9 @@ func cleanupExpiredDuringClosure(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
 	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
+	h.Eq(true, keeper.IsTargetClosed(keeper.LimitTarget))
 	h.Info("public cleanup removed the expired order during execution closure")
+	h.Detail("Limit target closed after cleanup", keeper.IsTargetClosed(keeper.LimitTarget))
 	h.Detail("prior canceled order filled input", orderSnapshot.FilledInput())
 	h.Detail("prior canceled order remaining snapshot", orderSnapshot.RemainingInput())
 
@@ -183,7 +196,7 @@ func cleanupExpiredDuringClosure(cur realm) {
 
 // Output:
 //
-// [SCENARIO] 1. Create an order and partially fill it before closing Limit execution
+// [SCENARIO] 1. Create an order before closing Limit execution
 // [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from owner
@@ -234,6 +247,9 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [INFO] closed Limit target rejected keeper execution before owner cancellation
+//     Limit target closed: true
 // [INFO] CancelOrder #1 by owner
 //     refund  : 500 FOO
 //     settled : previously filled 500 FOO, gross 494 BAR, execution fee 0 BAR
@@ -256,6 +272,7 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
+//     Limit target closed before cleanup: true
 //     order   : #2 by owner, FOO -> BAR, EXPIRED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568190
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
@@ -268,6 +285,7 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     escrow  : 0 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] public cleanup removed the expired order during execution closure
+//     Limit target closed after cleanup: true
 //     prior canceled order filled input: 500
 //     prior canceled order remaining snapshot: 500
 //

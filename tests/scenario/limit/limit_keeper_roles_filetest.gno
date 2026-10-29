@@ -23,6 +23,7 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
+	"gno.land/r/gnoswap/router"
 	_ "gno.land/r/gnoswap/router/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -35,14 +36,19 @@ const (
 )
 
 var (
-	admin             address
-	alice             address
-	bob               address
-	orderID           uint64
-	ownerInputBefore  int64
-	ownerOutputBefore int64
-	executionFeeRate  int64
-	firstFillOutput   int64
+	admin              address
+	protocolFeeAddr    address
+	routerAddr         address
+	alice              address
+	bob                address
+	orderID            uint64
+	ownerInputBefore   int64
+	ownerOutputBefore  int64
+	executionFeeRate   int64
+	firstFillOutput    int64
+	protocolFeeBefore  int64
+	outputEscrowBefore int64
+	firstFillFee       int64
 )
 
 func main(cur realm) {
@@ -58,6 +64,8 @@ func main(cur realm) {
 func setup(cur realm) {
 	admin = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	alice = testutils.TestAddress("limit-owner")
+	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	routerAddr = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	bob = testutils.TestAddress("limit-executor")
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 
@@ -73,6 +81,10 @@ func setup(cur realm) {
 	foo.Transfer(cross(cur), alice, 10000000)
 	bar.Transfer(cross(cur), alice, 10000000)
 
+	router.SetSwapFee(cross(cur), 0)
+	lo.SetExecutionFeeRate(cross(cur), 100)
+	h.Eq(uint64(0), router.GetSwapFee())
+	h.Eq(int64(100), lo.GetConfig().ExecutionFeeRate())
 	testing.SetRealm(testing.NewUserRealm(alice))
 	foo.Approve(cross(cur), poolAddr, approve)
 	bar.Approve(cross(cur), poolAddr, approve)
@@ -126,10 +138,28 @@ func fillWithLimitKeeper(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
 
+	before := *lo.GetOrder(orderID)
+	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
+	outputEscrowBefore = bar.BalanceOf(lo.Address())
 	in, out := h.Execute(0, cur, orderID, 200, routePath, "100")
+	fee := h.FeeFor(before.GrossOutput()+out, before.ExecutionFeeRate()) - before.ExecutionFee()
+	h.Ok(fee > 0, "Limit keeper fill must charge a positive execution fee")
 	h.Eq(int64(200), in)
-	h.Eq(ownerOutputBefore+out-out*executionFeeRate/10000, bar.BalanceOf(alice))
+	h.Eq(ownerOutputBefore+out-fee, bar.BalanceOf(alice))
+	h.Eq(protocolFeeBefore+fee, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+
 	firstFillOutput = out
+	firstFillFee = fee
+
+	h.Info("Limit execution fee was forwarded exactly to ProtocolFee")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBefore)
 
 	println()
 }
@@ -143,11 +173,16 @@ func revokeAndRejectKeeper(cur realm) {
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "100")
 	})
-	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
-	h.Eq(int64(800), lo.GetOrder(orderID).RemainingInput())
-	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
-	h.Eq(ownerOutputBefore+firstFillOutput-firstFillOutput*executionFeeRate/10000, bar.BalanceOf(alice))
-	h.Info("revoked keeper attempt preserved prior settlement")
+	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
+	h.Eq(protocolFeeBefore+firstFillFee, bar.BalanceOf(protocolFeeAddr))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.Info("revoked keeper attempt preserved prior settlement and fee forwarding")
+	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBefore)
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
 
@@ -161,7 +196,7 @@ func revokeAndRejectKeeper(cur realm) {
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from owner
 //     order   : #1 by owner, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -173,7 +208,7 @@ func revokeAndRejectKeeper(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
 // [INFO] ungranted and DCA-only callers left the order untouched
 //     order   : #1 by owner, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -183,24 +218,27 @@ func revokeAndRejectKeeper(cur realm) {
 // [SCENARIO] 3. Granting the Limit keeper role permits a partial fill
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
-//     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 0 BAR, remaining 800 FOO
+//     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
+//     owner   : paid 197 BAR to owner, input refund 0 FOO
+//     total   : filled 200 FOO, gross 198 BAR, execution fee 1 BAR, remaining 800 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
-//     output  : gross 198 BAR, execution fee 0 BAR, owner net 198 BAR
+//     output  : gross 198 BAR, execution fee 1 BAR, owner net 197 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
+// [INFO] Limit execution fee was forwarded exactly to ProtocolFee
+//     ProtocolFee BAR delta: 1
 //
 // [SCENARIO] 4. Revoking the role rejects later fills while preserving prior settlement
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
-// [INFO] revoked keeper attempt preserved prior settlement
+// [INFO] revoked keeper attempt preserved prior settlement and fee forwarding
+//     ProtocolFee BAR delta: 1
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
-//     output  : gross 198 BAR, execution fee 0 BAR, owner net 198 BAR
+//     output  : gross 198 BAR, execution fee 1 BAR, owner net 197 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
