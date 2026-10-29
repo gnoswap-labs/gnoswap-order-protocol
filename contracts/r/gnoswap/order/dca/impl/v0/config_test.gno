@@ -5,12 +5,14 @@ import (
 	"math"
 	"testing"
 
+	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/order/keeper"
 )
 
 var (
@@ -336,6 +338,55 @@ func TestAdminCallsRejectedWhileExecuting(cur realm, t *testing.T) {
 	}
 }
 
+func TestAssertIsAuthorizedKeeper(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		public        bool // ExecuteGroup reassigned to PublicRole
+		granted       bool // testKeeperAddr holds DCAKeeperRole
+		closed        bool // the DCA target is closed
+		expectedPanic bool
+	}{
+		{name: "not a keeper at deployment", expectedPanic: true},
+		{name: "keeper at deployment", granted: true, expectedPanic: false},
+		{name: "public once reassigned", public: true, expectedPanic: false},
+		{name: "closed target", granted: true, closed: true, expectedPanic: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+
+			if tt.public {
+				keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
+			}
+
+			if tt.granted {
+				keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
+			}
+
+			if tt.closed {
+				keeper.SetTargetClosed(cross(cur), keeper.DCATarget, true)
+			}
+
+			if tt.expectedPanic {
+				uassert.PanicsContains(t, cur, errNotKeeper, func() {
+					assertIsAuthorizedKeeper(keeper.DCATarget, testKeeperAddr)
+				})
+			} else {
+				uassert.NotPanics(t, cur, func() {
+					assertIsAuthorizedKeeper(keeper.DCATarget, testKeeperAddr)
+				})
+			}
+
+			// Restore the deployment wiring for the next case.
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+			keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
+			keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
+			keeper.SetTargetClosed(cross(cur), keeper.DCATarget, false)
+		})
+	}
+}
+
 func TestSetSlotStep(cur realm, t *testing.T) {
 	tests := []struct {
 		name          string
@@ -417,7 +468,9 @@ func TestSlotStepAppliesToNewOrdersOnly(cur realm, t *testing.T) {
 var testGovernanceAddr, _ = access.GetAddress(prbac.ROLE_GOVERNANCE.String())
 
 // adminSetter is one admin entry point with a valid argument,
+
 // and how to read the value it sets.
+
 type adminSetter struct {
 	name string
 	call func(d *dcaOrderImpl, rlm realm)
@@ -671,7 +724,9 @@ func TestRemovedIntervalKeepsItsGroupRunning(cur realm, t *testing.T) {
 }
 
 // createFundedOrderNoFund creates a FOO->BAR minute order of owner,
+
 // who must already hold and approve the deposit.
+
 func createFundedOrderNoFund(cur realm, d *dcaOrderImpl, owner address, amountPerExecution int64, executionCount int64) uint64 {
 	orderID := uint64(0)
 

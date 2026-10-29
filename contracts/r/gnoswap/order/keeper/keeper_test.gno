@@ -84,7 +84,7 @@ func TestDefaultTargetFunctionRoles(t *testing.T) {
 		selector manager.Selector
 		expected manager.RoleId
 	}{
-		{name: "dca rounds are public", target: DCATarget, selector: SelectorExecuteGroup, expected: manager.PublicRole},
+		{name: "dca rounds are restricted to dca keepers", target: DCATarget, selector: SelectorExecuteGroup, expected: DCAKeeperRole},
 		{name: "unassigned selector", target: DCATarget, selector: "ClaimGroupOrders", expected: manager.AdminRole},
 		{name: "unknown target", target: testTarget, selector: SelectorExecuteGroup, expected: manager.AdminRole},
 	}
@@ -414,7 +414,19 @@ func TestIsAuthorized(t *testing.T) {
 		caller   address
 		expected bool
 	}{
-		{name: "public by default", setup: func() {}, caller: testMalloryAddr, expected: true},
+		{name: "restricted to dca keepers by default", setup: func() {}, caller: testMalloryAddr, expected: false},
+		{
+			name:     "dca keeper by default",
+			setup:    func() { accessState.GrantRole(DCAKeeperRole, testKeeperAddr) },
+			caller:   testKeeperAddr,
+			expected: true,
+		},
+		{
+			name:     "public once reassigned",
+			setup:    func() { accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, manager.PublicRole) },
+			caller:   testMalloryAddr,
+			expected: true,
+		},
 		{
 			name:     "restricted, not a member",
 			setup:    func() { accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, DCAKeeperRole) },

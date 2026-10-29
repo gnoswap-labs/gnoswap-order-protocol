@@ -7,9 +7,9 @@ A user escrows `amountPerExecution * executionCount` of a token and the realm se
 `interval` seconds, at a chosen slot of the interval (e.g. 09:00 UTC daily).
 The pool is not fixed by the order: each round trades on the
 pair's best pool at execution time.
-Rounds are executed by permissionless keepers; like the router's swap fee, the
-execution fee is deducted from each round's swap output, and the rest of the
-bought token accrues to the order and can be claimed at any time.
+Rounds are executed by keepers holding the DCA keeper role; like the router's swap
+fee, the execution fee is deducted from each round's swap output, and the rest of
+the bought token accrues to the order and can be claimed at any time.
 
 ## Contents
 
@@ -29,6 +29,8 @@ bought token accrues to the order and can be claimed at any time.
 | Pure package   | `gno.land/p/gnoswap/order/dca/v0`      | Immutable domain types (`Order`, `Group`, `RoundMark`, `Config`), the proxy/implementation interfaces (`IDCAOrder`, `IDCAOrderStore`), and stateless helpers: round scheduling, Q128 accumulator math, fee math, B+tree key encodings. |
 | Proxy realm    | `gno.land/r/gnoswap/order/dca`         | Permanent entry point. Owns the KV store, escrowed funds, and the upgrade switch.                                                                                                                                                      |
 | Implementation | `gno.land/r/gnoswap/order/dca/impl/v0` | Business logic behind the proxy. Registers itself with the proxy at `init`.                                                                                                                                                            |
+| Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
+| Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
 
 The proxy follows the GnoSwap upgrade pattern:
 
@@ -78,7 +80,7 @@ so finished orders are paid without per-round history.
    also pays for the order's execution logs, one per three rounds (see Execution logs).
    A new or idle group runs its next round at the first slot from now
    (see Execution slots), not at creation.
-2. **ExecuteGroup** – anyone may run a group once
+2. **ExecuteGroup** – only keepers (see Keeper roles) may run a group once
    `nextExecutionTimestamp` has passed. The whole round input trades on the best
    pool (see Pool selection); the execution fee is deducted from the swap
    output (see Fees). Late execution skips missed slots and keeps the cadence,
@@ -329,6 +331,39 @@ round's input; a TWAP guard would add an oracle dependency and fail-closed
 downtime when a pool's observation history is short, without improving the
 executed amount.
 
+### Keeper roles
+
+`gno.land/r/gnoswap/order/keeper` owns a `manager.State`
+(`gno.land/p/gnoswap/order/access/manager/v0`) shared by the order realms.
+Each realm function is a target (the realm package path) and a selector,
+assigned the role allowed to call it, or `PublicRole` for anyone.
+
+- Roles registered at deployment: `DCA_ORDER_KEEPER` (1) and
+  `LIMIT_ORDER_KEEPER` (2). Admin or governance adds custom roles with
+  `AddRole(label)`, which returns the new role id.
+- Administration uses the GnoSwap admin or governance
+  (`gno.land/r/gnoswap/access`); the manager's `AdminRole` is never granted.
+- Admin or governance calls `GrantRole`, `RevokeRole`, `SetRoleGrantDelay`,
+  `SetTargetFunctionRole(s)`, `SetTargetClosed`, and `SetRoleLabel`; members can
+  `RenounceRole`.
+- DCA's `ExecuteGroup` selector is assigned to `DCA_ORDER_KEEPER` at
+  deployment, so only granted keepers run rounds. A public round could be
+  sandwiched in one transaction, since the executor sets `amountOutMin`.
+  Grant the role to keeper addresses:
+
+```
+keeper.GrantRole(1, <keeper address>)
+```
+
+  Admin or governance can move the selector to a custom role, or to
+  `PublicRole`, with `SetTargetFunctionRole`.
+
+- The caller checked is the immediate caller of `ExecuteGroup`: the signer for a
+  direct `MsgCall`, or the calling realm's address when a realm relays the call.
+  Unauthorized calls fail with `025`.
+- Getters: `IsAuthorized`, `HasRole`, `GetRoleMemberSince`, `GetRoleGrantDelay`,
+  `GetRoleLabel`, `GetRolesJSON`, `GetTargetFunctionRole`, `IsTargetClosed`.
+
 ## Public API
 
 All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
@@ -398,8 +433,10 @@ even when the new step no longer allows it.
 Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaimed`,
 `DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAExecutionFeeCollected`,
 `DCAExecutionFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
-`DCAAllowedIntervalUpdated`. Events carry the accumulator
-state so indexers can compute claimable amounts without state queries.
+`DCAAllowedIntervalUpdated` (the keeper realm emits
+`RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`,
+`TargetFunctionRoleUpdated`). Events carry the accumulator state so indexers can
+compute claimable amounts without state queries.
 
 <details>
 <summary>Error codes</summary>
@@ -417,6 +454,7 @@ state so indexers can compute claimable amounts without state queries.
 | `015` / `016`           | invalid accounting state / overflow                          |
 | `017` / `021`           | re-entrant call / upgrade during execution                   |
 | `020`                   | invalid cursor                                               |
+| `025`                   | caller is not an authorized keeper                           |
 | `026`                   | no pool can fill the round                                   |
 | `027`                   | execution fee rate outside [0, 1000]                          |
 | `029`                   | slot step is not a positive divisor of the interval          |
@@ -430,9 +468,13 @@ state so indexers can compute claimable amounts without state queries.
 ```
 .
 ├── contracts/
-│   ├── p/gnoswap/order/dca/v0/     # types, interfaces, pure helpers + unit tests
-│   └── r/gnoswap/order/dca/        # proxy realm + unit tests
-│       └── impl/v0/                # implementation + unit tests (mock store)
+│   ├── p/gnoswap/order/
+│   │   ├── dca/v0/                 # types, interfaces, pure helpers + unit tests
+│   │   └── access/manager/v0/      # role and permission model + unit tests
+│   └── r/gnoswap/order/
+│       ├── dca/                    # proxy realm + unit tests
+│       │   └── impl/v0/            # implementation + unit tests (mock store)
+│       └── keeper/                 # keeper roles shared by order realms + unit tests
 ├── tests/
 │   ├── scenario/dca/               # end-to-end filetests (*_filetest.gno)
 │   └── integration/testdata/       # txtar tests on an in-process gno.land node
@@ -628,6 +670,10 @@ make clean-logs
   store (`_mock_test.gno`), admin guards, and payout helpers. Admin-guarded
   methods are called through small crossing helpers so `testing.SetRealm` controls
   the caller exactly as the proxy would.
+- `contracts/p/gnoswap/order/access/manager/v0`: roles, grant delays, target
+  function roles, closed targets, and authorization.
+- `contracts/r/gnoswap/order/keeper`: deployment roles, custom roles,
+  admin-only management, and call authorization.
 
 ### Scenario tests
 
@@ -645,6 +691,7 @@ the printed scenario.
 | `dca_protocol_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
+| `dca_keeper_filetest.gno` | `ExecuteGroup` restricted to DCA keepers from deployment, custom roles, revocation, public again |
 | `dca_multi_user_filetest.gno`            | multiple orders sharing a group, pro-rata output     |
 | `dca_execution_slot_filetest.gno` | slot validation, one group per slot, first round waits for its slot, late keepers keep the slot, weekly slot weekday, `SetSlotStep` access and effect |
 
@@ -654,6 +701,8 @@ the printed scenario.
 GnoSwap stack and the DCA packages loaded at genesis, then drive it with real
 `gnokey` transactions. Files are linked into
 `tmp/gno/gno.land/pkg/integration/testdata` as `order_<name>.txtar`.
+
+`dca_lifecycle.txtar` exercises keeper roles with real signed transactions.
 
 `dca_claim_group_orders_refund.txtar` checks the keeper incentive: claiming ten
 finished orders refunds more storage deposit than the keeper pays in fees.
@@ -688,9 +737,11 @@ To add a test, drop a new `.txtar` file into `tests/integration/testdata` and ru
 
 Deploy in dependency order; the GnoSwap stack must already exist on the target chain.
 
-1. `gno.land/p/gnoswap/order/dca/v0`
-2. `gno.land/r/gnoswap/order/dca`
-3. `gno.land/r/gnoswap/order/dca/impl/v0` (its `init` registers and activates the implementation)
+1. `gno.land/p/gnoswap/order/access/manager/v0`
+2. `gno.land/r/gnoswap/order/keeper`
+3. `gno.land/p/gnoswap/order/dca/v0`
+4. `gno.land/r/gnoswap/order/dca`
+5. `gno.land/r/gnoswap/order/dca/impl/v0` (its `init` registers and activates the implementation)
 
 After deployment, confirm with
 `GetImplementationPackagePath()` → `gno.land/r/gnoswap/order/dca/impl/v0`, then

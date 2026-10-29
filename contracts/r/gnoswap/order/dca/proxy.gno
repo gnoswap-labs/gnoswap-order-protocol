@@ -55,7 +55,9 @@ func Claim(cur realm, orderID uint64) int64 {
 }
 
 // ExecuteGroup runs the next round of a group once it is due.
-// Anyone may call it.
+// Only accounts holding the DCA keeper role in gno.land/r/gnoswap/order/keeper
+// may call it: the ExecuteGroup selector is assigned to DCAKeeperRole at
+// deployment, and admin or governance grants the role or reassigns it.
 // It returns the round input and the output credited to the orders,
 // after the router fee and the execution fee.
 //

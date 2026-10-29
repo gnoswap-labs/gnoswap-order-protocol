@@ -5,6 +5,7 @@ package dca
 import (
 	"testing"
 
+	"gno.land/p/gnoswap/order/access/manager/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	testutils "gno.land/p/nt/testutils/v0"
 
@@ -38,7 +39,12 @@ func call(cur realm, name string, caller address) {
 }
 
 func main(cur realm) {
-	// ExecuteGroup on the DCA target is PublicRole at deployment.
+	// ExecuteGroup on the DCA target is DCAKeeperRole at deployment;
+	// make it public to show that closing overrides even PublicRole.
+	call(cur, "no role at deployment", malloryAddr)
+
+	testing.SetRealm(testing.NewUserRealm(adminAddr))
+	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 	call(cur, "public before close", malloryAddr)
 
 	testing.SetRealm(testing.NewUserRealm(adminAddr))
@@ -57,6 +63,7 @@ func main(cur realm) {
 }
 
 // Output:
+// no role at deployment: rejected
 // public before close: authorized
 // public while closed: rejected
 // dca keeper while closed: rejected

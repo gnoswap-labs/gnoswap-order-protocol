@@ -29,6 +29,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
 	dca "gno.land/r/gnoswap/order/dca"
+	"gno.land/r/gnoswap/order/keeper"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -63,6 +64,10 @@ var (
 )
 
 func main(cur realm) {
+	// Rounds are restricted to DCA keepers from deployment.
+	testing.SetRealm(adminRealm)
+	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+
 	setupPoolAndLiquidity(cur)
 
 	println("[SCENARIO] 1. Alice orders 3 rounds every minute; round 1 runs")

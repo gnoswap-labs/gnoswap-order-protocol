@@ -18,7 +18,8 @@ import (
 // ExecuteGroup sells one round of a group through the router,
 // deducts the execution fee from the swap output, as the router does with its
 // swap fee, and credits the rest to the group accumulator.
-// Anyone may call it: the schedule and the swap result are checked on-chain,
+// Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
+// (DCAKeeperRole at deployment): the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
 func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	access.AssertIsRlmCurrent(0, rlm)
@@ -33,6 +34,7 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 	}
 
 	prev := rlm.Previous()
+	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
 
 	group, err := d.getGroup(groupID)
 	if err != nil {

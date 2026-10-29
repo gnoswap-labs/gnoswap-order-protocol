@@ -13,6 +13,9 @@
 //   - DCAKeeperRole (1): DCA order keepers
 //   - LimitKeeperRole (2): limit order keepers
 //
+// DCA ExecuteGroup is assigned to DCAKeeperRole at deployment, so only
+// granted keepers run DCA rounds.
+//
 // Admin or governance adds custom roles with AddRole.
 //
 // Order realms check authorization with IsAuthorized(target, selector,

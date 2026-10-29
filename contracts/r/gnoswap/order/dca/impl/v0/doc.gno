@@ -15,6 +15,8 @@
 // keeper's amountOutMin, quoted for the round's input. The execution gap keeps
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
+// Keeper roles: gno.land/r/gnoswap/order/keeper can restrict executions to
+// accounts holding a keeper role.
 //
 // Keepers earn storage deposits: each order stores one execution log per
 // three rounds at creation, paid by its owner. Claim and ClaimGroupOrders

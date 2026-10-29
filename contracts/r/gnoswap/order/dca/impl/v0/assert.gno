@@ -6,6 +6,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/keeper"
 )
 
 // assertIsAdminCall runs the checks shared by admin entry points
@@ -26,6 +27,16 @@ func (d *dcaOrderImpl) assertIsAdminCall(_ int, rlm realm) realm {
 func (d *dcaOrderImpl) assertIsNotExecuting() {
 	if d.store.IsExecuting() {
 		panic(makeErrorWithDetails(errReentrant, "group execution in progress").Error())
+	}
+}
+
+// assertIsAuthorizedKeeper rejects callers that gno.land/r/gnoswap/order/keeper
+// does not allow to run rounds on target, the DCA proxy package path.
+// ExecuteGroup is assigned to DCAKeeperRole at deployment; admin or
+// governance grants it to keepers or reassigns the selector.
+func assertIsAuthorizedKeeper(target string, caller address) {
+	if !keeper.IsAuthorized(target, keeper.SelectorExecuteGroup, caller) {
+		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s)", caller.String())).Error())
 	}
 }
 

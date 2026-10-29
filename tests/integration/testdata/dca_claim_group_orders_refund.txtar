@@ -49,6 +49,8 @@ loadpkg gno.land/r/gnoswap/pool/v1
 loadpkg gno.land/r/gnoswap/position/v1
 loadpkg gno.land/r/gnoswap/router/v1
 
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
 loadpkg gno.land/p/gnoswap/order/dca/v0
 loadpkg gno.land/r/gnoswap/order/dca
 loadpkg gno.land/r/gnoswap/order/dca/impl/v0
@@ -103,6 +105,10 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 1 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout 'STORAGE DELTA:  [0-9]+ bytes'
+
+## Rounds are restricted to DCA keepers from deployment: grant test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleGranted"'
 
 ## The keeper executes the round at the group's first minute slot
 exec sleep 61
