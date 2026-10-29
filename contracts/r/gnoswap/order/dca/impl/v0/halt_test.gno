@@ -15,6 +15,8 @@ import (
 // haltGroupID is the minute group of the halt tests.
 const haltGroupID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0"
 
+var executionHaltOperations = []string{halt.OperationExecute, halt.OperationWithdraw}
+
 // orderHalt is an order halt switch: a target and an operation.
 type orderHalt struct {
 	target    string

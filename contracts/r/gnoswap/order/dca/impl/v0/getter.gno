@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
 
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/router"
 )
 
@@ -260,7 +261,7 @@ func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
 // isExecutionHalted reports whether rounds are halted,
 // the check ExecuteGroup makes before running one.
 func isExecutionHalted() bool {
-	_, halted := haltedOperation(executionHaltOperations...)
+	_, halted := haltedOperation(halt.OperationExecute)
 	return halted
 }
 

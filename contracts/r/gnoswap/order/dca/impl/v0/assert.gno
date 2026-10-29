@@ -31,11 +31,6 @@ func (d *dcaOrderImpl) assertIsNotExecuting() {
 	}
 }
 
-// executionHaltOperations are the operations whose halt stops rounds.
-// Owners cannot cancel while withdrawals are halted,
-// so their escrow is not sold either.
-var executionHaltOperations = []string{halt.OperationExecute, halt.OperationWithdraw}
-
 // assertIsNotHalted rejects the call while any of operations is halted
 // for DCA orders in gno.land/r/gnoswap/order/halt.
 func assertIsNotHalted(operations ...string) {
