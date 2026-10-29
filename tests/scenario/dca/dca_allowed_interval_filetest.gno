@@ -280,6 +280,11 @@ func setupPoolAndLiquidity(cur realm) {
 var t = &testing.T{}
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}

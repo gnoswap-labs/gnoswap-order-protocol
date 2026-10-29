@@ -27,6 +27,11 @@ func Ok(cond bool, msg string) {
 // Aborts panics unless fn aborts with a message containing substr.
 // fn makes its cross-call with the filetest's own cur.
 func Aborts(substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("harness: Aborts needs a non-empty expected error")
+	}
+
 	r := revive(fn)
 	if r == nil {
 		panic("assertion failed: expected abort containing " + substr)

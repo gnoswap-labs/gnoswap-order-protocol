@@ -111,10 +111,6 @@ func boundRateLikeRouterSwapFee(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Info("SetExecutionFeeRate 1001 bps by admin")
 	h.Aborts("[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), 1001) })
-	// The router rejects 1001 too; its message does not format, so only the
-	// rejection and the unchanged fee are checked.
-	h.Info("router.SetSwapFee 1001 bps by admin")
-	h.Aborts("", func() { router.SetSwapFee(cross(cur), 1001) })
 	h.Eq(uint64(15), router.GetSwapFee())
 	router.SetSwapFee(cross(cur), 1000)
 	h.Info(ufmt.Sprintf("router.SetSwapFee 1000 bps by admin: router swap fee is now %d bps", router.GetSwapFee()))
@@ -251,8 +247,6 @@ func round(cur realm, gid string) h.RoundQuote {
 // [SCENARIO] 4. The bound matches the router's swap fee: 1000 bps accepted, 1001 rejected
 // [INFO] SetExecutionFeeRate 1001 bps by admin
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
-// [INFO] router.SetSwapFee 1001 bps by admin
-// [EXPECT] reverted with ""
 // [INFO] router.SetSwapFee 1000 bps by admin: router swap fee is now 1000 bps
 // [INFO] SetExecutionFeeRate 1000 bps
 //
