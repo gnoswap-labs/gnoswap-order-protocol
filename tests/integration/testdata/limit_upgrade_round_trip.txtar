@@ -1,0 +1,564 @@
+# A real-node v0 -> independent impl/v1 -> v0 round trip retains orders, config, custody and fee snapshots.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/gnoswap/order/limit/impl/v1
+loadpkg gno.land/r/demo/limit_upgrade_round_trip $WORK/observer
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitExecutionFeeRateChanged"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetDustThreshold -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 1 -args 10800 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatchSize -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderConfigUpdated"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func RecordStart -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/halt_protocol_fee.gno
+
+# Create and partially fill v0 order 1, then keep a second short-lived order live across activation.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order1.gno
+stdout '"key":"orderId","value":"1"'
+stdout '"key":"executionFeeRate","value":"50"'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"key":"orderId","value":"1"'
+stdout '"type":"LimitExecutionFeeCollected"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
+stdout '\(true bool\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_expiry_before.gno
+stdout '"key":"orderId","value":"2"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(2)"
+stdout '\("OPEN" string\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func Capture -args 1 -args 2 -args 0 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# Activate the independent v1 implementation through its real initializer and compare detached snapshots of both live orders, all config, custody and allowances.
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(0 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
+stdout '\("gno.land/r/gnoswap/order/limit/impl/v1" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Unchanged()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(50,100,1,10800,10)"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(2)"
+stdout '\("OPEN" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(400 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExecutionFeeRate()"
+stdout '\(50 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(2 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(2 int\)'
+
+# The v1 initializer continues order 1, changes current policy, and starts order 3 under the new rate.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 80 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitExecutionFeeRateChanged"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetDustThreshold -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 1 -args 7200 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatchSize -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,50,1,7200,2)"
+stdout '\(true bool\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order3.gno
+stdout '"key":"orderId","value":"3"'
+stdout '"key":"executionFeeRate","value":"80"'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
+stdout '\(true bool\)'
+
+# Commit after a real sleep, then prove the expiry candidate is expired before batch-limited cleanup.
+exec sleep 31
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(2)"
+stdout '\("EXPIRED" string\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(1)"
+stdout '\("PARTIALLY_FILLED" string\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(3)"
+stdout '\("PARTIALLY_FILLED" string\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func CaptureForCleanup -args 2 -args 700 -args 1 -args 3 -args 0 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 0 -args 99 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 int\)'
+stdout '\(2 uint64\)'
+stdout '"type":"LimitOrderExpired"'
+stdout '"key":"orderId","value":"2"'
+stdout '"key":"refundIn","value":"700"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.CleanupMatches()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
+stdout '\(true bool\)'
+
+# Create an order during v1 and capture the exact rollback snapshot before reactivating v0.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_expiry_after.gno
+stdout '"key":"orderId","value":"4"'
+stdout '"key":"executionFeeRate","value":"80"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(4)"
+stdout '\("OPEN" string\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func Capture -args 1 -args 3 -args 4 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func UpgradeImpl -args "gno.land/r/gnoswap/order/limit/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
+stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Unchanged()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,50,1,7200,2)"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(4).ExecutionFeeRate()"
+stdout '\(80 int64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(4)"
+stdout '\("OPEN" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
+stdout '\(true bool\)'
+
+# v0 continues both creation-time fee snapshots and creates the next ID under a third rate.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitExecutionFeeRateChanged"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(20,50,1,7200,2)"
+stdout '\(true bool\)'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order5.gno
+stdout '"key":"orderId","value":"5"'
+stdout '"key":"executionFeeRate","value":"20"'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 5 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(4)"
+stdout '\("OPEN" string\)'
+
+# Advance node time and commit so v0 cleanup settles only order 4, preserving every live order and pending fee.
+exec sleep 31
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(4)"
+stdout '\("EXPIRED" string\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(1)"
+stdout '\("PARTIALLY_FILLED" string\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(3)"
+stdout '\("PARTIALLY_FILLED" string\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(5)"
+stdout '\("PARTIALLY_FILLED" string\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func CaptureForCleanup -args 4 -args 500 -args 1 -args 3 -args 5 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 3 -args 99 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 int\)'
+stdout '\(0 uint64\)'
+stdout '"type":"LimitOrderExpired"'
+stdout '"key":"orderId","value":"4"'
+stdout '"key":"refundIn","value":"500"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.CleanupMatches()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(4) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
+stdout '\(true bool\)'
+
+# Resume collection: one post-rollback fill forwards pre-switch pending fees and its increment exactly once.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/resume_protocol_fee.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 5 -args 600 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"type":"LimitExecutionFeeCollected"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+
+# Complete both older orders, then assert exact net output, cumulative fees, protocol settlement, allowance and empty custody.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"type":"LimitOrderCompleted"'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args 100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"type":"LimitOrderCompleted"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Finalized()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetImplementationPackagePath()"
+stdout '\("gno.land/r/gnoswap/order/limit/impl/v0" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+
+
+-- observer/gnomod.toml --
+module = "gno.land/r/demo/limit_upgrade_round_trip"
+gno = "0.9"
+
+-- observer/observer.gno --
+package limit_upgrade_round_trip
+
+import (
+    "chain"
+    "time"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const fooPath = "gno.land/r/onbloc/foo.FOO"
+const barPath = "gno.land/r/onbloc/bar.BAR"
+
+type ledger struct {
+    ownerFoo, ownerBar int64
+    ownerFooAllowance, ownerBarAllowance int64
+    escrowFoo, escrowBar int64
+    pendingFoo, pendingBar int64
+    routerFoo, routerBar int64
+    protocolFoo, protocolBar int64
+    routerAllowanceFoo, routerAllowanceBar int64
+    protocolAllowanceFoo, protocolAllowanceBar int64
+}
+
+var (
+    snapshotOwner address
+    savedConfig plimit.Config
+    savedLedger ledger
+    savedCount, savedGlobalCount, savedOwnerCount int
+    savedIDs [3]uint64
+    savedOrders [3]plimit.Order
+    cleanupExpiredID uint64
+    cleanupRefund int64
+    start ledger
+    started bool
+    trackedGross [6]int64
+    trackedFees [6]int64
+)
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_upgrade_round_trip")
+}
+
+func balances(owner address) ledger {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    return ledger{
+        ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
+        ownerFooAllowance: foo.Allowance(owner, proxy), ownerBarAllowance: bar.Allowance(owner, proxy),
+        escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
+        pendingFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingBar: lo.GetPendingExecutionFeeAmount(barPath),
+        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
+        protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
+        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
+        protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
+    }
+}
+
+func RecordStart(cur realm, owner address) {
+    snapshotOwner = owner
+    start = balances(owner)
+    started = true
+}
+
+func capture(id1, id2, id3 uint64, count int) {
+    ids := [3]uint64{id1, id2, id3}
+    savedIDs = ids
+    savedCount = count
+    savedGlobalCount = lo.GetOrders().Size()
+    savedOwnerCount = lo.GetOrdersByOwner().Size()
+    savedConfig = *lo.GetConfig()
+    snapshotOwner = lo.GetOrder(id1).Owner()
+    savedLedger = balances(snapshotOwner)
+    for i := 0; i < count; i++ {
+        order := lo.GetOrder(ids[i])
+        if order == nil { panic("round-trip snapshot requires a live order") }
+        savedOrders[i] = *order
+    }
+}
+
+func Capture(cur realm, id1, id2, id3 uint64, count int) {
+    capture(id1, id2, id3, count)
+}
+
+func CaptureForCleanup(cur realm, expiredID uint64, refund int64, id1, id2, id3 uint64, count int) {
+    capture(id1, id2, id3, count)
+    cleanupExpiredID = expiredID
+    cleanupRefund = refund
+}
+
+func Unchanged() bool {
+    if *lo.GetConfig() != savedConfig || balances(snapshotOwner) != savedLedger ||
+        lo.GetOrders().Size() != savedGlobalCount || lo.GetOrdersByOwner().Size() != savedOwnerCount {
+        return false
+    }
+    for i := 0; i < savedCount; i++ {
+        id := savedIDs[i]
+        order := lo.GetOrder(id)
+        if order == nil || *order != savedOrders[i] ||
+            !lo.GetOrders().Has(plimit.OrderKey(id)) ||
+            !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(snapshotOwner, id)) {
+            return false
+        }
+    }
+    return true
+}
+
+func CleanupMatches() bool {
+    expected := savedLedger
+    expected.ownerFoo += cleanupRefund
+    expected.escrowFoo -= cleanupRefund
+    if balances(snapshotOwner) != expected || *lo.GetConfig() != savedConfig ||
+        lo.GetOrder(cleanupExpiredID) != nil ||
+        lo.GetOrders().Has(plimit.OrderKey(cleanupExpiredID)) ||
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(snapshotOwner, cleanupExpiredID)) ||
+        lo.GetOrders().Size() != savedGlobalCount-1 ||
+        lo.GetOrdersByOwner().Size() != savedOwnerCount-1 {
+        return false
+    }
+    for i := 0; i < savedCount; i++ {
+        id := savedIDs[i]
+        order := lo.GetOrder(id)
+        if order == nil || *order != savedOrders[i] ||
+            !lo.GetOrders().Has(plimit.OrderKey(id)) ||
+            !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(snapshotOwner, id)) {
+            return false
+        }
+    }
+    return true
+}
+
+func StatusNow(id uint64) string {
+    order := lo.GetOrder(id)
+    if order == nil { return "MISSING" }
+    return order.Status(time.Now().Unix()).String()
+}
+
+func ConfigMatches(feeRate, dust, minDuration, maxDuration, cleanupBatch int64) bool {
+    config := lo.GetConfig()
+    return config.ExecutionFeeRate() == feeRate && config.DustThreshold() == dust &&
+        config.MinOrderDuration() == minDuration && config.MaxOrderDuration() == maxDuration &&
+        config.MaxCleanupBatchSize() == cleanupBatch
+}
+
+func PendingPositive() bool {
+    expected := int64(0)
+    for i := 1; i < len(trackedFees); i++ { expected += trackedFees[i] }
+    return lo.GetPendingExecutionFeeAmount(barPath) > 0 &&
+        lo.GetPendingExecutionFeeAmount(barPath) == expected &&
+        lo.GetPendingExecutionFeeAmount(fooPath) == 0
+}
+
+func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+    order := lo.GetOrder(id)
+    if order == nil { panic("execution requires a live order") }
+    owner := order.Owner()
+    before := balances(owner)
+    beforePending := before.pendingBar
+    input, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    cumulativeFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
+    feeDelta := cumulativeFee-order.ExecutionFee()
+    after := balances(owner)
+    if input != amount || before.escrowFoo-after.escrowFoo != amount ||
+        after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != output-feeDelta {
+        panic("fill must preserve principal and pay exact owner output after the incremental fee")
+    }
+    forwarded := int64(0)
+    if after.pendingBar == beforePending+feeDelta {
+        if after.protocolBar != before.protocolBar { panic("halted ProtocolFee must not forward pending fees") }
+    } else if after.pendingBar == 0 {
+        forwarded = beforePending+feeDelta
+        if after.protocolBar != before.protocolBar+forwarded { panic("pending and incremental fees must forward exactly once") }
+    } else {
+        panic("execution fee custody must be either pending or forwarded")
+    }
+    if after.escrowBar != before.escrowBar+feeDelta-forwarded ||
+        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
+        after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 {
+        panic("fill must retain exact fee custody and clear spender allowances")
+    }
+    remaining := lo.GetOrder(id)
+    if amount == order.RemainingInput() {
+        if remaining != nil || lo.GetOrders().Has(plimit.OrderKey(id)) ||
+            lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owner, id)) {
+            panic("full fill must remove the order and both indexes")
+        }
+    } else if remaining == nil || remaining.FilledInput() != order.FilledInput()+amount ||
+        remaining.RemainingInput() != order.RemainingInput()-amount ||
+        remaining.GrossOutput() != order.GrossOutput()+output ||
+        remaining.ExecutionFee() != cumulativeFee ||
+        remaining.ExecutionFeeRate() != order.ExecutionFeeRate() {
+        panic("partial fill must retain exact cumulative order accounting and fee snapshot")
+    }
+    if id >= uint64(len(trackedGross)) { panic("unexpected order ID") }
+    trackedGross[id] += output
+    trackedFees[id] = cumulativeFee
+    return input, output
+}
+
+func Finalized() bool {
+    if !started { return false }
+    gross := int64(0)
+    fees := int64(0)
+    for i := 1; i < len(trackedGross); i++ {
+        gross += trackedGross[i]
+        fees += trackedFees[i]
+    }
+    current := balances(snapshotOwner)
+    return lo.GetOrders().Size() == 0 && lo.GetOrdersByOwner().Size() == 0 &&
+        lo.GetOrder(1) == nil && lo.GetOrder(3) == nil && lo.GetOrder(5) == nil &&
+        current.ownerFoo == start.ownerFoo-3000 &&
+        current.ownerBar == start.ownerBar+gross-fees &&
+        current.ownerFooAllowance == start.ownerFooAllowance-4200 &&
+        current.ownerBarAllowance == start.ownerBarAllowance &&
+        current.escrowFoo == start.escrowFoo && current.escrowBar == start.escrowBar &&
+        current.pendingFoo == 0 && current.pendingBar == 0 &&
+        current.protocolBar == start.protocolBar+fees &&
+        current.routerAllowanceFoo == 0 && current.routerAllowanceBar == 0 &&
+        current.protocolAllowanceFoo == 0 && current.protocolAllowanceBar == 0
+}
+
+-- grant_observer.gno --
+package main
+
+import (
+    observer "gno.land/r/demo/limit_upgrade_round_trip"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, observer.Address())
+}
+
+-- halt_protocol_fee.gno --
+package main
+
+import "gno.land/r/gnoswap/halt/v1"
+
+func main(cur realm) {
+    halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, true)
+}
+
+-- resume_protocol_fee.gno --
+package main
+
+import "gno.land/r/gnoswap/halt/v1"
+
+func main(cur realm) {
+    halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, false)
+}
+
+-- create_order1.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 1000, 900, 0, time.Now().Unix()+3600)
+}
+
+-- create_expiry_before.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 700, 630, 0, time.Now().Unix()+30)
+}
+
+-- create_order3.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 1000, 900, 0, time.Now().Unix()+3600)
+}
+
+-- create_expiry_after.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 500, 450, 0, time.Now().Unix()+30)
+}
+
+-- create_order5.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 1000, 900, 0, time.Now().Unix()+3600)
+}

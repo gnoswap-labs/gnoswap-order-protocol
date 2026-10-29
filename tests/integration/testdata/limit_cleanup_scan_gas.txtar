@@ -1,0 +1,185 @@
+# Cleanup examines a configured page as live pending-order cardinality grows.
+# GAS USED for each public cleanup transaction is reported separately from setup.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_cleanup_scale $WORK/scale
+
+adduser user1
+gnoland start
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatchSize -args "16" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/fund_scale.gno
+
+# Measure cleanup with 16 live orders; the 16-record scan must not refund or mutate them.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "16" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_cleanup_scale.OrdersIntact()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(16 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args "0" -args "999" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(0 int\)'
+stdout '\(0 uint64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_cleanup_scale.OrdersIntact()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
+stdout '\(0 int64\)'
+
+# Measure cleanup with 128 live orders; the 16-record scan must not refund or mutate them.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "16" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_cleanup_scale.OrdersIntact()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(128 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args "0" -args "999" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(0 int\)'
+stdout '\(16 uint64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_cleanup_scale.OrdersIntact()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
+stdout '\(0 int64\)'
+
+# Measure cleanup with 512 live orders; the 16-record scan must not refund or mutate them.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_cleanup_scale -func Seed -args "32" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_cleanup_scale.OrdersIntact()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(512 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args "0" -args "999" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(0 int\)'
+stdout '\(16 uint64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_cleanup_scale.OrdersIntact()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
+stdout '\(0 int64\)'
+
+-- scale/gnomod.toml --
+module = "gno.land/r/demo/limit_cleanup_scale"
+gno = "0.9"
+
+-- scale/scale.gno --
+package limit_cleanup_scale
+
+import (
+    "chain"
+    "time"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const fooPath = "gno.land/r/onbloc/foo.FOO"
+const barPath = "gno.land/r/onbloc/bar.BAR"
+const principal int64 = 100
+const funding int64 = 1000000
+
+var created uint64
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_cleanup_scale")
+}
+
+func Seed(cur realm, count int64) {
+    if count < 1 || count > 32 { panic("seed batches must fit the native transaction gas budget") }
+    foo.Approve(cross(cur), lo.Address(), count*principal)
+    expiresAt := time.Now().Unix() + 86400
+    for i := int64(0); i < count; i++ {
+        id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expiresAt)
+        created++
+        if id != created { panic("bulk creation must produce independent monotonic order IDs") }
+    }
+}
+
+func OrdersIntact() bool {
+    if lo.GetOrders().Size() != int(created) || lo.GetOrdersByOwner().Size() != int(created) ||
+        foo.BalanceOf(Address()) != funding-int64(created)*principal ||
+        foo.BalanceOf(lo.Address()) != int64(created)*principal ||
+        bar.BalanceOf(Address()) != 0 || bar.BalanceOf(lo.Address()) != 0 ||
+        lo.GetPendingExecutionFeeAmount(fooPath) != 0 || lo.GetPendingExecutionFeeAmount(barPath) != 0 {
+        return false
+    }
+    now := time.Now().Unix()
+    for id := uint64(1); id <= created; id++ {
+        order := lo.GetOrder(id)
+        if order == nil || order.Owner() != Address() || order.TokenIn() != fooPath || order.TokenOut() != barPath ||
+            order.MakingAmount() != principal || order.RemainingInput() != principal ||
+            order.FilledInput() != 0 || order.RefundedInput() != 0 || order.ExpiresAt() <= now ||
+            !lo.GetOrders().Has(plimit.OrderKey(id)) ||
+            !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(Address(), id)) {
+            return false
+        }
+    }
+    return true
+}
+
+-- fund_scale.gno --
+package main
+
+import (
+    scale "gno.land/r/demo/limit_cleanup_scale"
+    "gno.land/r/onbloc/foo"
+)
+
+func main(cur realm) {
+    foo.Transfer(cross(cur), scale.Address(), 1000000)
+}

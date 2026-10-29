@@ -1,0 +1,2 @@
+module = "gno.land/r/gnoswap/scenario/order/limit/harness"
+gno = "0.9"
