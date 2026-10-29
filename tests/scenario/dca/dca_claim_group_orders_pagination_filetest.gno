@@ -19,36 +19,61 @@ import (
 
 const orderCount = 62
 
-var groupID = h.FooBar(h.Minute)
+var (
+	groupID = h.FooBar(h.Minute)
+
+	orders []*h.Order
+	late   *h.Order
+)
 
 func main(cur realm) {
+	setup(cur)
+	createOrdersAndRunRoundOne(cur)
+	claimRoundOneWithDefaultCap(cur)
+	claimRoundTwoWithCapSeven(cur)
+	claimRoundThreeInPagesOfFive(cur)
+	finishLateOrder(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
 	h.SetExecutionFeeRate(0, cur, 50)
+	println()
+}
 
+func createOrdersAndRunRoundOne(cur realm) {
 	println("[SCENARIO] 1. 62 orders join one group")
 
-	orders := []*h.Order{}
 	for i := 0; i < orderCount; i++ {
 		testing.SetRealm(h.User(ufmt.Sprintf("u%02d", i)))
 		orders = append(orders, h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, int64(100+i*37), 3))
 	}
 
-	g := h.ModelGroup(groupID)
-	h.Eq(int64(orderCount), h.MustGroup(dca.GetGroup(groupID)).ActiveOrderCount())
+	activeOrderCount := h.MustGroup(dca.GetGroup(groupID)).ActiveOrderCount()
+	h.Eq(int64(orderCount), activeOrderCount)
+	h.Info(ufmt.Sprintf("Group FOO>BAR:60:0 has %d active orders", activeOrderCount))
+
 	h.SkipToNext(groupID)
 	testing.SetRealm(h.KeeperRealm)
 	h.Execute(0, cur, groupID)
+	println()
+}
 
+func claimRoundOneWithDefaultCap(cur realm) {
 	println("[SCENARIO] 2. Default cap 50: maxOrderCount 100 is capped, the cursor continues")
 	h.Eq(int64(50), h.Config().MaxClaimBatchSize())
+	h.Info(ufmt.Sprintf("Max claim batch size is %d", h.Config().MaxClaimBatchSize()))
+
 	count, cursor := h.ClaimGroup(0, cur, groupID, 0, 100)
 	h.Eq(50, count)
 	h.Eq(orders[49].ID, cursor)
 
 	// Between pages: a new order joins (higher ID) and order 55 cancels.
 	testing.SetRealm(h.User("late"))
-	late := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 999, 3)
+	late = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 999, 3)
 
 	testing.SetRealm(testing.NewUserRealm(orders[54].Owner))
 	h.Cancel(0, cur, orders[54])
@@ -66,8 +91,14 @@ func main(cur realm) {
 	count, cursor = h.ClaimGroup(0, cur, groupID, late.ID, 10)
 	h.Eq(0, count)
 	h.Eq(uint64(0), cursor)
-	h.Aborts("[GNOSWAP-ORDER-DCA-004]", func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 0) })
 
+	h.Info("ClaimGroupOrders FOO>BAR:60:0 by keeper")
+	h.Detail("input", "startAfterID 0, maxCount 0")
+	h.Aborts("[GNOSWAP-ORDER-DCA-004]", func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 0) })
+	println()
+}
+
+func claimRoundTwoWithCapSeven(cur realm) {
 	println("[SCENARIO] 3. Cap 7: round 2 in 9 pages; the cursor order cancels between pages")
 	testing.SetRealm(h.AdminRealm)
 	h.SetMaxClaimBatchSize(0, cur, 7)
@@ -75,23 +106,29 @@ func main(cur realm) {
 	testing.SetRealm(h.KeeperRealm)
 	h.Execute(0, cur, groupID)
 
-	_, cursor = h.ClaimGroup(0, cur, groupID, 0, 100)
+	_, cursor := h.ClaimGroup(0, cur, groupID, 0, 100)
 	h.Eq(orders[6].ID, cursor) // 7th active order
 	testing.SetRealm(testing.NewUserRealm(orders[6].Owner))
 	h.Cancel(0, cur, orders[6])
 	testing.SetRealm(h.KeeperRealm)
 	pages := 1 + h.ClaimGroupAll(0, cur, groupID, cursor, 100)
 	h.Eq(9, pages) // 7 orders, then the 54 after the cursor in 8 pages
+	h.Info(ufmt.Sprintf("Round 2 claimed in %d pages", pages))
 
 	for _, o := range orders {
 		h.Eq(o.Paid, h.BalanceOf(h.BarPath, o.Owner))
 	}
 
+	println()
+}
+
+func claimRoundThreeInPagesOfFive(cur realm) {
 	println("[SCENARIO] 4. maxOrderCount 5 below the cap: round 3 in 13 pages, originals complete")
 	h.SkipToNext(groupID)
 	h.Execute(0, cur, groupID)
-	pages = h.ClaimGroupAll(0, cur, groupID, 0, 5)
+	pages := h.ClaimGroupAll(0, cur, groupID, 0, 5)
 	h.Eq(13, pages) // 60 originals left + late = 61 active orders
+	h.Info(ufmt.Sprintf("Round 3 claimed in %d pages", pages))
 
 	for _, o := range orders {
 		h.Ok(!h.OrderExists(o.ID), "original orders completed and deleted")
@@ -100,12 +137,20 @@ func main(cur realm) {
 
 	h.Ok(h.OrderExists(late.ID), "late order still running")
 
-	h.Eq(h.JoinUint64s([]uint64{late.ID}), h.JoinUint64s(dca.GetOrderIDsByGroup(groupID, 0, 100)))
+	orderIDs := h.JoinUint64s(dca.GetOrderIDsByGroup(groupID, 0, 100))
+	h.Eq(h.JoinUint64s([]uint64{late.ID}), orderIDs)
+	h.Info("GetOrderIDsByGroup FOO>BAR:60:0")
+	h.Detail("result", "orders "+orderIDs+" (only the late order is left)")
+	println()
+}
 
+func finishLateOrder(cur realm) {
 	println("[SCENARIO] 5. The late order finishes; one page completes it")
+
+	g := h.ModelGroup(groupID)
 	h.SkipToNext(groupID)
 	h.Execute(0, cur, groupID)
-	count, cursor = h.ClaimGroup(0, cur, groupID, 0, 5)
+	count, cursor := h.ClaimGroup(0, cur, groupID, 0, 5)
 	h.Eq(1, count)
 	h.Eq(uint64(0), cursor)
 	h.Ok(!h.OrderExists(late.ID), "late order completed")
@@ -113,14 +158,14 @@ func main(cur realm) {
 
 	dust := h.Escrow(h.BarPath)
 	h.Eq(g.TotalOut-h.TotalPaid(h.BarPath), dust)
-	println("[INFO] total out", g.TotalOut, "paid", h.TotalPaid(h.BarPath), "dust", dust, "orders", orderCount+1)
-
-	println("[SCENARIO] done")
+	h.Info(ufmt.Sprintf("Total: %d orders received %d BAR, owners were paid %d BAR, %d BAR dust stays in escrow", orderCount+1, g.TotalOut, h.TotalPaid(h.BarPath), dust))
+	println()
 }
 
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] SetExecutionFeeRate 50 bps
+//
 // [SCENARIO] 1. 62 orders join one group
 // [INFO] CreateOrder by u0
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 100 FOO per round, 3 rounds
@@ -432,12 +477,15 @@ func main(cur realm) {
 //     order   : #62 in FOO>BAR:60:0, rounds 1-3, deposit 7071 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 228501 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Group FOO>BAR:60:0 has 62 active orders
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 76167, amountOutMin 75787
 //     round   : 1, sold 76167 FOO, swap out 75787 BAR, router fee 113 BAR, execution fee 378 BAR
 //     orders  : receive 75409 BAR, next round at 1234567980
 //     escrow  : 152334 FOO, 75409 BAR, pending execution fee 0 FOO / 0 BAR
+//
 // [SCENARIO] 2. Default cap 50: maxOrderCount 100 is capped, the cursor continues
+// [INFO] Max claim batch size is 50
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 100
 //     result  : examined 50, claimed 50, next cursor 50
@@ -520,7 +568,10 @@ func main(cur realm) {
 //     input   : startAfterID 63, maxCount 10
 //     result  : examined 0, claimed 0, next cursor 0
 //     escrow  : 151135 FOO, 30 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
+//
 // [SCENARIO] 3. Cap 7: round 2 in 9 pages; the cursor order cancels between pages
 // [INFO] SetMaxClaimBatchSize 7
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
@@ -630,6 +681,8 @@ func main(cur realm) {
 //     order #62: 2319 BAR to u61, 4652 BAR claimed in total, active, logs rounds 1-3
 //     order #63: 983 BAR to late, 983 BAR claimed in total, active, logs rounds 2-4
 //     escrow  : 75745 FOO, 61 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 2 claimed in 9 pages
+//
 // [SCENARIO] 4. maxOrderCount 5 below the cap: round 3 in 13 pages, originals complete
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 74746, amountOutMin 73502
@@ -749,6 +802,10 @@ func main(cur realm) {
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #63: 977 BAR to late, 1960 BAR claimed in total, active, logs rounds 2-4
 //     escrow  : 999 FOO, 93 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 3 claimed in 13 pages
+// [INFO] GetOrderIDsByGroup FOO>BAR:60:0
+//     result  : orders [63] (only the late order is left)
+//
 // [SCENARIO] 5. The late order finishes; one page completes it
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 999, amountOutMin 979
@@ -760,5 +817,6 @@ func main(cur realm) {
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #63: 974 BAR to late, 2934 BAR claimed in total, completed
 //     escrow  : 0 FOO, 94 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] total out 223400 paid 223306 dust 94 orders 63
+// [INFO] Total: 63 orders received 223400 BAR, owners were paid 223306 BAR, 94 BAR dust stays in escrow
+//
 // [SCENARIO] done
