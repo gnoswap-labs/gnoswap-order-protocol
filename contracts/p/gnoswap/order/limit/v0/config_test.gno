@@ -21,7 +21,7 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := NewConfig(15, 1, 1, 2, 3)
+			config := NewConfig(15, 100, 1, 2, 3, 100)
 
 			err := config.SetExecutionFeeRate(tt.executionFeeRate)
 			if tt.wantError != nil {
@@ -36,5 +36,18 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 				t.Fatalf("ExecutionFeeRate() = %d, want %d", config.ExecutionFeeRate(), tt.wantExecutionFeeRate)
 			}
 		})
+	}
+}
+
+func TestConfigDustThreshold(t *testing.T) {
+	config := NewConfig(15, 100, 1, 2, 3, 100)
+	if got := config.DustThreshold(); got != 100 {
+		t.Fatalf("DustThreshold() = %d, want 100", got)
+	}
+
+	config.SetDustThreshold(0)
+
+	if got := config.DustThreshold(); got != 0 {
+		t.Fatalf("DustThreshold() after SetDustThreshold(0) = %d, want 0", got)
 	}
 }

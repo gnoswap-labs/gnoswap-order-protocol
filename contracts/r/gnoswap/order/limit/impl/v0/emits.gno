@@ -30,6 +30,7 @@ func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, ro
 		"amountIn", utils.FormatInt(amountIn), "routerNetOutput", utils.FormatInt(routerOutput),
 		"userOutput", utils.FormatInt(routerOutput-executionFee), "executionFee", utils.FormatInt(executionFee),
 		"filledInput", utils.FormatInt(order.FilledInput()), "remainingInput", utils.FormatInt(order.RemainingInput()),
+		"refundedInput", utils.FormatInt(order.RefundedInput()),
 		"grossOutput", utils.FormatInt(order.GrossOutput()), "cumulativeExecutionFee", utils.FormatInt(order.ExecutionFee()),
 	)
 }
@@ -71,6 +72,10 @@ func emitOrderRefunded(prevAddr address, prevRealm string, order *plimit.Order, 
 		name = "LimitOrderExpired"
 	}
 
+	emitOrderInputRefunded(name, prevAddr, prevRealm, order, refund)
+}
+
+func emitOrderInputRefunded(name string, prevAddr address, prevRealm string, order *plimit.Order, refund int64) {
 	chain.Emit(
 		name,
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,

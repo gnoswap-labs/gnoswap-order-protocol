@@ -60,6 +60,13 @@ func SetMinMakingAmount(cur realm, minMakingAmount int64) {
 	getImplementation().SetMinMakingAmount(0, cur, minMakingAmount)
 }
 
+// SetDustThreshold sets the global raw input-unit remainder refund threshold.
+// Zero disables dust refunds; changes apply to later fills of all orders.
+// Admin or governance only.
+func SetDustThreshold(cur realm, dustThreshold int64) {
+	getImplementation().SetDustThreshold(0, cur, dustThreshold)
+}
+
 // SetOrderDeadlines sets the allowed order duration range for new orders,
 // in seconds. Admin or governance only.
 func SetOrderDeadlines(cur realm, minDuration int64, maxDuration int64) {

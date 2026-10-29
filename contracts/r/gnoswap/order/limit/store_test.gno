@@ -22,9 +22,10 @@ func newTree() *bptree.BPTree {
 func newTestConfig() *plimit.Config {
 	return plimit.NewConfig(
 		50,
-		1,
+		100,
 		300,
 		2592000,
+		100,
 		100,
 	)
 }
@@ -189,4 +190,15 @@ func TestStoreExtensionDoesNotShadowLayoutKey(cur realm, t *testing.T) {
 	urequire.NoError(t, s.SetExtension(0, cur, StoreKeyNextOrderID.String(), uint64(99)))
 
 	uassert.Equal(t, uint64(3), s.GetNextOrderID())
+}
+
+func TestStoreRetainsConfigDustThreshold(cur realm, t *testing.T) {
+	s := newTestStore(cur)
+	config := newTestConfig()
+	config.SetDustThreshold(37)
+	urequire.NoError(t, s.SetConfig(0, cur, config))
+
+	if got := s.GetConfig().DustThreshold(); got != 37 {
+		t.Fatalf("stored dust threshold = %d, want 37", got)
+	}
 }

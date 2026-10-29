@@ -39,6 +39,10 @@ func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn
 		)
 	}
 
+	if result.dustRefund > 0 {
+		emitOrderInputRefunded("LimitOrderDustRefunded", prev.Address(), prev.PkgPath(), order, result.dustRefund)
+	}
+
 	if order.RemainingInput() == 0 {
 		emitOrderCompleted(prev.Address(), prev.PkgPath(), order)
 	}
@@ -52,6 +56,7 @@ type orderExecutionResult struct {
 	executionFeeAmount          int64
 	forwardedExecutionFeeAmount int64
 	pendingExecutionFeeAmount   int64
+	dustRefund                  int64
 }
 
 func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amountIn int64, routeArr, quoteArr string) (orderExecutionResult, error) {
@@ -105,6 +110,11 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	executionFeeAmount := order.ExecutionFee() - executionFeeBefore
 	userOutput := routerOutput - executionFeeAmount
 
+	var dustRefund int64
+	if remaining := order.RemainingInput(); remaining > 0 && remaining <= l.store.GetConfig().DustThreshold() {
+		dustRefund = order.RefundInput()
+	}
+
 	if order.RemainingInput() == 0 {
 		l.removeOrder(order)
 	}
@@ -112,6 +122,10 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 	// Finalize order state before paying the owner or collecting the execution fee.
 	if userOutput > 0 {
 		common.SafeGRC20Transfer(0, rlm, order.TokenOut(), order.Owner(), userOutput)
+	}
+
+	if dustRefund > 0 {
+		common.SafeGRC20Transfer(0, rlm, order.TokenIn(), order.Owner(), dustRefund)
 	}
 
 	forwardedExecutionFeeAmount, pendingExecutionFeeAmount := l.collectExecutionFee(0, rlm, order.TokenOut(), executionFeeAmount)
@@ -122,5 +136,6 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, amo
 		executionFeeAmount:          executionFeeAmount,
 		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
 		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
+		dustRefund:                  dustRefund,
 	}, nil
 }

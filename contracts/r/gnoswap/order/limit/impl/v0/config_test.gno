@@ -92,6 +92,53 @@ func TestSetMaxCleanupBatchSizeBoundariesAndAtomicRejection(cur realm, t *testin
 	}
 }
 
+func TestSetDustThresholdBoundariesAndAtomicRejection(cur realm, t *testing.T) {
+	tests := []struct {
+		name              string
+		dustThreshold     int64
+		wantDustThreshold int64
+		expectedError     string
+	}{
+		{name: "zero disables refunds", dustThreshold: 0, wantDustThreshold: 0},
+		{name: "positive raw-unit threshold", dustThreshold: 100, wantDustThreshold: 100},
+		{name: "negative preserves policy", dustThreshold: -1, wantDustThreshold: 17, expectedError: errInvalidConfig},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			orderStore := newInitializedLimitOrderStore(cur)
+			implementation := NewLimitOrderImpl(orderStore)
+
+			testing.SetRealm(testing.NewUserRealm(limitConfigAdminAddr))
+			setTestDustThreshold(cross(cur), implementation, 17)
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, func() {
+					setTestDustThreshold(cross(cur), implementation, tt.dustThreshold)
+				})
+			} else {
+				setTestDustThreshold(cross(cur), implementation, tt.dustThreshold)
+			}
+
+			if got := orderStore.GetConfig().DustThreshold(); got != tt.wantDustThreshold {
+				t.Fatalf("dust threshold after %s = %d, want %d", tt.name, got, tt.wantDustThreshold)
+			}
+		})
+	}
+}
+
+func TestSetDustThresholdAllowsGovernance(cur realm, t *testing.T) {
+	orderStore := newInitializedLimitOrderStore(cur)
+	implementation := NewLimitOrderImpl(orderStore)
+
+	testing.SetRealm(testing.NewUserRealm(limitConfigGovernanceAddr))
+	setTestDustThreshold(cross(cur), implementation, 0)
+
+	if got := orderStore.GetConfig().DustThreshold(); got != 0 {
+		t.Fatalf("governance set dust threshold = %d, want 0", got)
+	}
+}
+
 func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing.T) {
 	tests := []struct {
 		name  string
@@ -109,6 +156,9 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 		{name: "cleanup batch size", apply: func(implementation *limitOrderImpl, rlm realm) {
 			setTestMaxCleanupBatchSize(cross(rlm), implementation, 18)
 		}},
+		{name: "dust threshold", apply: func(implementation *limitOrderImpl, rlm realm) {
+			setTestDustThreshold(cross(rlm), implementation, 18)
+		}},
 	}
 
 	for _, tt := range tests {
@@ -121,6 +171,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			setTestMinMakingAmount(cross(cur), implementation, 17)
 			setTestOrderDeadlines(cross(cur), implementation, 600, 86_400)
 			setTestMaxCleanupBatchSize(cross(cur), implementation, 17)
+			setTestDustThreshold(cross(cur), implementation, 17)
 
 			testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("limit-config-user")))
 			uassert.AbortsContains(t, cur, "unauthorized", func() {
@@ -128,7 +179,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			})
 
 			config := orderStore.GetConfig()
-			if config.ExecutionFeeRate() != 17 || config.MinMakingAmount() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 {
+			if config.ExecutionFeeRate() != 17 || config.MinMakingAmount() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 || config.DustThreshold() != 17 {
 				t.Fatalf("non-admin config mutation changed policy")
 			}
 		})

@@ -90,6 +90,7 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 
 	config := newTestConfig()
 	urequire.NoError(t, config.SetExecutionFeeRate(17))
+	config.SetDustThreshold(23)
 
 	testing.SetRealm(testing.NewCodeRealm(proxyPath))
 	urequire.NoError(t, orderStore.SetOrders(0, cur, orders))
@@ -118,8 +119,9 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 		t.Fatalf("pending execution fee = %d, want 29", executionFeeAmount)
 	}
 
-	if orderStore.GetNextOrderID() != 9 || orderStore.GetConfig().ExecutionFeeRate() != 17 {
-		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d), want (9, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ExecutionFeeRate())
+	config = orderStore.GetConfig()
+	if orderStore.GetNextOrderID() != 9 || config.ExecutionFeeRate() != 17 || config.DustThreshold() != 23 {
+		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d, %d), want (9, 17, 23)", orderStore.GetNextOrderID(), config.ExecutionFeeRate(), config.DustThreshold())
 	}
 }
 
@@ -144,6 +146,8 @@ func (*stubLimitOrder) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID 
 func (*stubLimitOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {}
 
 func (*stubLimitOrder) SetMinMakingAmount(_ int, rlm realm, minMakingAmount int64) {}
+
+func (*stubLimitOrder) SetDustThreshold(_ int, rlm realm, dustThreshold int64) {}
 
 func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {}
 

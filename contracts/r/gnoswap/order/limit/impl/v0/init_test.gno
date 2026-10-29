@@ -38,6 +38,10 @@ func setTestMaxCleanupBatchSize(cur realm, implementation plimit.ILimitOrder, ma
 	implementation.SetMaxCleanupBatchSize(0, cur, maxCleanupBatchSize)
 }
 
+func setTestDustThreshold(cur realm, implementation plimit.ILimitOrder, dustThreshold int64) {
+	implementation.SetDustThreshold(0, cur, dustThreshold)
+}
+
 func cleanupTestOrders(cur realm, implementation plimit.ILimitOrder, startAfter uint64, maxOrders int) (int, uint64) {
 	return implementation.CleanupExpiredOrders(0, cur, startAfter, maxOrders)
 }
@@ -60,6 +64,7 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 	orderStore.GetPendingExecutionFees().Set(initTestTokenPath, int64(19))
 	urequire.NoError(t, orderStore.SetNextOrderID(0, cur, 8))
 	urequire.NoError(t, orderStore.GetConfig().SetExecutionFeeRate(17))
+	orderStore.GetConfig().SetDustThreshold(27)
 
 	urequire.NoError(t, initStoreData(0, cur, orderStore))
 
@@ -82,15 +87,25 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 		t.Fatalf("pending execution fee = %v, want 19", feeValue)
 	}
 
-	if orderStore.GetNextOrderID() != 8 || orderStore.GetConfig().ExecutionFeeRate() != 17 {
-		t.Fatalf("next ID/config changed across initialization: got (%d, %d), want (8, 17)", orderStore.GetNextOrderID(), orderStore.GetConfig().ExecutionFeeRate())
+	config := orderStore.GetConfig()
+	if orderStore.GetNextOrderID() != 8 || config.ExecutionFeeRate() != 17 || config.DustThreshold() != 27 {
+		t.Fatalf("next ID/config changed across initialization: got (%d, %d, %d), want (8, 17, 27)", orderStore.GetNextOrderID(), config.ExecutionFeeRate(), config.DustThreshold())
 	}
 }
 
-func TestInitStoreDataUsesExecutionFeeRateDefault(cur realm, t *testing.T) {
+func TestInitStoreDataUsesConfigDefaults(cur realm, t *testing.T) {
 	orderStore := newInitializedLimitOrderStore(cur)
+	config := orderStore.GetConfig()
 
-	if got := orderStore.GetConfig().ExecutionFeeRate(); got != 15 {
+	if got := config.ExecutionFeeRate(); got != 15 {
 		t.Fatalf("default execution fee rate = %d, want 15", got)
+	}
+
+	if got := config.MinMakingAmount(); got != 100 {
+		t.Fatalf("default minimum making amount = %d, want 100", got)
+	}
+
+	if got := config.DustThreshold(); got != 100 {
+		t.Fatalf("default dust threshold = %d, want 100", got)
 	}
 }
