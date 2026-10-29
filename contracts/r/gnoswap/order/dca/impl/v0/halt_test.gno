@@ -15,6 +15,7 @@ import (
 // haltGroupID is the minute group of the halt tests.
 const haltGroupID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0"
 
+// executionHaltOperations lists both order halt operations for the halt checks.
 var executionHaltOperations = []string{halt.OperationExecute, halt.OperationWithdraw}
 
 // orderHalt is an order halt switch: a target and an operation.
@@ -74,12 +75,6 @@ func haltsExecute(switches []orderHalt) bool {
 	return false
 }
 
-// haltsRounds reports whether switches stop DCA rounds:
-// rounds also stop while withdrawals are halted.
-func haltsRounds(switches []orderHalt) bool {
-	return haltsExecute(switches) || haltsWithdraw(switches)
-}
-
 // haltEntryPoint is a state-changing entry point under test.
 // prepare runs before the halt is set; call runs the entry point.
 type haltEntryPoint struct {
@@ -124,10 +119,9 @@ func haltEntryPoints() []haltEntryPoint {
 			},
 		},
 		{
-			name:              "ExecuteGroup",
-			stoppedByExecute:  true,
-			stoppedByWithdraw: true,
-			prepare:           func(cur realm, d *dcaOrderImpl, orderID uint64) { skipToDue(d, haltGroupID) },
+			name:             "ExecuteGroup",
+			stoppedByExecute: true,
+			prepare:          func(cur realm, d *dcaOrderImpl, orderID uint64) { skipToDue(d, haltGroupID) },
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, haltGroupID, 0, 0) })
 				markClock()
@@ -257,14 +251,6 @@ func TestOrderHaltCheckedFirst(cur realm, t *testing.T) {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, "missing", -1, -1) })
 			},
 		},
-		{
-			name:      "ExecuteGroup under a withdraw halt before the lock",
-			operation: halt.OperationWithdraw,
-			executing: true,
-			call: func(cur realm, d *dcaOrderImpl) {
-				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, "missing", 0, 0) })
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -355,7 +341,7 @@ func TestIsExecutionHalted(cur realm, t *testing.T) {
 		t.Run(hc.name, func(cur realm, t *testing.T) {
 			setOrderHalts(cur, hc.switches, true)
 
-			uassert.Equal(t, haltsRounds(hc.switches), isExecutionHalted())
+			uassert.Equal(t, haltsExecute(hc.switches), isExecutionHalted())
 
 			setOrderHalts(cur, hc.switches, false)
 			uassert.False(t, isExecutionHalted())
@@ -380,7 +366,7 @@ func TestExecutableGroupsUnderOrderHalts(cur realm, t *testing.T) {
 
 			setOrderHalts(cur, hc.switches, true)
 
-			halted := haltsRounds(hc.switches)
+			halted := haltsExecute(hc.switches)
 
 			expectedCount := 1
 			if halted {
@@ -420,7 +406,7 @@ func TestIsGroupExecutableUnderOrderHalts(cur realm, t *testing.T) {
 	}{
 		{name: "due and not halted", orderAmount: 100, due: true, expected: true},
 		{name: "due but rounds halted", orderAmount: 100, due: true, switches: []orderHalt{{halt.TargetDCA, halt.OperationExecute}}, expected: false},
-		{name: "due but withdrawals halted", orderAmount: 100, due: true, switches: []orderHalt{{halt.TargetAll, halt.OperationWithdraw}}, expected: false},
+		{name: "due while withdrawals are halted", orderAmount: 100, due: true, switches: []orderHalt{{halt.TargetAll, halt.OperationWithdraw}}, expected: true},
 		{name: "due and another target halted", orderAmount: 100, due: true, switches: []orderHalt{{halt.TargetLimit, halt.OperationExecute}}, expected: true},
 		{name: "not due", orderAmount: 100, due: false, expected: false},
 		{name: "idle", orderAmount: 0, due: true, expected: false},

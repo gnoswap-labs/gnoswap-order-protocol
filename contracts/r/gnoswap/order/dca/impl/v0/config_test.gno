@@ -467,11 +467,11 @@ func TestHaltedOperation(cur realm, t *testing.T) {
 		expectedHalted    bool
 	}{
 		{name: "no operations checked", target: halt.TargetDCA, halted: []string{halt.OperationExecute}},
-		{name: "nothing halted", operations: executionHaltOperations},
+		{name: "nothing halted", operations: []string{halt.OperationExecute, halt.OperationWithdraw}},
 		{name: "another target halted", target: halt.TargetLimit, halted: []string{halt.OperationExecute}, operations: executionHaltOperations},
 		{name: "unchecked operation halted", target: halt.TargetDCA, halted: []string{halt.OperationExecute}, operations: []string{halt.OperationWithdraw}},
 		{
-			name:              "execute halted stops rounds",
+			name:              "execute halted is reported",
 			target:            halt.TargetDCA,
 			halted:            []string{halt.OperationExecute},
 			operations:        executionHaltOperations,
@@ -479,7 +479,7 @@ func TestHaltedOperation(cur realm, t *testing.T) {
 			expectedHalted:    true,
 		},
 		{
-			name:              "withdraw halted stops rounds",
+			name:              "withdraw halted is reported",
 			target:            halt.TargetAll,
 			halted:            []string{halt.OperationWithdraw},
 			operations:        executionHaltOperations,

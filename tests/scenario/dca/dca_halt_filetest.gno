@@ -125,7 +125,7 @@ func main(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, false)
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 
-	println("[SCENARIO] 4. Withdraw halt for every target blocks withdrawals and execution, not new orders")
+	println("[SCENARIO] 4. Withdraw halt for every target blocks withdrawals, not execution or new orders")
 	testing.SetRealm(adminRealm)
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, true)
 	testing.SetRealm(aliceRealm)
@@ -136,10 +136,13 @@ func main(cur realm) {
 	aborts(cur, "operation(withdraw)", func() { dca.Claim(cross(cur), safeID) })
 	aborts(cur, "operation(withdraw)", func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
 	testing.SetRealm(adminRealm)
-	// Owners cannot cancel now, so their escrow is not sold either.
-	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	// Rounds keep running; their output waits in escrow until withdrawals resume.
+	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "operation(withdraw)", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+
+	// The order created during the withdraw halt joins this round.
+	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	eq(int64(2000), executedAmountIn)
 
 	println("[SCENARIO] 5. Only admin may halt or add targets; unknown targets and operations are rejected")
 	testing.SetRealm(aliceRealm)
@@ -153,15 +156,9 @@ func main(cur realm) {
 	ok(halt.IsHalted("keeper", halt.OperationExecute), "added target halted")
 	halt.SetHalted(cross(cur), "keeper", halt.OperationExecute, false)
 
-	println("[SCENARIO] 6. Execution resumes after the halt is lifted")
+	println("[SCENARIO] 6. Withdrawals resume after the halt is lifted")
 	testing.SetRealm(adminRealm)
 	halt.SetHalted(cross(cur), halt.TargetAll, halt.OperationWithdraw, false)
-	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
-	testing.SetRealm(keeperRealm)
-
-	// The order created during the withdraw halt joins this round.
-	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
-	eq(int64(2000), executedAmountIn)
 	testing.SetRealm(aliceRealm)
 
 	safeRefund, _ := dca.CancelOrder(cross(cur), safeID)
@@ -252,7 +249,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 1. Execute halt blocks execution and new orders
 // [SCENARIO] 2. Claim and cancel still work
 // [SCENARIO] 3. Halting another target does not affect DCA
-// [SCENARIO] 4. Withdraw halt for every target blocks withdrawals and execution, not new orders
+// [SCENARIO] 4. Withdraw halt for every target blocks withdrawals, not execution or new orders
 // [SCENARIO] 5. Only admin may halt or add targets; unknown targets and operations are rejected
-// [SCENARIO] 6. Execution resumes after the halt is lifted
+// [SCENARIO] 6. Withdrawals resume after the halt is lifted
 // [SCENARIO] done
