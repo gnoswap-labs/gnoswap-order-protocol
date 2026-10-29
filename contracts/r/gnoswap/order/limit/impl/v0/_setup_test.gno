@@ -7,6 +7,7 @@ import (
 	"gno.land/p/gnoswap/gnsmath/v1"
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
+	store "gno.land/p/gnoswap/store/v1"
 	testutils "gno.land/p/nt/testutils/v0"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -80,11 +81,46 @@ func unitExecute(cur realm, orderID uint64, amount int64) (int64, int64) {
 	return actualInput, output
 }
 
-func unitRestoreConfig(cur realm, config *plimit.Config) {
-	testing.SetRealm(testing.NewUserRealm(unitAdmin))
-	lo.SetExecutionFeeRate(cross(cur), config.ExecutionFeeRate())
-	lo.SetMinMakingAmount(cross(cur), config.MinMakingAmount())
-	lo.SetDustThreshold(cross(cur), config.DustThreshold())
-	lo.SetOrderDeadlines(cross(cur), config.MinOrderDuration(), config.MaxOrderDuration())
-	lo.SetMaxCleanupBatchSize(cross(cur), config.MaxCleanupBatchSize())
+const initTestTokenPath = "gno.land/r/onbloc/foo.FOO"
+
+func newInitializedLimitOrderStore(cur realm) plimit.ILimitOrderStore {
+	orderStore := lo.NewLimitOrderStore(store.NewKVStore(cur.Address()))
+	if err := initStoreData(0, cur, orderStore); err != nil {
+		panic(err.Error())
+	}
+
+	return orderStore
+}
+
+// Crossing helpers mirror the proxy so testing.SetRealm is visible as Previous.
+func setTestExecutionFeeRate(cur realm, implementation plimit.ILimitOrder, executionFeeRate int64) {
+	implementation.SetExecutionFeeRate(0, cur, executionFeeRate)
+}
+
+func setTestMinMakingAmount(cur realm, implementation plimit.ILimitOrder, minMakingAmount int64) {
+	implementation.SetMinMakingAmount(0, cur, minMakingAmount)
+}
+
+func setTestOrderDeadlines(cur realm, implementation plimit.ILimitOrder, minDuration, maxDuration int64) {
+	implementation.SetOrderDeadlines(0, cur, minDuration, maxDuration)
+}
+
+func setTestMaxCleanupBatchSize(cur realm, implementation plimit.ILimitOrder, maxCleanupBatchSize int64) {
+	implementation.SetMaxCleanupBatchSize(0, cur, maxCleanupBatchSize)
+}
+
+func setTestDustThreshold(cur realm, implementation plimit.ILimitOrder, dustThreshold int64) {
+	implementation.SetDustThreshold(0, cur, dustThreshold)
+}
+
+func cleanupTestOrders(cur realm, implementation plimit.ILimitOrder, startAfter uint64, maxOrders int) (int, uint64) {
+	return implementation.CleanupExpiredOrders(0, cur, startAfter, maxOrders)
+}
+
+func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+	return implementation.ExecuteOrder(0, cur, orderID, amountIn, routeArr, quoteArr)
+}
+
+func createTestOrder(cur realm, implementation plimit.ILimitOrder, tokenIn, tokenOut string, making, taking, slippage, expiresAt int64) uint64 {
+	return implementation.CreateOrder(0, cur, tokenIn, tokenOut, making, taking, slippage, expiresAt)
 }

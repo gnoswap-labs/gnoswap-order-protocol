@@ -9,6 +9,8 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
+	"gno.land/r/gnoswap/order/halt"
+	lo "gno.land/r/gnoswap/order/limit"
 )
 
 var limitConfigAdminAddr = access.MustGetAddress(prbac.ROLE_ADMIN.String())
@@ -184,4 +186,69 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			}
 		})
 	}
+}
+
+func TestLimitAdminConfigSettersRemainAvailableDuringHalts(cur realm, t *testing.T) {
+	originalConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, originalConfig)
+
+	haltCases := []struct {
+		name      string
+		target    string
+		operation string
+	}{
+		{name: "target execute", target: halt.TargetLimit, operation: halt.OperationExecute},
+		{name: "target withdraw", target: halt.TargetLimit, operation: halt.OperationWithdraw},
+		{name: "global execute", target: halt.TargetAll, operation: halt.OperationExecute},
+		{name: "global withdraw", target: halt.TargetAll, operation: halt.OperationWithdraw},
+	}
+
+	for _, tt := range haltCases {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			wasTargetHalted, wasGlobalHalted := unitReadOrderHaltSwitch(cur, tt.target, tt.operation)
+
+			unitSetOrderHalt(cur, tt.target, tt.operation, true)
+			defer unitRestoreOrderHaltSwitches(cur, tt.target, tt.operation, wasTargetHalted, wasGlobalHalted)
+
+			testing.SetRealm(testing.NewUserRealm(unitAdmin))
+			lo.SetExecutionFeeRate(cross(cur), 21)
+			lo.SetMinMakingAmount(cross(cur), 101)
+			lo.SetDustThreshold(cross(cur), 101)
+			lo.SetOrderDeadlines(cross(cur), 301, 2_592_001)
+			lo.SetMaxCleanupBatchSize(cross(cur), 101)
+			unitAssertLimitConfig(t, lo.GetConfig(), 21, 101, 101, 301, 2_592_001, 101)
+
+			mutations := []struct {
+				name  string
+				apply func(cur realm)
+			}{
+				{name: "execution fee rate", apply: func(cur realm) { lo.SetExecutionFeeRate(cross(cur), 22) }},
+				{name: "minimum making amount", apply: func(cur realm) { lo.SetMinMakingAmount(cross(cur), 102) }},
+				{name: "dust threshold", apply: func(cur realm) { lo.SetDustThreshold(cross(cur), 102) }},
+				{name: "deadlines", apply: func(cur realm) { lo.SetOrderDeadlines(cross(cur), 302, 2_592_002) }},
+				{name: "cleanup batch size", apply: func(cur realm) { lo.SetMaxCleanupBatchSize(cross(cur), 102) }},
+			}
+
+			testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("lim-cfg-user")))
+
+			for _, mutation := range mutations {
+				uassert.AbortsContains(t, cur, "unauthorized", func() { mutation.apply(cur) })
+			}
+
+			unitAssertLimitConfig(t, lo.GetConfig(), 21, 101, 101, 301, 2_592_001, 101)
+		})
+	}
+}
+
+func TestLimitGovernanceCanUpdateEveryPublicSetting(cur realm, t *testing.T) {
+	original := lo.GetConfig()
+	defer unitRestoreConfig(cur, original)
+
+	testing.SetRealm(testing.NewUserRealm(limitConfigGovernanceAddr))
+	lo.SetExecutionFeeRate(cross(cur), 37)
+	lo.SetMinMakingAmount(cross(cur), 333)
+	lo.SetDustThreshold(cross(cur), 17)
+	lo.SetOrderDeadlines(cross(cur), 60, 86400)
+	lo.SetMaxCleanupBatchSize(cross(cur), 7)
+	unitAssertLimitConfig(t, lo.GetConfig(), 37, 333, 17, 60, 86400, 7)
 }

@@ -4,69 +4,23 @@ import (
 	"testing"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
-	prbac "gno.land/p/gnoswap/rbac/v1"
-	uassert "gno.land/p/nt/uassert/v0"
+	testutils "gno.land/p/nt/testutils/v0"
 	urequire "gno.land/p/nt/urequire/v0"
-
-	"gno.land/r/gnoswap/access/v1"
 )
 
-func TestUpgradeImplAllowsGovernanceActivation(cur realm, t *testing.T) {
-	resetTestState()
-	registerVersion(cur, implV0)
-	registerVersion(cur, implV1)
+var registrationTestUser = testutils.TestAddress("limit-reg-user")
 
-	governanceAddr := access.MustGetAddress(prbac.ROLE_GOVERNANCE.String())
-	testing.SetRealm(testing.NewUserRealm(governanceAddr))
-	UpgradeImpl(cross(cur), implV1)
-
-	uassert.Equal(t, implV1, GetImplementationPackagePath())
+func invokeStaleLimitInitializer(cur realm, stale realm, initializer func(_ int, rlm realm, value any) any, value any) any {
+	return initializer(0, stale, value)
 }
 
-func TestUpgradeImplRejectsUnknownVersionPreservingState(cur realm, t *testing.T) {
-	resetTestState()
-	registerVersion(cur, implV0)
-	registerVersion(cur, implV1)
-
-	orderStore := NewLimitOrderStore(kvStore)
-	seedUpgradeBoundaryState(cur, t, orderStore)
-
-	// Establish a non-default active version before rejecting an unknown path.
-	testing.SetRealm(testing.NewUserRealm(adminAddr))
-	UpgradeImpl(cross(cur), implV1)
-	uassert.Equal(t, implV1, GetImplementationPackagePath())
-
-	unknownPath := proxyPath + "/unregistered"
-
-	testing.SetRealm(testing.NewUserRealm(adminAddr))
-	uassert.AbortsContains(t, cur, "version_manager: initializer not found for package path:"+unknownPath, func() {
-		UpgradeImpl(cross(cur), unknownPath)
-	})
-
-	uassert.Equal(t, implV1, GetImplementationPackagePath())
-	assertUpgradeBoundaryState(t, orderStore)
-}
-
-func TestUpgradeImplReactivationRetainsState(cur realm, t *testing.T) {
-	resetTestState()
-	registerVersion(cur, implV0)
-	registerVersion(cur, implV1)
-
-	orderStore := NewLimitOrderStore(kvStore)
-	seedUpgradeBoundaryState(cur, t, orderStore)
-
-	testing.SetRealm(testing.NewUserRealm(adminAddr))
-	UpgradeImpl(cross(cur), implV1)
-	assertUpgradeBoundaryState(t, orderStore)
-
-	testing.SetRealm(testing.NewUserRealm(adminAddr))
-	UpgradeImpl(cross(cur), implV0)
-
-	uassert.Equal(t, implV0, GetImplementationPackagePath())
-	assertUpgradeBoundaryState(t, orderStore)
+func invokeCurrentLimitInitializer(cur realm, initializer func(_ int, rlm realm, value any) any, value any) any {
+	return initializer(0, cur, value)
 }
 
 func seedUpgradeBoundaryState(cur realm, t *testing.T, orderStore plimit.ILimitOrderStore) {
+	t.Helper()
+
 	owner := address("g1upgradeowner")
 	order, err := plimit.NewOrder(7, owner, "in", "out", 20, 3, 0, 4, 100, 200)
 	urequire.NoError(t, err)
@@ -93,6 +47,8 @@ func seedUpgradeBoundaryState(cur realm, t *testing.T, orderStore plimit.ILimitO
 }
 
 func assertUpgradeBoundaryState(t *testing.T, orderStore plimit.ILimitOrderStore) {
+	t.Helper()
+
 	orders := orderStore.GetOrders()
 	if orders == nil {
 		t.Fatalf("orders tree was not retained")
