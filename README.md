@@ -23,11 +23,11 @@ the bought token accrues to the order and can be claimed at any time.
 
 ## Limit orders
 
-Limit orders escrow a total `makingAmount` of `tokenIn` against a total `takingAmount` owner-net output target. These are order-wide amounts, distinct from each fill's positive `amountIn`. `makingAmount` must meet the current `MinMakingAmount()` (default 1 raw input-token unit). `slippageBps=0` enforces the making/taking ratio. Every order requires a positive future `expiresAt` Unix timestamp within the configured duration range; zero and negative expiry are rejected. The initial duration settings are 300 seconds and 2,592,000 seconds (30 days), not hard configuration bounds: admin or governance may set any `0 < minDuration <= maxDuration`. `CreateOrder` takes six primitive `MsgCall` arguments; pass an explicit `0` for strict-ratio `slippageBps` and a valid finite `expiresAt` (there is no `OrderOptions` object). The backend supplies each fill's `routeArr` and `quoteArr` in GnoSwap Router format: `*POOL*` joins hops within a route and commas separate routes. The Router accepts 1–7 routes with 1–3 hops each; `quoteArr` contains positive integer percentages summing to 100 (use `"100"` for one route). The Limit API has no quote endpoint; a backend can simulate directly with the Router. Creation does not require a direct pool, and the contract does not store, choose, optimize, or fall back to another route. Fill events report the supplied `routeArr` and `quoteArr`. Completed, cancelled, and cleaned-up orders are removed from both indexes; terminal history is available through events, not order getters. See the [limit-order reference](docs/limit-order.md) for lifecycle, pricing, API, errors, and test coverage.
+Limit orders escrow a total `makingAmount` of `tokenIn` against a total `takingAmount` owner-net output target. These are order-wide amounts, distinct from each fill's positive `amountIn`. `makingAmount` must meet the current `MinMakingAmount()` (default 1 raw input-token unit). `slippageBps=0` enforces the making/taking ratio. Every order requires a positive future `expiresAt` Unix timestamp within the configured duration range; zero and negative expiry are rejected. The initial duration settings are 300 seconds and 2,592,000 seconds (30 days), not hard configuration bounds: admin or governance may set any `0 < minDuration <= maxDuration`. `CreateOrder` takes six primitive `MsgCall` arguments; pass an explicit `0` for strict-ratio `slippageBps` and a valid finite `expiresAt` (there is no `OrderOptions` object). The backend supplies each fill's `routeArr` and `quoteArr` in GnoSwap Router format: `*POOL*` joins hops within a route and commas separate routes. The Router accepts 1–7 routes with 1–3 hops each; `quoteArr` contains positive integer percentages summing to 100 (use `"100"` for one route). The Limit API has no quote endpoint; a backend can simulate directly with the Router. Creation does not require a direct pool, and the contract does not store, choose, optimize, or fall back to another route. Fill events report the supplied `routeArr` and `quoteArr`. Completed, cancelled, and cleaned-up orders are removed from both indexes; terminal history is available through events, not order getters.
 
 The shared keeper policy restricts `ExecuteOrder` to `LIMIT_ORDER_KEEPER` by default, with no admin bypass.
 
-Limit execution fee rates (`executionFeeRate`, default 15 bps, maximum 1,000 bps) are snapshotted per order and retain cumulative floor rounding. The charged output fee is `executionFee`; Limit has no configurable fee recipient and does not charge an additional protocol fee. It approves the GnoSwap ProtocolFee realm and calls `AddToProtocolFee`, which pulls and registers fees. If ProtocolFee is halted or that call returns an error, the fill and owner payout still succeed; the charged fee stays pending by output token. A later fill to the same token attempts to forward pending fees together with its current execution fee, even if the current fee is zero. `LimitExecutionFeeCollected.executionFeeAmount` reports the incremental charged fee alongside token-wide forwarded/pending amounts; see the [limit-order reference](docs/limit-order.md) for exact keys and settlement details. `GetPendingExecutionFeeAmount(tokenPath)` reports pending amounts.
+Limit execution fee rates (`executionFeeRate`, default 15 bps, maximum 1,000 bps) are snapshotted per order and retain cumulative floor rounding. The charged output fee is `executionFee`; Limit has no configurable fee recipient and does not charge an additional protocol fee. It approves the GnoSwap ProtocolFee realm and calls `AddToProtocolFee`, which pulls and registers fees. If ProtocolFee is halted or that call returns an error, the fill and owner payout still succeed; the charged fee stays pending by output token. A later fill to the same token attempts to forward pending fees together with its current execution fee, even if the current fee is zero. `LimitExecutionFeeCollected.executionFeeAmount` reports the incremental charged fee alongside token-wide forwarded/pending amounts. `GetPendingExecutionFeeAmount(tokenPath)` reports pending amounts.
 
 ## Design
 
@@ -43,7 +43,7 @@ Limit execution fee rates (`executionFeeRate`, default 15 bps, maximum 1,000 bps
 | Implementation | `gno.land/r/gnoswap/order/limit/impl/v0` | Limit-order operations, validation, configuration, queries, and events. |
 | Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
 | Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
-| Order halt     | `gno.land/r/gnoswap/order/halt`        | Maintains per-target `execute`/`withdraw` switches (including `dca` and `limit`). DCA consults its switches; Core Limit does not consult this realm. |
+| Order halt     | `gno.land/r/gnoswap/order/halt`        | Shared `execute`/`withdraw` halt switches integrated by both DCA and limit-order targets. |
 
 The proxy follows the GnoSwap upgrade pattern:
 
@@ -399,20 +399,25 @@ consults the `dca` target; the Core Limit execution path does not consult the
   `GetTargets()` lists them.
 - `SetHalted(target, operation, halted)` (admin or governance) turns a switch
   on or off for one target, or for every target with `target` = `all`.
-- An operation is halted for DCA when the `dca` or the `all` switch is on.
+- An operation is halted for a realm when its own target or `all` is on.
 
-| Operation | Blocks in DCA |
-| --- | --- |
-| `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` |
+| Operation | Blocks in DCA | Blocks in limit |
+| --- | --- | --- |
+| `execute` | `CreateOrder`, `ExecuteGroup` | `CreateOrder`, `ExecuteOrder` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` | `ExecuteOrder`, `CancelOrder`, `CleanupExpiredOrders` |
 
 An `execute` halt stops rounds, so `CreateOrder` is rejected too: a new order
 only joins rounds. A `withdraw` halt leaves rounds running, and their output
 waits in escrow until withdrawals resume. While rounds are halted,
 `GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
 `"executable":false`.
+In Limit, an `execute` halt stops new orders and execution, while cancellation
+and refunds remain available. A `withdraw` halt stops payouts and execution
+but does not stop order creation. Reads, configuration, and implementation
+upgrades remain available.
 The switches are reported by `halt.IsHalted(target, operation)` and
-`halt.GetHaltedJSON(target)`; halted calls fail with `031`.
+`halt.GetHaltedJSON(target)`; halted calls fail with `GNOSWAP-ORDER-DCA-031`
+or `GNOSWAP-ORDER-LIMIT-027`.
 
 The order halt is separate from GnoSwap's protocol fee halt: while GnoSwap halts
 protocol fee collection, rounds still run and the protocol fee waits in

@@ -6,6 +6,7 @@ package limit
 // expiresAt must be positive and within the configured duration bounds.
 // The execution fee rate is snapshotted into each new order.
 // The caller must first approve Address() for makingAmount.
+// Reverts while execution is halted for Limit orders.
 func CreateOrder(
 	cur realm,
 	tokenIn string,
@@ -22,7 +23,7 @@ func CreateOrder(
 // A past-deadline refund uses the expired event.
 // It returns the refunded input.
 //
-// Owner only.
+// Owner only. Reverts while withdrawals are halted for limit orders.
 func CancelOrder(cur realm, orderID uint64) int64 {
 	return getImplementation().CancelOrder(0, cur, orderID)
 }
@@ -31,6 +32,7 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // The immediate caller must be authorized by the shared keeper policy.
 // Output is paid to the owner immediately, net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
+// Reverts while execution is halted for limit orders.
 // routeArr and quoteArr are passed to the Router unchanged, supporting
 // multi-hop paths and input splits. No route is selected, stored, or substituted.
 func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
@@ -43,6 +45,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
 // One call examines at most min(maxOrders, maxCleanupBatchSize) orders after
 // startAfterOrderID, in ID order. It returns the number of orders expired and
 // the cursor for the next call; repeat until the cursor is 0.
+// Reverts while withdrawals are halted for limit orders.
 func CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
 	return getImplementation().CleanupExpiredOrders(0, cur, startAfterOrderID, maxOrders)
 }
