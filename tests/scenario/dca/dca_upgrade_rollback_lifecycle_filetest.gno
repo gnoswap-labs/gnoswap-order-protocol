@@ -6,9 +6,7 @@
 // implements/v2_valid fixtures. UpgradeImpl runs v1's registered
 // initializer exactly once per switch to v1 (InitializeCount), and never on
 // the switch back. Orders are created, executed, claimed, cancelled and
-// deleted, and the config changes, on every version. Each order's logs are
-// released by the implementation that created it: a release across
-// versions reverts (see dca_upgrade_filetest step 6). A
+// deleted, and the config changes, on every version. A
 // GnoSwap protocol fee halt leaves a pending execution fee across each
 // switch. At each switch GetImplementationPackagePath follows the switch and
 // every stored item reads back unchanged: config, groups (round,
@@ -255,7 +253,7 @@ func rollBackToV0(cur realm) {
 func settleEverythingOnV0(cur realm) {
 	println("[SCENARIO] 5. On v0 again: settle the v0 orders, run orders created after the rollback, settle to zero")
 
-	// bob and carol were created on v0, so v0 releases their logs.
+	// bob and carol were created on v0.
 	testing.SetRealm(bob)
 	h.Claim(0, cur, bobOrder)
 	h.Ok(!h.OrderExists(bobOrder.ID), "bob completed and deleted on v0")

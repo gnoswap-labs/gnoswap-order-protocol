@@ -9,6 +9,7 @@
 // execution fees, config, indexes) reads back unchanged, and orders can be
 // created, executed, claimed, and cancelled with exact amounts; switching
 // back to v0 works the same way and does not rerun v1's initializer.
+// v1 also releases the execution logs of orders created under v0.
 // UpgradeImpl during a round (021) is covered by the proxy unit tests
 // (contracts/r/gnoswap/order/dca/upgrade_test.gno).
 
@@ -49,7 +50,7 @@ func main(cur realm) {
 	upgradeToV1(cur)
 	runOrdersUnderV1(cur)
 	rollBackToV0(cur)
-	pinCrossVersionRelease(cur)
+	releaseAcrossVersions(cur)
 
 	println("[SCENARIO] done")
 }
@@ -224,16 +225,18 @@ func rollBackToV0(cur realm) {
 	println()
 }
 
-// pinCrossVersionRelease records a known issue: an implementation in another
-// realm cannot release the execution logs of an order created under a
-// previous implementation, because pdca.ReleaseExecutionLogs writes
-// order.releasedRound directly instead of through a method. It runs last:
-// the reverted claim already wrote the debt in the filetest.
-func pinCrossVersionRelease(cur realm) {
-	println("[SCENARIO] 6. Known issue: v1 cannot release the logs of an order created under v0")
+// releaseAcrossVersions settles, under v1, orders created under v0: a claim
+// that releases the order's last log (completing and deleting it), and a
+// claim that releases a full log followed by a cancel.
+func releaseAcrossVersions(cur realm) {
+	println("[SCENARIO] 6. v1 releases the logs of orders created under v0")
 	testing.SetRealm(dave)
 
-	o := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 500, 1)
+	daveOnV0 := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 500, 1)
+
+	testing.SetRealm(bob)
+
+	bobOnV0 := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 400, 4)
 
 	testing.SetRealm(h.AdminRealm)
 	dca.UpgradeImpl(cross(cur), v1Path) // back to a previously active path
@@ -246,11 +249,24 @@ func pinCrossVersionRelease(cur realm) {
 	h.Detail("v1 init", ufmt.Sprintf("initializer runs: %d", initCount))
 
 	testing.SetRealm(h.KeeperRealm)
-	h.SkipToNext(minuteID)
-	h.Execute(0, cur, minuteID)
+
+	for i := 0; i < 3; i++ {
+		h.SkipToNext(minuteID)
+		h.Execute(0, cur, minuteID)
+	}
+
 	testing.SetRealm(dave)
-	h.Info(ufmt.Sprintf("Claim order #%d by dave (created under v0, its only log released under v1)", o.ID))
-	h.Aborts("cannot directly modify readonly tainted object", func() { dca.Claim(cross(cur), o.ID) })
+	h.Claim(0, cur, daveOnV0)
+	h.Ok(!h.OrderExists(daveOnV0.ID), "dave completed and deleted on v1")
+
+	testing.SetRealm(bob)
+	h.Claim(0, cur, bobOnV0)
+	h.Eq(int64(1), h.MustOrder(dca.GetOrder(bobOnV0.ID)).ExecutionLogCount()) // rounds 1-3 released, round 4 left
+
+	refund, _ := h.Cancel(0, cur, bobOnV0)
+	h.Eq(int64(400), refund)
+	h.Ok(!h.OrderExists(bobOnV0.ID), "bob cancelled and deleted on v1")
+	h.Eq(int64(0), h.Escrow(h.FooPath))
 	println()
 }
 
@@ -403,21 +419,45 @@ func snapshot() string {
 //     escrow  : 0 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Total: owners were paid 13368 BAR, 4 BAR dust stays in escrow
 //
-// [SCENARIO] 6. Known issue: v1 cannot release the logs of an order created under v0
+// [SCENARIO] 6. v1 releases the logs of orders created under v0
 // [INFO] CreateOrder by dave
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 500 FOO per round, 1 rounds
 //     order   : #5 in FOO>BAR:60:0, rounds 6, deposit 500 FOO, next round at 1234568160
 //     logs    : rounds 6
 //     escrow  : 500 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 400 FOO per round, 4 rounds
+//     order   : #6 in FOO>BAR:60:0, rounds 6-9, deposit 1600 FOO, next round at 1234568160
+//     logs    : rounds 6-8, 9
+//     escrow  : 2100 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] UpgradeImpl by admin
 //     input   : gno.land/r/gnoswap/order/dca/impl/v1
 //     v1 init : initializer runs: 2
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 500, amountOutMin 498
-//     round   : 6, sold 500 FOO, swap out 498 BAR, router fee 0 BAR, execution fee 12 BAR
-//     orders  : receive 486 BAR, next round at 1234568220
-//     escrow  : 0 FOO, 490 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Claim order #5 by dave (created under v0, its only log released under v1)
-// [EXPECT] reverted with "cannot directly modify readonly tainted object"
+//     input   : expectedAmountIn 900, amountOutMin 897
+//     round   : 6, sold 900 FOO, swap out 897 BAR, router fee 1 BAR, execution fee 22 BAR
+//     orders  : receive 875 BAR, next round at 1234568220
+//     escrow  : 1200 FOO, 879 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 400, amountOutMin 398
+//     round   : 7, sold 400 FOO, swap out 398 BAR, router fee 0 BAR, execution fee 9 BAR
+//     orders  : receive 389 BAR, next round at 1234568280
+//     escrow  : 800 FOO, 1268 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 400, amountOutMin 398
+//     round   : 8, sold 400 FOO, swap out 398 BAR, router fee 0 BAR, execution fee 9 BAR
+//     orders  : receive 389 BAR, next round at 1234568340
+//     escrow  : 400 FOO, 1657 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #5 by dave
+//     paid    : 486 BAR to dave, 486 BAR claimed in total, completed
+//     escrow  : 400 FOO, 1171 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #6 by bob
+//     paid    : 1166 BAR to bob, 1166 BAR claimed in total, active
+//     logs    : rounds 9
+//     escrow  : 400 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #6 by bob
+//     refund  : 400 FOO
+//     paid    : 0 BAR to bob, 1166 BAR claimed in total, completed
+//     escrow  : 0 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] done
