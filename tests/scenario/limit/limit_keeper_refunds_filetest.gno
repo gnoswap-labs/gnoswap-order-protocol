@@ -87,6 +87,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	println("[SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed")
+	testing.SetRealm(testing.NewUserRealm(alice))
 	ownerCancelRefund := lo.CancelOrder(cross(cur), id)
 	h.Eq(int64(500), ownerCancelRefund)
 	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
@@ -143,6 +144,14 @@ func main(cur realm) {
 // [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=500 refunded=0 remaining=500 gross=494 executionFee=0 ownerNet=494 globalIndex=1 ownerIndex=1
 // [INFO] escrow FOO=500 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed
-
-// Error:
-// [GNOSWAP-ORDER-LIMIT-017] unauthorized caller || order belongs to another caller
+// [INFO] owner cancellation during execution closure order_id=1 refund=500 owner_input_debit_after_refund=500 owner_input_delta_from_start=-500 filled_input=500 remaining_input_snapshot=500 input_escrow=0 global_index=0 owner_index=0 owner_output_net=494
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 4. Public expiry cleanup refunds a later order while execution remains closed
+// [INFO] expired cleanup order created order_id=2 making_amount=1000 expires_at=1234568190 input_escrow=1000 live_global_index=1 live_owner_index=1
+// [INFO] order id=2 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234568190 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] order id=2 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=EXPIRED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234568190 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] public cleanup during execution closure order_id=2 refund_amount=1000 refunded_orders=1 next_cursor=0 owner_input_delta_from_start=-500 input_escrow=0 remaining_live_global_index=0 remaining_live_owner_index=0 prior_cancelled_order_filled=500 prior_cancelled_order_remaining_snapshot=500
+// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

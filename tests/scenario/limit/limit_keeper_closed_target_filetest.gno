@@ -82,6 +82,7 @@ func main(cur realm) {
 	h.PrintEscrow()
 
 	println("[SCENARIO] 3. A closed target rejects the public selector without changing the order")
+	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, manager.PublicRole)
 	testing.SetRealm(testing.NewUserRealm(outsider))
@@ -95,6 +96,7 @@ func main(cur realm) {
 	h.PrintEscrow()
 
 	println("[SCENARIO] 4. Reopening the target permits another public partial fill")
+	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, false)
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
@@ -123,6 +125,11 @@ func main(cur realm) {
 // [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=396 executionFee=0 ownerNet=396 globalIndex=1 ownerIndex=1
 // [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
 // [SCENARIO] 3. A closed target rejects the public selector without changing the order
-
-// Error:
-// unauthorized: caller g1d35k66t594jhsetrw46x7ujlta047h6lvh4p53 is not admin or governance
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-026]"
+// [INFO] closed-target rejection preserved order state order_id=1 filled_input=400 remaining_input=600 owner_net_to_date=396 input_escrow=600 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=396 executionFee=0 ownerNet=396 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 4. Reopening the target permits another public partial fill
+// [INFO] public fill after reopening order_id=1 input=100 gross_output=98 execution_fee_rate_bps=15 cumulative_input=500 cumulative_gross_output=494 owner_net=494 remaining_input=500 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=500 refunded=0 remaining=500 gross=494 executionFee=0 ownerNet=494 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=500 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

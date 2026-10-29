@@ -75,13 +75,14 @@ func main(cur realm) {
 	})
 	minimumOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	h.Eq(int64(100), lo.GetOrder(minimumOrderID).MakingAmount())
+	minimumMaking := lo.GetOrder(minimumOrderID).MakingAmount()
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
 	h.Eq(int64(100), lo.CancelOrder(cross(cur), minimumOrderID))
 	h.Eq(aliceFooBeforeMinimum, foo.BalanceOf(aliceAddr))
 	h.Eq(inputEscrowBeforeMinimum, foo.BalanceOf(lo.Address()))
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	h.Info("minimum amount boundary", "acceptedMaking", lo.GetOrder(minimumOrderID).MakingAmount(),
+	h.Info("minimum amount boundary", "acceptedMaking", minimumMaking,
 		"rejectedMaking", int64(99), "globalIndex", lo.GetOrders().Size(),
 		"ownerIndex", lo.GetOrdersByOwner().Size(), "inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBeforeMinimum)
 
@@ -271,6 +272,35 @@ func runDustConfigUpdateCase(cur realm) {
 // [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
 // [SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals
 // [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-004]"
-
-// Error:
-// runtime error: nil pointer dereference
+// [INFO] minimum amount boundary acceptedMaking=100 rejectedMaking=99 globalIndex=0 ownerIndex=0 inputEscrowDelta=0
+// [SCENARIO] 2. Default dust handling refunds residuals through 100 and keeps larger residuals live
+// [INFO] order id=2 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] dust settlement id=2 requestedResidual=1 fillRequested=9999 inputFilled=9999 grossOutput=9940 fee=49 ownerNetOutput=9891 ownerInputRefund=1 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] order id=3 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] dust settlement id=3 requestedResidual=99 fillRequested=9901 inputFilled=9901 grossOutput=9766 fee=48 ownerNetOutput=9718 ownerInputRefund=99 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=3 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] order id=4 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] dust settlement id=4 requestedResidual=100 fillRequested=9900 inputFilled=9900 grossOutput=9690 fee=48 ownerNetOutput=9642 ownerInputRefund=100 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=4 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] order id=5 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] dust settlement id=5 requestedResidual=101 fillRequested=9899 inputFilled=9899 grossOutput=9615 fee=48 ownerNetOutput=9567 ownerInputRefund=0 remainingInputEscrow=101 globalIndex=1 ownerIndex=1
+// [INFO] order id=5 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] order id=6 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] dust settlement id=6 requestedResidual=0 fillRequested=10000 inputFilled=10000 grossOutput=9638 fee=48 ownerNetOutput=9590 ownerInputRefund=0 remainingInputEscrow=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=6 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Updating the threshold changes how an existing order's later residual is settled
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=0 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] order id=7 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=OPEN making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] order id=7 owner=g1v36hxapdv9kxjcm9ta047h6lta047h6l5kyhwc pair=FOO>BAR status=PARTIALLY_FILLED making=10000 taking=9000 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=9900 refunded=0 remaining=100 gross=9469 executionFee=47 ownerNet=9422 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=100 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] order id=7 status=removed globalIndex=0 ownerIndex=0
+// [INFO] existing order after threshold update id=7 firstInput=9900 firstGrossOutput=9469 firstFee=47 secondInput=50 secondGrossOutput=46 secondFee=0 cumulativeInput=9950 ownerInputRefund=50 remainingInputEscrow=0 pendingFee=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=7 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
