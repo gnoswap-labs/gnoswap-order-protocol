@@ -105,12 +105,13 @@ func main(cur realm) {
 	println("[SCENARIO] 3. Two rounds execute, then Alice cancels")
 	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
-	// A floor quoted for a different input is scaled to the actual input
-	// instead of reverting: 1940 for 2000 becomes 2910 for the 3000 round.
+	// A floor quoted for a different input reverts before any state change,
+	// so the keeper quotes the 3000 round again.
 	// (A failing floor is not exercised here: filetest revive keeps the
 	// partial state of a call that aborts mid-swap, which a chain reverts.)
-	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 2000, 1940)
-	ok(out1 >= 2910, "scaled floor must hold")
+	aborts(cur, "[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, 2000, 1940) })
+	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 3000, 2910)
+	ok(out1 >= 2910, "quoted floor must hold")
 	eq(int64(3000), in1)
 	testing.SkipHeights(minute / 5)
 

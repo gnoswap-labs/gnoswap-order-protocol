@@ -164,47 +164,6 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 	}
 }
 
-func TestScaleAmountOutMin(t *testing.T) {
-	tests := []struct {
-		name             string
-		amountOutMin     int64
-		amountIn         int64
-		expectedAmountIn int64
-		expected         int64
-		expectedError    error
-	}{
-		{name: "disabled floor", amountOutMin: 0, amountIn: 2_000, expectedAmountIn: 1_000, expected: 0},
-		{name: "unscaled when expected is zero", amountOutMin: 900, amountIn: 2_000, expectedAmountIn: 0, expected: 900},
-		{name: "same input", amountOutMin: 900, amountIn: 1_000, expectedAmountIn: 1_000, expected: 900},
-		{name: "input grew", amountOutMin: 900, amountIn: 2_000, expectedAmountIn: 1_000, expected: 1_800},
-		{name: "input shrank rounds up", amountOutMin: 999, amountIn: 1_000, expectedAmountIn: 3_000, expected: 333},
-		{name: "input shrank with remainder", amountOutMin: 1_000, amountIn: 1_000, expectedAmountIn: 3_000, expected: 334},
-		{name: "negative floor is returned unchanged", amountOutMin: -5, amountIn: 2_000, expectedAmountIn: 1_000, expected: -5},
-		{name: "negative expected input is unscaled", amountOutMin: 900, amountIn: 2_000, expectedAmountIn: -1, expected: 900},
-		{name: "zero input scales the floor to zero", amountOutMin: 900, amountIn: 0, expectedAmountIn: 1_000, expected: 0},
-		// math.MaxInt64 == 7 * 1317624576693539401.
-		{name: "result of exactly the largest int64", amountOutMin: math.MaxInt64 / 7, amountIn: 7, expectedAmountIn: 1, expected: math.MaxInt64},
-		{name: "result one past the largest int64", amountOutMin: math.MaxInt64/7 + 1, amountIn: 7, expectedAmountIn: 1, expectedError: ErrOverflow},
-		{name: "overflow", amountOutMin: math.MaxInt64, amountIn: math.MaxInt64, expectedAmountIn: 1, expectedError: ErrOverflow},
-		{name: "largest values at the same ratio", amountOutMin: math.MaxInt64, amountIn: math.MaxInt64, expectedAmountIn: math.MaxInt64, expected: math.MaxInt64},
-		{name: "negative input", amountOutMin: 1, amountIn: -1, expectedAmountIn: 1, expectedError: ErrInvalidInput},
-		{name: "negative input is checked before a disabled floor", amountOutMin: 0, amountIn: -1, expectedAmountIn: 1, expectedError: ErrInvalidInput},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			scaled, err := ScaleAmountOutMin(tt.amountOutMin, tt.amountIn, tt.expectedAmountIn)
-			if tt.expectedError != nil {
-				uassert.ErrorIs(t, err, tt.expectedError)
-				return
-			}
-
-			uassert.NoError(t, err)
-			uassert.Equal(t, tt.expected, scaled)
-		})
-	}
-}
-
 func TestCalculateOutputPerAmountX128(t *testing.T) {
 	tests := []struct {
 		name          string

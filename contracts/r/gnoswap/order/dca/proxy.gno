@@ -62,9 +62,8 @@ func Claim(cur realm, orderID uint64) int64 {
 //   - amountOutMin: minimum router output, before the execution fee;
 //     0 disables it.
 //   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
-//     If the orderAmount changed before execution,
-//     amountOutMin is scaled to keep the same minimum price.
-//     0 applies amountOutMin unscaled.
+//     The round reverts if the orderAmount differs;
+//     0 is accepted only with amountOutMin 0.
 //
 // Pool selection: among the pair's pools (one per fee tier),
 // the pool with the best quote for the full round is used.

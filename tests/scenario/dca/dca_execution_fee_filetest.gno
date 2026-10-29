@@ -103,7 +103,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 
 	feeBefore := bar.BalanceOf(protocolFeeAddr)
-	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, swapOut1)
+	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, parseInt(field(quote, "amountIn")), swapOut1)
 	eq(int64(10_000), in1)
 	eq(swapOut1-fee1, out1)
 	eq(out1, bar.BalanceOf(dca.Address()))

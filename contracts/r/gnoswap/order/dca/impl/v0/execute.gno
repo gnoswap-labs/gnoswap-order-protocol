@@ -78,8 +78,8 @@ type groupRoundResult struct {
 	pendingExecutionFeeAmount   int64 // held by this realm for a later round
 }
 
-// executeGroupRound runs the group's next round: it checks the schedule,
-// picks the pool, swaps, deducts the execution fee,
+// executeGroupRound runs the group's next round: it checks the schedule
+// and the quoted input, picks the pool, swaps, deducts the execution fee,
 // and credits the accumulator.
 //
 // The execution fee is taken here, once per round on the group's total output,
@@ -116,14 +116,11 @@ func (d *dcaOrderImpl) executeGroupRound(
 		)
 	}
 
-	selectedPool, err := selectRoundPool(group, orderAmount)
-	if err != nil {
-		return groupRoundResult{}, err
-	}
+	// Orders may join or leave between the keeper's quote and inclusion;
+	// the keeper then quotes again.
+	assertIsQuotedAmountIn(group, expectedAmountIn, amountOutMin)
 
-	// Orders may join or leave between the keeper's quote and inclusion.
-	// Keep the quoted minimum price instead of reverting the round.
-	amountOutMin, err = pdca.ScaleAmountOutMin(amountOutMin, orderAmount, expectedAmountIn)
+	selectedPool, err := selectRoundPool(group, orderAmount)
 	if err != nil {
 		return groupRoundResult{}, err
 	}

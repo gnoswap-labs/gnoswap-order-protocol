@@ -82,8 +82,8 @@ so finished orders are paid without per-round history.
    (see Pool selection) and deducts the execution fee from its output
    (see Execution fee). Late execution skips missed slots and keeps the cadence.
    The keeper can pass an
-   `amountOutMin` quoted for `expectedAmountIn`; it is rescaled if the group
-   `orderAmount` changed before inclusion.
+   `amountOutMin` quoted for `expectedAmountIn`; the round reverts with `032`
+   if the group `orderAmount` changed before inclusion, and the keeper quotes again.
 3. **Claim** – anyone may trigger; output always goes to the owner, and the
    order's logs of executed rounds are released to the caller. A claim pays
    all accrued output in one transfer (a GRC20 total supply fits in int64), and
@@ -266,7 +266,8 @@ Keepers call `GetExecutionQuote(groupID)`, which evaluates every candidate the
 same way, to get the selected pool and `expectedAmountOut` (after the router fee,
 before the execution fee).
 Pass `amountIn` as `expectedAmountIn` and derive `amountOutMin` from
-`expectedAmountOut`.
+`expectedAmountOut`. A floor is never rescaled: one quoted for a larger input
+keeps that trade's price impact, which is too loose for a smaller round.
 
 Gas: `ExecuteGroup` quotes only when the pair has two or more pools;
 a single pool is used directly and the router reverts if it cannot
@@ -359,6 +360,7 @@ compute claimable amounts without state queries.
 | `027`                   | execution fee rate outside [0, 1000]                          |
 | `029`                   | slot step is not a positive divisor of the interval          |
 | `030`                   | nil initializer passed to `RegisterInitializer`              |
+| `032`                   | round input differs from the quoted `expectedAmountIn`       |
 
 </details>
 

@@ -47,9 +47,9 @@ type IDCAOrderExecutor interface {
 	// from the output.
 	// amountOutMin (0 disables it) is the router output floor
 	// quoted for expectedAmountIn.
-	// If the group orderAmount changed before execution,
-	// the floor is scaled to the actual input.
-	// With expectedAmountIn 0, amountOutMin applies unscaled.
+	// If the group orderAmount differs from expectedAmountIn,
+	// the round reverts so the keeper can quote again.
+	// Passing 0 for both runs the round without a floor.
 	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (executedAmountIn int64, executedAmountOut int64)
 
 	// ClaimGroupOrders pays accrued output to the owners of up to

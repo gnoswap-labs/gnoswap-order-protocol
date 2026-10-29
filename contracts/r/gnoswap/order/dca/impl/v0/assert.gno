@@ -65,3 +65,22 @@ func assertIsOrderOwner(order *pdca.Order, caller address) {
 		panic(makeErrorWithDetails(errNotOrderOwner, ufmt.Sprintf("orderId(%d)", order.ID())).Error())
 	}
 }
+
+// assertIsQuotedAmountIn checks that the round sells the input
+// amountOutMin was quoted for.
+// A floor quoted for a larger input would keep that trade's price impact,
+// which is looser than the smaller round needs, so a changed orderAmount
+// needs a new quote instead of a rescaled floor.
+// Passing 0 for both skips the check.
+func assertIsQuotedAmountIn(group *pdca.Group, expectedAmountIn int64, amountOutMin int64) {
+	if expectedAmountIn == 0 && amountOutMin == 0 {
+		return
+	}
+
+	if expectedAmountIn != group.OrderAmount() {
+		panic(makeErrorWithDetails(
+			errAmountInMismatch,
+			ufmt.Sprintf("groupId(%s) expectedAmountIn(%d) orderAmount(%d)", group.ID(), expectedAmountIn, group.OrderAmount()),
+		).Error())
+	}
+}

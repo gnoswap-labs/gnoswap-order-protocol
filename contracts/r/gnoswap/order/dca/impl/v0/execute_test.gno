@@ -138,8 +138,9 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 
 				return testGroupID
 			},
-			amountOutMin:  1_000_000,
-			expectedError: "slippage",
+			expectedAmountIn: 1000,
+			amountOutMin:     1_000_000,
+			expectedError:    "slippage",
 		},
 	}
 
@@ -234,7 +235,7 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 	}
 }
 
-func TestExecuteGroupScalesAmountOutMin(cur realm, t *testing.T) {
+func TestExecuteGroupChecksQuotedAmountIn(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	tests := []struct {
@@ -249,20 +250,33 @@ func TestExecuteGroupScalesAmountOutMin(cur realm, t *testing.T) {
 			amountOutMin:     func(expectedOut int64) int64 { return expectedOut },
 		},
 		{
-			name:             "unscaled when expectedAmountIn is 0",
+			name:             "no quote and no floor",
+			expectedAmountIn: func(int64) int64 { return 0 },
+			amountOutMin:     func(int64) int64 { return 0 },
+		},
+		{
+			name:             "floor without a quoted input",
 			expectedAmountIn: func(int64) int64 { return 0 },
 			amountOutMin:     func(expectedOut int64) int64 { return expectedOut },
+			expectedError:    errAmountInMismatch,
 		},
 		{
-			name:             "floor for a larger quote is scaled down",
+			name:             "floor quoted for a larger input",
 			expectedAmountIn: func(amountIn int64) int64 { return amountIn * 2 },
 			amountOutMin:     func(expectedOut int64) int64 { return expectedOut * 2 },
+			expectedError:    errAmountInMismatch,
 		},
 		{
-			name:             "floor for a smaller quote is scaled up",
+			name:             "floor quoted for a smaller input",
 			expectedAmountIn: func(amountIn int64) int64 { return amountIn / 2 },
-			amountOutMin:     func(expectedOut int64) int64 { return expectedOut * 6 / 10 },
-			expectedError:    "slippage",
+			amountOutMin:     func(expectedOut int64) int64 { return expectedOut / 2 },
+			expectedError:    errAmountInMismatch,
+		},
+		{
+			name:             "quoted input differs without a floor",
+			expectedAmountIn: func(amountIn int64) int64 { return amountIn + 1 },
+			amountOutMin:     func(int64) int64 { return 0 },
+			expectedError:    errAmountInMismatch,
 		},
 	}
 
@@ -285,6 +299,7 @@ func TestExecuteGroupScalesAmountOutMin(cur realm, t *testing.T) {
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, execute)
 				markClock()
+				uassert.Equal(t, uint64(0), mustGroup(d, testGroupID).Round())
 
 				return
 			}
