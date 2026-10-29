@@ -31,6 +31,7 @@ the bought token accrues to the order and can be claimed at any time.
 | Implementation | `gno.land/r/gnoswap/order/dca/impl/v0` | Business logic behind the proxy. Registers itself with the proxy at `init`.                                                                                                                                                            |
 | Access manager | `gno.land/p/gnoswap/order/access/manager/v0` | Pure role and permission model (port of OpenZeppelin AccessManager) used by the keeper realm.                                                                                                                                    |
 | Keeper realm   | `gno.land/r/gnoswap/order/keeper`      | Keeper roles shared by the order realms (`DCA_ORDER_KEEPER`, `LIMIT_ORDER_KEEPER`, custom roles) and which role may call each selector.                                                                                                |
+| Order halt     | `gno.land/r/gnoswap/order/halt`        | Halt switches shared by every order realm: `execute` and `withdraw` per target (`dca`, `limit`, and targets added by admin or governance).                                                                                              |
 
 The proxy follows the GnoSwap upgrade pattern:
 
@@ -121,6 +122,8 @@ string with an error code such as `[GNOSWAP-ORDER-DCA-006]`.
   A stored pointer must never leave the realm: methods of `p/` types run with the
   storing realm's authority, so a caller holding one could mutate state through
   its setters.
+- Halt: DCA operations are halted by the order halt switches
+  (`gno.land/r/gnoswap/order/halt`, see [Halt](#halt)), not by GnoSwap halt levels.
 
 ### Fees
 
@@ -364,6 +367,37 @@ keeper.GrantRole(1, <keeper address>)
 - Getters: `IsAuthorized`, `HasRole`, `GetRoleMemberSince`, `GetRoleGrantDelay`,
   `GetRoleLabel`, `GetRolesJSON`, `GetTargetFunctionRole`, `IsTargetClosed`.
 
+### Halt
+
+Order realms share the halt switches of `gno.land/r/gnoswap/order/halt`,
+independent of GnoSwap's halt levels. Each target has an `execute` and a
+`withdraw` switch.
+
+- Targets: `dca` and `limit` are registered at deployment; admin or
+  governance adds more with `AddTarget(target)` (e.g. `keeper`).
+  `GetTargets()` lists them.
+- `SetHalted(target, operation, halted)` (admin or governance) turns a switch
+  on or off for one target, or for every target with `target` = `all`.
+- An operation is halted for DCA when the `dca` or the `all` switch is on.
+
+| Operation | Blocks in DCA |
+| --- | --- |
+| `execute` | `CreateOrder`, `ExecuteGroup` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` |
+
+An `execute` halt stops rounds, so `CreateOrder` is rejected too: a new order
+only joins rounds. A `withdraw` halt leaves rounds running, and their output
+waits in escrow until withdrawals resume. While rounds are halted,
+`GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
+`"executable":false`.
+The switches are reported by `halt.IsHalted(target, operation)` and
+`halt.GetHaltedJSON(target)`; halted calls fail with `031`.
+
+The order halt is separate from GnoSwap's protocol fee halt: while GnoSwap halts
+protocol fee collection, rounds still run and the protocol fee waits in
+`pendingProtocolFees` (see Protocol fee); while the order halt stops rounds, no
+protocol fee is taken at all.
+
 ## Public API
 
 All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
@@ -435,7 +469,8 @@ Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaim
 `DCAExecutionFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
 `DCAAllowedIntervalUpdated` (the keeper realm emits
 `RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`,
-`TargetFunctionRoleUpdated`). Events carry the accumulator state so indexers can
+`TargetFunctionRoleUpdated`; `order/halt` emits `OrderHaltUpdated` and
+`OrderHaltTargetAdded`). Events carry the accumulator state so indexers can
 compute claimable amounts without state queries.
 
 <details>
@@ -459,6 +494,7 @@ compute claimable amounts without state queries.
 | `027`                   | execution fee rate outside [0, 1000]                          |
 | `029`                   | slot step is not a positive divisor of the interval          |
 | `030`                   | nil initializer passed to `RegisterInitializer`              |
+| `031`                   | operation halted                                             |
 | `032`                   | round input differs from the quoted `expectedAmountIn`       |
 
 </details>
@@ -474,6 +510,7 @@ compute claimable amounts without state queries.
 │   └── r/gnoswap/order/
 │       ├── dca/                    # proxy realm + unit tests
 │       │   └── impl/v0/            # implementation + unit tests (mock store)
+│       ├── halt/                   # halt switches shared by order realms + unit tests
 │       └── keeper/                 # keeper roles shared by order realms + unit tests
 ├── tests/
 │   ├── scenario/dca/               # end-to-end filetests (*_filetest.gno)
@@ -654,7 +691,7 @@ Options:
 | `LOG_DIR=<dir>` | log directory (default `logs/`)                                                                                |
 
 ```sh
-make test-scenario RUN=claim_group_orders        # one scenario with its log
+make test-scenario RUN=halt                      # one scenario with its log
 make test-pkg PKG=gno.land/r/gnoswap/order/dca/impl/v0 RUN=TestSetMinExecutionGapRate EVENTS=1
 make test-integration TEST=order_dca_lifecycle   # full node log
 make clean-logs
@@ -674,11 +711,14 @@ make clean-logs
   function roles, closed targets, and authorization.
 - `contracts/r/gnoswap/order/keeper`: deployment roles, custom roles,
   admin-only management, and call authorization.
+- `contracts/r/gnoswap/order/halt`: default and added targets, switch
+  authorization, target and operation validation, and how `all` and
+  per-target switches combine.
 
 ### Scenario tests
 
 `tests/scenario/dca/*_filetest.gno` run the full GnoSwap stack in the GnoVM test
-runner: pool creation, liquidity, orders, keeper execution, fees, and
+runner: pool creation, liquidity, orders, keeper execution, halts, fees, and
 multi-user claims. Assertions panic on failure and the `// Output:` block pins
 the printed scenario.
 
@@ -686,9 +726,10 @@ the printed scenario.
 | ---------------------------------------- | ---------------------------------------------------- |
 | `dca_basic_lifecycle_filetest.gno`       | create, scheduled execution, partial and final claim |
 | `dca_cancel_fee_validation_filetest.gno` | cancel/refund, exact escrow of the order input, admin-only limits, validation errors |
+| `dca_halt_filetest.gno`                  | `order/halt` execute and withdraw switches for DCA, another target, and every target; adding targets |
 | `dca_allowed_interval_filetest.gno` | removing an interval blocks new orders but keeps existing ones running; added intervals open new groups |
 | `dca_claim_group_orders_filetest.gno` | paged `ClaimGroupOrders`, per-order execution log release, cancel/join between pages, `maxClaimBatchSize` cap, completion and index cleanup, dust bound |
-| `dca_protocol_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
+| `dca_execution_fee_filetest.gno` | `SetExecutionFeeRate` access and bounds, fee deduction and forwarding, pending fee while halted |
 | `dca_pool_selection_filetest.gno` | best quote wins over lowest fee, quote matches execution |
 | `dca_execution_gap_filetest.gno` | minimum gap after a late round, admin-only setter, zero gap keeps the cadence |
 | `dca_keeper_filetest.gno` | `ExecuteGroup` restricted to DCA keepers from deployment, custom roles, revocation, public again |
@@ -739,9 +780,10 @@ Deploy in dependency order; the GnoSwap stack must already exist on the target c
 
 1. `gno.land/p/gnoswap/order/access/manager/v0`
 2. `gno.land/r/gnoswap/order/keeper`
-3. `gno.land/p/gnoswap/order/dca/v0`
-4. `gno.land/r/gnoswap/order/dca`
-5. `gno.land/r/gnoswap/order/dca/impl/v0` (its `init` registers and activates the implementation)
+3. `gno.land/r/gnoswap/order/halt`
+4. `gno.land/p/gnoswap/order/dca/v0`
+5. `gno.land/r/gnoswap/order/dca`
+6. `gno.land/r/gnoswap/order/dca/impl/v0` (its `init` registers and activates the implementation)
 
 After deployment, confirm with
 `GetImplementationPackagePath()` → `gno.land/r/gnoswap/order/dca/impl/v0`, then

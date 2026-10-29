@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	"gno.land/p/onbloc/json/v0"
 
+	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/router"
 )
 
@@ -115,6 +116,7 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
 // Pools are not quoted; a listed round may still revert.
+// Nothing is listed while rounds are halted.
 func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	if count <= 0 {
 		return []*pdca.Group{}, nil
@@ -123,6 +125,11 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 	start, err := pdca.ParseScheduleCursor(cursor)
 	if err != nil {
 		return nil, makeErrorWithDetails(errInvalidCursor, cursor)
+	}
+
+	// Rounds cannot run while execution is halted.
+	if isExecutionHalted() {
+		return []*pdca.Group{}, nil
 	}
 
 	currentTimestamp := time.Now().Unix()
@@ -244,11 +251,18 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 	return payoutAmount, err
 }
 
-// isGroupExecutable reports whether the schedule allows
+// isGroupExecutable reports whether the schedule and the halts allow
 // the group's next round now.
 // Pools are not quoted here.
 func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
-	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp()
+	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp() && !isExecutionHalted()
+}
+
+// isExecutionHalted reports whether rounds are halted, that is whether
+// the execute operation is, the check ExecuteGroup makes before running one.
+func isExecutionHalted() bool {
+	_, halted := haltedOperation(halt.OperationExecute)
+	return halted
 }
 
 // deductRouterFee deducts the router fee, floor(amount * routerFeeRate / 10000),

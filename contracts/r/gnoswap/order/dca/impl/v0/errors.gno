@@ -25,6 +25,7 @@ const (
 	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate"
 	errInvalidSlotOffset       = "[GNOSWAP-ORDER-DCA-028] invalid slot offset"
 	errInvalidSlotStep         = "[GNOSWAP-ORDER-DCA-029] invalid slot step"
+	errHalted                  = "[GNOSWAP-ORDER-DCA-031] operation halted"
 	errAmountInMismatch        = "[GNOSWAP-ORDER-DCA-032] round input does not match the quote"
 )
 
