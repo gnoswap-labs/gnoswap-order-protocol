@@ -1,11 +1,13 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - the keeper's amountOutMin. A floor quoted for expectedAmountIn
-// is rescaled to the group orderAmount at inclusion: after a join (larger
-// round) a floor below the scaled quote passes, and after a cancel (smaller
-// round) the exact quote for the larger round passes only because it is
-// scaled down. expectedAmountIn 0 disables scaling; negative inputs are
-// rejected with [GNOSWAP-ORDER-DCA-004] and change nothing.
+// DCA order - the keeper's amountOutMin. A floor is quoted for
+// expectedAmountIn, and the round reverts with [GNOSWAP-ORDER-DCA-032]
+// unless the group orderAmount still equals it at inclusion: after a join
+// (larger round) or a cancel (smaller round) the keeper quotes again.
+// The check runs before any write, so the group and escrow are unchanged.
+// Passing 0 for both runs the round without a floor; a floor without
+// expectedAmountIn reverts with 032. Negative inputs are rejected with
+// [GNOSWAP-ORDER-DCA-004] and change nothing.
 // A floor above the real output reverts inside the router; a chain reverts
 // that transaction (checked with state queries in
 // tests/integration/testdata/dca_revert_atomicity.txtar), but filetest
@@ -38,7 +40,7 @@ func main(cur realm) {
 	h.Aborts("[GNOSWAP-ORDER-DCA-004]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, -1) })
 	h.CheckAll()
 
-	println("[SCENARIO] 2. A join between quote and inclusion: the floor scales up")
+	println("[SCENARIO] 2. A join between quote and inclusion: the stale quote reverts")
 
 	q := h.Quote(groupID) // 200_000 in
 	floor := q.SwapOut * 99 / 100
@@ -46,16 +48,16 @@ func main(cur realm) {
 	testing.SetRealm(bob)
 	h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 100_000, 3) // round is now 300_000
 
-	scaled := (floor*300_000 + 200_000 - 1) / 200_000
-	r := h.Quote(groupID)
-	h.Ok(r.SwapOut >= scaled, "the larger round still clears the scaled floor")
-	h.Ok(r.SwapOut < q.SwapOut*3/2, "price impact: 1.5x input yields less than 1.5x output")
 	testing.SetRealm(h.KeeperRealm)
-	in, _ := h.ExecuteWith(0, cur, groupID, 200_000, floor)
-	h.Eq(int64(300_000), in)
-	println("[INFO] quoted", q.SwapOut, "for 200000; floor", floor, "scaled", scaled, "real", r.SwapOut, "for 300000")
+	h.Aborts("[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, q.AmountIn, floor) })
+	h.CheckAll()
 
-	println("[SCENARIO] 3. A cancel between quote and inclusion: the exact larger-round quote scales down")
+	r := h.Quote(groupID)
+	in, _ := h.ExecuteWith(0, cur, groupID, r.AmountIn, r.SwapOut*99/100)
+	h.Eq(int64(300_000), in)
+	println("[INFO] quoted", q.SwapOut, "for 200000; requoted", r.SwapOut, "for 300000")
+
+	println("[SCENARIO] 3. A cancel between quote and inclusion: the larger-round quote reverts")
 	h.SkipToNext(groupID)
 	testing.SetRealm(carol)
 
@@ -65,19 +67,25 @@ func main(cur realm) {
 	testing.SetRealm(carol)
 	h.Cancel(0, cur, carolOrder) // round back to 300_000
 
-	r = h.Quote(groupID)
-	h.Ok(r.SwapOut < q.SwapOut, "unscaled, the 450_000 quote would exceed the 300_000 output")
+	// Rescaled to 300_000, the 450_000 floor would keep the larger trade's
+	// price impact and leave room below the smaller round's own quote.
 	testing.SetRealm(h.KeeperRealm)
-	h.ExecuteWith(0, cur, groupID, 450_000, q.SwapOut)
-	println("[INFO] quoted", q.SwapOut, "for 450000; scaled", (q.SwapOut*300_000+450_000-1)/450_000, "real", r.SwapOut, "for 300000")
+	h.Aborts("[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, q.AmountIn, q.SwapOut) })
+	h.CheckAll()
 
-	println("[SCENARIO] 4. The exact quote for the same input passes; expectedAmountIn 0 disables scaling")
+	r = h.Quote(groupID)
+	h.Ok(r.SwapOut*450_000 > q.SwapOut*300_000, "the smaller round gets a better price than the larger one")
+	h.ExecuteWith(0, cur, groupID, r.AmountIn, r.SwapOut)
+	println("[INFO] quoted", q.SwapOut, "for 450000; requoted", r.SwapOut, "for 300000")
+
+	println("[SCENARIO] 4. A floor needs its quoted input; 0 for both runs without a floor")
 	h.SkipToNext(groupID)
 	r = h.Quote(groupID)
+	h.Aborts("[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, r.SwapOut) })
+	h.CheckAll()
 	h.ExecuteWith(0, cur, groupID, r.AmountIn, r.SwapOut)
 	h.SkipToNext(groupID)
-	r = h.Quote(groupID)
-	h.ExecuteWith(0, cur, groupID, 0, r.SwapOut)
+	h.ExecuteWith(0, cur, groupID, 0, 0)
 
 	println("[SCENARIO] done")
 }
@@ -91,23 +99,26 @@ func main(cur realm) {
 // [SCENARIO] 1. Negative inputs are rejected before any write
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
-// [SCENARIO] 2. A join between quote and inclusion: the floor scales up
+// [SCENARIO] 2. A join between quote and inclusion: the stale quote reverts
 // [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=100000 rounds=1-3 deposit=300000 next=1234567920
 // [INFO] log order=2 logs=[1-3]
 // [INFO] escrow FOO=1100000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-032]"
 // [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=300000 swapOut=295909 routerFee=444 executionFee=2959 orderOut=292950 next=1234567980
 // [INFO] escrow FOO=800000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] quoted 198043 for 200000; floor 196062 scaled 294093 real 295909 for 300000
-// [SCENARIO] 3. A cancel between quote and inclusion: the exact larger-round quote scales down
+// [INFO] quoted 198043 for 200000; requoted 295909 for 300000
+// [SCENARIO] 3. A cancel between quote and inclusion: the larger-round quote reverts
 // [INFO] create order=3 owner=carol group=FOO>BAR:60:0 amountPerExecution=150000 rounds=2-3 deposit=300000 next=1234567980
 // [INFO] log order=3 logs=[2-3]
 // [INFO] escrow FOO=1100000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] cancel order=3 owner=carol refund=300000 paid=0 claimedAmount=0
 // [INFO] escrow FOO=800000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-032]"
 // [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=300000 swapOut=289088 routerFee=434 executionFee=2890 orderOut=286198 next=1234568040
 // [INFO] escrow FOO=500000 BAR=579148 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] quoted 431148 for 450000; scaled 287432 real 289088 for 300000
-// [SCENARIO] 4. The exact quote for the same input passes; expectedAmountIn 0 disables scaling
+// [INFO] quoted 431148 for 450000; requoted 289088 for 300000
+// [SCENARIO] 4. A floor needs its quoted input; 0 for both runs without a floor
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-032]"
 // [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=300000 swapOut=282500 routerFee=424 executionFee=2825 orderOut=279675 next=1234568100
 // [INFO] escrow FOO=200000 BAR=858823 pendingExecutionFee=FOO:0,BAR:0
 // [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=200000 swapOut=184784 routerFee=277 executionFee=1847 orderOut=182937 next=1234568160
