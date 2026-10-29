@@ -127,7 +127,7 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 		return nil, makeErrorWithDetails(errInvalidCursor, cursor)
 	}
 
-	// Rounds cannot run while execution or withdrawals are halted.
+	// Rounds cannot run while execution is halted.
 	if isExecutionHalted() {
 		return []*pdca.Group{}, nil
 	}
@@ -258,8 +258,8 @@ func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
 	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp() && !isExecutionHalted()
 }
 
-// isExecutionHalted reports whether rounds are halted,
-// the check ExecuteGroup makes before running one.
+// isExecutionHalted reports whether rounds are halted, that is whether
+// the execute operation is, the check ExecuteGroup makes before running one.
 func isExecutionHalted() bool {
 	_, halted := haltedOperation(halt.OperationExecute)
 	return halted

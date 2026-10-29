@@ -78,7 +78,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // the pool with the best quote for the full round is used.
 // The round reverts when no pool can fill it.
 //
-// Reverts while the execute or withdraw operation is halted.
+// Reverts while the execute operation is halted.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin)
 }

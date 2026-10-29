@@ -383,11 +383,11 @@ independent of GnoSwap's halt levels. Each target has an `execute` and a
 | Operation | Blocks in DCA |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, and also `ExecuteGroup` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` |
 
 An `execute` halt stops rounds, so `CreateOrder` is rejected too: a new order
-only joins rounds. A `withdraw` halt also stops rounds, so no escrow is sold
-while owners cannot withdraw it. While rounds are halted,
+only joins rounds. A `withdraw` halt leaves rounds running, and their output
+waits in escrow until withdrawals resume. While rounds are halted,
 `GetExecutableGroups` lists nothing and `GetExecutionQuote` reports
 `"executable":false`.
 The switches are reported by `halt.IsHalted(target, operation)` and
