@@ -1,0 +1,383 @@
+# Opposite-direction Limit routes cannot spend another live order's shared BAR custody.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_reversed_route_shared_custody $WORK/observer
+
+adduser user1
+adduser user2
+gnoland start
+
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 3000000000ugnot -to $user2_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+# GNS is registered by gno.land/r/gnoswap/gns as gno.land/r/gnoswap/gns.GNS.
+# Seed liquid FOO/BAR, GNS/BAR, and GNS/FOO pools so both wrong-direction
+# routes would otherwise have valid pools and positive quotes.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/gnoswap/gns.GNS" -args "gno.land/r/onbloc/bar.BAR" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/gnoswap/gns.GNS" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/gnoswap/gns.GNS" -args "gno.land/r/onbloc/bar.BAR" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/gnoswap/gns.GNS" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user2_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 900 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user2
+
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_target_order.gno
+stdout '"type":"LimitOrderCreated"'
+stdout '"key":"orderId","value":"1"'
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user2 $WORK/create_other_order.gno
+stdout '"type":"LimitOrderCreated"'
+stdout '"key":"orderId","value":"2"'
+
+# The reverse single-hop and two-hop paths both have live pools and positive quotes.
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.ReverseRoutesHaveLiquidity()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(2 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(2 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(900 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).TokenIn()"
+stdout '\("gno.land/r/onbloc/foo.FOO" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).TokenOut()"
+stdout '\("gno.land/r/onbloc/bar.BAR" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).TokenIn()"
+stdout '\("gno.land/r/onbloc/bar.BAR" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).TokenOut()"
+stdout '\("gno.land/r/onbloc/foo.FOO" string\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).RemainingInput()"
+stdout '\(900 int64\)'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_reversed_route_shared_custody -func Capture -args 1 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.Unchanged()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+stdout '\(true bool\)'
+
+# Each signed failure must identify the opposite first-token direction, then leave
+# both order snapshots, indexes, owners, custody, fees, and allowances identical.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-014'
+! stdout '"type":"LimitOrderFilled"'
+! stdout '"type":"LimitOrderCancelled"'
+! stdout '"type":"LimitOrderDustRefunded"'
+! stdout '"type":"LimitOrderCompleted"'
+! stdout '"type":"LimitExecutionFeeCollected"'
+! stdout '"type":"LimitOrderExpired"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.Unchanged()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+stdout '\(true bool\)'
+
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/gnoswap/gns.GNS:500*POOL*gno.land/r/gnoswap/gns.GNS:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ROUTER-014'
+! stdout '"type":"LimitOrderFilled"'
+! stdout '"type":"LimitOrderCancelled"'
+! stdout '"type":"LimitOrderDustRefunded"'
+! stdout '"type":"LimitOrderCompleted"'
+! stdout '"type":"LimitExecutionFeeCollected"'
+! stdout '"type":"LimitOrderExpired"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.Unchanged()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+stdout '\(true bool\)'
+
+# A correct forward route still fills the target; the opposite owner's positive
+# BAR principal remains intact until its own correct execution and refund.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"key":"orderId","value":"1"'
+stdout '"key":"amountIn","value":"400"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(400 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).FilledInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(900 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user2_user_addr\")"
+stdout '\(9100 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+stdout '\(true bool\)'
+
+# The other live order also executes through its correct BAR-to-FOO direction.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 300 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderFilled"'
+stdout '"key":"orderId","value":"2"'
+stdout '"key":"amountIn","value":"300"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).FilledInput()"
+stdout '\(300 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).RemainingInput()"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user2_user_addr\") > 0"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+stdout '\(true bool\)'
+
+# Both orders can refund their own unfilled principal after successful execution.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(600 int64\)'
+stdout '"type":"LimitOrderCancelled"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user2
+stdout '\(600 int64\)'
+stdout '"type":"LimitOrderCancelled"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9600 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user2_user_addr\")"
+stdout '\(9700 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+stdout '\(true bool\)'
+
+-- observer/gnomod.toml --
+module = "gno.land/r/demo/limit_reversed_route_shared_custody"
+gno = "0.9"
+
+-- observer/observer.gno --
+package limit_reversed_route_shared_custody
+
+import (
+    "chain"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/gnoswap/router"
+    "gno.land/r/gnoswap/gns"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const (
+    fooPath = "gno.land/r/onbloc/foo.FOO"
+    barPath = "gno.land/r/onbloc/bar.BAR"
+    gnsPath = "gno.land/r/gnoswap/gns.GNS"
+    reverseSingleRoute = "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"
+    reverseMultiRoute = "gno.land/r/onbloc/bar.BAR:gno.land/r/gnoswap/gns.GNS:500*POOL*gno.land/r/gnoswap/gns.GNS:gno.land/r/onbloc/foo.FOO:500"
+)
+
+type orderState struct {
+    id uint64
+    owner address
+    tokenIn, tokenOut string
+    making, taking, slippage, executionFeeRate int64
+    created, expires int64
+    filled, refunded, remaining, gross, executionFee int64
+}
+
+type ownerLedger struct {
+    foo, bar, gns int64
+    allowanceFoo, allowanceBar, allowanceGNS int64
+}
+
+type custodyLedger struct {
+    escrowFoo, escrowBar, escrowGNS int64
+    routerFoo, routerBar, routerGNS int64
+    protocolFoo, protocolBar, protocolGNS int64
+    pendingFoo, pendingBar, pendingGNS int64
+    routerAllowanceFoo, routerAllowanceBar, routerAllowanceGNS int64
+    protocolAllowanceFoo, protocolAllowanceBar, protocolAllowanceGNS int64
+}
+
+var (
+    savedTargetID, savedOtherID uint64
+    savedTarget, savedOther orderState
+    savedTargetLedger, savedOtherLedger ownerLedger
+    savedCustody custodyLedger
+    savedGlobalSize, savedOwnerSize int
+)
+
+func orderSnapshot(order *plimit.Order) orderState {
+    return orderState{
+        id: order.ID(), owner: order.Owner(), tokenIn: order.TokenIn(), tokenOut: order.TokenOut(),
+        making: order.MakingAmount(), taking: order.TakingAmount(), slippage: order.SlippageBps(),
+        executionFeeRate: order.ExecutionFeeRate(), created: order.CreatedAt(), expires: order.ExpiresAt(),
+        filled: order.FilledInput(), refunded: order.RefundedInput(), remaining: order.RemainingInput(),
+        gross: order.GrossOutput(), executionFee: order.ExecutionFee(),
+    }
+}
+
+func ownerBalances(owner address) ownerLedger {
+    proxy := lo.Address()
+    return ownerLedger{
+        foo: foo.BalanceOf(owner), bar: bar.BalanceOf(owner), gns: gns.BalanceOf(owner),
+        allowanceFoo: foo.Allowance(owner, proxy), allowanceBar: bar.Allowance(owner, proxy),
+        allowanceGNS: gns.Allowance(owner, proxy),
+    }
+}
+
+func custody() custodyLedger {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    return custodyLedger{
+        escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy), escrowGNS: gns.BalanceOf(proxy),
+        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router), routerGNS: gns.BalanceOf(router),
+        protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol), protocolGNS: gns.BalanceOf(protocol),
+        pendingFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingBar: lo.GetPendingExecutionFeeAmount(barPath),
+        pendingGNS: lo.GetPendingExecutionFeeAmount(gnsPath),
+        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
+        routerAllowanceGNS: gns.Allowance(proxy, router),
+        protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
+        protocolAllowanceGNS: gns.Allowance(proxy, protocol),
+    }
+}
+
+func Capture(cur realm, targetID, otherID uint64) {
+    target := lo.GetOrder(targetID)
+    other := lo.GetOrder(otherID)
+    if target == nil || other == nil {
+        panic("snapshot requires both live orders")
+    }
+    savedTargetID, savedOtherID = targetID, otherID
+    savedTarget, savedOther = orderSnapshot(target), orderSnapshot(other)
+    savedTargetLedger, savedOtherLedger = ownerBalances(target.Owner()), ownerBalances(other.Owner())
+    savedCustody = custody()
+    savedGlobalSize, savedOwnerSize = lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()
+}
+
+func Unchanged() bool {
+    target := lo.GetOrder(savedTargetID)
+    other := lo.GetOrder(savedOtherID)
+    if target == nil || other == nil {
+        return false
+    }
+    return orderSnapshot(target) == savedTarget && orderSnapshot(other) == savedOther &&
+        ownerBalances(savedTarget.owner) == savedTargetLedger &&
+        ownerBalances(savedOther.owner) == savedOtherLedger && custody() == savedCustody &&
+        lo.GetOrders().Size() == savedGlobalSize && lo.GetOrdersByOwner().Size() == savedOwnerSize &&
+        lo.GetOrders().Has(plimit.OrderKey(savedTargetID)) &&
+        lo.GetOrders().Has(plimit.OrderKey(savedOtherID)) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedTarget.owner, savedTargetID)) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOther.owner, savedOtherID))
+}
+
+func ReverseRoutesHaveLiquidity() bool {
+    singleIn, singleOut, singleErr := router.DrySwapRoute(
+        barPath, fooPath, "1000", "EXACT_IN", reverseSingleRoute, "100", "1",
+    )
+    multiIn, multiOut, multiErr := router.DrySwapRoute(
+        barPath, fooPath, "1000", "EXACT_IN", reverseMultiRoute, "100", "1",
+    )
+    return singleErr == nil && singleIn == "1000" && singleOut != "0" &&
+        multiErr == nil && multiIn == "1000" && multiOut != "0"
+}
+
+func NoSpenderAllowances() bool {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    return foo.Allowance(savedTarget.owner, proxy) == 0 && bar.Allowance(savedTarget.owner, proxy) == 0 &&
+        gns.Allowance(savedTarget.owner, proxy) == 0 && foo.Allowance(savedOther.owner, proxy) == 0 &&
+        bar.Allowance(savedOther.owner, proxy) == 0 && gns.Allowance(savedOther.owner, proxy) == 0 &&
+        foo.Allowance(proxy, router) == 0 && bar.Allowance(proxy, router) == 0 &&
+        gns.Allowance(proxy, router) == 0 && foo.Allowance(proxy, protocol) == 0 &&
+        bar.Allowance(proxy, protocol) == 0 && gns.Allowance(proxy, protocol) == 0
+}
+
+-- create_target_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 900, 0, time.Now().Unix()+3600,
+    )
+}
+
+-- create_other_order.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/bar.BAR", "gno.land/r/onbloc/foo.FOO",
+        900, 800, 0, time.Now().Unix()+3600,
+    )
+}
