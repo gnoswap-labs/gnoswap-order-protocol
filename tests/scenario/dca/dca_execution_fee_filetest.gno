@@ -65,17 +65,45 @@ var (
 	groupID            = fooPath + ":" + barPath + ":60:0"
 )
 
+var (
+	orderID          uint64
+	quote            string
+	out1, out2, out3 int64
+	feeBefore        int64
+	pending          int64
+)
+
 func main(cur realm) {
+	setup(cur)
+	setExecutionFeeRate(cur)
+	createOrderAndQuote(cur)
+	sendFeeToProtocolFee(cur)
+	payOutputAfterFee()
+	keepFeePendingWhileHalted(cur)
+	forwardPendingFee(cur)
+	resetRate(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+	info("GrantRole DCAKeeperRole to keeper")
 
 	setupPoolAndLiquidity(cur)
+	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")
+	detail("mint", "lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]")
+	println()
+}
 
+func setExecutionFeeRate(cur realm) {
 	println("[SCENARIO] 1. Only admin or governance sets a valid execution fee rate")
 	// The fee follows the router's swap fee: 15 bps by default, at most 10%.
 	eq(int64(15), dca.GetConfig().ExecutionFeeRate())
 	eq(int64(1_000), pdca.MaxExecutionFeeRate)
+	info(ufmt.Sprintf("Default execution fee rate is %d bps, at most %d bps", dca.GetConfig().ExecutionFeeRate(), pdca.MaxExecutionFeeRate))
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), executionFeeRate) })
 	testing.SetRealm(adminRealm)
@@ -84,21 +112,37 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
 	dca.SetExecutionFeeRate(cross(cur), pdca.MaxExecutionFeeRate)
 	eq(pdca.MaxExecutionFeeRate, dca.GetConfig().ExecutionFeeRate())
+	printExecutionFeeRate()
 	dca.SetExecutionFeeRate(cross(cur), executionFeeRate)
 	eq(executionFeeRate, dca.GetConfig().ExecutionFeeRate())
+	printExecutionFeeRate()
+	println()
+}
 
+func createOrderAndQuote(cur realm) {
 	println("[SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee")
 	foo.Transfer(cross(cur), aliceAddr, 30_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 30_000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 3)
+	orderID = dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 3)
+
+	info("CreateOrder by alice")
+	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 3 rounds")
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, deposit 30000 FOO, escrow %d FOO", orderID, foo.BalanceOf(dca.Address())))
 
 	skipToSlot(groupID)
 
-	quote := dca.GetExecutionQuote(groupID)
+	quote = dca.GetExecutionQuote(groupID)
 	ok(strings.Contains(quote, `"executionFeeRate":"100"`), quote)
-	println("[INFO] quote:", quote)
+	info("GetExecutionQuote FOO>BAR:60:0")
+	detail("round", "sells "+field(quote, "amountIn")+" FOO, swap out "+field(quote, "expectedAmountOut")+" BAR")
+	detail("pool", field(quote, "selectedPool"))
+	detail("fee", "rate "+field(quote, "executionFeeRate")+" bps, "+field(quote, "expectedExecutionFeeAmount")+" BAR")
+	detail("orders", "receive "+field(quote, "expectedOrderAmountOut")+" BAR")
+	println()
+}
 
+func sendFeeToProtocolFee(cur realm) {
 	println("[SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest")
 	// The quote and the round run in the same block, so they match exactly.
 	swapOut1 := parseInt(field(quote, "expectedAmountOut"))
@@ -108,8 +152,11 @@ func main(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	feeBefore := bar.BalanceOf(protocolFeeAddr)
-	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, parseInt(field(quote, "amountIn")), swapOut1)
+	feeBefore = bar.BalanceOf(protocolFeeAddr)
+
+	var in1 int64
+
+	in1, out1 = executeGroup(cur, parseInt(field(quote, "amountIn")), swapOut1)
 	eq(int64(10_000), in1)
 	eq(swapOut1-fee1, out1)
 	eq(out1, bar.BalanceOf(dca.Address()))
@@ -117,48 +164,86 @@ func main(cur realm) {
 	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore >= fee1, "protocol_fee must receive the DCA fee")
 	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 
-	println("[INFO] round 1 swap out:", swapOut1, "fee:", fee1, "orders:", out1)
+	info(ufmt.Sprintf("Round 1: swap out %d BAR, execution fee %d BAR, orders receive %d BAR", swapOut1, fee1, out1))
+	detail("fees", ufmt.Sprintf("protocol_fee received %d BAR (execution fee and router fee)", bar.BalanceOf(protocolFeeAddr)-feeBefore))
+	println()
+}
 
+func payOutputAfterFee() {
 	println("[SCENARIO] 4. The order is paid only the output after the fee")
 
 	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be the net output minus dust")
+	info(ufmt.Sprintf("Order #%d can claim %d BAR of the %d BAR credited to orders", orderID, claimable1, out1))
+	println()
+}
 
+func keepFeePendingWhileHalted(cur realm) {
 	println("[SCENARIO] 5. While collection is halted the fee stays pending")
 	testing.SetRealm(adminRealm)
 	halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, true)
+	info("GnoSwap protocol fee halt true by admin")
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
 
 	feeBefore = bar.BalanceOf(protocolFeeAddr)
-	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
-	pending := dca.GetPendingExecutionFeeAmount(barPath)
+	_, out2 = executeGroup(cur, 0, 0)
+	pending = dca.GetPendingExecutionFeeAmount(barPath)
 	ok(pending > 0, "the halted fee must stay pending")
 	eq(feeBefore, bar.BalanceOf(protocolFeeAddr))
 	eq(out1+out2+pending, bar.BalanceOf(dca.Address()))
+	info(ufmt.Sprintf("The round's %d BAR execution fee stays pending in escrow (%d BAR)", pending, bar.BalanceOf(dca.Address())))
+	println()
+}
 
+func forwardPendingFee(cur realm) {
 	println("[SCENARIO] 6. The next round forwards the pending fee with its own")
 	testing.SetRealm(adminRealm)
 	halt.SetOperationStatus(cross(cur), halt.OpTypeProtocolFee, false)
+	info("GnoSwap protocol fee halt false by admin")
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
 
-	_, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	_, out3 = executeGroup(cur, 0, 0)
 
 	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore > pending, "round 3 must forward the pending fee and its own")
 	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 	eq(out1+out2+out3, bar.BalanceOf(dca.Address()))
+	info(ufmt.Sprintf("protocol_fee received %d BAR since the halt; nothing is pending", bar.BalanceOf(protocolFeeAddr)-feeBefore))
+	println()
+}
 
+func resetRate(cur realm) {
 	println("[SCENARIO] 7. Resetting the rate keeps earlier rounds net of their fee")
 	testing.SetRealm(adminRealm)
 	dca.SetExecutionFeeRate(cross(cur), 0)
+	printExecutionFeeRate()
 	testing.SetRealm(aliceRealm)
 
 	claimed := dca.Claim(cross(cur), orderID)
 	ok(claimed <= out1+out2+out3 && out1+out2+out3-claimed <= 3, "claim pays the net output of all rounds")
 	ok(!orderExists(orderID), "completed order is deleted")
+	info(ufmt.Sprintf("Claim order #%d by alice", orderID))
+	detail("paid", ufmt.Sprintf("%d BAR to alice of the %d BAR credited, order completed and deleted", claimed, out1+out2+out3))
+	println()
+}
 
-	println("[SCENARIO] done")
+// executeGroup runs the group's next round as the keeper and prints it.
+func executeGroup(cur realm, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
+	in, out := dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin)
+	group, _ := dca.GetGroup(groupID)
+
+	info("ExecuteGroup FOO>BAR:60:0 by keeper")
+	detail("input", ufmt.Sprintf("expectedAmountIn %d, amountOutMin %d", expectedAmountIn, amountOutMin))
+	detail("round", ufmt.Sprintf("%d, sold %d FOO, orders receive %d BAR, next round at %d", group.Round(), in, out, group.NextExecutionTimestamp()))
+	detail("pending", ufmt.Sprintf("execution fee %d BAR", dca.GetPendingExecutionFeeAmount(barPath)))
+
+	return in, out
+}
+
+func printExecutionFeeRate() {
+	info("SetExecutionFeeRate by admin")
+	detail("config", ufmt.Sprintf("executionFeeRate %d bps", dca.GetConfig().ExecutionFeeRate()))
 }
 
 // field extracts a string field from a flat JSON object.
@@ -219,9 +304,30 @@ func ok(cond bool, msg string) {
 }
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+
+	println("[EXPECT] reverted with \"" + substr + "\"")
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 func setupPoolAndLiquidity(cur realm) {
@@ -252,13 +358,61 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin
+//     mint    : lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]
+//
 // [SCENARIO] 1. Only admin or governance sets a valid execution fee rate
+// [INFO] Default execution fee rate is 15 bps, at most 1000 bps
+// [EXPECT] reverted with "unauthorized"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
+// [INFO] SetExecutionFeeRate by admin
+//     config  : executionFeeRate 1000 bps
+// [INFO] SetExecutionFeeRate by admin
+//     config  : executionFeeRate 100 bps
+//
 // [SCENARIO] 2. Alice creates a 3-round order; the quote shows the fee
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","expectedAmountOut":"9977","executionFeeRate":"100","expectedExecutionFeeAmount":"99","expectedOrderAmountOut":"9878","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9977"}]}
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 3 rounds
+//     order   : #1 in FOO>BAR:60:0, deposit 30000 FOO, escrow 30000 FOO
+// [INFO] GetExecutionQuote FOO>BAR:60:0
+//     round   : sells 10000 FOO, swap out 9977 BAR
+//     pool    : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500
+//     fee     : rate 100 bps, 99 BAR
+//     orders  : receive 9878 BAR
+//
 // [SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest
-// [INFO] round 1 swap out: 9977 fee: 99 orders: 9878
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 10000, amountOutMin 9977
+//     round   : 1, sold 10000 FOO, orders receive 9878 BAR, next round at 1234567980
+//     pending : execution fee 0 BAR
+// [INFO] Round 1: swap out 9977 BAR, execution fee 99 BAR, orders receive 9878 BAR
+//     fees    : protocol_fee received 113 BAR (execution fee and router fee)
+//
 // [SCENARIO] 4. The order is paid only the output after the fee
+// [INFO] Order #1 can claim 9877 BAR of the 9878 BAR credited to orders
+//
 // [SCENARIO] 5. While collection is halted the fee stays pending
+// [INFO] GnoSwap protocol fee halt true by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 2, sold 10000 FOO, orders receive 9870 BAR, next round at 1234568040
+//     pending : execution fee 99 BAR
+// [INFO] The round's 99 BAR execution fee stays pending in escrow (19847 BAR)
+//
 // [SCENARIO] 6. The next round forwards the pending fee with its own
+// [INFO] GnoSwap protocol fee halt false by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 3, sold 10000 FOO, orders receive 9862 BAR, next round at 1234568100
+//     pending : execution fee 0 BAR
+// [INFO] protocol_fee received 226 BAR since the halt; nothing is pending
+//
 // [SCENARIO] 7. Resetting the rate keeps earlier rounds net of their fee
+// [INFO] SetExecutionFeeRate by admin
+//     config  : executionFeeRate 0 bps
+// [INFO] Claim order #1 by alice
+//     paid    : 29609 BAR to alice of the 29610 BAR credited, order completed and deleted
+//
 // [SCENARIO] done

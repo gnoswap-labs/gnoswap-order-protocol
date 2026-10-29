@@ -57,39 +57,70 @@ var (
 	barPath      = "gno.land/r/onbloc/bar.BAR"
 )
 
+var (
+	groupID = fooPath + ":" + barPath + ":60:0"
+
+	orderID uint64
+	t0      int64
+)
+
 func main(cur realm) {
+	setup(cur)
+	runRoundsOnCadence(cur)
+	keepGapAfterLateRound(cur)
+	setZeroGap(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+	info("GrantRole DCAKeeperRole to keeper")
 
 	setupPoolAndLiquidity(cur)
-
-	groupID := fooPath + ":" + barPath + ":60:0"
+	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")
+	detail("mint", "lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]")
 
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 10_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 10_000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 10)
+	orderID = dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 10)
 
+	order := mustOrder(dca.GetOrder(orderID))
+
+	info("CreateOrder by alice")
+	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 10 rounds")
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, rounds %d-%d, deposit 10000 FOO, next round at %d",
+		orderID, order.StartRound()+1, order.EndRound(), mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp()))
+	println()
+}
+
+func runRoundsOnCadence(cur realm) {
 	println("[SCENARIO] 1. Rounds run on the interval cadence")
 	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 
-	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	executedAmountIn, _ := executeGroup(cur)
 	eq(int64(1000), executedAmountIn)
 
-	t0 := time.Now().Unix()
+	t0 = time.Now().Unix()
 
 	for i := 0; i < 2; i++ {
 		testing.SkipHeights(minute / 5)
-		dca.ExecuteGroup(cross(cur), groupID, 0, 0) // rounds 2 and 3 at t0+60, t0+120
+		executeGroup(cur) // rounds 2 and 3 at t0+60, t0+120
 	}
 
+	println()
+}
+
+func keepGapAfterLateRound(cur realm) {
 	println("[SCENARIO] 2. Execution gap: a late round does not let the next one run right after")
 	// The next slot is t0+180. Execute 50s late, at t0+230.
 	testing.SkipHeights(22)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	executeGroup(cur)
 	eq(t0+230, time.Now().Unix())
 
 	// Without the gap the next slot would be t0+240, only 10s later.
@@ -100,30 +131,56 @@ func main(cur realm) {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	})
 	testing.SkipHeights(12)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0) // round 5 at t0+300
+	executeGroup(cur) // round 5 at t0+300
+	println()
+}
 
+func setZeroGap(cur realm) {
 	println("[SCENARIO] 3. Only admin sets the gap; a zero gap keeps the plain cadence")
 	aborts(cur, "unauthorized", func() { dca.SetMinExecutionGapRate(cross(cur), 0) })
 	testing.SetRealm(adminRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), pdca.BasisPointDenominator+1) })
 	dca.SetMinExecutionGapRate(cross(cur), 0)
 	eq(int64(0), dca.GetConfig().MinExecutionGapRate())
+	info("SetMinExecutionGapRate 0 bps by admin")
+	detail("config", ufmt.Sprintf("minExecutionGapRate %d bps", dca.GetConfig().MinExecutionGapRate()))
 
 	// The next slot is t0+360. Execute 50s late, at t0+410;
 	// without a gap the next round is due at the next slot, t0+420.
 	testing.SkipHeights(22)
 	testing.SetRealm(keeperRealm)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	executeGroup(cur)
 	eq(t0+410, time.Now().Unix())
 	eq(t0+420, mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp())
 	testing.SkipHeights(2)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	executeGroup(cur)
 
 	// The order joined at round 0, so it has executed 7 of its 10 rounds.
 	eq(uint64(0), mustOrder(dca.GetOrder(orderID)).StartRound())
 	eq(uint64(7), mustGroup(dca.GetGroup(groupID)).Round())
+	info(ufmt.Sprintf("Order #%d has run %d of its 10 rounds", orderID, mustGroup(dca.GetGroup(groupID)).Round()))
+	println()
+}
 
-	println("[SCENARIO] done")
+// executeGroup runs the group's next round as the keeper and prints it,
+// with the time relative to t0, the first round.
+func executeGroup(cur realm) (int64, int64) {
+	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	group := mustGroup(dca.GetGroup(groupID))
+	now := time.Now().Unix()
+
+	info("ExecuteGroup FOO>BAR:60:0 by keeper")
+	detail("input", "expectedAmountIn 0, amountOutMin 0")
+
+	if t0 == 0 {
+		detail("round", ufmt.Sprintf("%d at t0 = %d, sold %d FOO, orders receive %d BAR", group.Round(), now, in, out))
+		detail("next", ufmt.Sprintf("round at t0+%d", group.NextExecutionTimestamp()-now))
+	} else {
+		detail("round", ufmt.Sprintf("%d at t0+%d, sold %d FOO, orders receive %d BAR", group.Round(), now-t0, in, out))
+		detail("next", ufmt.Sprintf("round at t0+%d", group.NextExecutionTimestamp()-t0))
+	}
+
+	return in, out
 }
 
 // skipToSlot skips blocks (5s each) until the group's next round is due:
@@ -171,9 +228,30 @@ func ok(cond bool, msg string) {
 }
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+
+	println("[EXPECT] reverted with \"" + substr + "\"")
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 func setupPoolAndLiquidity(cur realm) {
@@ -204,7 +282,51 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin
+//     mint    : lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 10 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-10, deposit 10000 FOO, next round at 1234567920
+//
 // [SCENARIO] 1. Rounds run on the interval cadence
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 1 at t0 = 1234567920, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+60
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 2 at t0+60, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+120
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 3 at t0+120, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+180
+//
 // [SCENARIO] 2. Execution gap: a late round does not let the next one run right after
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 4 at t0+230, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+300
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 5 at t0+300, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+360
+//
 // [SCENARIO] 3. Only admin sets the gap; a zero gap keeps the plain cadence
+// [EXPECT] reverted with "unauthorized"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [INFO] SetMinExecutionGapRate 0 bps by admin
+//     config  : minExecutionGapRate 0 bps
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 6 at t0+410, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+420
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 7 at t0+420, sold 1000 FOO, orders receive 996 BAR
+//     next    : round at t0+480
+// [INFO] Order #1 has run 7 of its 10 rounds
+//
 // [SCENARIO] done

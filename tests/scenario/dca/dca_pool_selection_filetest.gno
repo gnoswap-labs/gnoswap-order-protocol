@@ -57,34 +57,69 @@ var (
 	barPath      = "gno.land/r/onbloc/bar.BAR"
 )
 
+var (
+	groupID     = fooPath + ":" + barPath + ":60:0"
+	shallowPool string
+	deepPool    string
+	quote       string
+)
+
 func main(cur realm) {
+	setup(cur)
+	rankPoolsByOutput()
+	executeOnQuotedPool(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+	info("GrantRole DCAKeeperRole to keeper by admin")
 
-	shallowPool := setupPool(cur, fee500, "100000") // low fee, thin liquidity
-	deepPool := setupPool(cur, fee3000, "10000000") // higher fee, deep liquidity
+	shallowPool = setupPool(cur, fee500, "100000") // low fee, thin liquidity
+	deepPool = setupPool(cur, fee3000, "10000000") // higher fee, deep liquidity
 
 	testing.SetRealm(adminRealm)
 	// No fee, so the round output is the pool's quoted output.
 	dca.SetExecutionFeeRate(cross(cur), 0)
+	info("SetExecutionFeeRate 0 bps by admin")
 	foo.Transfer(cross(cur), aliceAddr, 100_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 100_000)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 5)
-	groupID := fooPath + ":" + barPath + ":60:0"
-	skipToSlot(groupID)
 
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 5)
+
+	info("CreateOrder by alice")
+	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 5 rounds")
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, deposit 50000 FOO", orderID))
+	skipToSlot(groupID)
+	println()
+}
+
+func rankPoolsByOutput() {
 	println("[SCENARIO] 1. The quote ranks pools by output, not by fee tier")
 
-	quote := dca.GetExecutionQuote(groupID)
+	quote = dca.GetExecutionQuote(groupID)
 	eq(deepPool, field(quote, "selectedPool"))
 	ok(strings.Contains(quote, `"poolPath":"`+shallowPool+`"`), quote)
 	ok(strings.Contains(quote, `"poolPath":"`+deepPool+`"`), quote)
 	ok(!strings.Contains(quote, `"eligible":false`), quote)
-	println("[INFO] quote:", quote)
 
+	info("GetExecutionQuote FOO>BAR:60:0")
+	detail("round", "amountIn "+field(quote, "amountIn")+" FOO, executable")
+	detail("pools", poolLabel(shallowPool)+" quotes "+candidateOut(quote, shallowPool)+" BAR, "+
+		poolLabel(deepPool)+" quotes "+candidateOut(quote, deepPool)+" BAR")
+	detail("selected", poolLabel(field(quote, "selectedPool"))+": swap out "+field(quote, "expectedAmountOut")+
+		" BAR, execution fee "+field(quote, "expectedExecutionFeeAmount")+" BAR, orders receive "+field(quote, "expectedOrderAmountOut")+" BAR")
+
+	println()
+}
+
+func executeOnQuotedPool(cur realm) {
 	println("[SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output")
+
 	testing.SetRealm(keeperRealm)
 
 	expected, _ := strconv.ParseInt(field(quote, "expectedAmountOut"), 10, 64)
@@ -92,9 +127,47 @@ func main(cur realm) {
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
 	// Only the deep pool quoted this output (the shallow pool quotes less).
-	eq(expectedOrderOut, out1) // the router output less the default execution fee
+	eq(expectedOrderOut, out1) // the router output, with no execution fee at rate 0
 
-	println("[SCENARIO] done")
+	info("ExecuteGroup FOO>BAR:60:0 by keeper")
+	detail("input", ufmt.Sprintf("expectedAmountIn 10000, amountOutMin %d", expected))
+	detail("result", ufmt.Sprintf("sold %d FOO, orders receive %d BAR, as quoted for %s", in1, out1, poolLabel(deepPool)))
+
+	println()
+}
+
+// candidateOut returns the quoted output of a candidate pool.
+func candidateOut(jsonText string, poolPath string) string {
+	start := strings.Index(jsonText, `"poolPath":"`+poolPath+`"`)
+	if start < 0 {
+		panic("missing candidate " + poolPath + " in " + jsonText)
+	}
+
+	return field(jsonText[start:], "amountOut")
+}
+
+// poolLabel shortens a pool path: BAR/FOO fee <fee>.
+func poolLabel(poolPath string) string {
+	parts := strings.Split(poolPath, ":")
+	if len(parts) != 3 {
+		return poolPath
+	}
+
+	return parts[0][strings.LastIndex(parts[0], ".")+1:] + "/" + parts[1][strings.LastIndex(parts[1], ".")+1:] + " fee " + parts[2]
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 // field extracts a string field from a flat JSON object.
@@ -139,7 +212,10 @@ func setupPool(cur realm, fee uint32, liquidity string) string {
 		"",
 	)
 
-	return pool.GetPoolPath(barPath, fooPath, fee)
+	poolPath := pool.GetPoolPath(barPath, fooPath, fee)
+	info(ufmt.Sprintf("CreatePool BAR/FOO fee %d at tick 0 by admin; lp mints a position of %s BAR and %s FOO in ticks [-12000, 12000]", fee, liquidity, liquidity))
+
+	return poolPath
 }
 
 // skipToSlot skips blocks (5s each) until the group's next round is due:
@@ -171,7 +247,23 @@ func ok(cond bool, msg string) {
 }
 
 // Output:
+// [INFO] GrantRole DCAKeeperRole to keeper by admin
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin; lp mints a position of 100000 BAR and 100000 FOO in ticks [-12000, 12000]
+// [INFO] CreatePool BAR/FOO fee 3000 at tick 0 by admin; lp mints a position of 10000000 BAR and 10000000 FOO in ticks [-12000, 12000]
+// [INFO] SetExecutionFeeRate 0 bps by admin
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 5 rounds
+//     order   : #1 in FOO>BAR:60:0, deposit 50000 FOO
+//
 // [SCENARIO] 1. The quote ranks pools by output, not by fee tier
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","executionFeeRate":"0","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"9951","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"9951"}]}
+// [INFO] GetExecutionQuote FOO>BAR:60:0
+//     round   : amountIn 10000 FOO, executable
+//     pools   : BAR/FOO fee 500 quotes 9549 BAR, BAR/FOO fee 3000 quotes 9951 BAR
+//     selected: BAR/FOO fee 3000: swap out 9951 BAR, execution fee 0 BAR, orders receive 9951 BAR
+//
 // [SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 10000, amountOutMin 9951
+//     result  : sold 10000 FOO, orders receive 9951 BAR, as quoted for BAR/FOO fee 3000
+//
 // [SCENARIO] done

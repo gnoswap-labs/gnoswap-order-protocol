@@ -8,6 +8,7 @@ package main
 
 import (
 	"chain/runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,71 +64,151 @@ var (
 	groupID      = fooPath + ":" + barPath + ":60:0"
 )
 
+var aliceID uint64
+
 func main(cur realm) {
+	setup(cur)
+	runFirstRound(cur)
+	removeMinuteInterval(cur)
+	rejectNewMinuteOrders(cur)
+	finishExistingOrder(cur)
+	addTwoMinuteInterval(cur)
+	readdMinuteInterval(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+	info("GrantRole DCAKeeperRole to keeper")
 
 	setupPoolAndLiquidity(cur)
+	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")
+	detail("mint", "lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]")
+	println()
+}
 
+func runFirstRound(cur realm) {
 	println("[SCENARIO] 1. Alice orders 3 rounds every minute; round 1 runs")
 
-	aliceID := createOrder(cur, aliceRealm, minute, 1000, 3)
+	aliceID = createOrder(cur, aliceRealm, minute, 1000, 3)
 
 	skipToSlot(groupID)
-	testing.SetRealm(keeperRealm)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	executeGroup(cur, groupID)
+	println()
+}
 
+func removeMinuteInterval(cur realm) {
 	println("[SCENARIO] 2. Admin removes the 1-minute interval")
 	testing.SetRealm(adminRealm)
 	dca.RemoveAllowedInterval(cross(cur), minute)
 	ok(!dca.GetConfig().IsAllowedInterval(minute), "1-minute interval removed")
+	printAllowedIntervals("RemoveAllowedInterval 60s by admin")
+	println()
+}
 
+func rejectNewMinuteOrders(cur realm) {
 	println("[SCENARIO] 3. New 1-minute orders are rejected")
 	fundAndApprove(cur, bobRealm, 1000)
 	testing.SetRealm(bobRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-003]", func() {
 		dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
 	})
+	println()
+}
 
+func finishExistingOrder(cur realm) {
 	println("[SCENARIO] 4. The existing order keeps running to completion")
-	testing.SetRealm(keeperRealm)
 
 	for i := 0; i < 2; i++ {
 		testing.SkipHeights(minute / 5)
-		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+		executeGroup(cur, groupID)
 	}
 
 	testing.SetRealm(aliceRealm)
-	ok(dca.Claim(cross(cur), aliceID) > 0, "alice is paid for all rounds")
-	ok(!orderExists(aliceID), "completed orders are deleted")
 
+	paid := dca.Claim(cross(cur), aliceID)
+	ok(paid > 0, "alice is paid for all rounds")
+	ok(!orderExists(aliceID), "completed orders are deleted")
+	info(ufmt.Sprintf("Claim order #%d by alice", aliceID))
+	detail("paid", ufmt.Sprintf("%d BAR to alice, order completed and deleted", paid))
+	println()
+}
+
+func addTwoMinuteInterval(cur realm) {
 	println("[SCENARIO] 5. An added interval opens a new group")
 	testing.SetRealm(adminRealm)
 	dca.AddAllowedInterval(cross(cur), 120)
+	printAllowedIntervals("AddAllowedInterval 120s by admin")
 	testing.SetRealm(bobRealm)
 	// A new interval starts with a single slot, offset 0.
 	eq(int64(120), dca.GetConfig().SlotStep(120))
+	info(ufmt.Sprintf("Slot step of 120s is %ds: offset 0 only", dca.GetConfig().SlotStep(120)))
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 120, 60, 1000, 1) })
-	dca.CreateOrder(cross(cur), fooPath, barPath, 120, 0, 1000, 1)
+
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, 120, 0, 1000, 1)
+	printCreateOrder("bob", orderID, 120, 1000, 1)
+
 	_, err := dca.GetGroup(fooPath + ":" + barPath + ":120:0")
 	ok(err == nil, "120s group exists")
+	println()
+}
 
+func readdMinuteInterval(cur realm) {
 	println("[SCENARIO] 6. Re-adding the 1-minute interval allows it again")
 	testing.SetRealm(adminRealm)
 	dca.AddAllowedInterval(cross(cur), minute)
+	printAllowedIntervals("AddAllowedInterval 60s by admin")
 	fundAndApprove(cur, bobRealm, 1000)
 	testing.SetRealm(bobRealm)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
 
-	println("[SCENARIO] done")
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
+	printCreateOrder("bob", orderID, minute, 1000, 1)
+	println()
+}
+
+// executeGroup runs the group's next round as the keeper and prints it.
+func executeGroup(cur realm, groupID string) {
+	testing.SetRealm(keeperRealm)
+
+	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	group, _ := dca.GetGroup(groupID)
+
+	info("ExecuteGroup FOO>BAR:60:0 by keeper")
+	detail("input", "expectedAmountIn 0, amountOutMin 0")
+	detail("round", ufmt.Sprintf("%d, sold %d FOO, orders receive %d BAR, next round at %d", group.Round(), in, out, group.NextExecutionTimestamp()))
+}
+
+func printCreateOrder(owner string, orderID uint64, interval int64, amountPerExecution int64, executionCount int64) {
+	order, _ := dca.GetOrder(orderID)
+
+	info("CreateOrder by " + owner)
+	detail("input", ufmt.Sprintf("FOO -> BAR, interval %ds, slot offset 0, %d FOO per round, %d rounds", interval, amountPerExecution, executionCount))
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:%d:0, rounds %d-%d, deposit %d FOO",
+		orderID, interval, order.StartRound()+1, order.EndRound(), amountPerExecution*executionCount))
+}
+
+func printAllowedIntervals(action string) {
+	info(action)
+
+	intervals := []string{}
+	for _, interval := range dca.GetConfig().AllowedIntervals() {
+		intervals = append(intervals, ufmt.Sprintf("%ds", interval))
+	}
+
+	detail("allowed", "intervals "+strings.Join(intervals, ", "))
 }
 
 func createOrder(cur realm, user runtime.Realm, interval int64, amountPerExecution int64, executionCount int64) uint64 {
 	fundAndApprove(cur, user, amountPerExecution*executionCount)
 	testing.SetRealm(user)
 
-	return dca.CreateOrder(cross(cur), fooPath, barPath, interval, 0, amountPerExecution, executionCount)
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, interval, 0, amountPerExecution, executionCount)
+	printCreateOrder("alice", orderID, interval, amountPerExecution, executionCount)
+
+	return orderID
 }
 
 // orderExists reports whether an order is still stored.
@@ -199,16 +280,76 @@ func setupPoolAndLiquidity(cur realm) {
 var t = &testing.T{}
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+
+	println("[EXPECT] reverted with \"" + substr + "\"")
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 // Output:
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin
+//     mint    : lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]
+//
 // [SCENARIO] 1. Alice orders 3 rounds every minute; round 1 runs
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 1, sold 1000 FOO, orders receive 996 BAR, next round at 1234567980
+//
 // [SCENARIO] 2. Admin removes the 1-minute interval
+// [INFO] RemoveAllowedInterval 60s by admin
+//     allowed : intervals 3600s, 86400s, 604800s, 2592000s
+//
 // [SCENARIO] 3. New 1-minute orders are rejected
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
+//
 // [SCENARIO] 4. The existing order keeps running to completion
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 2, sold 1000 FOO, orders receive 996 BAR, next round at 1234568040
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 3, sold 1000 FOO, orders receive 996 BAR, next round at 1234568100
+// [INFO] Claim order #1 by alice
+//     paid    : 2987 BAR to alice, order completed and deleted
+//
 // [SCENARIO] 5. An added interval opens a new group
+// [INFO] AddAllowedInterval 120s by admin
+//     allowed : intervals 120s, 3600s, 86400s, 604800s, 2592000s
+// [INFO] Slot step of 120s is 120s: offset 0 only
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 120s, slot offset 0, 1000 FOO per round, 1 rounds
+//     order   : #2 in FOO>BAR:120:0, rounds 1-1, deposit 1000 FOO
+//
 // [SCENARIO] 6. Re-adding the 1-minute interval allows it again
+// [INFO] AddAllowedInterval 60s by admin
+//     allowed : intervals 60s, 120s, 3600s, 86400s, 604800s, 2592000s
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds
+//     order   : #3 in FOO>BAR:60:0, rounds 4-4, deposit 1000 FOO
+//
 // [SCENARIO] done
