@@ -58,8 +58,10 @@ func main(cur realm) {
 	router.SetSwapFee(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	lo.SetExecutionFeeRate(cross(cur), 50)
-	println("[SCENARIO] Pending execution fees survive order deletion and flush exactly once on a later fill")
+	h.PrintConfig()
+	println("[SCENARIO] 1. Admin halts ProtocolFee collection and configures the execution fee")
 
+	println("[SCENARIO] 2. Alice partially fills an order while fee collection is halted")
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
@@ -68,6 +70,8 @@ func main(cur realm) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	firstOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), firstOrderID)
+	h.PrintOrder(firstOrderID)
+	h.PrintEscrow()
 
 	testing.SetRealm(keeperRealm)
 
@@ -81,8 +85,13 @@ func main(cur realm) {
 	h.Eq(firstFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+firstFee, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
-	println("[INFO] halted fee accrual: input", firstInput, "gross output", firstOutput, "pending execution fee", firstFee, "order remaining", lo.GetOrder(firstOrderID).RemainingInput())
+	h.Info("halted fee accrual", "id", firstOrderID, "input", firstInput, "grossOutput", firstOutput,
+		"pendingFee", lo.GetPendingExecutionFeeAmount(barPath),
+		"remaining", lo.GetOrder(firstOrderID).RemainingInput())
+	h.PrintOrder(firstOrderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 3. Cancelling the order removes principal but preserves its pending fee")
 	testing.SetRealm(aliceRealm)
 
 	refundIn := lo.CancelOrder(cross(cur), firstOrderID)
@@ -95,17 +104,25 @@ func main(cur realm) {
 	h.Eq(firstFee, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore+firstFee, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
-	println("[EXPECTED] deleted order left pending execution fee:", lo.GetPendingExecutionFeeAmount(barPath), "owner refund:", refundIn, "input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("deleted order retains pending fee", "id", firstOrderID, "refund", refundIn,
+		"pendingFee", lo.GetPendingExecutionFeeAmount(barPath),
+		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.PrintOrder(firstOrderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 4. A later fill flushes the pending fee exactly once")
 	testing.SetRealm(adminRealm)
 	lo.SetExecutionFeeRate(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
+	h.PrintConfig()
 	testing.SetRealm(aliceRealm)
 
 	secondOrderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(2), secondOrderID)
 	h.Eq(int64(0), lo.GetOrder(secondOrderID).ExecutionFeeRate())
 	h.Eq(firstFee, lo.GetPendingExecutionFeeAmount(barPath))
+	h.PrintOrder(secondOrderID)
+	h.PrintEscrow()
 	testing.SetRealm(keeperRealm)
 
 	protocolFeeBarBeforeFlush := bar.BalanceOf(protocolFeeAddr)
@@ -122,11 +139,34 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(secondOrderID) == nil)
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	println("[RESULT] flushed pending execution fee:", pendingBeforeFlush, "protocol-fee delta:", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBeforeFlush, "pending:", lo.GetPendingExecutionFeeAmount(barPath), "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("pending fee flushed", "sourceOrderID", firstOrderID, "flushOrderID", secondOrderID,
+		"input", secondInput, "grossOutput", secondOutput,
+		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
+		"pendingBefore", pendingBeforeFlush,
+		"protocolFeeDelta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBeforeFlush,
+		"pendingAfter", lo.GetPendingExecutionFeeAmount(barPath), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(secondOrderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Pending execution fees survive order deletion and flush exactly once on a later fill
-// [INFO] halted fee accrual: input 400 gross output 398 pending execution fee 1 order remaining 600
-// [EXPECTED] deleted order left pending execution fee: 1 owner refund: 600 input escrow: 0
-// [RESULT] flushed pending execution fee: 1 protocol-fee delta: 1 pending: 0 live indexes: 0 0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 1. Admin halts ProtocolFee collection and configures the execution fee
+// [SCENARIO] 2. Alice partially fills an order while fee collection is halted
+// [INFO] order id=1 owner=g1wpjkuerfdenj6ctvd93k2h6lta047h6l3j0wu8 pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] halted fee accrual id=1 input=400 grossOutput=398 pendingFee=1 remaining=600
+// [INFO] order id=1 owner=g1wpjkuerfdenj6ctvd93k2h6lta047h6l3j0wu8 pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [SCENARIO] 3. Cancelling the order removes principal but preserves its pending fee
+// [INFO] deleted order retains pending fee id=1 refund=600 pendingFee=1 inputEscrowDelta=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [SCENARIO] 4. A later fill flushes the pending fee exactly once
+// [INFO] config executionFeeRate=0 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] order id=2 owner=g1wpjkuerfdenj6ctvd93k2h6lta047h6l3j0wu8 pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=0 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [INFO] pending fee flushed sourceOrderID=1 flushOrderID=2 input=1000 grossOutput=998 ownerNetOutput=1395 pendingBefore=1 protocolFeeDelta=1 pendingAfter=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

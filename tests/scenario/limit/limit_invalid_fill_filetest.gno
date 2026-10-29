@@ -55,7 +55,7 @@ func main(cur realm) {
 	h.Mint(0, cur, fee500, "10000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	println("[SCENARIO] Invalid zero and over-sized fills leave both orders and token balances unchanged")
+	println("[SCENARIO] 1. Create two open orders before the keeper submits invalid fill sizes")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -71,7 +71,11 @@ func main(cur realm) {
 
 	h.Eq(uint64(1), aliceOrderID)
 	h.Eq(uint64(2), bobOrderID)
-
+	h.Info("two open orders created", "alice_order_id", aliceOrderID, "bob_order_id", bobOrderID, "making_amount_each", lo.GetOrder(aliceOrderID).MakingAmount(), "alice_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "bob_input_debit", bobFooBefore-foo.BalanceOf(bobAddr), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(aliceOrderID)
+	h.PrintOrder(bobOrderID)
+	h.PrintEscrow()
+	println("[SCENARIO] 2. Keeper attempts zero-input and over-remaining fills")
 	testing.SetRealm(keeperRealm)
 
 	routeArr := fooPath + ":" + barPath + ":500"
@@ -96,11 +100,24 @@ func main(cur realm) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetOrder(aliceOrderID).FilledInput())
 	h.Eq(int64(0), lo.GetOrder(bobOrderID).FilledInput())
-	println("[EXPECTED] rejected fill amounts 0 and 1001; unchanged order fills", lo.GetOrder(aliceOrderID).FilledInput(), lo.GetOrder(bobOrderID).FilledInput(), "input escrow delta", foo.BalanceOf(lo.Address())-escrowBeforeInvalid)
-	println("[RESULT] rejected fills left global/owner indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "output escrow delta", bar.BalanceOf(lo.Address())-outputEscrowBefore, "protocol-fee/keeper deltas", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore, bar.BalanceOf(keeperAddr)-keeperBarBefore)
+	println("[SCENARIO] 3. Confirm rejected fills left both orders and all balances unchanged")
+	h.Info("invalid fills preserved both open orders", "zero_input_attempt", int64(0), "oversized_input_attempt", int64(1001), "alice_order_id", aliceOrderID, "alice_filled_input", lo.GetOrder(aliceOrderID).FilledInput(), "alice_remaining_input", lo.GetOrder(aliceOrderID).RemainingInput(), "alice_output_delta", bar.BalanceOf(aliceAddr)-aliceBarBefore, "bob_order_id", bobOrderID, "bob_filled_input", lo.GetOrder(bobOrderID).FilledInput(), "bob_remaining_input", lo.GetOrder(bobOrderID).RemainingInput(), "bob_output_delta", bar.BalanceOf(bobAddr)-bobBarBefore, "input_escrow_delta", foo.BalanceOf(lo.Address())-escrowBeforeInvalid, "output_escrow_delta", bar.BalanceOf(lo.Address())-outputEscrowBefore, "protocol_fee_delta", bar.BalanceOf(protocolFeeAddr)-protocolFeeBarBefore, "keeper_output_delta", bar.BalanceOf(keeperAddr)-keeperBarBefore, "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(aliceOrderID)
+	h.PrintOrder(bobOrderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Invalid zero and over-sized fills leave both orders and token balances unchanged
-// [EXPECTED] rejected fill amounts 0 and 1001; unchanged order fills 0 0 input escrow delta 0
-// [RESULT] rejected fills left global/owner indexes 2 2 output escrow delta 0 protocol-fee/keeper deltas 0 0
+// [SCENARIO] 1. Create two open orders before the keeper submits invalid fill sizes
+// [INFO] two open orders created alice_order_id=1 bob_order_id=2 making_amount_each=1000 alice_input_debit=1000 bob_input_debit=1000 input_escrow=2000 live_global_index=2 live_owner_index=2
+// [INFO] order id=1 owner=g1d9h8vctvd9jz6ctvd93k2h6lta047h6lgjqp6p pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] order id=2 owner=g1d9h8vctvd9jz6cn0vf047h6lta047h6ljfvcqv pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Keeper attempts zero-input and over-remaining fills
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-014]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-014]"
+// [SCENARIO] 3. Confirm rejected fills left both orders and all balances unchanged
+// [INFO] invalid fills preserved both open orders zero_input_attempt=0 oversized_input_attempt=1001 alice_order_id=1 alice_filled_input=0 alice_remaining_input=1000 alice_output_delta=0 bob_order_id=2 bob_filled_input=0 bob_remaining_input=1000 bob_output_delta=0 input_escrow_delta=0 output_escrow_delta=0 protocol_fee_delta=0 keeper_output_delta=0 live_global_index=2 live_owner_index=2
+// [INFO] order id=1 owner=g1d9h8vctvd9jz6ctvd93k2h6lta047h6lgjqp6p pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] order id=2 owner=g1d9h8vctvd9jz6cn0vf047h6lta047h6ljfvcqv pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

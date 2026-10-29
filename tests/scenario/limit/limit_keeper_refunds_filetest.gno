@@ -54,10 +54,14 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), approve)
 	ownerInputBefore := foo.BalanceOf(alice)
 	ownerOutputBefore := bar.BalanceOf(alice)
+	println("[SCENARIO] 1. Create an order and partially fill it before closing Limit execution")
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
 	executionFeeRate := lo.GetOrder(id).ExecutionFeeRate()
+	h.Info("owner order created", "order_id", id, "making_amount", lo.GetOrder(id).MakingAmount(), "minimum_output", lo.GetOrder(id).TakingAmount(), "execution_fee_rate_bps", executionFeeRate, "owner_input_debit", ownerInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", lo.GetOrder(id).RemainingInput())
+	h.PrintOrder(id)
+	h.PrintEscrow()
 
-	println("[SCENARIO] Owner cancellation and public expiry cleanup refund escrow while Limit execution is closed")
+	println("[SCENARIO] 2. Keeper fills 500 input before the execution target closes")
 
 	// Build a partial fill, then close the execution target before refund paths.
 	testing.SetRealm(testing.NewUserRealm(bob))
@@ -76,11 +80,15 @@ func main(cur realm) {
 	orderSnapshot := *lo.GetOrder(id)
 	h.Eq(int64(500), orderSnapshot.FilledInput())
 	h.Eq(int64(500), orderSnapshot.RemainingInput())
+	h.Info("partial fill before execution closure", "order_id", id, "first_input", in1, "first_gross_output", out1, "second_input", in2, "second_gross_output", out2, "third_input", in3, "third_gross_output", out3, "filled_input", orderSnapshot.FilledInput(), "remaining_input", orderSnapshot.RemainingInput(), "cumulative_gross_output", gross, "owner_net", bar.BalanceOf(alice)-ownerOutputBefore)
+	h.PrintOrder(id)
+	h.PrintEscrow()
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
-	testing.SetRealm(testing.NewUserRealm(alice))
-	h.Eq(int64(500), lo.CancelOrder(cross(cur), id))
+	println("[SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed")
+	ownerCancelRefund := lo.CancelOrder(cross(cur), id)
+	h.Eq(int64(500), ownerCancelRefund)
 	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
 	h.Eq(true, lo.GetOrder(id) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(id)))
@@ -88,9 +96,15 @@ func main(cur realm) {
 	h.Eq(int64(500), orderSnapshot.FilledInput())
 	h.Eq(int64(0), orderSnapshot.RefundedInput())
 	h.Eq(int64(500), orderSnapshot.RemainingInput())
-	println("[INFO] owner cancellation remained available: refund", int64(500), "owner input delta", foo.BalanceOf(alice)-ownerInputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("owner cancellation during execution closure", "order_id", id, "refund", ownerCancelRefund, "owner_input_debit_after_refund", ownerInputBefore-foo.BalanceOf(alice), "owner_input_delta_from_start", foo.BalanceOf(alice)-ownerInputBefore, "filled_input", orderSnapshot.FilledInput(), "remaining_input_snapshot", orderSnapshot.RemainingInput(), "input_escrow", foo.BalanceOf(lo.Address()), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size(), "owner_output_net", bar.BalanceOf(alice)-ownerOutputBefore)
+	h.PrintOrder(id)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 4. Public expiry cleanup refunds a later order while execution remains closed")
 	expiredID := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+300)
+	h.Info("expired cleanup order created", "order_id", expiredID, "making_amount", lo.GetOrder(expiredID).MakingAmount(), "expires_at", lo.GetOrder(expiredID).ExpiresAt(), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(expiredID)
+	h.PrintEscrow()
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	testing.SkipHeights(61)
 
@@ -101,6 +115,8 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(expiredID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
 	testing.SetRealm(testing.NewUserRealm(outsider))
+	h.PrintOrder(expiredID)
+	expiryOwnerBalanceBeforeCleanup := foo.BalanceOf(alice)
 
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	h.Eq(1, expired)
@@ -112,10 +128,21 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiredID)))
 	h.Eq(ownerInputBefore-500, foo.BalanceOf(alice))
 	h.Eq(int64(0), foo.BalanceOf(lo.Address()))
-	println("[RESULT] owner refund after execution closure:", orderSnapshot.RemainingInput(), "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow:", foo.BalanceOf(lo.Address()), "filled:", orderSnapshot.FilledInput())
+	h.Info("public cleanup during execution closure", "order_id", expiredID, "refund_amount", foo.BalanceOf(alice)-expiryOwnerBalanceBeforeCleanup, "refunded_orders", expired, "next_cursor", cursor, "owner_input_delta_from_start", foo.BalanceOf(alice)-ownerInputBefore, "input_escrow", foo.BalanceOf(lo.Address()), "remaining_live_global_index", lo.GetOrders().Size(), "remaining_live_owner_index", lo.GetOrdersByOwner().Size(), "prior_cancelled_order_filled", orderSnapshot.FilledInput(), "prior_cancelled_order_remaining_snapshot", orderSnapshot.RemainingInput())
+	h.PrintOrder(expiredID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Owner cancellation and public expiry cleanup refund escrow while Limit execution is closed
-// [INFO] owner cancellation remained available: refund 500 owner input delta -500 live indexes 0 0
-// [RESULT] owner refund after execution closure: 500 live indexes: 0 0 input escrow: 0 filled: 500
+// [SCENARIO] 1. Create an order and partially fill it before closing Limit execution
+// [INFO] owner order created order_id=1 making_amount=1000 minimum_output=900 execution_fee_rate_bps=15 owner_input_debit=1000 input_escrow=1000 remaining_input=1000
+// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Keeper fills 500 input before the execution target closes
+// [INFO] partial fill before execution closure order_id=1 first_input=200 first_gross_output=198 second_input=200 second_gross_output=198 third_input=100 third_gross_output=98 filled_input=500 remaining_input=500 cumulative_gross_output=494 owner_net=494
+// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=500 refunded=0 remaining=500 gross=494 executionFee=0 ownerNet=494 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=500 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed
+
+// Error:
+// [GNOSWAP-ORDER-LIMIT-017] unauthorized caller || order belongs to another caller

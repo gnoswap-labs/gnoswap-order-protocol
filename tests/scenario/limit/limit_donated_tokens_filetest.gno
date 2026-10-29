@@ -66,6 +66,7 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, donationKeeperAddr)
 	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), donationExecutionFeeRate)
+	h.PrintConfig()
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationFooPath))
@@ -85,9 +86,12 @@ func main(cur realm) {
 	bar.Transfer(cross(cur), lo.Address(), donationBarAmount)
 	h.Eq(fooEscrowBefore+donationFooAmount, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+donationBarAmount, bar.BalanceOf(lo.Address()))
-	println("[SCENARIO] Unrelated FOO/BAR donations remain in Limit custody through partial cancellation and a full fill")
-	println("[INFO] direct proxy donations: FOO", donationFooAmount, "BAR", donationBarAmount)
+	println("[SCENARIO] 1. Direct FOO/BAR donations enter custody outside order principal")
+	h.Info("direct proxy donations", "FOO", foo.BalanceOf(lo.Address())-fooEscrowBefore,
+		"BAR", bar.BalanceOf(lo.Address())-barEscrowBefore)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 2. A partial fill pays only its measured output fee and leaves donations untouched")
 	testing.SetRealm(donationAliceRealm)
 	foo.Approve(cross(cur), lo.Address(), donationMaxApprove)
 	firstOrderID := lo.CreateOrder(
@@ -98,6 +102,7 @@ func main(cur realm) {
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(donationAliceAddr))
 	h.Eq(fooEscrowBefore+donationFooAmount+1000, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+donationBarAmount, bar.BalanceOf(lo.Address()))
+	h.PrintOrder(firstOrderID)
 
 	testing.SetRealm(donationKeeperRealm)
 
@@ -119,8 +124,15 @@ func main(cur realm) {
 	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(firstOrderID).Status(time.Now().Unix()))
 	h.Eq(int64(600), lo.GetOrder(firstOrderID).RemainingInput())
 	donationAssertNoSpenderAllowances()
-	println("[INFO] partial fill before cancellation: input", firstInput, "gross BAR", firstOutput, "fee", firstFee, "owner BAR net", bar.BalanceOf(donationAliceAddr)-aliceBarBefore, "donated FOO/BAR retained", foo.BalanceOf(lo.Address())-fooEscrowBefore-600, bar.BalanceOf(lo.Address())-barEscrowBefore)
+	h.Info("partial fill before cancellation", "id", firstOrderID, "input", firstInput,
+		"grossBAR", firstOutput, "fee", firstFee, "ownerNetBAR", bar.BalanceOf(donationAliceAddr)-aliceBarBefore,
+		"remaining", lo.GetOrder(firstOrderID).RemainingInput(),
+		"donatedFOO", foo.BalanceOf(lo.Address())-fooEscrowBefore-600,
+		"donatedBAR", bar.BalanceOf(lo.Address())-barEscrowBefore)
+	h.PrintOrder(firstOrderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 3. Cancelling the partial order refunds only its remaining FOO")
 	testing.SetRealm(donationAliceRealm)
 
 	refund := lo.CancelOrder(cross(cur), firstOrderID)
@@ -136,8 +148,14 @@ func main(cur realm) {
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 	donationAssertNoSpenderAllowances()
-	println("[EXPECTED] partial order cancellation refunded only remaining FOO", refund, "donated FOO/BAR still held", foo.BalanceOf(lo.Address())-fooEscrowBefore, bar.BalanceOf(lo.Address())-barEscrowBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("partial cancellation", "id", firstOrderID, "refund", refund,
+		"donatedFOO", foo.BalanceOf(lo.Address())-fooEscrowBefore,
+		"donatedBAR", bar.BalanceOf(lo.Address())-barEscrowBefore,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(firstOrderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 4. A full reverse fill leaves the unrelated donations in custody")
 	aliceFooBeforeFull := foo.BalanceOf(donationAliceAddr)
 	aliceBarBeforeFull := bar.BalanceOf(donationAliceAddr)
 
@@ -152,6 +170,7 @@ func main(cur realm) {
 	h.Eq(aliceFooBeforeFull, foo.BalanceOf(donationAliceAddr))
 	h.Eq(fooEscrowBefore+donationFooAmount, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore+donationBarAmount+1000, bar.BalanceOf(lo.Address()))
+	h.PrintOrder(fullOrderID)
 
 	testing.SetRealm(donationKeeperRealm)
 
@@ -178,8 +197,17 @@ func main(cur realm) {
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 	donationAssertNoSpenderAllowances()
-	println("[INFO] full reverse fill: input", fullInput, "gross FOO", fullOutput, "fee", fullFee, "owner FOO net", foo.BalanceOf(donationAliceAddr)-aliceFooBeforeFull, "donations retained FOO/BAR", foo.BalanceOf(lo.Address())-fooEscrowBefore, bar.BalanceOf(lo.Address())-barEscrowBefore)
-	println("[RESULT] proxy donations unchanged after both settlements: FOO", foo.BalanceOf(lo.Address())-fooEscrowBefore, "BAR", bar.BalanceOf(lo.Address())-barEscrowBefore, "execution fees from actual outputs", firstFee, fullFee, "pending FOO/BAR", lo.GetPendingExecutionFeeAmount(donationFooPath), lo.GetPendingExecutionFeeAmount(donationBarPath), "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("full reverse fill", "id", fullOrderID, "input", fullInput, "grossFOO", fullOutput,
+		"fee", fullFee, "ownerNetFOO", foo.BalanceOf(donationAliceAddr)-aliceFooBeforeFull,
+		"donatedFOO", foo.BalanceOf(lo.Address())-fooEscrowBefore,
+		"donatedBAR", bar.BalanceOf(lo.Address())-barEscrowBefore)
+	h.PrintOrder(fullOrderID)
+	h.PrintEscrow()
+	h.Info("donations remain after both settlements", "FOO", foo.BalanceOf(lo.Address())-fooEscrowBefore,
+		"BAR", bar.BalanceOf(lo.Address())-barEscrowBefore, "firstExecutionFee", firstFee,
+		"fullExecutionFee", fullFee, "pendingFeeFOO", lo.GetPendingExecutionFeeAmount(donationFooPath),
+		"pendingFeeBAR", lo.GetPendingExecutionFeeAmount(donationBarPath),
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
 }
 
 func donationProtocolFeeAccounting(tokenPath string) int64 {
@@ -195,9 +223,22 @@ func donationAssertNoSpenderAllowances() {
 }
 
 // Output:
-// [SCENARIO] Unrelated FOO/BAR donations remain in Limit custody through partial cancellation and a full fill
-// [INFO] direct proxy donations: FOO 777 BAR 888
-// [INFO] partial fill before cancellation: input 400 gross BAR 398 fee 1 owner BAR net 397 donated FOO/BAR retained 777 888
-// [EXPECTED] partial order cancellation refunded only remaining FOO 600 donated FOO/BAR still held 777 888 live indexes 0 0
-// [INFO] full reverse fill: input 1000 gross FOO 996 fee 4 owner FOO net 992 donations retained FOO/BAR 777 888
-// [RESULT] proxy donations unchanged after both settlements: FOO 777 BAR 888 execution fees from actual outputs 1 4 pending FOO/BAR 0 0 live indexes 0 0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 1. Direct FOO/BAR donations enter custody outside order principal
+// [INFO] direct proxy donations FOO=777 BAR=888
+// [INFO] escrow FOO=777 BAR=888 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. A partial fill pays only its measured output fee and leaves donations untouched
+// [INFO] order id=1 owner=g1v3hkuct5d9hkuttpd35kxe2lta047h6lgc6v4g pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] partial fill before cancellation id=1 input=400 grossBAR=398 fee=1 ownerNetBAR=397 remaining=600 donatedFOO=777 donatedBAR=888
+// [INFO] order id=1 owner=g1v3hkuct5d9hkuttpd35kxe2lta047h6lgc6v4g pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1377 BAR=888 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Cancelling the partial order refunds only its remaining FOO
+// [INFO] partial cancellation id=1 refund=600 donatedFOO=777 donatedBAR=888 globalIndex=0 ownerIndex=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=777 BAR=888 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 4. A full reverse fill leaves the unrelated donations in custody
+// [INFO] order id=2 owner=g1v3hkuct5d9hkuttpd35kxe2lta047h6lgc6v4g pair=BAR>FOO status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] full reverse fill id=2 input=1000 grossFOO=996 fee=4 ownerNetFOO=992 donatedFOO=777 donatedBAR=888
+// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=777 BAR=888 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] donations remain after both settlements FOO=777 BAR=888 firstExecutionFee=1 fullExecutionFee=4 pendingFeeFOO=0 pendingFeeBAR=0 globalIndex=0 ownerIndex=0

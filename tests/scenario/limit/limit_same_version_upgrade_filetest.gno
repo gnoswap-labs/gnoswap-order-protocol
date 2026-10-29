@@ -53,7 +53,8 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), 30)
-	println("[SCENARIO] Same-version implementation upgrade preserves partially filled order state")
+	h.PrintConfig()
+	println("[SCENARIO] 1. Alice's partial fill establishes the state before a same-version implementation upgrade")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -65,6 +66,8 @@ func main(cur realm) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), orderID)
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
 	testing.SetRealm(keeperRealm)
 
@@ -91,8 +94,12 @@ func main(cur realm) {
 	h.Eq(int64(600), oldPartial.RemainingInput())
 	h.Eq(firstOutput, oldPartial.GrossOutput())
 	h.Eq(firstFee, oldPartial.ExecutionFee())
-	println("[INFO] before upgrade: input", firstInput, "gross output", firstOutput, "fee", firstFee, "remaining", oldPartial.RemainingInput())
+	h.Info("partial fill before upgrade", "id", orderID, "input", firstInput,
+		"grossOutput", firstOutput, "fee", firstFee, "remaining", oldPartial.RemainingInput())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 2. Same-version upgrade retains the live order and its cumulative settlement fields")
 	testing.SetRealm(adminRealm)
 	lo.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/limit/impl/v0")
 	h.Eq(int64(30), lo.GetConfig().ExecutionFeeRate())
@@ -110,8 +117,14 @@ func main(cur realm) {
 	h.Eq(orderID, orders.Get(plimit.OrderKey(orderID)).(*plimit.Order).ID())
 	h.Eq(1, orders.Size())
 	h.Eq(1, ownerOrders.Size())
-	println("[EXPECTED] same-version upgrade retained order", orderID, "status", upgradedOrder.Status(time.Now().Unix()), "filled", upgradedOrder.FilledInput(), "remaining", upgradedOrder.RemainingInput(), "live indexes", orders.Size(), ownerOrders.Size())
+	h.Info("state retained after upgrade", "id", orderID,
+		"status", upgradedOrder.Status(time.Now().Unix()).String(), "filled", upgradedOrder.FilledInput(),
+		"remaining", upgradedOrder.RemainingInput(), "grossOutput", upgradedOrder.GrossOutput(),
+		"executionFee", upgradedOrder.ExecutionFee(), "globalIndex", orders.Size(), "ownerIndex", ownerOrders.Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 3. The upgraded order completes using its original cumulative fee snapshot")
 	testing.SetRealm(keeperRealm)
 
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 600, routeArr, "100")
@@ -138,11 +151,27 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	println("[RESULT] post-upgrade completion: cumulative gross", totalGross, "fee", totalFee, "owner net delta", bar.BalanceOf(aliceAddr)-aliceBarBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("post-upgrade completion", "id", orderID, "secondInput", secondInput,
+		"cumulativeGross", totalGross, "cumulativeFee", totalFee,
+		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Same-version implementation upgrade preserves partially filled order state
-// [INFO] before upgrade: input 400 gross output 398 fee 1 remaining 600
-// [EXPECTED] same-version upgrade retained order 1 status PARTIALLY_FILLED filled 400 remaining 600 live indexes 1 1
-// [RESULT] post-upgrade completion: cumulative gross 996 fee 2 owner net delta 994 live indexes 0 0
+// [INFO] config executionFeeRate=30 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 1. Alice's partial fill establishes the state before a same-version implementation upgrade
+// [INFO] order id=1 owner=g1w4cxwunpv3jj6ctvd93k2h6lta047h6l25lhty pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] partial fill before upgrade id=1 input=400 grossOutput=398 fee=1 remaining=600
+// [INFO] order id=1 owner=g1w4cxwunpv3jj6ctvd93k2h6lta047h6l25lhty pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Same-version upgrade retains the live order and its cumulative settlement fields
+// [INFO] state retained after upgrade id=1 status=PARTIALLY_FILLED filled=400 remaining=600 grossOutput=398 executionFee=1 globalIndex=1 ownerIndex=1
+// [INFO] order id=1 owner=g1w4cxwunpv3jj6ctvd93k2h6lta047h6l25lhty pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=30 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. The upgraded order completes using its original cumulative fee snapshot
+// [INFO] post-upgrade completion id=1 secondInput=600 cumulativeGross=996 cumulativeFee=2 ownerNetOutput=994 globalIndex=0 ownerIndex=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

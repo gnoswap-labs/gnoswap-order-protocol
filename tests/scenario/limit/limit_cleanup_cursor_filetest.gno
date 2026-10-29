@@ -55,7 +55,8 @@ func main(cur realm) {
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	lo.SetMaxCleanupBatchSize(cross(cur), 2)
 	h.Eq(int64(2), lo.GetConfig().MaxCleanupBatchSize())
-	println("[SCENARIO] Bounded cleanup resumes from a deleted cursor and keeps a future-expiring order live")
+	h.PrintConfig()
+	println("[SCENARIO] 1. Alice creates one future-expiring order and two orders that expire together")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -77,8 +78,14 @@ func main(cur realm) {
 	h.Eq(liveExpiry, lo.GetOrder(liveID).ExpiresAt())
 	h.Eq(3, lo.GetOrders().Size())
 	h.Eq(3, lo.GetOrdersByOwner().Size())
-	println("[INFO] created IDs:", liveID, firstExpiredID, lastExpiredID, "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("created cleanup set", "liveID", liveID, "firstExpiredID", firstExpiredID,
+		"lastExpiredID", lastExpiredID, "globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(liveID)
+	h.PrintOrder(firstExpiredID)
+	h.PrintOrder(lastExpiredID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 2. Cleanup page one removes the first expired order and returns its cursor")
 	testing.SkipHeights(121)
 
 	expired, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 10)
@@ -89,7 +96,11 @@ func main(cur realm) {
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(firstExpiredID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, firstExpiredID)))
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(lastExpiredID)))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 3000, 3000)
-	println("[INFO] cleanup page 1: refunded", expired, "cursor", cursor, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow delta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("cleanup page one", "ordersRefunded", expired, "cursor", cursor,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
+		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.PrintOrder(firstExpiredID)
+	h.PrintEscrow()
 
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), cursor, 1)
 	h.Eq(1, expired)
@@ -97,7 +108,11 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(lastExpiredID) == nil)
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(lastExpiredID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, lastExpiredID)))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 1000)
-	println("[INFO] cleanup page 2: refunded", expired, "cursor", cursor, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow delta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("cleanup page two", "ordersRefunded", expired, "cursor", cursor,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
+		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.PrintOrder(lastExpiredID)
+	h.PrintEscrow()
 
 	expired, cursor = lo.CleanupExpiredOrders(cross(cur), lastExpiredID, 10)
 	h.Eq(0, expired)
@@ -106,6 +121,7 @@ func main(cur realm) {
 	h.Eq(0, expired)
 	h.Eq(uint64(0), cursor)
 
+	println("[SCENARIO] 3. Resuming after a deleted cursor preserves the future order")
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
 
@@ -117,10 +133,15 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(lastExpiredID) == nil)
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(liveID).Status(time.Now().Unix()))
 	h.Eq(true, lo.GetOrder(liveID).IsActive(time.Now().Unix()))
-	println("[EXPECTED] after cleanup: future-expiring order", liveID, "remains", lo.GetOrder(liveID).Status(time.Now().Unix()), "live indexes", orders.Size(), ownerOrders.Size())
+	h.Info("future order remains live after cleanup", "id", liveID,
+		"status", lo.GetOrder(liveID).Status(time.Now().Unix()).String(),
+		"globalIndex", orders.Size(), "ownerIndex", ownerOrders.Size())
+	h.PrintOrder(liveID)
+	h.PrintEscrow()
 
 	testing.SetRealm(keeperRealm)
 
+	println("[SCENARIO] 4. The future order remains executable and cancellable")
 	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(liveID).ExecutionFeeRate()
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), liveID, 400, routeArr, "100")
@@ -141,6 +162,8 @@ func main(cur realm) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(inputEscrowBefore+600, foo.BalanceOf(lo.Address()))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
+	h.PrintOrder(liveID)
+	h.PrintEscrow()
 
 	testing.SetRealm(aliceRealm)
 
@@ -156,13 +179,35 @@ func main(cur realm) {
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
-	println("[RESULT] finite-expiry order remained executable and cancellable; refund", refundIn, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow delta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("future order cancellation", "id", liveID, "refund", refundIn,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
+		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.PrintOrder(liveID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Bounded cleanup resumes from a deleted cursor and keeps a future-expiring order live
-// [INFO] created IDs: 1 2 3 live indexes: 3 3
-// [INFO] cleanup page 1: refunded 1 cursor 2 live indexes 2 2 input escrow delta 3000
-// [INFO] cleanup page 2: refunded 1 cursor 0 live indexes 1 1 input escrow delta 1000
-// [EXPECTED] after cleanup: future-expiring order 1 remains OPEN live indexes 1 1
-// [RESULT] finite-expiry order remained executable and cancellable; refund 600 live indexes 0 0 input escrow delta 0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=2
+// [SCENARIO] 1. Alice creates one future-expiring order and two orders that expire together
+// [INFO] created cleanup set liveID=1 firstExpiredID=2 lastExpiredID=3 globalIndex=3 ownerIndex=3
+// [INFO] order id=1 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=3 ownerIndex=3
+// [INFO] order id=2 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234568490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=3 ownerIndex=3
+// [INFO] order id=3 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=2000 taking=1800 slippageBps=0 executionFeeRate=50 expiresAt=1234568490 filled=0 refunded=0 remaining=2000 gross=0 executionFee=0 ownerNet=0 globalIndex=3 ownerIndex=3
+// [INFO] escrow FOO=4000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Cleanup page one removes the first expired order and returns its cursor
+// [INFO] cleanup page one ordersRefunded=1 cursor=2 globalIndex=2 ownerIndex=2 inputEscrowDelta=3000
+// [INFO] order id=2 status=removed globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=3000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] cleanup page two ordersRefunded=1 cursor=0 globalIndex=1 ownerIndex=1 inputEscrowDelta=1000
+// [INFO] order id=3 status=removed globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Resuming after a deleted cursor preserves the future order
+// [INFO] future order remains live after cleanup id=1 status=OPEN globalIndex=1 ownerIndex=1
+// [INFO] order id=1 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 4. The future order remains executable and cancellable
+// [INFO] order id=1 owner=g1vd6hyum0wgkkzmrfvdj47h6lta047h6llsx8rl pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] future order cancellation id=1 refund=600 globalIndex=0 ownerIndex=0 inputEscrowDelta=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

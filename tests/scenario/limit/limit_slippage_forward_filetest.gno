@@ -73,7 +73,7 @@ func main(cur realm) {
 	)
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	println("[SCENARIO] Forward slippage minimum accounts for the Limit execution fee")
+	println("[SCENARIO] 1. Create a forward order with a slippage-adjusted owner minimum")
 
 	forwardRouteArr := fooPath + ":" + barPath + ":500"
 
@@ -104,7 +104,12 @@ func main(cur realm) {
 	h.Eq(barPath, order.TokenOut())
 	slippageOrderSnapshot := *order
 	h.Eq(plimit.OrderStatusOpen, slippageOrderSnapshot.Status(time.Now().Unix()))
+	h.Info("forward slippage order created", "order_id", slippageOrderID, "input_token", fooPath, "output_token", barPath, "making_amount", order.MakingAmount(), "taking_amount", order.TakingAmount(), "slippage_bps", order.SlippageBps(), "minimum_owner_net", order.TakingAmount()*(10000-order.SlippageBps())/10000, "execution_fee_rate_bps", order.ExecutionFeeRate(), "owner_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", order.RemainingInput())
+	h.PrintOrder(slippageOrderID)
+	h.PrintConfig()
+	h.PrintEscrow()
 	testing.SetRealm(keeperRealm)
+	println("[SCENARIO] 2. Execute the full input and verify net output after the fee")
 
 	actualInput, routerNetOutput := lo.ExecuteOrder(cross(cur), slippageOrderID, 10000, forwardRouteArr, "100")
 	h.Eq(int64(10000), actualInput)
@@ -121,7 +126,9 @@ func main(cur realm) {
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(aliceFooBefore-10000, foo.BalanceOf(aliceAddr))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
-	println("[EXPECTED] forward owner-net output", bar.BalanceOf(aliceAddr)-aliceBarBefore, "minimum", int64(9405), "fee", fee, "router output", routerNetOutput)
+	h.Info("forward slippage full fill", "order_id", slippageOrderID, "input", actualInput, "gross_output", routerNetOutput, "execution_fee", fee, "owner_net", bar.BalanceOf(aliceAddr)-aliceBarBefore, "minimum_owner_net", slippageOrderSnapshot.TakingAmount()*(10000-slippageOrderSnapshot.SlippageBps())/10000, "fee_rate_bps", slippageOrderSnapshot.ExecutionFeeRate(), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size(), "input_escrow", foo.BalanceOf(lo.Address()), "output_escrow", bar.BalanceOf(lo.Address()))
+	h.PrintOrder(slippageOrderID)
+	h.PrintEscrow()
 
 	h.Eq(int64(15), slippageOrderSnapshot.ExecutionFeeRate())
 	h.Eq(int64(10000), slippageOrderSnapshot.RemainingInput())
@@ -140,5 +147,12 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 }
 
 // Output:
-// [SCENARIO] Forward slippage minimum accounts for the Limit execution fee
-// [EXPECTED] forward owner-net output 9957 minimum 9405 fee 14 router output 9971
+// [SCENARIO] 1. Create a forward order with a slippage-adjusted owner minimum
+// [INFO] forward slippage order created order_id=1 input_token=gno.land/r/onbloc/foo.FOO output_token=gno.land/r/onbloc/bar.BAR making_amount=10000 taking_amount=9500 slippage_bps=100 minimum_owner_net=9405 execution_fee_rate_bps=15 owner_input_debit=10000 input_escrow=10000 remaining_input=10000
+// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=FOO>BAR status=OPEN making=10000 taking=9500 slippageBps=100 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] escrow FOO=10000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Execute the full input and verify net output after the fee
+// [INFO] forward slippage full fill order_id=1 input=10000 gross_output=9971 execution_fee=14 owner_net=9957 minimum_owner_net=9405 fee_rate_bps=15 live_global_index=0 live_owner_index=0 input_escrow=0 output_escrow=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

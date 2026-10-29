@@ -68,9 +68,10 @@ func main(cur realm) {
 	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), sharedExecutionFeeRate)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
+	h.PrintConfig()
 	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(sharedBarPath))
-	println("[SCENARIO] Shared BAR custody keeps one owner's pending execution fee separate from another owner's principal")
+	println("[SCENARIO] 1. Alice's partial fill leaves BAR execution fees pending while her FOO principal remains escrowed")
 
 	aliceFooBefore := foo.BalanceOf(sharedAliceAddr)
 	aliceBarBefore := bar.BalanceOf(sharedAliceAddr)
@@ -90,6 +91,8 @@ func main(cur realm) {
 		1000, 900, 0, time.Now().Unix()+3600,
 	)
 
+	h.PrintOrder(aliceOrderID)
+	h.PrintEscrow()
 	h.Eq(aliceFooBefore-1000, foo.BalanceOf(sharedAliceAddr))
 	h.Eq(fooEscrowBefore+1000, foo.BalanceOf(lo.Address()))
 
@@ -117,10 +120,16 @@ func main(cur realm) {
 	h.Eq(protocolFeeBarBefore, bar.BalanceOf(sharedProtocolAddr))
 	h.Eq(protocolFeeAccountingBefore, sharedProtocolFeeAccounting(sharedBarPath))
 	sharedAssertNoSpenderAllowances()
-	println("[INFO] Alice partial fill: input", aliceFirstInput, "gross BAR", aliceFirstOutput, "execution fee", aliceFirstFee, "pending BAR", lo.GetPendingExecutionFeeAmount(sharedBarPath), "remaining FOO", alicePartial.RemainingInput())
+	h.Info("Alice partial fill", "id", aliceOrderID, "input", aliceFirstInput,
+		"grossBAR", aliceFirstOutput, "fee", aliceFirstFee,
+		"pendingFeeBAR", lo.GetPendingExecutionFeeAmount(sharedBarPath),
+		"remainingFOO", alicePartial.RemainingInput())
+	h.PrintOrder(aliceOrderID)
+	h.PrintEscrow()
 
 	alicePartialSnapshot := *alicePartial
 
+	println("[SCENARIO] 2. Bob's BAR principal is refunded without consuming Alice's pending BAR fee")
 	testing.SetRealm(sharedBobRealm)
 	bar.Approve(cross(cur), lo.Address(), sharedMaxApprove)
 	bobOrderID := lo.CreateOrder(
@@ -139,6 +148,8 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(bobOrderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(sharedAliceAddr, aliceOrderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(sharedBobAddr, bobOrderID)))
+	h.PrintOrder(bobOrderID)
+	h.PrintEscrow()
 
 	testing.SetRealm(sharedBobRealm)
 
@@ -165,8 +176,15 @@ func main(cur realm) {
 	h.Eq(protocolFeeBarBefore, bar.BalanceOf(sharedProtocolAddr))
 	h.Eq(protocolFeeAccountingBefore, sharedProtocolFeeAccounting(sharedBarPath))
 	sharedAssertNoSpenderAllowances()
-	println("[EXPECTED] Bob cancellation returned principal", bobRefund, "Alice pending BAR", lo.GetPendingExecutionFeeAmount(sharedBarPath), "Alice remaining FOO", aliceAfterBobCancel.RemainingInput(), "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("Bob cancellation", "id", bobOrderID, "principalRefund", bobRefund,
+		"alicePendingBAR", lo.GetPendingExecutionFeeAmount(sharedBarPath),
+		"aliceRemainingFOO", aliceAfterBobCancel.RemainingInput(),
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(aliceOrderID)
+	h.PrintOrder(bobOrderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 3. Alice completes her order and her pending fee is forwarded exactly once")
 	testing.SetRealm(sharedAdminRealm)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	testing.SetRealm(sharedKeeperRealm)
@@ -198,7 +216,16 @@ func main(cur realm) {
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 	sharedAssertNoSpenderAllowances()
-	println("[RESULT] Alice completed after Bob refund: cumulative gross BAR", aliceCumulativeGross, "cumulative fee", aliceCumulativeFee, "forwarded fee", sharedProtocolFeeAccounting(sharedBarPath)-protocolFeeAccountingBefore, "final FOO/BAR escrow deltas", foo.BalanceOf(lo.Address())-fooEscrowBefore, bar.BalanceOf(lo.Address())-barEscrowBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("Alice completed after Bob refund", "id", aliceOrderID,
+		"cumulativeGrossBAR", aliceCumulativeGross, "cumulativeFee", aliceCumulativeFee,
+		"ownerNetBAR", bar.BalanceOf(sharedAliceAddr)-aliceBarBefore,
+		"forwardedFeeBAR", sharedProtocolFeeAccounting(sharedBarPath)-protocolFeeAccountingBefore,
+		"FOOEscrowDelta", foo.BalanceOf(lo.Address())-fooEscrowBefore,
+		"BAREscrowDelta", bar.BalanceOf(lo.Address())-barEscrowBefore,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(aliceOrderID)
+	h.PrintOrder(bobOrderID)
+	h.PrintEscrow()
 }
 
 func sharedProtocolFeeAccounting(tokenPath string) int64 {
@@ -214,7 +241,22 @@ func sharedAssertNoSpenderAllowances() {
 }
 
 // Output:
-// [SCENARIO] Shared BAR custody keeps one owner's pending execution fee separate from another owner's principal
-// [INFO] Alice partial fill: input 400 gross BAR 398 execution fee 1 pending BAR 1 remaining FOO 600
-// [EXPECTED] Bob cancellation returned principal 900 Alice pending BAR 1 Alice remaining FOO 600 live indexes 1 1
-// [RESULT] Alice completed after Bob refund: cumulative gross BAR 996 cumulative fee 4 forwarded fee 4 final FOO/BAR escrow deltas 0 0 live indexes 0 0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 1. Alice's partial fill leaves BAR execution fees pending while her FOO principal remains escrowed
+// [INFO] order id=1 owner=g1v9kxjcm994eksctjv4j97h6lta047h6l006fx4 pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] Alice partial fill id=1 input=400 grossBAR=398 fee=1 pendingFeeBAR=1 remainingFOO=600
+// [INFO] order id=1 owner=g1v9kxjcm994eksctjv4j97h6lta047h6l006fx4 pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [SCENARIO] 2. Bob's BAR principal is refunded without consuming Alice's pending BAR fee
+// [INFO] order id=2 owner=g1vfhkyttndpshyetyta047h6lta047h6lx7xjh8 pair=BAR>FOO status=OPEN making=900 taking=800 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=900 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=600 BAR=901 pendingFeeFOO=0 pendingFeeBAR=1
+// [INFO] Bob cancellation id=2 principalRefund=900 alicePendingBAR=1 aliceRemainingFOO=600 globalIndex=1 ownerIndex=1
+// [INFO] order id=1 owner=g1v9kxjcm994eksctjv4j97h6lta047h6l006fx4 pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] order id=2 status=removed globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [SCENARIO] 3. Alice completes her order and her pending fee is forwarded exactly once
+// [INFO] Alice completed after Bob refund id=1 cumulativeGrossBAR=996 cumulativeFee=4 ownerNetBAR=992 forwardedFeeBAR=4 FOOEscrowDelta=0 BAREscrowDelta=0 globalIndex=0 ownerIndex=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] order id=2 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

@@ -63,7 +63,7 @@ func main(cur realm) {
 	)
 	testing.SetRealm(slippageReverseAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, slippageReverseKeeperAddr)
-	println("[SCENARIO] Reverse slippage minimum accounts for the Limit execution fee")
+	println("[SCENARIO] 1. Create a reverse-direction order with a slippage-adjusted owner minimum")
 
 	testing.SetRealm(slippageReverseOwnerRealm)
 	foo.Approve(cross(cur), lo.Address(), slippageReverseApprove)
@@ -89,8 +89,13 @@ func main(cur realm) {
 	h.Eq(barEscrowBefore+1000, bar.BalanceOf(lo.Address()))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 
+	h.Info("reverse slippage order created", "order_id", reverseOrderID, "input_token", slippageReverseBarPath, "output_token", slippageReverseFooPath, "making_amount", reverseOrderSnapshot.MakingAmount(), "taking_amount", reverseOrderSnapshot.TakingAmount(), "slippage_bps", reverseOrderSnapshot.SlippageBps(), "minimum_owner_net", reverseOrderSnapshot.TakingAmount()*(10000-reverseOrderSnapshot.SlippageBps())/10000, "execution_fee_rate_bps", reverseOrderSnapshot.ExecutionFeeRate(), "owner_input_debit", ownerBarBefore-bar.BalanceOf(slippageReverseOwnerAddr), "input_escrow", bar.BalanceOf(lo.Address()), "remaining_input", reverseOrderSnapshot.RemainingInput())
+	h.PrintOrder(reverseOrderID)
+	h.PrintConfig()
+	h.PrintEscrow()
 	reverseRouteArr := slippageReverseBarPath + ":" + slippageReverseFooPath + ":500"
 
+	println("[SCENARIO] 2. Execute the full reverse-direction input and verify net output after the fee")
 	testing.SetRealm(slippageReverseKeeperRealm)
 
 	reverseInput, reverseRouterOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, 1000, reverseRouteArr, "100")
@@ -115,7 +120,9 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(slippageReverseOwnerAddr, reverseOrderID)))
-	println("[EXPECTED] reverse owner-net output", reverseOwnerNet, "minimum", int64(891), "fee", reverseFee, "router output", reverseRouterOutput)
+	h.Info("reverse slippage full fill", "order_id", reverseOrderID, "input", reverseInput, "gross_output", reverseRouterOutput, "execution_fee", reverseFee, "owner_net", foo.BalanceOf(slippageReverseOwnerAddr)-ownerFooBefore, "minimum_owner_net", reverseOrderSnapshot.TakingAmount()*(10000-reverseOrderSnapshot.SlippageBps())/10000, "fee_rate_bps", reverseOrderSnapshot.ExecutionFeeRate(), "protocol_fee_delta", foo.BalanceOf(slippageReverseFeeAddr)-protocolFeeFooBefore, "input_escrow", bar.BalanceOf(lo.Address()), "output_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(reverseOrderID)
+	h.PrintEscrow()
 }
 
 func slippageReverseFeeAccrued(tokenPath string) int64 {
@@ -124,5 +131,12 @@ func slippageReverseFeeAccrued(tokenPath string) int64 {
 }
 
 // Output:
-// [SCENARIO] Reverse slippage minimum accounts for the Limit execution fee
-// [EXPECTED] reverse owner-net output 996 minimum 891 fee 1 router output 997
+// [SCENARIO] 1. Create a reverse-direction order with a slippage-adjusted owner minimum
+// [INFO] reverse slippage order created order_id=1 input_token=gno.land/r/onbloc/bar.BAR output_token=gno.land/r/onbloc/foo.FOO making_amount=1000 taking_amount=900 slippage_bps=100 minimum_owner_net=891 execution_fee_rate_bps=15 owner_input_debit=1000 input_escrow=1000 remaining_input=1000
+// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=BAR>FOO status=OPEN making=1000 taking=900 slippageBps=100 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] escrow FOO=0 BAR=1000 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Execute the full reverse-direction input and verify net output after the fee
+// [INFO] reverse slippage full fill order_id=1 input=1000 gross_output=997 execution_fee=1 owner_net=996 minimum_owner_net=891 fee_rate_bps=15 protocol_fee_delta=2 input_escrow=0 output_escrow=0 live_global_index=0 live_owner_index=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

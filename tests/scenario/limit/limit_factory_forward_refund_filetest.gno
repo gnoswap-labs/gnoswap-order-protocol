@@ -49,7 +49,7 @@ func main(cur realm) {
 	devopsAddr := access.MustGetAddress(prbac.ROLE_DEVOPS.String())
 	protocolFeeAddr := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 
-	println("[SCENARIO] Factory-token forward partial fill and cancellation refund")
+	println("[SCENARIO] 1. Create a factory-token forward order with dedicated input escrow")
 
 	inputToken, inputLedger := grc20.NewToken("Limit Order Alpha", "LOALPHA", 6, 0, cur)
 	inputTokenKey := grc20reg.Register(cross(cur), inputToken, "")
@@ -111,7 +111,8 @@ func main(cur realm) {
 	h.Eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
 	h.Eq(inputTokenKey, lo.GetOrder(forwardOrderID).TokenIn())
 	h.Eq(outputTokenKey, lo.GetOrder(forwardOrderID).TokenOut())
-	println("[INFO] factory-token forward order:", forwardOrderID, "input debit", inputBalanceBefore-inputToken.BalanceOf(aliceAddr), "input escrow", inputToken.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("factory-token forward order created", "order_id", forwardOrderID, "input_token", inputTokenKey, "output_token", outputTokenKey, "making_amount", lo.GetOrder(forwardOrderID).MakingAmount(), "minimum_output", lo.GetOrder(forwardOrderID).TakingAmount(), "owner_input_debit", inputBalanceBefore-inputToken.BalanceOf(aliceAddr), "input_escrow", inputToken.BalanceOf(lo.Address())-inputEscrowBefore, "remaining_input", lo.GetOrder(forwardOrderID).RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(forwardOrderID)
 
 	aliceOutputBeforeFill := outputToken.BalanceOf(aliceAddr)
 	devopsOutputBeforeFill := outputToken.BalanceOf(devopsAddr)
@@ -122,6 +123,7 @@ func main(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
+	println("[SCENARIO] 2. Keeper partially fills the order and forwards the execution fee")
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), forwardOrderID, 400, forwardRouteArr, "100")
 	h.Eq(int64(400), actualInput)
 
@@ -150,8 +152,10 @@ func main(cur realm) {
 	h.Eq(routerOutput, order.GrossOutput())
 	h.Eq(fee, order.ExecutionFee())
 	forwardSnapshot := *order
-	println("[INFO] forward fill: input", actualInput, "gross output", routerOutput, "execution fee", fee, "owner net", outputToken.BalanceOf(aliceAddr)-aliceOutputBeforeFill, "remaining", order.RemainingInput())
+	h.Info("factory-token forward fill", "order_id", forwardOrderID, "input", actualInput, "gross_output", routerOutput, "execution_fee", fee, "owner_net", outputToken.BalanceOf(aliceAddr)-aliceOutputBeforeFill, "remaining_input", order.RemainingInput(), "input_escrow", inputToken.BalanceOf(lo.Address())-inputEscrowBefore, "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(forwardOrderID)
 	testing.SetRealm(aliceRealm)
+	println("[SCENARIO] 3. Owner cancels the partial order and receives only its remaining input")
 
 	refundIn := lo.CancelOrder(cross(cur), forwardOrderID)
 	h.Eq(int64(600), refundIn)
@@ -171,7 +175,8 @@ func main(cur realm) {
 
 	h.Eq(false, orders.Has(plimit.OrderKey(forwardOrderID)))
 	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(aliceAddr, forwardOrderID)))
-	println("[INFO] forward cancellation refund:", refundIn, "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input escrow delta:", inputToken.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("factory-token forward cancellation", "order_id", forwardOrderID, "refund", refundIn, "owner_input_debit_total", inputBalanceBefore-inputToken.BalanceOf(aliceAddr), "owner_output_net", outputToken.BalanceOf(aliceAddr)-outputBalanceBefore, "input_escrow", inputToken.BalanceOf(lo.Address())-inputEscrowBefore, "output_escrow", outputToken.BalanceOf(lo.Address())-outputEscrowBefore, "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(forwardOrderID)
 }
 
 func mustMint(ledger *grc20.PrivateLedger, owner address, amount int64) {
@@ -192,7 +197,12 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 }
 
 // Output:
-// [SCENARIO] Factory-token forward partial fill and cancellation refund
-// [INFO] factory-token forward order: 1 input debit 1000 input escrow 1000
-// [INFO] forward fill: input 400 gross output 398 execution fee 1 owner net 397 remaining 600
-// [INFO] forward cancellation refund: 600 live indexes: 0 0 input escrow delta: 0
+// [SCENARIO] 1. Create a factory-token forward order with dedicated input escrow
+// [INFO] factory-token forward order created order_id=1 input_token=gno.land/r/demo/main.LOALPHA output_token=gno.land/r/demo/main.LOBETA making_amount=1000 minimum_output=900 owner_input_debit=1000 input_escrow=1000 remaining_input=1000 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1veskxar0wfuj6mmhdejhyh6lta047h6ljrj29y pair=LOALPHA>LOBETA status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [SCENARIO] 2. Keeper partially fills the order and forwards the execution fee
+// [INFO] factory-token forward fill order_id=1 input=400 gross_output=398 execution_fee=1 owner_net=397 remaining_input=600 input_escrow=600 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1veskxar0wfuj6mmhdejhyh6lta047h6ljrj29y pair=LOALPHA>LOBETA status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [SCENARIO] 3. Owner cancels the partial order and receives only its remaining input
+// [INFO] factory-token forward cancellation order_id=1 refund=600 owner_input_debit_total=400 owner_output_net=397 input_escrow=0 output_escrow=0 global_index=0 owner_index=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0

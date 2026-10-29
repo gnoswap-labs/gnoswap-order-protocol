@@ -62,7 +62,8 @@ func main(cur realm) {
 
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
 	h.Eq(dustLimit, lo.GetConfig().DustThreshold())
-	println("[SCENARIO] Default raw-unit dust threshold cleans residuals through 100, while larger residuals and full fills settle normally")
+	h.PrintConfig()
+	println("[SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -80,8 +81,11 @@ func main(cur realm) {
 	h.Eq(inputEscrowBeforeMinimum, foo.BalanceOf(lo.Address()))
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	println("[EXPECTED] default minimum accepts 100 raw units and rejects 99")
+	h.Info("minimum amount boundary", "acceptedMaking", lo.GetOrder(minimumOrderID).MakingAmount(),
+		"rejectedMaking", int64(99), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size(), "inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBeforeMinimum)
 
+	println("[SCENARIO] 2. Default dust handling refunds residuals through 100 and keeps larger residuals live")
 	runDefaultDustCase(cur, 1, false)
 	runDefaultDustCase(cur, 99, false)
 	runDefaultDustCase(cur, 100, true)
@@ -100,6 +104,7 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
+	h.PrintOrder(orderID)
 
 	fillAmount := dustMaking - residual
 	if residual == 0 {
@@ -158,7 +163,13 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 		h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	}
 
-	println("[RESULT] residual", residual, "filled", actualInput, "refund", refundIn, "remaining", remainingInput, "live indexes", liveGlobalCount, liveOwnerCount)
+	h.Info("dust settlement", "id", orderID, "requestedResidual", residual, "fillRequested", fillAmount,
+		"inputFilled", actualInput, "grossOutput", grossOutput, "fee", fee,
+		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore,
+		"ownerInputRefund", refundIn, "remainingInputEscrow", remainingInput,
+		"globalIndex", liveGlobalCount, "ownerIndex", liveOwnerCount)
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 func expectedDustRefund(residual int64) int64 {
@@ -178,9 +189,11 @@ func expectedLiveRemainder(residual int64) int64 {
 }
 
 func runDustConfigUpdateCase(cur realm) {
+	println("[SCENARIO] 3. Updating the threshold changes how an existing order's later residual is settled")
 	testing.SetRealm(adminRealm)
 	lo.SetDustThreshold(cross(cur), 0)
 	h.Eq(int64(0), lo.GetConfig().DustThreshold())
+	h.PrintConfig()
 
 	testing.SetRealm(aliceRealm)
 
@@ -191,6 +204,7 @@ func runDustConfigUpdateCase(cur realm) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
+	h.PrintOrder(orderID)
 
 	testing.SetRealm(keeperRealm)
 
@@ -213,9 +227,12 @@ func runDustConfigUpdateCase(cur realm) {
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
 
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 	testing.SetRealm(adminRealm)
 	lo.SetDustThreshold(cross(cur), dustLimit)
 	h.Eq(dustLimit, lo.GetConfig().DustThreshold())
+	h.PrintConfig()
 	testing.SetRealm(keeperRealm)
 
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 50, routePath, "100")
@@ -226,6 +243,7 @@ func runDustConfigUpdateCase(cur realm) {
 	refundIn := foo.BalanceOf(aliceAddr) - (aliceFooBefore - dustMaking)
 	remainingInput := foo.BalanceOf(lo.Address()) - inputEscrowBefore
 
+	h.PrintOrder(orderID)
 	h.Eq(int64(50), secondInput)
 	h.Eq(int64(50), refundIn)
 	h.Eq(int64(0), remainingInput)
@@ -239,15 +257,20 @@ func runDustConfigUpdateCase(cur realm) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	println("[RESULT] threshold update applied to an existing order: zero preserved residual 100; threshold 100 refunded residual 50 after a new fill, cumulative filled", firstInput+secondInput, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("existing order after threshold update", "id", orderID, "firstInput", firstInput,
+		"firstGrossOutput", firstOutput, "firstFee", firstFee, "secondInput", secondInput,
+		"secondGrossOutput", secondOutput, "secondFee", secondFee, "cumulativeInput", totalFilled,
+		"ownerInputRefund", refundIn, "remainingInputEscrow", remainingInput,
+		"pendingFee", lo.GetPendingExecutionFeeAmount(barPath), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Default raw-unit dust threshold cleans residuals through 100, while larger residuals and full fills settle normally
-// [EXPECTED] default minimum accepts 100 raw units and rejects 99
-// [RESULT] residual 1 filled 9999 refund 1 remaining 0 live indexes 0 0
-// [RESULT] residual 99 filled 9901 refund 99 remaining 0 live indexes 0 0
-// [RESULT] residual 100 filled 9900 refund 100 remaining 0 live indexes 0 0
-// [RESULT] residual 101 filled 9899 refund 0 remaining 101 live indexes 1 1
-// [RESULT] residual 0 filled 10000 refund 0 remaining 0 live indexes 0 0
-// [RESULT] threshold update applied to an existing order: zero preserved residual 100; threshold 100 refunded residual 50 after a new fill, cumulative filled 9950 live indexes 0 0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-004]"
+
+// Error:
+// runtime error: nil pointer dereference

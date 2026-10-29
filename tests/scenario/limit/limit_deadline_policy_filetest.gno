@@ -36,11 +36,12 @@ var (
 )
 
 func main(cur realm) {
-	println("[SCENARIO] Deadline-policy updates constrain new orders without rewriting existing expiry")
 
+	println("[SCENARIO] 1. Initial deadline policy accepts the existing order's expiry")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetOrderDeadlines(cross(cur), 60, 7776000)
+	h.PrintConfig()
 	foo.Transfer(cross(cur), aliceAddr, 5000)
 
 	testing.SetRealm(aliceRealm)
@@ -69,12 +70,17 @@ func main(cur realm) {
 	h.Eq(oldExpiry, oldOrder.ExpiresAt())
 	h.Eq(plimit.OrderStatusOpen, oldOrder.Status(oldExpiry-1))
 	h.Eq(plimit.OrderStatusExpired, oldOrder.Status(oldExpiry))
-	println("[INFO] initial policy: min", lo.GetConfig().MinOrderDuration(), "max", lo.GetConfig().MaxOrderDuration(), "existing order", oldOrderID, "status", oldOrder.Status(time.Now().Unix()))
+	h.Info("initial deadline policy", "minDuration", lo.GetConfig().MinOrderDuration(),
+		"maxDuration", lo.GetConfig().MaxOrderDuration(), "existingOrderID", oldOrderID,
+		"existingStatus", oldOrder.Status(time.Now().Unix()).String())
+	h.PrintOrder(oldOrderID)
 
+	println("[SCENARIO] 2. Tightened deadlines apply to new orders without rewriting the existing expiry")
 	testing.SetRealm(adminRealm)
 	lo.SetOrderDeadlines(cross(cur), 1800, 7200)
 	h.Eq(int64(1800), lo.GetConfig().MinOrderDuration())
 	h.Eq(int64(7200), lo.GetConfig().MaxOrderDuration())
+	h.PrintConfig()
 
 	testing.SetRealm(aliceRealm)
 
@@ -149,12 +155,19 @@ func main(cur realm) {
 	h.Eq(2, lo.GetOrdersByOwner().Size())
 	h.Eq(aliceFooBefore-2000, foo.BalanceOf(aliceAddr))
 	h.Eq(int64(2000), foo.BalanceOf(lo.Address()))
-	println("[INFO] updated policy: min", lo.GetConfig().MinOrderDuration(), "max", lo.GetConfig().MaxOrderDuration(), "existing/new order IDs", oldOrderID, newOrderID, "live global/owner indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "owner input debited", aliceFooBefore-foo.BalanceOf(aliceAddr), "input escrow", foo.BalanceOf(lo.Address()))
+	h.Info("updated deadline policy", "minDuration", lo.GetConfig().MinOrderDuration(),
+		"maxDuration", lo.GetConfig().MaxOrderDuration(), "oldOrderID", oldOrderID, "newOrderID", newOrderID,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
+		"ownerInputDebit", aliceFooBefore-foo.BalanceOf(aliceAddr), "inputEscrow", foo.BalanceOf(lo.Address()))
+	h.PrintOrder(oldOrderID)
+	h.PrintOrder(newOrderID)
+	h.PrintEscrow()
 	ownerBalanceAtExpiry := foo.BalanceOf(aliceAddr)
 	inputEscrowAtExpiry := foo.BalanceOf(lo.Address())
 	allowanceAtExpiry := foo.Allowance(aliceAddr, lo.Address())
 	routeArr := fooPath + ":" + barPath + ":500"
 
+	println("[SCENARIO] 3. At the old deadline the old order expires while the later order remains open")
 	testing.SkipHeights(240)
 	h.Eq(oldExpiry, time.Now().Unix())
 	testing.SetRealm(keeperRealm)
@@ -176,8 +189,15 @@ func main(cur realm) {
 	h.Eq(allowanceAtExpiry, foo.Allowance(aliceAddr, lo.Address()))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(2, lo.GetOrdersByOwner().Size())
-	println("[EXPECTED] at the old order's deadline: old", oldAtExpiry.Status(oldExpiry), "new", newAtOldExpiry.Status(oldExpiry), "global/owner indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "owner input delta", foo.BalanceOf(aliceAddr)-ownerBalanceAtExpiry, "escrow", foo.BalanceOf(lo.Address()))
+	h.Info("at old order deadline", "oldStatus", oldAtExpiry.Status(oldExpiry).String(),
+		"newStatus", newAtOldExpiry.Status(oldExpiry).String(), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size(), "ownerInputDelta", foo.BalanceOf(aliceAddr)-ownerBalanceAtExpiry,
+		"inputEscrow", foo.BalanceOf(lo.Address()))
+	h.PrintOrder(oldOrderID)
+	h.PrintOrder(newOrderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 4. At the later deadline both orders are expired and remain indexed until settlement")
 	testing.SkipHeights(240)
 	h.Eq(newExpiry, time.Now().Unix())
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
@@ -198,12 +218,40 @@ func main(cur realm) {
 	h.Eq(allowanceAtExpiry, foo.Allowance(aliceAddr, lo.Address()))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(2, lo.GetOrdersByOwner().Size())
-	println("[RESULT] at the new order's deadline: old/new", oldAtExpiry.Status(newExpiry), newAtExpiry.Status(newExpiry), "global/owner indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "owner input delta", foo.BalanceOf(aliceAddr)-ownerBalanceAtExpiry, "principal escrow", foo.BalanceOf(lo.Address()))
+	h.Info("at new order deadline", "oldStatus", oldAtExpiry.Status(newExpiry).String(),
+		"newStatus", newAtExpiry.Status(newExpiry).String(), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size(), "ownerInputDelta", foo.BalanceOf(aliceAddr)-ownerBalanceAtExpiry,
+		"inputEscrow", foo.BalanceOf(lo.Address()))
+	h.PrintOrder(oldOrderID)
+	h.PrintOrder(newOrderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Deadline-policy updates constrain new orders without rewriting existing expiry
-// [INFO] initial policy: min 60 max 7776000 existing order 1 status OPEN
-// [INFO] updated policy: min 1800 max 7200 existing/new order IDs 1 2 live global/owner indexes 2 2 owner input debited 2000 input escrow 2000
-// [EXPECTED] at the old order's deadline: old EXPIRED new OPEN global/owner indexes 2 2 owner input delta 0 escrow 2000
-// [RESULT] at the new order's deadline: old/new EXPIRED EXPIRED global/owner indexes 2 2 owner input delta 0 principal escrow 2000
+// [SCENARIO] 1. Initial deadline policy accepts the existing order's expiry
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=60 maxOrderDuration=7776000 maxCleanupBatchSize=100
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-008]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-009]"
+// [INFO] initial deadline policy minDuration=60 maxDuration=7776000 existingOrderID=1 existingStatus=OPEN
+// [INFO] order id=1 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234569090 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [SCENARIO] 2. Tightened deadlines apply to new orders without rewriting the existing expiry
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=1800 maxOrderDuration=7200 maxCleanupBatchSize=100
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-008]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-007]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-007]"
+// [INFO] updated deadline policy minDuration=1800 maxDuration=7200 oldOrderID=1 newOrderID=2 globalIndex=2 ownerIndex=2 ownerInputDebit=2000 inputEscrow=2000
+// [INFO] order id=1 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234569090 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] order id=2 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234570290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. At the old deadline the old order expires while the later order remains open
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-012]"
+// [INFO] at old order deadline oldStatus=EXPIRED newStatus=OPEN globalIndex=2 ownerIndex=2 ownerInputDelta=0 inputEscrow=2000
+// [INFO] order id=1 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=EXPIRED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234569090 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] order id=2 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234570290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 4. At the later deadline both orders are expired and remain indexed until settlement
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-012]"
+// [INFO] at new order deadline oldStatus=EXPIRED newStatus=EXPIRED globalIndex=2 ownerIndex=2 ownerInputDelta=0 inputEscrow=2000
+// [INFO] order id=1 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=EXPIRED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234569090 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] order id=2 owner=g1v3jkzervd9hx2ttpd35kxe2lta047h6lw5qqwh pair=FOO>BAR status=EXPIRED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234570290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=2 ownerIndex=2
+// [INFO] escrow FOO=2000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

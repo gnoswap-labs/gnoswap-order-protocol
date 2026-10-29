@@ -63,7 +63,7 @@ func main(cur realm) {
 	factoryReverseMustMint(inputLedger, ownerAddr, 30_000_000)
 	factoryReverseMustMint(outputLedger, ownerAddr, 30_000_000)
 
-	println("[SCENARIO] Factory-token reverse order partial fill refunds only unfilled input")
+	println("[SCENARIO] 1. Create a reverse factory-token order with escrow in its input token")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), factoryReverseExecutionFeeRate)
@@ -98,7 +98,8 @@ func main(cur realm) {
 	h.Eq(factoryReverseInput, inputToken.Allowance(ownerAddr, lo.Address()))
 	h.Eq(outputKey, lo.GetOrder(reverseOrderID).TokenIn())
 	h.Eq(inputKey, lo.GetOrder(reverseOrderID).TokenOut())
-	println("[INFO] factory-token reverse order:", reverseOrderID, "input debit", outputBalanceBefore-outputToken.BalanceOf(ownerAddr), "input escrow", outputToken.BalanceOf(lo.Address())-outputEscrowBefore)
+	h.Info("factory-token reverse order created", "order_id", reverseOrderID, "input_token", outputKey, "output_token", inputKey, "making_amount", lo.GetOrder(reverseOrderID).MakingAmount(), "minimum_output", lo.GetOrder(reverseOrderID).TakingAmount(), "owner_input_debit", outputBalanceBefore-outputToken.BalanceOf(ownerAddr), "input_escrow", outputToken.BalanceOf(lo.Address())-outputEscrowBefore, "remaining_input", lo.GetOrder(reverseOrderID).RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(reverseOrderID)
 
 	ownerOutputBeforeFill := inputToken.BalanceOf(ownerAddr)
 	devopsOutputBeforeFill := inputToken.BalanceOf(devopsAddr)
@@ -109,6 +110,7 @@ func main(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
+	println("[SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee")
 	actualInput, routerOutput := lo.ExecuteOrder(cross(cur), reverseOrderID, factoryReverseFill, reverseRouteArr, "100")
 	h.Eq(factoryReverseFill, actualInput)
 
@@ -137,9 +139,11 @@ func main(cur realm) {
 	h.Eq(routerOutput, order.GrossOutput())
 	h.Eq(fee, order.ExecutionFee())
 	orderSnapshot := *order
-	println("[INFO] reverse fill: input", actualInput, "gross output", routerOutput, "execution fee", fee, "owner net", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill, "remaining", order.RemainingInput())
+	h.Info("factory-token reverse fill", "order_id", reverseOrderID, "input", actualInput, "gross_output", routerOutput, "execution_fee", fee, "owner_net", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill, "remaining_input", order.RemainingInput(), "input_escrow", outputToken.BalanceOf(lo.Address())-outputEscrowBefore, "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(reverseOrderID)
 
 	testing.SetRealm(ownerRealm)
+	println("[SCENARIO] 3. Owner cancellation refunds only the unfilled reverse-order input")
 
 	refundIn := lo.CancelOrder(cross(cur), reverseOrderID)
 	h.Eq(factoryReverseInput-factoryReverseFill, refundIn)
@@ -158,7 +162,8 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(reverseOrderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(reverseOrderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, reverseOrderID)))
-	println("[RESULT] reverse partial-fill refund:", refundIn, "live indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "input/output escrow:", inputToken.BalanceOf(lo.Address()), outputToken.BalanceOf(lo.Address()), "owner output net:", inputToken.BalanceOf(ownerAddr)-ownerOutputBeforeFill)
+	h.Info("factory-token reverse cancellation", "order_id", reverseOrderID, "refund", refundIn, "owner_input_debit_total", outputBalanceBefore-outputToken.BalanceOf(ownerAddr), "owner_output_net", inputToken.BalanceOf(ownerAddr)-inputBalanceBefore, "input_escrow", outputToken.BalanceOf(lo.Address())-outputEscrowBefore, "output_escrow", inputToken.BalanceOf(lo.Address())-inputEscrowBefore, "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(reverseOrderID)
 }
 
 func factoryReverseMustMint(ledger *grc20.PrivateLedger, owner address, amount int64) {
@@ -179,7 +184,12 @@ func factoryReverseFeeAccrued(tokenPath string) int64 {
 }
 
 // Output:
-// [SCENARIO] Factory-token reverse order partial fill refunds only unfilled input
-// [INFO] factory-token reverse order: 1 input debit 1000 input escrow 1000
-// [INFO] reverse fill: input 300 gross output 298 execution fee 1 owner net 297 remaining 700
-// [RESULT] reverse partial-fill refund: 700 live indexes: 0 0 input/output escrow: 0 0 owner output net: 297
+// [SCENARIO] 1. Create a reverse factory-token order with escrow in its input token
+// [INFO] factory-token reverse order created order_id=1 input_token=gno.land/r/demo/main.LOBETA output_token=gno.land/r/demo/main.LOALPHA making_amount=1000 minimum_output=900 owner_input_debit=1000 input_escrow=1000 remaining_input=1000 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1veskxar0wfuj6mmhdejhyh6lta047h6ljrj29y pair=LOBETA>LOALPHA status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee
+// [INFO] factory-token reverse fill order_id=1 input=300 gross_output=298 execution_fee=1 owner_net=297 remaining_input=700 input_escrow=700 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1veskxar0wfuj6mmhdejhyh6lta047h6ljrj29y pair=LOBETA>LOALPHA status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234654290 filled=300 refunded=0 remaining=700 gross=298 executionFee=1 ownerNet=297 globalIndex=1 ownerIndex=1
+// [SCENARIO] 3. Owner cancellation refunds only the unfilled reverse-order input
+// [INFO] factory-token reverse cancellation order_id=1 refund=700 owner_input_debit_total=300 owner_output_net=297 input_escrow=0 output_escrow=0 global_index=0 owner_index=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0

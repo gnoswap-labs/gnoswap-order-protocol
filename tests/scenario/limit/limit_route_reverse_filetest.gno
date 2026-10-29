@@ -60,7 +60,7 @@ var (
 )
 
 func main(cur realm) {
-	println("[SCENARIO] Limit order executes an independently selected reverse-direction route")
+	println("[SCENARIO] 1. Create a FOO-to-BAR order against an independently selected reverse-direction pool")
 	testing.SetRealm(reverseRouteAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, reverseRouteKeeperAddr)
 	reverseRouteSetupPool(cur)
@@ -91,9 +91,13 @@ func main(cur realm) {
 	h.Eq(reverseRouteFooPath, lo.GetOrder(orderID).TokenIn())
 	h.Eq(reverseRouteBarPath, lo.GetOrder(orderID).TokenOut())
 	orderSnapshot := *lo.GetOrder(orderID)
+	h.Info("reverse-route order created", "order_id", orderID, "input_token", reverseRouteFooPath, "output_token", reverseRouteBarPath, "route", reverseRouteArr, "making_amount", lo.GetOrder(orderID).MakingAmount(), "minimum_output", lo.GetOrder(orderID).TakingAmount(), "owner_input_debit", ownerFooBeforeOrder-foo.BalanceOf(reverseRouteOwnerAddr), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", lo.GetOrder(orderID).RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 	h.Eq(plimit.OrderStatusOpen, orderSnapshot.Status(time.Now().Unix()))
 
 	testing.SetRealm(reverseRouteKeeperRealm)
+	println("[SCENARIO] 2. Keeper executes the order using the reverse-direction route")
 
 	routerOutput := reverseRouteDryOutput(reverseRouteFooPath, reverseRouteBarPath, reverseRouteAmount, reverseRouteArr)
 	ownerOutputBefore := bar.BalanceOf(reverseRouteOwnerAddr)
@@ -123,7 +127,9 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(reverseRouteOwnerAddr, orderID)))
 	h.Eq(int64(0), orderSnapshot.FilledInput())
 	h.Eq(reverseRouteAmount, orderSnapshot.RemainingInput())
-	println("[RESULT] reverse route input", actualInput, "gross output", actualOutput, "execution fee", fee, "owner net", bar.BalanceOf(reverseRouteOwnerAddr)-ownerOutputBefore, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("reverse-route full fill", "order_id", orderID, "route", reverseRouteArr, "input", actualInput, "gross_output", actualOutput, "execution_fee", fee, "owner_net", bar.BalanceOf(reverseRouteOwnerAddr)-ownerOutputBefore, "owner_input_debit", ownerFooBeforeOrder-foo.BalanceOf(reverseRouteOwnerAddr), "input_escrow", foo.BalanceOf(lo.Address())-fooEscrowBefore, "output_escrow", bar.BalanceOf(lo.Address())-barEscrowBefore, "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 func reverseRouteSetupPool(cur realm) {
@@ -180,5 +186,11 @@ func reverseRouteIntString(value int64) string {
 }
 
 // Output:
-// [SCENARIO] Limit order executes an independently selected reverse-direction route
-// [RESULT] reverse route input 1000 gross output 997 execution fee 1 owner net 996 live indexes 0 0
+// [SCENARIO] 1. Create a FOO-to-BAR order against an independently selected reverse-direction pool
+// [INFO] reverse-route order created order_id=1 input_token=gno.land/r/onbloc/foo.FOO output_token=gno.land/r/onbloc/bar.BAR route=gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100 making_amount=1000 minimum_output=1 owner_input_debit=1000 input_escrow=1000 remaining_input=1000 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1wfex2a3ddamkuetjta047h6lta047h6l827p4j pair=FOO>BAR status=OPEN making=1000 taking=1 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Keeper executes the order using the reverse-direction route
+// [INFO] reverse-route full fill order_id=1 route=gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100 input=1000 gross_output=997 execution_fee=1 owner_net=996 owner_input_debit=1000 input_escrow=0 output_escrow=0 live_global_index=0 live_owner_index=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

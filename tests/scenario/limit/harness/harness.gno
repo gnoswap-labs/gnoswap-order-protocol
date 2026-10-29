@@ -42,6 +42,7 @@ func Aborts(_ int, rlm realm, code string, fn func()) {
 	if !uassert.AbortsContains(t, rlm, code, fn) {
 		panic("expected abort " + code)
 	}
+	Expect("abort", "contains", ufmt.Sprintf("%q", code))
 }
 
 func FeeFor(cumulativeOutput, executionFeeRate int64) int64 {

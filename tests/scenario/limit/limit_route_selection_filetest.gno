@@ -62,7 +62,7 @@ var (
 )
 
 func main(cur realm) {
-	println("[SCENARIO] Keeper route selection changes as pools are added between partial fills; Limit execution fees track selected output")
+	println("[SCENARIO] 1. Create a Limit order before the keeper's route choices are available")
 	// Order creation does not require a pool; keep the injected route separate
 	// from order creation so the keeper can select pools added later.
 	testing.SetRealm(adminRealm)
@@ -91,6 +91,10 @@ func main(cur realm) {
 	order := lo.GetOrder(orderID)
 	h.Eq(barPath, order.TokenIn())
 	h.Eq(fooPath, order.TokenOut())
+	h.Info("route-selection order created", "order_id", orderID, "input_token", barPath, "output_token", fooPath, "making_amount", order.MakingAmount(), "minimum_output", order.TakingAmount(), "execution_fee_rate_bps", order.ExecutionFeeRate(), "owner_input_debit", aliceBarBeforeOrder-bar.BalanceOf(aliceAddr), "input_escrow", bar.BalanceOf(lo.Address()), "remaining_input", order.RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintConfig()
+	h.PrintEscrow()
 
 	shallowPath := setupPool(cur, fee500, "100000")
 	deepPath := setupPool(cur, fee3000, "10000000")
@@ -98,8 +102,9 @@ func main(cur realm) {
 	shallowOutput := dryOutput(barPath, fooPath, 10000, shallowPath)
 	deepOutput := dryOutput(barPath, fooPath, 10000, deepPath)
 	h.Ok(deepOutput > shallowOutput, "deep fee-3000 pool must quote more than shallow fee-500")
-	println("[INFO] initial available route quotes: shallow", shallowOutput, "deep", deepOutput)
+	h.Info("available direct-route quotes", "shallow_route", shallowPath, "shallow_output", shallowOutput, "deep_route", deepPath, "deep_output", deepOutput)
 
+	println("[SCENARIO] 2. Keeper selects the lower-output shallow route for the first partial fill")
 	testing.SetRealm(keeperRealm)
 	// The keeper explicitly selects the lower-output pool despite the better alternative.
 	h.Ok(shallowOutput < deepOutput, "the selected route is the supplied lower-output pool")
@@ -127,17 +132,20 @@ func main(cur realm) {
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(orderID).Status(time.Now().Unix()))
-	println("[INFO] first partial fill: input 10000 gross", routerOutput1, "fee", fee1, "owner net delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "remaining", lo.GetOrder(orderID).RemainingInput())
+	h.Info("first partial fill selected shallow route", "order_id", orderID, "route", shallowRouteArr, "input", actualInput1, "gross_output", routerOutput1, "execution_fee", fee1, "owner_net_delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "remaining_input", lo.GetOrder(orderID).RemainingInput(), "input_escrow", bar.BalanceOf(lo.Address())-barEscrowBefore, "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
 	// A new pool appears after the first partial fill. The next keeper call
 	// selects it explicitly, proving route choice is per execution.
+	println("[SCENARIO] 3. Add a new best pool and compare its quote with both prior routes")
 	newBestPath := setupPool(cur, fee100, "10000000")
 	newBestRouteArr := barPath + ":" + fooPath + ":100"
 	newBestOutput := dryOutput(barPath, fooPath, 10000, newBestPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
 	h.Ok(newBestOutput > deepOutput && newBestOutput > shallowOutput, "new fee-100 pool must quote more than the previously available pools")
-	println("[EXPECTED] newly added pool quote exceeds both prior choices:", newBestOutput, deepOutput, shallowOutput)
+	h.Info("new route quote after pool addition", "new_best_route", newBestPath, "new_best_output", newBestOutput, "previous_deep_output", deepOutput, "previous_shallow_output", shallowOutput)
 
 	orderSnapshot := *lo.GetOrder(orderID)
 	h.Eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
@@ -146,6 +154,7 @@ func main(cur realm) {
 	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
 	h.Eq(fee1, orderSnapshot.ExecutionFee())
 
+	println("[SCENARIO] 4. Keeper selects the new pool for the second fill and completes the order")
 	aliceBarBeforeFill2 := bar.BalanceOf(aliceAddr)
 	aliceFooBeforeFill2 := foo.BalanceOf(aliceAddr)
 
@@ -179,7 +188,9 @@ func main(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(routerOutput1, orderSnapshot.GrossOutput())
 	h.Eq(fee1, orderSnapshot.ExecutionFee())
-	println("[INFO] second fill selected the newly added pool: gross", routerOutput2, "cumulative gross", totalOutput, "cumulative fee", totalFee, "owner net delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size())
+	h.Info("second fill selected newly added pool", "order_id", orderID, "route", newBestRouteArr, "input", actualInput2, "gross_output", routerOutput2, "incremental_fee", fee2, "cumulative_gross", totalOutput, "cumulative_fee", totalFee, "owner_net_delta", foo.BalanceOf(aliceAddr)-aliceFooBeforeFill1, "input_escrow", bar.BalanceOf(lo.Address())-barEscrowBefore, "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 // setupPool creates a direct pool at tick 0 and adds liquidity from the LP realm.
@@ -249,8 +260,19 @@ func intToString(value int64) string {
 }
 
 // Output:
-// [SCENARIO] Keeper route selection changes as pools are added between partial fills; Limit execution fees track selected output
-// [INFO] initial available route quotes: shallow 9549 deep 9951
-// [INFO] first partial fill: input 10000 gross 9549 fee 14 owner net delta 9535 remaining 10000
-// [EXPECTED] newly added pool quote exceeds both prior choices: 9980 9951 8759
-// [INFO] second fill selected the newly added pool: gross 9980 cumulative gross 19529 cumulative fee 29 owner net delta 19500 live indexes 0 0
+// [SCENARIO] 1. Create a Limit order before the keeper's route choices are available
+// [INFO] route-selection order created order_id=1 input_token=gno.land/r/onbloc/bar.BAR output_token=gno.land/r/onbloc/foo.FOO making_amount=20000 minimum_output=1 execution_fee_rate_bps=15 owner_input_debit=20000 input_escrow=20000 remaining_input=20000 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1d35k66t594j8jmnpd45kxttpd35kxe2lanjvj5 pair=BAR>FOO status=OPEN making=20000 taking=1 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=20000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] escrow FOO=0 BAR=20000 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] available direct-route quotes shallow_route=gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 shallow_output=9549 deep_route=gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000 deep_output=9951
+// [SCENARIO] 2. Keeper selects the lower-output shallow route for the first partial fill
+// [INFO] first partial fill selected shallow route order_id=1 route=gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 input=10000 gross_output=9549 execution_fee=14 owner_net_delta=9535 remaining_input=10000 input_escrow=10000 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1d35k66t594j8jmnpd45kxttpd35kxe2lanjvj5 pair=BAR>FOO status=PARTIALLY_FILLED making=20000 taking=1 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=10000 refunded=0 remaining=10000 gross=9549 executionFee=14 ownerNet=9535 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=0 BAR=10000 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Add a new best pool and compare its quote with both prior routes
+// [INFO] new route quote after pool addition new_best_route=gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100 new_best_output=9980 previous_deep_output=9951 previous_shallow_output=8759
+// [SCENARIO] 4. Keeper selects the new pool for the second fill and completes the order
+// [INFO] second fill selected newly added pool order_id=1 route=gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100 input=10000 gross_output=9980 incremental_fee=15 cumulative_gross=19529 cumulative_fee=29 owner_net_delta=19500 input_escrow=0 live_global_index=0 live_owner_index=0
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

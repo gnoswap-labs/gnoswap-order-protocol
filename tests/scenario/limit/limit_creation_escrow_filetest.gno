@@ -35,7 +35,7 @@ var (
 )
 
 func main(cur realm) {
-	println("[SCENARIO] Order creation escrows principal and returns isolated order/config snapshots")
+	println("[SCENARIO] 1. Admin sets the execution-fee policy and rejects rates outside its bounds")
 
 	testing.SetRealm(adminRealm)
 	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
@@ -53,6 +53,8 @@ func main(cur realm) {
 	})
 	h.Eq(int64(1000), lo.GetConfig().ExecutionFeeRate())
 	lo.SetExecutionFeeRate(cross(cur), 15)
+	h.PrintConfig()
+	println("[SCENARIO] 2. Alice creates a FOO-to-BAR order and escrows its full principal")
 	foo.Transfer(cross(cur), aliceAddr, 5000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -76,13 +78,19 @@ func main(cur realm) {
 	h.Eq(int64(1000), detachedOrder.RefundedInput())
 	h.Eq(int64(0), createdOrder.RefundedInput())
 	h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
-	println("[INFO] created order:", orderID, "input debited:", aliceFooBefore-foo.BalanceOf(aliceAddr), "input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore, "status:", createdOrder.Status(time.Now().Unix()))
+	h.Info("created order", "id", orderID, "inputDebited", aliceFooBefore-foo.BalanceOf(aliceAddr),
+		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore, "making", createdOrder.MakingAmount(),
+		"taking", createdOrder.TakingAmount(), "slippageBps", createdOrder.SlippageBps(),
+		"feeRateBps", createdOrder.ExecutionFeeRate(), "status", createdOrder.Status(time.Now().Unix()).String())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
 	configSnapshot := *lo.GetConfig()
 	returnedConfig := lo.GetConfig()
 	h.Ok(returnedConfig.SetExecutionFeeRate(returnedConfig.ExecutionFeeRate()+1) == nil, "returned config copy accepts a valid execution fee rate")
 	h.Eq(configSnapshot, *lo.GetConfig())
 
+	println("[SCENARIO] 3. Bob cannot change the fee policy or withdraw Alice's order principal")
 	testing.SetRealm(bobRealm)
 	h.Aborts(0, cur, "", func() {
 		lo.SetExecutionFeeRate(cross(cur), 25)
@@ -95,13 +103,28 @@ func main(cur realm) {
 	h.Eq(int64(0), lo.GetOrder(orderID).FilledInput())
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
-	println("[EXPECTED] unauthorized config change and owner refund denied; filled", lo.GetOrder(orderID).FilledInput(), "input escrow", foo.BalanceOf(lo.Address())-inputEscrowBefore, "owner input debit", aliceFooBefore-foo.BalanceOf(aliceAddr))
-
-	println("[RESULT] order remains indexed:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "owner input debit:", aliceFooBefore-foo.BalanceOf(aliceAddr), "principal escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore)
+	h.Info("unauthorized attempts left order unchanged", "id", orderID, "filled", lo.GetOrder(orderID).FilledInput(),
+		"remaining", lo.GetOrder(orderID).RemainingInput(), "inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore,
+		"ownerInputDebit", aliceFooBefore-foo.BalanceOf(aliceAddr), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
+	h.PrintConfig()
 }
 
 // Output:
-// [SCENARIO] Order creation escrows principal and returns isolated order/config snapshots
-// [INFO] created order: 1 input debited: 1000 input escrow: 1000 status: OPEN
-// [EXPECTED] unauthorized config change and owner refund denied; filled 0 input escrow 1000 owner input debit 1000
-// [RESULT] order remains indexed: 1 1 owner input debit: 1000 principal escrow: 1000
+// [SCENARIO] 1. Admin sets the execution-fee policy and rejects rates outside its bounds
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-023]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-023]"
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 2. Alice creates a FOO-to-BAR order and escrows its full principal
+// [INFO] created order id=1 inputDebited=1000 inputEscrowDelta=1000 making=1000 taking=900 slippageBps=0 feeRateBps=15 status=OPEN
+// [INFO] order id=1 owner=g1vdex2ct5v5kkzmrfvdj47h6lta047h6leug2gu pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Bob cannot change the fee policy or withdraw Alice's order principal
+// [EXPECT] abort contains=""
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-017]"
+// [INFO] unauthorized attempts left order unchanged id=1 filled=0 remaining=1000 inputEscrowDelta=1000 ownerInputDebit=1000 globalIndex=1 ownerIndex=1
+// [INFO] order id=1 owner=g1vdex2ct5v5kkzmrfvdj47h6lta047h6leug2gu pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100

@@ -54,7 +54,8 @@ func main(cur realm) {
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), 50)
-	println("[SCENARIO] Partial fills preserve cumulative fees and cancellation refunds only remaining input")
+	h.PrintConfig()
+	println("[SCENARIO] 1. Alice creates a 1000 FOO order and escrows its full principal")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
@@ -66,8 +67,11 @@ func main(cur realm) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 	testing.SetRealm(keeperRealm)
 
+	println("[SCENARIO] 2. The first partial fill records cumulative input, output, and fee")
 	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")
@@ -91,8 +95,12 @@ func main(cur realm) {
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 600)
-	println("[INFO] first fill: input", firstInput, "router output", firstOutput, "fee", firstFee, "owner net", bar.BalanceOf(aliceAddr)-aliceBarBefore, "remaining input", lo.GetOrder(orderID).RemainingInput())
+	h.Info("first fill", "id", orderID, "input", firstInput, "grossOutput", firstOutput, "fee", firstFee,
+		"ownerNet", bar.BalanceOf(aliceAddr)-aliceBarBefore, "remaining", lo.GetOrder(orderID).RemainingInput())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 3. With ProtocolFee collection halted, the next fill leaves its incremental fee pending")
 	testing.SetRealm(adminRealm)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(keeperRealm)
@@ -116,8 +124,13 @@ func main(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 300)
 	h.Eq(int64(50), lo.GetOrder(orderID).ExecutionFeeRate())
-	println("[INFO] repeated fill: cumulative input", lo.GetOrder(orderID).FilledInput(), "cumulative gross", totalOutput, "cumulative fee", totalFee, "pending execution fee", lo.GetPendingExecutionFeeAmount(barPath))
+	h.Info("repeated fill", "id", orderID, "cumulativeInput", lo.GetOrder(orderID).FilledInput(),
+		"cumulativeGross", totalOutput, "cumulativeFee", totalFee,
+		"pendingFee", lo.GetPendingExecutionFeeAmount(barPath), "remaining", lo.GetOrder(orderID).RemainingInput())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 4. Alice cancels the remaining principal; deleted-order retries cannot settle twice")
 	testing.SetRealm(aliceRealm)
 
 	orderSnapshot := *lo.GetOrder(orderID)
@@ -136,7 +149,13 @@ func main(cur realm) {
 	h.Eq(totalFee, orderSnapshot.ExecutionFee())
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
-	println("[RESULT] owner cancellation refunded:", refundIn, "live order indexes:", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "remaining input escrow:", foo.BalanceOf(lo.Address())-inputEscrowBefore, "pending execution fee:", lo.GetPendingExecutionFeeAmount(barPath))
+	h.Info("owner cancellation", "id", orderID, "refund", refundIn, "filled", orderSnapshot.FilledInput(),
+		"cumulativeGross", orderSnapshot.GrossOutput(), "cumulativeFee", orderSnapshot.ExecutionFee(),
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
+		"inputEscrowDelta", foo.BalanceOf(lo.Address())-inputEscrowBefore,
+		"pendingFee", lo.GetPendingExecutionFeeAmount(barPath))
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
 		lo.CancelOrder(cross(cur), orderID)
@@ -165,10 +184,30 @@ func main(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
+	h.Info("settlement retries unchanged", "id", orderID, "ownerInputDebit", aliceFooBefore-foo.BalanceOf(aliceAddr),
+		"ownerNetOutput", bar.BalanceOf(aliceAddr)-aliceBarBefore, "pendingFee", lo.GetPendingExecutionFeeAmount(barPath),
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Partial fills preserve cumulative fees and cancellation refunds only remaining input
-// [INFO] first fill: input 400 router output 398 fee 1 owner net 397 remaining input 600
-// [INFO] repeated fill: cumulative input 700 cumulative gross 696 cumulative fee 3 pending execution fee 2
-// [RESULT] owner cancellation refunded: 300 live order indexes: 0 0 remaining input escrow: 0 pending execution fee: 2
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [SCENARIO] 1. Alice creates a 1000 FOO order and escrows its full principal
+// [INFO] order id=1 owner=g1wpshyarfv9kz6ctvd93k2h6lta047h6lylnv0w pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. The first partial fill records cumulative input, output, and fee
+// [INFO] first fill id=1 input=400 grossOutput=398 fee=1 ownerNet=397 remaining=600
+// [INFO] order id=1 owner=g1wpshyarfv9kz6ctvd93k2h6lta047h6lylnv0w pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=398 executionFee=1 ownerNet=397 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. With ProtocolFee collection halted, the next fill leaves its incremental fee pending
+// [INFO] repeated fill id=1 cumulativeInput=700 cumulativeGross=696 cumulativeFee=3 pendingFee=2 remaining=300
+// [INFO] order id=1 owner=g1wpshyarfv9kz6ctvd93k2h6lta047h6lylnv0w pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=50 expiresAt=1234571490 filled=700 refunded=0 remaining=300 gross=696 executionFee=3 ownerNet=693 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=300 BAR=2 pendingFeeFOO=0 pendingFeeBAR=2
+// [SCENARIO] 4. Alice cancels the remaining principal; deleted-order retries cannot settle twice
+// [INFO] owner cancellation id=1 refund=300 filled=700 cumulativeGross=696 cumulativeFee=3 globalIndex=0 ownerIndex=0 inputEscrowDelta=0 pendingFee=2
+// [INFO] order id=1 status=removed globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=2 pendingFeeFOO=0 pendingFeeBAR=2
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-010]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-LIMIT-010]"
+// [INFO] settlement retries unchanged id=1 ownerInputDebit=700 ownerNetOutput=693 pendingFee=2 globalIndex=0 ownerIndex=0
+// [INFO] escrow FOO=0 BAR=2 pendingFeeFOO=0 pendingFeeBAR=2

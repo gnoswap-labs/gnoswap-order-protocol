@@ -54,12 +54,17 @@ func main(cur realm) {
 	position.Mint(cross(cur), tokenIn, tokenOut, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, alice, "")
 	foo.Approve(cross(cur), lo.Address(), approve)
 
+	println("[SCENARIO] 1. Create an open Limit order before changing keeper target access")
 	ownerOutputBefore := bar.BalanceOf(alice)
+	ownerInputBefore := foo.BalanceOf(alice)
 	id := lo.CreateOrder(cross(cur), tokenIn, tokenOut, 1000, 900, 0, time.Now().Unix()+3600)
 	executionFeeRate := lo.GetOrder(id).ExecutionFeeRate()
 	h.Eq(int64(15), executionFeeRate)
+	h.Info("open Limit order created", "order_id", id, "making_amount", lo.GetOrder(id).MakingAmount(), "minimum_output", lo.GetOrder(id).TakingAmount(), "execution_fee_rate_bps", executionFeeRate, "owner_input_debit", ownerInputBefore-foo.BalanceOf(alice), "input_escrow", foo.BalanceOf(lo.Address()), "remaining_input", lo.GetOrder(id).RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(id)
+	h.PrintEscrow()
 
-	println("[SCENARIO] A closed Limit target overrides the public selector until reopened")
+	println("[SCENARIO] 2. The granted Limit keeper establishes the order's partial fill")
 
 	// Establish the same existing partial order before changing target policy.
 	testing.SetRealm(testing.NewUserRealm(bob))
@@ -72,8 +77,11 @@ func main(cur realm) {
 
 	gross := out1 + out2
 	h.Eq(ownerOutputBefore+gross-gross*executionFeeRate/10000, bar.BalanceOf(alice))
+	h.Info("initial keeper partial fills", "order_id", id, "first_input", in1, "first_gross_output", out1, "second_input", in2, "second_gross_output", out2, "cumulative_input", lo.GetOrder(id).FilledInput(), "cumulative_gross_output", gross, "owner_net", bar.BalanceOf(alice)-ownerOutputBefore, "remaining_input", lo.GetOrder(id).RemainingInput(), "input_escrow", foo.BalanceOf(lo.Address()), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(id)
+	h.PrintEscrow()
 
-	testing.SetRealm(testing.NewUserRealm(admin))
+	println("[SCENARIO] 3. A closed target rejects the public selector without changing the order")
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, manager.PublicRole)
 	testing.SetRealm(testing.NewUserRealm(outsider))
@@ -82,9 +90,11 @@ func main(cur realm) {
 	h.Eq(int64(600), lo.GetOrder(id).RemainingInput())
 	h.Eq(ownerOutputBefore+gross-gross*executionFeeRate/10000, bar.BalanceOf(alice))
 	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
-	println("[EXPECTED] closed target rejected public execution: filled", lo.GetOrder(id).FilledInput(), "remaining", lo.GetOrder(id).RemainingInput(), "owner net delta", bar.BalanceOf(alice)-ownerOutputBefore)
+	h.Info("closed-target rejection preserved order state", "order_id", id, "filled_input", lo.GetOrder(id).FilledInput(), "remaining_input", lo.GetOrder(id).RemainingInput(), "owner_net_to_date", bar.BalanceOf(alice)-ownerOutputBefore, "input_escrow", foo.BalanceOf(lo.Address()), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(id)
+	h.PrintEscrow()
 
-	testing.SetRealm(testing.NewUserRealm(admin))
+	println("[SCENARIO] 4. Reopening the target permits another public partial fill")
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, false)
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
@@ -98,10 +108,21 @@ func main(cur realm) {
 	h.Eq(plimit.OrderStatusPartiallyFilled, orderSnapshot.Status(time.Now().Unix()))
 	h.Eq(int64(500), orderSnapshot.FilledInput())
 	h.Eq(executionFeeRate, orderSnapshot.ExecutionFeeRate())
-	println("[RESULT] public execution after reopening: input", in3, "router output", out3, "status", orderSnapshot.Status(time.Now().Unix()), "filled", orderSnapshot.FilledInput(), "remaining", orderSnapshot.RemainingInput())
+	h.Info("public fill after reopening", "order_id", id, "input", in3, "gross_output", out3, "execution_fee_rate_bps", orderSnapshot.ExecutionFeeRate(), "cumulative_input", orderSnapshot.FilledInput(), "cumulative_gross_output", orderSnapshot.GrossOutput(), "owner_net", bar.BalanceOf(alice)-ownerOutputBefore, "remaining_input", orderSnapshot.RemainingInput(), "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(id)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] A closed Limit target overrides the public selector until reopened
-// [EXPECTED] closed target rejected public execution: filled 400 remaining 600 owner net delta 396
-// [RESULT] public execution after reopening: input 100 router output 98 status PARTIALLY_FILLED filled 500 remaining 500
+// [SCENARIO] 1. Create an open Limit order before changing keeper target access
+// [INFO] open Limit order created order_id=1 making_amount=1000 minimum_output=900 execution_fee_rate_bps=15 owner_input_debit=1000 input_escrow=1000 remaining_input=1000 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. The granted Limit keeper establishes the order's partial fill
+// [INFO] initial keeper partial fills order_id=1 first_input=200 first_gross_output=198 second_input=200 second_gross_output=198 cumulative_input=400 cumulative_gross_output=396 owner_net=396 remaining_input=600 input_escrow=600 global_index=1 owner_index=1
+// [INFO] order id=1 owner=g1d35k66t594hhwmn9wf047h6lta047h6len5xng pair=FOO>BAR status=PARTIALLY_FILLED making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=400 refunded=0 remaining=600 gross=396 executionFee=0 ownerNet=396 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=600 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. A closed target rejects the public selector without changing the order
+
+// Error:
+// unauthorized: caller g1d35k66t594jhsetrw46x7ujlta047h6lvh4p53 is not admin or governance

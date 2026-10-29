@@ -55,6 +55,7 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
+	println("[SCENARIO] 1. Create seven Alice and Bob orders for global and owner pagination")
 	id1 := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, expiry)
 
 	testing.SetRealm(bobRealm)
@@ -89,8 +90,11 @@ func main(cur realm) {
 	h.Eq(uint64(5), id5)
 	h.Eq(uint64(6), id6)
 	h.Eq(uint64(7), id7)
-	println("[SCENARIO] Global and owner Limit order pages skip deleted order IDs")
+	h.Info("pagination orders created", "alice_order_1", id1, "bob_order_2", id2, "alice_order_3", id3, "bob_order_4", id4, "alice_order_5", id5, "bob_order_6", id6, "alice_order_7", id7, "alice_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "bob_input_debit", bobFooBefore-foo.BalanceOf(bobAddr), "input_escrow", foo.BalanceOf(lo.Address()), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(id1)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 2. Cancel IDs 3 and 4 and confirm live-order counts")
 	h.Eq(int64(1000), lo.CancelOrder(cross(cur), id3))
 	h.Eq(true, lo.GetOrder(id3) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(id3)))
@@ -102,9 +106,12 @@ func main(cur realm) {
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(bobAddr, id4)))
 	h.Eq(aliceFooBefore-3000, foo.BalanceOf(aliceAddr))
 	h.Eq(bobFooBefore-2000, foo.BalanceOf(bobAddr))
-	println("[INFO] after cancellation: global index", lo.GetOrders().Size(), "owner index", lo.GetOrdersByOwner().Size(), "Alice live orders", len(ownerOrderPage(aliceAddr, 0, 10)), "Bob live orders", len(ownerOrderPage(bobAddr, 0, 10)), "input debited", aliceFooBefore-foo.BalanceOf(aliceAddr)+bobFooBefore-foo.BalanceOf(bobAddr))
-	println("[EXPECTED] cancelled IDs omitted from global and owner pages:", id3, id4, "global live count", len(globalOrderPage(0, 10)), "Alice", len(ownerOrderPage(aliceAddr, 0, 10)), "Bob", len(ownerOrderPage(bobAddr, 0, 10)))
+	h.Info("cancelled-order pagination state", "cancelled_alice_id", id3, "cancelled_bob_id", id4, "alice_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "bob_input_debit", bobFooBefore-foo.BalanceOf(bobAddr), "alice_live_orders", len(ownerOrderPage(aliceAddr, 0, 10)), "bob_live_orders", len(ownerOrderPage(bobAddr, 0, 10)), "live_global_index", lo.GetOrders().Size(), "live_owner_index", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(id3)
+	h.PrintOrder(id4)
+	h.PrintEscrow()
 
+	println("[SCENARIO] 3. Global and owner pages advance by cursor across deleted IDs")
 	// Global pages include live orders only and remain stable after deleted IDs.
 	assertIDs([]uint64{1, 2, 5}, globalOrderPage(0, 3))
 	assertIDs([]uint64{5, 6, 7}, globalOrderPage(3, 3))
@@ -119,6 +126,10 @@ func main(cur realm) {
 	assertIDs([]uint64{2}, ownerOrderPage(bobAddr, 0, 1))
 	assertIDs([]uint64{6}, ownerOrderPage(bobAddr, 4, 2))
 	assertIDs([]uint64{}, ownerOrderPage(bobAddr, 6, 2))
+	h.Info("measured pagination pages", "globalAfter0", globalOrderPage(0, 3), "globalAfter3", globalOrderPage(3, 3),
+		"globalAfter5", globalOrderPage(5, 3), "aliceAfter0", ownerOrderPage(aliceAddr, 0, 2),
+		"aliceAfter3", ownerOrderPage(aliceAddr, 3, 2), "bobAfter0", ownerOrderPage(bobAddr, 0, 1),
+		"bobAfter4", ownerOrderPage(bobAddr, 4, 2))
 	assertIDs([]uint64{}, ownerOrderPage(testutils.TestAddress("query-empty"), 0, 10))
 
 	orders := lo.GetOrders()
@@ -135,6 +146,10 @@ func main(cur realm) {
 	h.Eq(true, lo.GetOrder(id3) == nil)
 	h.Eq(true, lo.GetOrder(id4) == nil)
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(id5).Status(time.Now().Unix()))
+	println("[SCENARIO] 4. Final live indexes contain only the five remaining orders")
+	h.Info("final pagination indexes", "global_index", lo.GetOrders().Size(), "owner_index", lo.GetOrdersByOwner().Size(), "alice_page_count", len(ownerOrderPage(aliceAddr, 0, 10)), "bob_page_count", len(ownerOrderPage(bobAddr, 0, 10)), "alice_input_debit", aliceFooBefore-foo.BalanceOf(aliceAddr), "bob_input_debit", bobFooBefore-foo.BalanceOf(bobAddr))
+	h.PrintOrder(id5)
+	h.PrintEscrow()
 }
 
 func globalOrderPage(startAfterID uint64, count int) []uint64 {
@@ -191,6 +206,18 @@ func assertIDs(want []uint64, got []uint64) {
 }
 
 // Output:
-// [SCENARIO] Global and owner Limit order pages skip deleted order IDs
-// [INFO] after cancellation: global index 5 owner index 5 Alice live orders 3 Bob live orders 2 input debited 5000
-// [EXPECTED] cancelled IDs omitted from global and owner pages: 3 4 global live count 5 Alice 3 Bob 2
+// [SCENARIO] 1. Create seven Alice and Bob orders for global and owner pagination
+// [INFO] pagination orders created alice_order_1=1 bob_order_2=2 alice_order_3=3 bob_order_4=4 alice_order_5=5 bob_order_6=6 alice_order_7=7 alice_input_debit=4000 bob_input_debit=3000 input_escrow=7000 live_global_index=7 live_owner_index=7
+// [INFO] order id=1 owner=g1w96k2une94skc6trv4047h6lta047h6lh2n3n4 pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=7 ownerIndex=7
+// [INFO] escrow FOO=7000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. Cancel IDs 3 and 4 and confirm live-order counts
+// [INFO] cancelled-order pagination state cancelled_alice_id=3 cancelled_bob_id=4 alice_input_debit=3000 bob_input_debit=2000 alice_live_orders=3 bob_live_orders=2 live_global_index=5 live_owner_index=5
+// [INFO] order id=3 status=removed globalIndex=5 ownerIndex=5
+// [INFO] order id=4 status=removed globalIndex=5 ownerIndex=5
+// [INFO] escrow FOO=5000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Global and owner pages advance by cursor across deleted IDs
+// [INFO] measured pagination pages globalAfter0=[1 2 5] globalAfter3=[5 6 7] globalAfter5=[6 7] aliceAfter0=[1 5] aliceAfter3=[5 7] bobAfter0=[2] bobAfter4=[6]
+// [SCENARIO] 4. Final live indexes contain only the five remaining orders
+// [INFO] final pagination indexes global_index=5 owner_index=5 alice_page_count=3 bob_page_count=2 alice_input_debit=3000 bob_input_debit=2000
+// [INFO] order id=5 owner=g1w96k2une94skc6trv4047h6lta047h6lh2n3n4 pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=5 ownerIndex=5
+// [INFO] escrow FOO=5000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

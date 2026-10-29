@@ -72,6 +72,7 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), slippageRejectApprove)
 	ownerFooBefore := foo.BalanceOf(slippageRejectOwnerAddr)
 	fooEscrowBefore := foo.BalanceOf(lo.Address())
+	println("[SCENARIO] 1. Create a forward order with a 9500 minimum and no slippage tolerance")
 	orderID := lo.CreateOrder(
 		cross(cur), slippageRejectFooPath, slippageRejectBarPath,
 		slippageRejectAmount, 9500, 0, time.Now().Unix()+86400,
@@ -86,11 +87,18 @@ func main(cur realm) {
 	h.Eq(plimit.OrderStatusOpen, order.Status(time.Now().Unix()))
 	h.Eq(int64(slippageRejectAmount), order.RemainingInput())
 	h.Eq(fooEscrowBefore+slippageRejectAmount, foo.BalanceOf(lo.Address()))
+	h.Info("exact-input Limit order created", "order_id", orderID, "making_amount", order.MakingAmount(), "taking_amount", order.TakingAmount(), "slippage_bps", order.SlippageBps(), "owner_input_debit", ownerFooBefore-foo.BalanceOf(slippageRejectOwnerAddr), "input_escrow", foo.BalanceOf(lo.Address())-fooEscrowBefore, "remaining_input", order.RemainingInput())
+	h.PrintOrder(orderID)
+	h.PrintConfig()
+	h.PrintEscrow()
 
+	println("[SCENARIO] 2. A separate exact-input swap moves the pool before the keeper fill")
 	testing.SetRealm(slippageRejectAdminRealm)
 	h.Fund(0, cur, slippageRejectFooPath, slippageRejectBobAddr, 5_000_000_000)
 	testing.SetRealm(slippageRejectBobRealm)
 	foo.Approve(cross(cur), slippageRejectRouterAddr, slippageRejectApprove)
+	bobFooBeforeSwap := foo.BalanceOf(slippageRejectBobAddr)
+	bobBarBeforeSwap := bar.BalanceOf(slippageRejectBobAddr)
 	router.ExactInSingleSwapRoute(
 		cross(cur),
 		slippageRejectFooPath,
@@ -106,19 +114,30 @@ func main(cur realm) {
 	h.Eq(slippageRejectAmount, lo.GetOrder(orderID).RemainingInput())
 	h.Eq(fooEscrowBefore+slippageRejectAmount, foo.BalanceOf(lo.Address()))
 	h.Eq(ownerFooBefore-slippageRejectAmount, foo.BalanceOf(slippageRejectOwnerAddr))
-	println("[SCENARIO] Full-input fill below the order minimum is rejected by the real Router")
-	println("[INFO] pending exact-input order:", orderID, "remaining input:", lo.GetOrder(orderID).RemainingInput(), "input escrow:", foo.BalanceOf(lo.Address())-fooEscrowBefore)
+	h.Info("external swap shifted the route output", "swap_input", bobFooBeforeSwap-foo.BalanceOf(slippageRejectBobAddr), "swap_output", bar.BalanceOf(slippageRejectBobAddr)-bobBarBeforeSwap, "order_id", orderID, "order_minimum_output", lo.GetOrder(orderID).TakingAmount(), "remaining_input", lo.GetOrder(orderID).RemainingInput(), "input_escrow", foo.BalanceOf(lo.Address())-fooEscrowBefore)
 
 	// revive catches the Router minimum-output abort but does not roll back VM state;
+	println("[SCENARIO] 3. The full-input Limit attempt is rejected by the Router minimum output")
 	// transaction-layer escrow/order/refund rollback is covered by the node lifecycle.
 	testing.SetRealm(slippageRejectKeeperRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ROUTER-001]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, slippageRejectAmount, forwardRouteArr, "100")
 	})
-	println("[RESULT] Router minimum-output rejection observed; revive state is not a transaction-rollback oracle")
+	h.Info("Router minimum-output rejection captured in revive", "order_id", orderID, "requested_input", slippageRejectAmount, "owner_input_debit_after_abort", ownerFooBefore-foo.BalanceOf(slippageRejectOwnerAddr), "input_escrow_after_abort", foo.BalanceOf(lo.Address())-fooEscrowBefore, "live_global_index_after_abort", lo.GetOrders().Size(), "live_owner_index_after_abort", lo.GetOrdersByOwner().Size())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Full-input fill below the order minimum is rejected by the real Router
-// [INFO] pending exact-input order: 1 remaining input: 10000 input escrow: 10000
-// [RESULT] Router minimum-output rejection observed; revive state is not a transaction-rollback oracle
+// [SCENARIO] 1. Create a forward order with a 9500 minimum and no slippage tolerance
+// [INFO] exact-input Limit order created order_id=1 making_amount=10000 taking_amount=9500 slippage_bps=0 owner_input_debit=10000 input_escrow=10000 remaining_input=10000
+// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=FOO>BAR status=OPEN making=10000 taking=9500 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] escrow FOO=10000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 2. A separate exact-input swap moves the pool before the keeper fill
+// [INFO] external swap shifted the route output swap_input=5000000 swap_output=3420801 order_id=1 order_minimum_output=9500 remaining_input=10000 input_escrow=10000
+// [SCENARIO] 3. The full-input Limit attempt is rejected by the Router minimum output
+// [EXPECT] abort contains="[GNOSWAP-ROUTER-001]"
+// [INFO] Router minimum-output rejection captured in revive order_id=1 requested_input=10000 owner_input_debit_after_abort=10000 input_escrow_after_abort=0 live_global_index_after_abort=1 live_owner_index_after_abort=1
+// [INFO] order id=1 owner=g1wdkxjursv9nk2ttpd35kxe2lta047h6ltx03yd pair=FOO>BAR status=OPEN making=10000 taking=9500 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=10000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=0 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

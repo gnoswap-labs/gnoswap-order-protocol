@@ -45,10 +45,17 @@ func main(cur realm) {
 
 	testing.SetRealm(ownerRealm)
 	foo.Approve(cross(cur), lo.Address(), readOnlyTreeApprove)
+	println("[SCENARIO] 1. Owner creates an order to inspect detached query snapshots")
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), orderID)
 
-	println("[SCENARIO] Limit query results are detached copies and returned indexes are read-only")
+	println("[SCENARIO] 2. Global and owner query trees expose detached, read-only order state")
+	h.Info("created read-only query target", "id", orderID, "making", lo.GetOrder(orderID).MakingAmount(),
+		"inputEscrow", foo.BalanceOf(lo.Address()), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size())
+	h.PrintConfig()
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()
@@ -76,6 +83,7 @@ func main(cur realm) {
 	h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
 	h.Eq(int64(0), orders.Get(orderKey).(*plimit.Order).RefundedInput())
 
+	println("[SCENARIO] 3. Mutating the returned global and owner trees is rejected")
 	h.Aborts(0, cur, "", func() {
 		orders.Set(orderKey, lo.GetOrder(orderID))
 	})
@@ -97,9 +105,28 @@ func main(cur realm) {
 	h.Eq(false, orders.Has(missingOrderKey))
 	h.Eq(false, ownerOrders.Has(missingOwnerKey))
 	h.Eq(uint64(orderID), ownerOrders.Get(ownerKey).(uint64))
-	println("[RESULT] rejected tree writes kept live global/owner indexes", orders.Size(), ownerOrders.Size(), "stored refunded input", lo.GetOrder(orderID).RefundedInput())
+	println("[SCENARIO] 4. Rejected tree writes leave the stored order and both live indexes unchanged")
+	h.Info("rejected tree writes preserved stored state", "id", orderID,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size(),
+		"storedRefundedInput", lo.GetOrder(orderID).RefundedInput(),
+		"snapshotRefundedInput", treeOrderSnapshot.RefundedInput())
+	h.PrintOrder(orderID)
+	h.PrintEscrow()
 }
 
 // Output:
-// [SCENARIO] Limit query results are detached copies and returned indexes are read-only
-// [RESULT] rejected tree writes kept live global/owner indexes 1 1 stored refunded input 0
+// [SCENARIO] 1. Owner creates an order to inspect detached query snapshots
+// [SCENARIO] 2. Global and owner query trees expose detached, read-only order state
+// [INFO] created read-only query target id=1 making=1000 inputEscrow=1000 globalIndex=1 ownerIndex=1
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=100
+// [INFO] order id=1 owner=g1w96k2une94hhwmn9wf047h6lta047h6lsczc7r pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [SCENARIO] 3. Mutating the returned global and owner trees is rejected
+// [EXPECT] abort contains=""
+// [EXPECT] abort contains=""
+// [EXPECT] abort contains=""
+// [EXPECT] abort contains=""
+// [SCENARIO] 4. Rejected tree writes leave the stored order and both live indexes unchanged
+// [INFO] rejected tree writes preserved stored state id=1 globalIndex=1 ownerIndex=1 storedRefundedInput=0 snapshotRefundedInput=0
+// [INFO] order id=1 owner=g1w96k2une94hhwmn9wf047h6lta047h6lsczc7r pair=FOO>BAR status=OPEN making=1000 taking=900 slippageBps=0 executionFeeRate=15 expiresAt=1234571490 filled=0 refunded=0 remaining=1000 gross=0 executionFee=0 ownerNet=0 globalIndex=1 ownerIndex=1
+// [INFO] escrow FOO=1000 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0

@@ -72,7 +72,9 @@ func main(cur realm) {
 	router.SetSwapFee(cross(cur), 0)
 	lo.SetMaxCleanupBatchSize(cross(cur), 5)
 	lo.SetExecutionFeeRate(cross(cur), 50)
+	h.PrintConfig()
 
+	println("[SCENARIO] 1. Three owners create orders with mixed expiry deadlines")
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, ownerFunds)
 	}
@@ -96,7 +98,7 @@ func main(cur realm) {
 		cases[i] = cleanupCase{id: id, owner: owner, making: making, expires: expires}
 	}
 
-	println("[SCENARIO] Mixed-owner cleanup refunds only expired remaining principal and preserves pending output fees")
+	println("[SCENARIO] 2. A pre-cancelled order and an expired partial fill seed the cleanup scan")
 
 	// One future order has already been cancelled before the keeper scans.
 	testing.SetRealm(testing.NewUserRealm(owners[cases[2].owner]))
@@ -121,12 +123,21 @@ func main(cur realm) {
 	pending := cases[3].fee
 	protocolBefore := bar.BalanceOf(protocol)
 	assertCleanupState(cases, pending, protocolBefore, protocol, routerAddr)
+	h.PrintOrder(cases[3].id)
+	h.PrintEscrow()
 	testing.SkipHeights(121)
-	println("[INFO] seeded orders", len(cases), "owners", len(owners), "pre-cancelled ID", cases[2].id, "partial expired ID", cases[3].id, "pending BAR", pending)
+	h.Info("seeded mixed-owner cleanup set", "orders", len(cases), "owners", len(owners),
+		"preCancelledID", cases[2].id, "partialExpiredID", cases[3].id,
+		"partialFillInput", cases[3].filled, "grossBAR", cases[3].output,
+		"pendingFeeBAR", pending, "globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
 
 	requests := []int{1, 100, 2, 100}
 
+	println("[SCENARIO] 3. The first bounded scan removes each expired order once across multiple pages")
 	for pass := 0; pass < 2; pass++ {
+		if pass == 1 {
+			println("[SCENARIO] 4. A second cleanup pass confirms removed orders cannot be refunded again")
+		}
 		cursor := uint64(0)
 
 		pages, refunds := 0, 0
@@ -153,7 +164,10 @@ func main(cur realm) {
 			assertCleanupState(cases, pending, protocolBefore, protocol, routerAddr)
 			h.Eq(int64(0), foo.BalanceOf(cleaner))
 			h.Eq(int64(0), bar.BalanceOf(cleaner))
-			println("[INFO] pass/page", pass+1, pages+1, "requested", requested, "refunded", actualRefunds, "cursor", actualCursor, "live indexes", lo.GetOrders().Size(), lo.GetOrdersByOwner().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "pending BAR execution fee", lo.GetPendingExecutionFeeAmount(barPath))
+			h.Info("cleanup page", "pass", pass+1, "page", pages+1, "requested", requested,
+				"ordersRefunded", actualRefunds, "cursor", actualCursor, "globalIndex", lo.GetOrders().Size(),
+				"ownerIndex", lo.GetOrdersByOwner().Size(), "FOOcustody", foo.BalanceOf(lo.Address()),
+				"pendingFeeBAR", lo.GetPendingExecutionFeeAmount(barPath))
 			pages++
 			refunds += actualRefunds
 
@@ -173,11 +187,16 @@ func main(cur realm) {
 			h.Eq(0, refunds)
 		}
 
-		println("[EXPECTED] completed scan pass", pass+1, "pages", pages, "refunded orders", refunds)
+		h.Info("cleanup pass complete", "pass", pass+1, "pages", pages, "ordersRefunded", refunds)
 	}
 
 	h.Eq(8, lo.GetOrders().Size())
-	println("[RESULT] surviving future orders", lo.GetOrders().Size(), "expired partial fill", cases[3].filled, "remaining FOO custody", foo.BalanceOf(lo.Address()), "pending BAR preserved", pending, "ProtocolFee balance unchanged", bar.BalanceOf(protocol)-protocolBefore)
+	h.PrintOrder(cases[3].id)
+	h.PrintEscrow()
+	h.Info("mixed-owner cleanup final state", "survivingFutureOrders", lo.GetOrders().Size(),
+		"partialFillInput", cases[3].filled, "FOOcustody", foo.BalanceOf(lo.Address()),
+		"pendingFeeBAR", pending, "protocolFeeDelta", bar.BalanceOf(protocol)-protocolBefore,
+		"globalIndex", lo.GetOrders().Size(), "ownerIndex", lo.GetOrdersByOwner().Size())
 }
 
 // The oracle uses the original submission list, not the contract's index or cursor.
@@ -264,17 +283,25 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 }
 
 // Output:
-// [SCENARIO] Mixed-owner cleanup refunds only expired remaining principal and preserves pending output fees
-// [INFO] seeded orders 18 owners 3 pre-cancelled ID 3 partial expired ID 4 pending BAR 1
-// [INFO] pass/page 1 1 requested 1 refunded 0 cursor 1 live indexes 17 17 FOO custody 17657 pending BAR execution fee 1
-// [INFO] pass/page 1 2 requested 100 refunded 3 cursor 7 live indexes 14 14 FOO custody 14994 pending BAR execution fee 1
-// [INFO] pass/page 1 3 requested 2 refunded 1 cursor 9 live indexes 13 13 FOO custody 13945 pending BAR execution fee 1
-// [INFO] pass/page 1 4 requested 100 refunded 3 cursor 14 live indexes 10 10 FOO custody 10714 pending BAR execution fee 1
-// [INFO] pass/page 1 5 requested 1 refunded 0 cursor 15 live indexes 10 10 FOO custody 10714 pending BAR execution fee 1
-// [INFO] pass/page 1 6 requested 100 refunded 2 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
-// [EXPECTED] completed scan pass 1 pages 6 refunded orders 9
-// [INFO] pass/page 2 1 requested 1 refunded 0 cursor 1 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
-// [INFO] pass/page 2 2 requested 100 refunded 0 cursor 13 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
-// [INFO] pass/page 2 3 requested 2 refunded 0 cursor 0 live indexes 8 8 FOO custody 8490 pending BAR execution fee 1
-// [EXPECTED] completed scan pass 2 pages 3 refunded orders 0
-// [RESULT] surviving future orders 8 expired partial fill 400 remaining FOO custody 8490 pending BAR preserved 1 ProtocolFee balance unchanged 0
+// [INFO] config executionFeeRate=50 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=5
+// [SCENARIO] 1. Three owners create orders with mixed expiry deadlines
+// [SCENARIO] 2. A pre-cancelled order and an expired partial fill seed the cleanup scan
+// [INFO] order id=4 owner=g1vdkx2ctww4cz6ctvd93k2h6lta047h6lwy3pwd pair=FOO>BAR status=PARTIALLY_FILLED making=1021 taking=918 slippageBps=0 executionFeeRate=50 expiresAt=1234568490 filled=400 refunded=0 remaining=621 gross=398 executionFee=1 ownerNet=397 globalIndex=17 ownerIndex=17
+// [INFO] escrow FOO=17657 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [INFO] seeded mixed-owner cleanup set orders=18 owners=3 preCancelledID=3 partialExpiredID=4 partialFillInput=400 grossBAR=398 pendingFeeBAR=1 globalIndex=17 ownerIndex=17
+// [SCENARIO] 3. The first bounded scan removes each expired order once across multiple pages
+// [INFO] cleanup page pass=1 page=1 requested=1 ordersRefunded=0 cursor=1 globalIndex=17 ownerIndex=17 FOOcustody=17657 pendingFeeBAR=1
+// [INFO] cleanup page pass=1 page=2 requested=100 ordersRefunded=3 cursor=7 globalIndex=14 ownerIndex=14 FOOcustody=14994 pendingFeeBAR=1
+// [INFO] cleanup page pass=1 page=3 requested=2 ordersRefunded=1 cursor=9 globalIndex=13 ownerIndex=13 FOOcustody=13945 pendingFeeBAR=1
+// [INFO] cleanup page pass=1 page=4 requested=100 ordersRefunded=3 cursor=14 globalIndex=10 ownerIndex=10 FOOcustody=10714 pendingFeeBAR=1
+// [INFO] cleanup page pass=1 page=5 requested=1 ordersRefunded=0 cursor=15 globalIndex=10 ownerIndex=10 FOOcustody=10714 pendingFeeBAR=1
+// [INFO] cleanup page pass=1 page=6 requested=100 ordersRefunded=2 cursor=0 globalIndex=8 ownerIndex=8 FOOcustody=8490 pendingFeeBAR=1
+// [INFO] cleanup pass complete pass=1 pages=6 ordersRefunded=9
+// [SCENARIO] 4. A second cleanup pass confirms removed orders cannot be refunded again
+// [INFO] cleanup page pass=2 page=1 requested=1 ordersRefunded=0 cursor=1 globalIndex=8 ownerIndex=8 FOOcustody=8490 pendingFeeBAR=1
+// [INFO] cleanup page pass=2 page=2 requested=100 ordersRefunded=0 cursor=13 globalIndex=8 ownerIndex=8 FOOcustody=8490 pendingFeeBAR=1
+// [INFO] cleanup page pass=2 page=3 requested=2 ordersRefunded=0 cursor=0 globalIndex=8 ownerIndex=8 FOOcustody=8490 pendingFeeBAR=1
+// [INFO] cleanup pass complete pass=2 pages=3 ordersRefunded=0
+// [INFO] order id=4 status=removed globalIndex=8 ownerIndex=8
+// [INFO] escrow FOO=8490 BAR=1 pendingFeeFOO=0 pendingFeeBAR=1
+// [INFO] mixed-owner cleanup final state survivingFutureOrders=8 partialFillInput=400 FOOcustody=8490 pendingFeeBAR=1 protocolFeeDelta=0 globalIndex=8 ownerIndex=8

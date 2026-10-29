@@ -41,7 +41,9 @@ func main(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	lo.SetMaxCleanupBatchSize(cross(cur), 16)
+	h.PrintConfig()
 
+	println("[SCENARIO] 1. Three owners submit a future-expiring prefix and an expired suffix")
 	for _, owner := range owners {
 		foo.Transfer(cross(cur), owner, initialFunds)
 	}
@@ -65,8 +67,15 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(owners[(int(deletedID)-1)%len(owners)]))
 	h.Eq(principal, lo.CancelOrder(cross(cur), deletedID))
 	testing.SkipHeights(121)
-	println("[SCENARIO] Bounded cleanup advances through a large live prefix to an expired suffix without skipping owners or deleted IDs")
-	println("[INFO] submitted", prefixSize+expiredSize, "pre-cancelled ID", deletedID, "live prefix", prefixSize-1, "expired suffix", expiredSize, "configured scan batch", lo.GetConfig().MaxCleanupBatchSize())
+	println("[SCENARIO] 2. The bounded scan advances through live orders and a deleted ID")
+	h.Info("submitted cleanup set", "orders", prefixSize+expiredSize, "preCancelledID", deletedID,
+		"livePrefix", prefixSize-1, "expiredSuffix", expiredSize,
+		"configuredScanBatch", lo.GetConfig().MaxCleanupBatchSize())
+	h.PrintOrder(1)
+	h.PrintOrder(deletedID)
+	h.PrintOrder(uint64(prefixSize + 1))
+	h.PrintOrder(uint64(prefixSize + expiredSize))
+	h.PrintEscrow()
 
 	cursor := uint64(0)
 	refunded := 0
@@ -110,7 +119,9 @@ func main(cur realm) {
 		}
 
 		assertPrefixState(last)
-		println("[INFO] cleanup page", page, "last examined", last, "refunded", count, "cursor", actualCursor, "remaining orders", lo.GetOrders().Size(), "FOO custody", foo.BalanceOf(lo.Address()))
+		h.Info("cleanup page", "page", page, "lastExamined", last, "ordersRefunded", count,
+			"cursor", actualCursor, "remainingOrders", lo.GetOrders().Size(),
+			"FOOcustody", foo.BalanceOf(lo.Address()))
 
 		cursor = actualCursor
 		if cursor == 0 {
@@ -123,11 +134,20 @@ func main(cur realm) {
 		}
 	}
 
+	println("[SCENARIO] 3. The expired suffix is refunded exactly once and future orders survive")
 	h.Eq(expiredSize, refunded)
 	h.Eq(prefixSize-1, lo.GetOrders().Size())
 	h.Eq(int64(0), foo.BalanceOf(cleaner))
 	h.Eq(int64(0), bar.BalanceOf(cleaner))
-	println("[RESULT] expired suffix refunded exactly once", refunded, "surviving future orders", lo.GetOrders().Size(), "FOO custody", foo.BalanceOf(lo.Address()), "owner balances", foo.BalanceOf(owners[0]), foo.BalanceOf(owners[1]), foo.BalanceOf(owners[2]))
+	h.PrintOrder(1)
+	h.PrintOrder(deletedID)
+	h.PrintOrder(uint64(prefixSize + expiredSize))
+	h.PrintEscrow()
+	h.Info("cleanup final state", "expiredOrdersRefunded", refunded,
+		"survivingFutureOrders", lo.GetOrders().Size(), "FOOcustody", foo.BalanceOf(lo.Address()),
+		"owner0FOO", foo.BalanceOf(owners[0]), "owner1FOO", foo.BalanceOf(owners[1]),
+		"owner2FOO", foo.BalanceOf(owners[2]), "globalIndex", lo.GetOrders().Size(),
+		"ownerIndex", lo.GetOrdersByOwner().Size())
 }
 
 func assertPrefixState(lastExamined uint64) {
@@ -182,15 +202,27 @@ func assertPrefixState(lastExamined uint64) {
 }
 
 // Output:
-// [SCENARIO] Bounded cleanup advances through a large live prefix to an expired suffix without skipping owners or deleted IDs
-// [INFO] submitted 136 pre-cancelled ID 64 live prefix 127 expired suffix 8 configured scan batch 16
-// [INFO] cleanup page 1 last examined 16 refunded 0 cursor 16 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 2 last examined 32 refunded 0 cursor 32 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 3 last examined 48 refunded 0 cursor 48 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 4 last examined 65 refunded 0 cursor 65 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 5 last examined 81 refunded 0 cursor 81 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 6 last examined 97 refunded 0 cursor 97 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 7 last examined 113 refunded 0 cursor 113 remaining orders 135 FOO custody 13500
-// [INFO] cleanup page 8 last examined 129 refunded 1 cursor 129 remaining orders 134 FOO custody 13400
-// [INFO] cleanup page 9 last examined 136 refunded 7 cursor 0 remaining orders 127 FOO custody 12700
-// [RESULT] expired suffix refunded exactly once 8 surviving future orders 127 FOO custody 12700 owner balances 95800 95700 95800
+// [INFO] config executionFeeRate=15 minMakingAmount=100 dustThreshold=100 minOrderDuration=300 maxOrderDuration=2592000 maxCleanupBatchSize=16
+// [SCENARIO] 1. Three owners submit a future-expiring prefix and an expired suffix
+// [SCENARIO] 2. The bounded scan advances through live orders and a deleted ID
+// [INFO] submitted cleanup set orders=136 preCancelledID=64 livePrefix=127 expiredSuffix=8 configuredScanBatch=16
+// [INFO] order id=1 owner=g1wpex2enf0qkkzmrfvdj47h6lta047h6ldrhyzv pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=135 ownerIndex=135
+// [INFO] order id=64 status=removed globalIndex=135 ownerIndex=135
+// [INFO] order id=129 owner=g1wpex2enf0qkkxctjdak97h6lta047h6lldsn5g pair=FOO>BAR status=EXPIRED making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234568490 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=135 ownerIndex=135
+// [INFO] order id=136 owner=g1wpex2enf0qkkzmrfvdj47h6lta047h6ldrhyzv pair=FOO>BAR status=EXPIRED making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234568490 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=135 ownerIndex=135
+// [INFO] escrow FOO=13500 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] cleanup page page=1 lastExamined=16 ordersRefunded=0 cursor=16 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=2 lastExamined=32 ordersRefunded=0 cursor=32 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=3 lastExamined=48 ordersRefunded=0 cursor=48 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=4 lastExamined=65 ordersRefunded=0 cursor=65 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=5 lastExamined=81 ordersRefunded=0 cursor=81 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=6 lastExamined=97 ordersRefunded=0 cursor=97 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=7 lastExamined=113 ordersRefunded=0 cursor=113 remainingOrders=135 FOOcustody=13500
+// [INFO] cleanup page page=8 lastExamined=129 ordersRefunded=1 cursor=129 remainingOrders=134 FOOcustody=13400
+// [INFO] cleanup page page=9 lastExamined=136 ordersRefunded=7 cursor=0 remainingOrders=127 FOOcustody=12700
+// [SCENARIO] 3. The expired suffix is refunded exactly once and future orders survive
+// [INFO] order id=1 owner=g1wpex2enf0qkkzmrfvdj47h6lta047h6ldrhyzv pair=FOO>BAR status=OPEN making=100 taking=90 slippageBps=0 executionFeeRate=15 expiresAt=1234654290 filled=0 refunded=0 remaining=100 gross=0 executionFee=0 ownerNet=0 globalIndex=127 ownerIndex=127
+// [INFO] order id=64 status=removed globalIndex=127 ownerIndex=127
+// [INFO] order id=136 status=removed globalIndex=127 ownerIndex=127
+// [INFO] escrow FOO=12700 BAR=0 pendingFeeFOO=0 pendingFeeBAR=0
+// [INFO] cleanup final state expiredOrdersRefunded=8 survivingFutureOrders=127 FOOcustody=12700 owner0FOO=95800 owner1FOO=95700 owner2FOO=95800 globalIndex=127 ownerIndex=127
