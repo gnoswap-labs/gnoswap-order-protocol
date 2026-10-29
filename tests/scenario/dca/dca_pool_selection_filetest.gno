@@ -127,7 +127,7 @@ func executeOnQuotedPool(cur realm) {
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
 	eq(int64(10_000), in1)
 	// Only the deep pool quoted this output (the shallow pool quotes less).
-	eq(expectedOrderOut, out1) // the router output less the default execution fee
+	eq(expectedOrderOut, out1) // the router output, with no execution fee at rate 0
 
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")
 	detail("input", ufmt.Sprintf("expectedAmountIn 10000, amountOutMin %d", expected))
