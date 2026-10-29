@@ -43,6 +43,7 @@ var (
 	aliceRealm      = testing.NewUserRealm(aliceAddr)
 	keeperAddr      = testutils.TestAddress("dust-keeper")
 	keeperRealm     = testing.NewUserRealm(keeperAddr)
+	routerAddr      = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	fooPath         = "gno.land/r/onbloc/foo.FOO"
 	barPath         = "gno.land/r/onbloc/bar.BAR"
@@ -53,6 +54,7 @@ func main(cur realm) {
 	setupDustThreshold(cur)
 	verifyMinimumAmountBoundary(cur)
 	runDefaultDustThresholdCases(cur)
+	runCumulativeDustCase(cur)
 	runDustConfigUpdateCase(cur)
 	println("[SCENARIO] done")
 }
@@ -198,8 +200,85 @@ func expectedLiveRemainder(residual int64) int64 {
 	return 0
 }
 
+func runCumulativeDustCase(cur realm) {
+	println("[SCENARIO] 3. A second partial fill refunds a cumulative dust remainder under the default threshold")
+	h.Eq(dustLimit, lo.GetConfig().DustThreshold())
+	testing.SetRealm(aliceRealm)
+
+	aliceFooBefore := foo.BalanceOf(aliceAddr)
+	aliceBarBefore := bar.BalanceOf(aliceAddr)
+	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
+	inputEscrowBefore := foo.BalanceOf(lo.Address())
+	outputEscrowBefore := bar.BalanceOf(lo.Address())
+	orderID := h.Create(0, cur, fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
+	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
+	ownerAllowance := foo.Allowance(aliceAddr, lo.Address())
+
+	testing.SetRealm(keeperRealm)
+
+	firstInput, firstOutput := h.Execute(0, cur, orderID, 6000, routePath, "100")
+	firstFee := h.FeeFor(firstOutput, feeRate)
+	firstOrder := lo.GetOrder(orderID)
+	h.Ok(firstOrder != nil, "the 4000-input remainder must keep the first partial fill indexed")
+	h.Eq(int64(6000), firstInput)
+	h.Eq(plimit.OrderStatusPartiallyFilled, firstOrder.Status(time.Now().Unix()))
+	h.Eq(int64(6000), firstOrder.FilledInput())
+	h.Eq(int64(0), firstOrder.RefundedInput())
+	h.Eq(int64(4000), firstOrder.RemainingInput())
+	h.Eq(firstOutput, firstOrder.GrossOutput())
+	h.Eq(firstFee, firstOrder.ExecutionFee())
+	h.Eq(aliceFooBefore-dustMaking, foo.BalanceOf(aliceAddr))
+	aliceFooAfterFirst := foo.BalanceOf(aliceAddr)
+	h.Eq(inputEscrowBefore+4000, foo.BalanceOf(lo.Address()))
+	h.Eq(aliceBarBefore+firstOutput-firstFee, bar.BalanceOf(aliceAddr))
+	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBefore+firstFee, "ProtocolFee must receive the first cumulative Limit execution fee")
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.OrderIndexes(true, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
+	h.Info("first partial fill remains live with no input refund")
+	h.Detail("filled input", firstOrder.FilledInput())
+	h.Detail("remaining input", firstOrder.RemainingInput())
+
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 3950, routePath, "100")
+	cumulativeOutput := firstOutput + secondOutput
+	cumulativeFee := h.FeeFor(cumulativeOutput, feeRate)
+	totalFilled := firstInput + secondInput
+	refundIn := foo.BalanceOf(aliceAddr) - aliceFooAfterFirst
+	remainingInput := foo.BalanceOf(lo.Address()) - inputEscrowBefore
+
+	h.Eq(int64(3950), secondInput)
+	h.Eq(int64(50), refundIn)
+	h.Eq(int64(0), remainingInput)
+	h.Eq(dustMaking, totalFilled+refundIn+remainingInput)
+	h.Eq(aliceFooBefore-dustMaking+50, foo.BalanceOf(aliceAddr))
+	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(aliceBarBefore+cumulativeOutput-cumulativeFee, bar.BalanceOf(aliceAddr))
+	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBefore+cumulativeFee, "ProtocolFee must receive the cumulative Limit execution fee")
+	h.Eq(ownerAllowance, foo.Allowance(aliceAddr, lo.Address()))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
+	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
+	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
+	h.Eq(true, lo.GetOrder(orderID) == nil)
+	h.OrderIndexes(false, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
+	h.Info("cumulative partial fills refund the 50-unit dust remainder")
+	h.Detail("cumulative filled input", totalFilled)
+	h.Detail("cumulative gross output", cumulativeOutput)
+	h.Detail("cumulative execution fee", cumulativeFee)
+	h.Detail("second-fill input refund", refundIn)
+	println()
+}
+
 func runDustConfigUpdateCase(cur realm) {
-	println("[SCENARIO] 3. Updating the threshold changes how an existing order's later residual is settled")
+	println("[SCENARIO] 4. Updating the threshold changes how an existing order's later residual is settled")
 	testing.SetRealm(adminRealm)
 	lo.SetDustThreshold(cross(cur), 0)
 	h.Eq(int64(0), lo.GetConfig().DustThreshold())
@@ -246,7 +325,6 @@ func runDustConfigUpdateCase(cur realm) {
 	secondInput, secondOutput := h.Execute(0, cur, orderID, 50, routePath, "100")
 	cumulativeOutput := firstOutput + secondOutput
 	cumulativeFee := h.FeeFor(cumulativeOutput, feeRate)
-	secondFee := cumulativeFee - firstFee
 	totalFilled := firstInput + secondInput
 	refundIn := foo.BalanceOf(aliceAddr) - (aliceFooBefore - dustMaking)
 	remainingInput := foo.BalanceOf(lo.Address()) - inputEscrowBefore
@@ -259,7 +337,6 @@ func runDustConfigUpdateCase(cur realm) {
 	h.Eq(inputEscrowBefore+remainingInput, foo.BalanceOf(lo.Address()))
 	h.Eq(aliceBarBefore+cumulativeOutput-cumulativeFee, bar.BalanceOf(aliceAddr))
 	h.Ok(bar.BalanceOf(protocolFeeAddr) >= protocolFeeBefore+cumulativeFee, "ProtocolFee must receive the cumulative Limit execution fee")
-	h.Eq(firstFee+secondFee, cumulativeFee)
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
@@ -420,12 +497,7 @@ func runDustConfigUpdateCase(cur realm) {
 //     requested residual in raw token units: 0
 //     configured dust threshold in raw token units: 100
 //
-// [SCENARIO] 3. Updating the threshold changes how an existing order's later residual is settled
-// [INFO] Limit configuration
-//     fees    : execution fee 50 bps
-//     amounts : minimum input 100 raw units, dust threshold 0 raw units
-//     expiry  : duration 300-2592000s
-//     cleanup : at most 100 orders examined per page
+// [SCENARIO] 3. A second partial fill refunds a cumulative dust remainder under the default threshold
 // [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
 //     debited : 10000 FOO from alice
@@ -437,14 +509,60 @@ func runDustConfigUpdateCase(cur realm) {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #7 by keeper
-//     input   : requested 9900 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 9900 FOO, gross 9469 BAR, execution fee 47 BAR
-//     owner   : paid 9422 BAR to alice, input refund 0 FOO
-//     total   : filled 9900 FOO, gross 9469 BAR, execution fee 47 BAR, remaining 100 FOO
+//     input   : requested 6000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 6000 FOO, gross 5747 BAR, execution fee 28 BAR
+//     owner   : paid 5719 BAR to alice, input refund 0 FOO
+//     total   : filled 6000 FOO, gross 5747 BAR, execution fee 28 BAR, remaining 4000 FOO
 //     order   : #7 by alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 6000 FOO, refunded 0 FOO, remaining 4000 FOO
+//     output  : gross 5747 BAR, execution fee 28 BAR, owner net 5719 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 4000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] first partial fill remains live with no input refund
+//     filled input: 6000
+//     remaining input: 4000
+// [INFO] ExecuteOrder #7 by keeper
+//     input   : requested 3950 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 3950 FOO, gross 3769 BAR, execution fee 19 BAR
+//     owner   : paid 3750 BAR to alice, input refund 50 FOO
+//     total   : filled 9950 FOO, gross 9516 BAR, execution fee 47 BAR, remaining 0 FOO
+//     order   : #7 removed
+//     indexes : 0 global, 0 owner entries
+//     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] cumulative partial fills refund the 50-unit dust remainder
+//     cumulative filled input: 9950
+//     cumulative gross output: 9516
+//     cumulative execution fee: 47
+//     second-fill input refund: 50
+//
+// [SCENARIO] 4. Updating the threshold changes how an existing order's later residual is settled
+// [INFO] Limit configuration
+//     fees    : execution fee 50 bps
+//     amounts : minimum input 100 raw units, dust threshold 0 raw units
+//     expiry  : duration 300-2592000s
+//     cleanup : at most 100 orders examined per page
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
+//     debited : 10000 FOO from alice
+//     order   : #8 by alice, FOO -> BAR, OPEN
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 10000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 10000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [INFO] ExecuteOrder #8 by keeper
+//     input   : requested 9900 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
+//     fill    : sold 9900 FOO, gross 9396 BAR, execution fee 46 BAR
+//     owner   : paid 9350 BAR to alice, input refund 0 FOO
+//     total   : filled 9900 FOO, gross 9396 BAR, execution fee 46 BAR, remaining 100 FOO
+//     order   : #8 by alice, FOO -> BAR, PARTIALLY_FILLED
+//     terms   : 10000 FOO for 9000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 9900 FOO, refunded 0 FOO, remaining 100 FOO
-//     output  : gross 9469 BAR, execution fee 47 BAR, owner net 9422 BAR
+//     output  : gross 9396 BAR, execution fee 46 BAR, owner net 9350 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
@@ -454,12 +572,12 @@ func runDustConfigUpdateCase(cur realm) {
 //     expiry  : duration 300-2592000s
 //     cleanup : at most 100 orders examined per page
 // [INFO] threshold restored while the existing order remains open
-// [INFO] ExecuteOrder #7 by keeper
+// [INFO] ExecuteOrder #8 by keeper
 //     input   : requested 50 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 50 FOO, gross 46 BAR, execution fee 0 BAR
-//     owner   : paid 46 BAR to alice, input refund 50 FOO
-//     total   : filled 9950 FOO, gross 9515 BAR, execution fee 47 BAR, remaining 0 FOO
-//     order   : #7 removed
+//     fill    : sold 50 FOO, gross 46 BAR, execution fee 1 BAR
+//     owner   : paid 45 BAR to alice, input refund 50 FOO
+//     total   : filled 9950 FOO, gross 9442 BAR, execution fee 47 BAR, remaining 0 FOO
+//     order   : #8 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
