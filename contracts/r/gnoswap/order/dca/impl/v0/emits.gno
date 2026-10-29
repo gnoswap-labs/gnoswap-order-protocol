@@ -200,3 +200,24 @@ func emitExecutionLogsReleased(prevAddr address, prevRealm string, order *pdca.O
 		"remainingExecutionLogCount", utils.FormatInt(order.ExecutionLogCount()),
 	)
 }
+
+func emitConfigUpdated(prevAddr address, prevRealm string, key string, previousValue int64, value int64) {
+	chain.Emit(
+		"DCAConfigUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"key", key,
+		"previousValue", utils.FormatInt(previousValue),
+		"value", utils.FormatInt(value),
+	)
+}
+
+func emitAllowedIntervalUpdated(prevAddr address, prevRealm string, interval int64, allowed bool) {
+	chain.Emit(
+		"DCAAllowedIntervalUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"interval", utils.FormatInt(interval),
+		"allowed", utils.FormatBool(allowed),
+	)
+}

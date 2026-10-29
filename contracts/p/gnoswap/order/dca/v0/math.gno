@@ -74,6 +74,47 @@ func CalculateFirstSlotTimestamp(currentTimestamp int64, interval int64, slotOff
 	return gnsmath.SafeAddInt64(currentTimestamp, wait), nil
 }
 
+// CalculateMinExecutionGap returns minExecutionGapRate (basis points) of
+// interval in seconds, rounded up: the minimum time between two executions
+// of a group.
+func CalculateMinExecutionGap(interval int64, minExecutionGapRate int64) (int64, error) {
+	if interval < 0 || minExecutionGapRate < 0 {
+		return 0, ErrInvalidInput
+	}
+
+	return toInt64(u256.MulDivRoundingUp(
+		u256.NewUint(uint64(interval)),
+		u256.NewUint(uint64(minExecutionGapRate)),
+		u256.NewUint(uint64(BasisPointDenominator)),
+	))
+}
+
+// CalculateNextExecutionTimestampWithGap returns the first slot after
+// currentTimestamp that is also at least minExecutionGap seconds after
+// currentTimestamp.
+// Like CalculateNextExecutionTimestamp, it keeps the cadence anchored at
+// scheduledTimestamp, skipping slots that fall inside the gap.
+// minExecutionGap must be non-negative; a gap reaching past math.MaxInt64
+// returns ErrOverflow.
+func CalculateNextExecutionTimestampWithGap(scheduledTimestamp int64, currentTimestamp int64, interval int64, minExecutionGap int64) (int64, error) {
+	if minExecutionGap < 0 {
+		return 0, ErrInvalidInput
+	}
+
+	// The next slot is strictly after its argument, so it is at least
+	// minExecutionGap seconds after currentTimestamp.
+	after := currentTimestamp
+	if minExecutionGap > 0 {
+		if currentTimestamp > math.MaxInt64-(minExecutionGap-1) {
+			return 0, ErrOverflow
+		}
+
+		after += minExecutionGap - 1
+	}
+
+	return CalculateNextExecutionTimestamp(scheduledTimestamp, after, interval)
+}
+
 // CalculateExecutionFeeAmount returns
 // amount * executionFeeRate / BasisPointDenominator,
 // rounded down, so the fee never exceeds the configured share.

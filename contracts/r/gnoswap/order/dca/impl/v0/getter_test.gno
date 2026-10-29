@@ -463,11 +463,12 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectIneligible, strings.Contains(quote, `"eligible":false`), quote)
 
 			expectedAmountOut := quoteInt(quote, "expectedAmountOut")
-			expectedFee := quoteInt(quote, "expectedExecutionFeeAmount")
+			expectedExecutionFee := quoteInt(quote, "expectedExecutionFeeAmount")
 
+			// The execution fee, the only fee, is taken from the expected swap output.
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, expectedFee)
-			uassert.Equal(t, expectedAmountOut-expectedFee, quoteInt(quote, "expectedOrderAmountOut"))
+			uassert.Equal(t, expectedAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, expectedExecutionFee)
+			uassert.Equal(t, expectedAmountOut-expectedExecutionFee, quoteInt(quote, "expectedOrderAmountOut"))
 			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "executionFeeRate"))
 		})
 	}
@@ -528,6 +529,35 @@ func TestIsGroupExecutable(t *testing.T) {
 			group.SetOrderAmount(tt.orderAmount)
 
 			uassert.Equal(t, tt.expected, isGroupExecutable(group, tt.currentTimestamp))
+		})
+	}
+}
+
+func TestGetExecutionQuoteOfIdleGroupWithMaxFee(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	d := newTestDCAOrder(cur)
+	d.store.GetConfig().SetExecutionFeeRate(1_000)
+	groupID := seedGroup(d, testFooPath, testBarPath, 0, 0)
+
+	quote := d.GetExecutionQuote(groupID)
+
+	tests := []struct {
+		name     string
+		key      string
+		expected string
+	}{
+		{name: "no input", key: "amountIn", expected: "0"},
+		{name: "the rate is still reported", key: "executionFeeRate", expected: "1000"},
+		{name: "no execution fee", key: "expectedExecutionFeeAmount", expected: "0"},
+		{name: "nothing for the orders", key: "expectedOrderAmountOut", expected: "0"},
+		{name: "no pool selected", key: "selectedPool", expected: ""},
+		{name: "not executable", key: "expectedAmountOut", expected: "0"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, quoteField(quote, tt.key))
 		})
 	}
 }

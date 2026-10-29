@@ -1,11 +1,26 @@
 package impl
 
 const (
-	dcaBPTreeFanOut              int   = 16
+	dcaBPTreeFanOut int = 16
+
+	// maxExecutionCountLimit bounds the configurable executions per order,
+	// so cancelling an order releases its execution logs within one block.
+	maxExecutionCountLimit int64 = 10_000
+
+	// Bounds of an allowed interval: one minute to one year.
+	minAllowedInterval int64 = 60
+	maxAllowedInterval int64 = 365 * 24 * 60 * 60
+
+	// maxClaimBatchSizeLimit bounds the configurable ClaimGroupOrders batch.
+	maxClaimBatchSizeLimit int64 = 500
+
 	defaultMinAmountPerExecution int64 = 1
 	defaultMaxExecutionCount     int64 = 1_000
 	defaultMaxClaimBatchSize     int64 = 50
 	defaultExecutionFeeRate      int64 = 15 // basis points, the router's default swap fee
+
+	// Starting execution gap: half an interval; tune per deployment.
+	defaultMinExecutionGapRate int64 = 5_000
 )
 
 // Intervals new orders may use after deployment, in seconds.

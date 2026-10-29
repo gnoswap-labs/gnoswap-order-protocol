@@ -103,10 +103,12 @@ func main(cur realm) {
 	claimable1 := dca.GetClaimableAmount(orderID)
 	ok(claimable1 <= out1 && out1-claimable1 <= 1, "claimable must be out1 minus at most 1 dust")
 
+	// The claim pays the keeper nothing.
+	keeperBarBefore := bar.BalanceOf(keeperAddr)
 	claimed1 := dca.Claim(cross(cur), orderID)
 	eq(claimable1, claimed1)
 	eq(claimed1, bar.BalanceOf(aliceAddr))
-	eq(int64(0), bar.BalanceOf(keeperAddr))
+	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	eq(int64(0), dca.GetClaimableAmount(orderID))
 	// Rounds 2 and 3 have not run, so the claim keeps the log of rounds 1-3.
 	eq(int64(1), logCount(orderID))

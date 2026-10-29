@@ -1,9 +1,10 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - keeper claims: ClaimGroupOrders pays owners without Claim,
-// in pages bounded by maxOrderCount, and releases the execution logs whose
-// rounds all executed. Orders added or cancelled between pages are neither
-// skipped nor paid twice, and finished orders leave the group index.
+// in pages bounded by maxOrderCount and maxClaimBatchSize, and releases the
+// execution logs whose rounds all executed. Orders added or cancelled between
+// pages are neither skipped nor paid twice, and finished orders leave the
+// group index.
 
 package main
 
@@ -130,7 +131,9 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	eq(int64(0), dca.Claim(cross(cur), id1))
 
-	println("[SCENARIO] 6. Finished orders are completed and leave the index")
+	println("[SCENARIO] 6. maxClaimBatchSize caps a page; finished orders are completed and leave the index")
+	testing.SetRealm(adminRealm)
+	dca.SetMaxClaimBatchSize(cross(cur), 2)
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
 
@@ -144,14 +147,14 @@ func main(cur realm) {
 	pages := 0
 
 	for {
-		claimedOrderCount, cursor = claimPage(cur, cursor, 2)
+		claimedOrderCount, cursor = claimPage(cur, cursor, 100)
 		pages++
 
 		if cursor == 0 {
 			break
 		}
 
-		eq(2, claimedOrderCount)
+		eq(2, claimedOrderCount) // capped at maxClaimBatchSize, not 100
 	}
 
 	eq(3, pages)
@@ -322,7 +325,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 3. Page 2 continues after the cursor without skipping or repeating
 // [SCENARIO] 4. Dave joined after round 1, so the last page pays and releases nothing
 // [SCENARIO] 5. Claimed orders have nothing left to claim or release
-// [SCENARIO] 6. Finished orders are completed and leave the index
+// [SCENARIO] 6. maxClaimBatchSize caps a page; finished orders are completed and leave the index
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
 // [INFO] rounds out: 5679 6173 paid: 11847 left in escrow: 5
 // [SCENARIO] done

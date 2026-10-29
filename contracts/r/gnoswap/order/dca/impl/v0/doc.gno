@@ -5,11 +5,16 @@
 //   - order.gno: CreateOrder, CancelOrder, Claim
 //   - execute.gno: ExecuteGroup, the router swap, and the execution fee deduction
 //   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
-//   - config.gno: SetSlotStep
 //   - pool_selection.gno: choosing the pool of a round
 //   - claim_group_orders.gno: ClaimGroupOrders
+//   - config.gno: admin configuration and slot steps
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
+//
+// The executed amount is protected by the best-quote pool selection and the
+// keeper's amountOutMin, quoted for the round's input. The execution gap keeps
+// a group's next execution at least minExecutionGapRate of its interval after
+// the previous one, even after a late execution.
 //
 // Keepers earn storage deposits: each order stores one execution log per
 // three rounds at creation, paid by its owner. Claim and ClaimGroupOrders

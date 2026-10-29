@@ -60,10 +60,26 @@ type IDCAOrderExecutor interface {
 }
 
 // IDCAOrderAdmin covers admin or governance operations.
+// Every rate is in basis points of BasisPointDenominator.
 type IDCAOrderAdmin interface {
 	// SetExecutionFeeRate sets the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
 	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
+
+	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new
+	// orders may use; existing orders keep their interval.
+	AddAllowedInterval(_ int, rlm realm, interval int64)
+	RemoveAllowedInterval(_ int, rlm realm, interval int64)
+	// SetOrderLimits sets the minimum input per execution
+	// and the maximum executions per order.
+	SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64)
+
+	// SetMinExecutionGapRate sets the minimum gap between a group's
+	// executions, in basis points of its interval.
+	SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64)
+
+	// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
+	SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64)
 
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.

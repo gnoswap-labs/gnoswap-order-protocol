@@ -4,9 +4,9 @@
 // every interval, executionCount times, at a chosen slot of the interval
 // (e.g. 09:00 UTC daily). Orders of the same pair, interval, and slot
 // form a group that keepers execute in one router swap per round, on the
-// pair's best eligible pool. The execution fee is deducted from each round's
-// output, and the rest accrues to orders and is paid by Claim, or by keepers
-// through ClaimGroupOrders.
+// pair's best pool. The execution fee is deducted from each round's swap
+// output, like the router's swap fee, and the rest accrues to orders and is
+// paid by Claim, or by keepers through ClaimGroupOrders.
 //
 // This package is the permanent entry point. It owns the escrow address, the
 // KV store shared by every version, and the upgrade switch; the business

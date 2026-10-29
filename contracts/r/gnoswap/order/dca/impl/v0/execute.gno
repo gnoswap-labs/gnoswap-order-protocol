@@ -16,8 +16,8 @@ import (
 )
 
 // ExecuteGroup sells one round of a group through the router,
-// deducts the execution fee from the output,
-// and credits the rest to the group accumulator.
+// deducts the execution fee from the swap output, as the router does with its
+// swap fee, and credits the rest to the group accumulator.
 // Anyone may call it: the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
 func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
@@ -79,8 +79,13 @@ type groupRoundResult struct {
 }
 
 // executeGroupRound runs the group's next round: it checks the schedule
-// and the quoted input, picks the pool, swaps, deducts the execution fee,
-// and credits the accumulator.
+// and the quoted input, picks the pool, swaps the whole round input,
+// deducts the execution fee, and credits the accumulator.
+//
+// The execution fee is executionFeeRate of the router output (swapAmountOut),
+// in outputToken, taken after the swap like the router's own swap fee and
+// forwarded to the protocol fee realm. It is the only fee a round charges;
+// the rest is credited per unit of the round input.
 //
 // The execution fee is taken here, once per round on the group's total output,
 // rather than when orders are paid:
@@ -101,6 +106,8 @@ func (d *dcaOrderImpl) executeGroupRound(
 	amountOutMin,
 	currentTimestamp int64,
 ) (groupRoundResult, error) {
+	config := d.store.GetConfig()
+
 	orderAmount := group.OrderAmount()
 	if orderAmount <= 0 {
 		return groupRoundResult{}, makeErrorWithDetails(errGroupNotExecutable, ufmt.Sprintf("groupId(%s) has no active order amount", group.ID()))
@@ -137,9 +144,15 @@ func (d *dcaOrderImpl) executeGroupRound(
 		endedOrderAmount = roundMark.OrderAmount()
 	}
 
-	// Move to the next slot without the ended order amount.
+	// Move to the next slot without the ended order amount,
+	// at least the execution gap after now.
 	// A group with no order amount left drops out of the schedule index.
-	nextExecutionTimestamp, err := pdca.CalculateNextExecutionTimestamp(scheduledTimestamp, currentTimestamp, group.Interval())
+	minExecutionGap, err := pdca.CalculateMinExecutionGap(group.Interval(), config.MinExecutionGapRate())
+	if err != nil {
+		return groupRoundResult{}, err
+	}
+
+	nextExecutionTimestamp, err := pdca.CalculateNextExecutionTimestampWithGap(scheduledTimestamp, currentTimestamp, group.Interval(), minExecutionGap)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
@@ -158,7 +171,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	executionFeeRate := d.store.GetConfig().ExecutionFeeRate()
+	executionFeeRate := config.ExecutionFeeRate()
 
 	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(swapAmountOut, executionFeeRate)
 	if err != nil {

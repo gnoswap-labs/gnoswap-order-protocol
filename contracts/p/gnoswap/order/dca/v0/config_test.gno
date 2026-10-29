@@ -48,6 +48,7 @@ func TestNewConfig(t *testing.T) {
 		{name: "minute has a single slot", actual: func(c *Config) any { return c.SlotStep(testMinute) }, expected: testMinute},
 		{name: "day has a single slot", actual: func(c *Config) any { return c.SlotStep(testDay) }, expected: testDay},
 		{name: "month has a single slot", actual: func(c *Config) any { return c.SlotStep(30 * testDay) }, expected: 30 * testDay},
+		{name: "execution gap starts disabled", actual: func(c *Config) any { return c.MinExecutionGapRate() }, expected: int64(0)},
 	}
 
 	for _, tt := range tests {
@@ -102,6 +103,36 @@ func TestConfigSetters(t *testing.T) {
 			set:      func(c *Config) { c.SetMaxClaimBatchSize(30) },
 			get:      func(c *Config) int64 { return c.MaxClaimBatchSize() },
 			expected: 30,
+		},
+		{
+			name:     "min execution gap rate",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(2_500) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
+			expected: 2_500,
+		},
+		{
+			name:     "min execution gap rate at the int64 limit",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(math.MaxInt64) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
+			expected: math.MaxInt64,
+		},
+		{
+			name:     "min execution gap rate set back to zero",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(10); c.SetMinExecutionGapRate(0) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
+			expected: 0,
+		},
+		{
+			name:     "min execution gap rate of a full interval",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(BasisPointDenominator) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
+			expected: BasisPointDenominator,
+		},
+		{
+			name:     "negative min execution gap rate is stored as is",
+			set:      func(c *Config) { c.SetMinExecutionGapRate(-1) },
+			get:      func(c *Config) int64 { return c.MinExecutionGapRate() },
+			expected: -1,
 		},
 		{
 			name:     "min amount per execution at the int64 limit",
@@ -161,6 +192,7 @@ func TestConfigClone(t *testing.T) {
 	config := newTestConfig(testIntervals())
 	config.SetMaxClaimBatchSize(30)
 	config.SetExecutionFeeRate(30)
+	config.SetMinExecutionGapRate(35)
 
 	config.SetSlotStep(testDay, testHour)
 
@@ -168,15 +200,34 @@ func TestConfigClone(t *testing.T) {
 	uassert.Equal(t, testHour, clone.SlotStep(testDay))
 	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
 	uassert.Equal(t, int64(30), clone.ExecutionFeeRate())
+	uassert.Equal(t, int64(35), clone.MinExecutionGapRate())
 	assertIntervals(t, testIntervals(), clone)
 
 	clone.SetMaxClaimBatchSize(1)
 	clone.SetExecutionFeeRate(1)
+	clone.SetMinExecutionGapRate(1)
+	clone.AddAllowedInterval(120)
 	clone.SetSlotStep(testDay, testDay)
 
 	uassert.Equal(t, testHour, config.SlotStep(testDay))
 	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
 	uassert.Equal(t, int64(30), config.ExecutionFeeRate())
+	uassert.Equal(t, int64(35), config.MinExecutionGapRate())
+	assertIntervals(t, testIntervals(), config)
+}
+
+func TestNewConfigDisablesFeesAndGap(t *testing.T) {
+	config := newTestConfig(testIntervals())
+
+	uassert.Equal(t, int64(0), config.ExecutionFeeRate())
+	uassert.Equal(t, int64(0), config.MinExecutionGapRate())
+}
+
+func TestFeeBounds(t *testing.T) {
+	// Fee rates divide by 100% in basis points; the execution fee is capped
+	// at the router's maximum swap fee, 10%.
+	uassert.Equal(t, int64(10_000), BasisPointDenominator)
+	uassert.Equal(t, int64(1_000), MaxExecutionFeeRate)
 }
 
 func TestConfigIsAllowedInterval(t *testing.T) {
@@ -318,6 +369,299 @@ func TestConfigAllowedIntervalsAreCopied(t *testing.T) {
 			tt.mutate(input, config)
 
 			assertIntervals(t, testIntervals(), config)
+		})
+	}
+}
+
+// assertSlotSteps checks the slot step of each interval of config, in order.
+func assertSlotSteps(t *testing.T, expected []int64, config *Config) {
+	t.Helper()
+
+	intervals := config.AllowedIntervals()
+	uassert.Equal(t, len(expected), len(intervals))
+
+	for i := range expected {
+		uassert.Equal(t, expected[i], config.SlotStep(intervals[i]))
+	}
+}
+
+// newSlotTestConfig returns the test config with hourly daily slots,
+// so a misplaced step shows up.
+func newSlotTestConfig(t *testing.T) *Config {
+	t.Helper()
+
+	config := newTestConfig(testIntervals())
+	uassert.NoError(t, config.SetSlotStep(testDay, testHour))
+
+	return config
+}
+
+func TestConfigAddAllowedInterval(t *testing.T) {
+	tests := []struct {
+		name          string
+		interval      int64
+		expectedError error
+		expected      []int64
+		expectedSteps []int64
+	}{
+		{
+			name:          "inserted in ascending order",
+			interval:      120,
+			expected:      []int64{testMinute, 120, testHour, testDay, 7 * testDay, 30 * testDay},
+			expectedSteps: []int64{testMinute, 120, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "inserted before the smallest",
+			interval:      30,
+			expected:      []int64{30, testMinute, testHour, testDay, 7 * testDay, 30 * testDay},
+			expectedSteps: []int64{30, testMinute, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "inserted right after a customized step",
+			interval:      2 * testDay,
+			expected:      []int64{testMinute, testHour, testDay, 2 * testDay, 7 * testDay, 30 * testDay},
+			expectedSteps: []int64{testMinute, testHour, testHour, 2 * testDay, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "appended after the largest",
+			interval:      365 * testDay,
+			expected:      append(testIntervals(), 365*testDay),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay, 365 * testDay},
+		},
+		{
+			name:          "largest int64 interval",
+			interval:      math.MaxInt64,
+			expected:      append(testIntervals(), math.MaxInt64),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay, math.MaxInt64},
+		},
+		{
+			name:          "already allowed",
+			interval:      testHour,
+			expectedError: ErrIntervalExists,
+			expected:      testIntervals(),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "already allowed with a customized step keeps it",
+			interval:      testDay,
+			expectedError: ErrIntervalExists,
+			expected:      testIntervals(),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newSlotTestConfig(t)
+
+			err := config.AddAllowedInterval(tt.interval)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				uassert.NoError(t, err)
+				uassert.True(t, config.IsAllowedSlot(tt.interval, 0))
+			}
+
+			assertIntervals(t, tt.expected, config)
+			assertSlotSteps(t, tt.expectedSteps, config)
+		})
+	}
+}
+
+func TestConfigRemoveAllowedInterval(t *testing.T) {
+	tests := []struct {
+		name          string
+		interval      int64
+		expectedError error
+		expected      []int64
+		expectedSteps []int64
+	}{
+		{
+			name:          "removes the first interval",
+			interval:      testMinute,
+			expected:      []int64{testHour, testDay, 7 * testDay, 30 * testDay},
+			expectedSteps: []int64{testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "removes a middle interval with its step",
+			interval:      testDay,
+			expected:      []int64{testMinute, testHour, 7 * testDay, 30 * testDay},
+			expectedSteps: []int64{testMinute, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "removes the last interval",
+			interval:      30 * testDay,
+			expected:      []int64{testMinute, testHour, testDay, 7 * testDay},
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay},
+		},
+		{
+			name:          "not allowed",
+			interval:      120,
+			expectedError: ErrIntervalNotFound,
+			expected:      testIntervals(),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "zero interval",
+			interval:      0,
+			expectedError: ErrIntervalNotFound,
+			expected:      testIntervals(),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+		{
+			name:          "negative interval",
+			interval:      -testMinute,
+			expectedError: ErrIntervalNotFound,
+			expected:      testIntervals(),
+			expectedSteps: []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newSlotTestConfig(t)
+
+			err := config.RemoveAllowedInterval(tt.interval)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				uassert.NoError(t, err)
+				uassert.False(t, config.IsAllowedInterval(tt.interval))
+				uassert.Equal(t, int64(0), config.SlotStep(tt.interval))
+				uassert.False(t, config.IsAllowedSlot(tt.interval, 0))
+			}
+
+			assertIntervals(t, tt.expected, config)
+			assertSlotSteps(t, tt.expectedSteps, config)
+		})
+	}
+}
+
+func TestConfigReAddedIntervalStartsWithOneSlot(t *testing.T) {
+	config := newSlotTestConfig(t)
+
+	uassert.NoError(t, config.RemoveAllowedInterval(testDay))
+	uassert.ErrorIs(t, config.SetSlotStep(testDay, testHour), ErrInvalidInput)
+	uassert.NoError(t, config.AddAllowedInterval(testDay))
+
+	uassert.Equal(t, testDay, config.SlotStep(testDay))
+	uassert.False(t, config.IsAllowedSlot(testDay, 9*testHour))
+	assertIntervals(t, testIntervals(), config)
+}
+
+func TestConfigRemoveEveryIntervalThenAdd(t *testing.T) {
+	config := newSlotTestConfig(t)
+	for _, interval := range testIntervals() {
+		uassert.NoError(t, config.RemoveAllowedInterval(interval))
+	}
+
+	assertIntervals(t, []int64{}, config)
+	uassert.ErrorIs(t, config.RemoveAllowedInterval(testMinute), ErrIntervalNotFound)
+
+	uassert.NoError(t, config.AddAllowedInterval(testHour))
+	uassert.NoError(t, config.AddAllowedInterval(testMinute))
+	assertIntervals(t, []int64{testMinute, testHour}, config)
+	assertSlotSteps(t, []int64{testMinute, testHour}, config)
+}
+
+func TestConfigAllowedIntervalChangesDoNotAlias(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(c *Config) error
+	}{
+		{name: "add", change: func(c *Config) error { return c.AddAllowedInterval(120) }},
+		{name: "remove", change: func(c *Config) error { return c.RemoveAllowedInterval(testHour) }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := newSlotTestConfig(t)
+			clone := config.Clone()
+			before := config.AllowedIntervals()
+
+			uassert.NoError(t, tt.change(config))
+
+			// The clone and an earlier copy keep the old lists.
+			assertIntervals(t, testIntervals(), clone)
+			assertSlotSteps(t, []int64{testMinute, testHour, testHour, 7 * testDay, 30 * testDay}, clone)
+			uassert.Equal(t, len(testIntervals()), len(before))
+		})
+	}
+}
+
+func TestInsertInt64(t *testing.T) {
+	tests := []struct {
+		name     string
+		values   []int64
+		index    int
+		value    int64
+		expected []int64
+	}{
+		{name: "into empty", values: []int64{}, index: 0, value: 7, expected: []int64{7}},
+		{name: "at the front", values: []int64{2, 3}, index: 0, value: 1, expected: []int64{1, 2, 3}},
+		{name: "in the middle", values: []int64{1, 3}, index: 1, value: 2, expected: []int64{1, 2, 3}},
+		{name: "at the end", values: []int64{1, 2}, index: 2, value: 3, expected: []int64{1, 2, 3}},
+		{name: "int64 limits", values: []int64{math.MinInt64}, index: 1, value: math.MaxInt64, expected: []int64{math.MinInt64, math.MaxInt64}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := cloneInt64s(tt.values)
+			out := insertInt64(input, tt.index, tt.value)
+
+			uassert.Equal(t, len(tt.expected), len(out))
+
+			for i := range tt.expected {
+				uassert.Equal(t, tt.expected[i], out[i])
+			}
+
+			// The input is not changed, and the output does not share it.
+			for i := range tt.values {
+				uassert.Equal(t, tt.values[i], input[i])
+			}
+
+			if len(input) > 0 {
+				out[0] = 99
+
+				uassert.Equal(t, tt.values[0], input[0])
+			}
+		})
+	}
+}
+
+func TestRemoveInt64(t *testing.T) {
+	tests := []struct {
+		name     string
+		values   []int64
+		index    int
+		expected []int64
+	}{
+		{name: "the only value", values: []int64{7}, index: 0, expected: []int64{}},
+		{name: "the first", values: []int64{1, 2, 3}, index: 0, expected: []int64{2, 3}},
+		{name: "the middle", values: []int64{1, 2, 3}, index: 1, expected: []int64{1, 3}},
+		{name: "the last", values: []int64{1, 2, 3}, index: 2, expected: []int64{1, 2}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := cloneInt64s(tt.values)
+			out := removeInt64(input, tt.index)
+
+			uassert.Equal(t, len(tt.expected), len(out))
+
+			for i := range tt.expected {
+				uassert.Equal(t, tt.expected[i], out[i])
+			}
+
+			for i := range tt.values {
+				uassert.Equal(t, tt.values[i], input[i])
+			}
+
+			if len(out) > 0 {
+				out[0] = 99
+
+				uassert.Equal(t, tt.values[0], input[0])
+			}
 		})
 	}
 }

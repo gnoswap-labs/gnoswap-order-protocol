@@ -6,6 +6,8 @@ package dca
 //
 // The caller must first approve Address()
 // for amountPerExecution*executionCount.
+// The execution fee is global and admin-set (see GetConfig): the rate in
+// effect applies to every round's swap output.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
 // share one group and execute together. Each round trades on the pair's best pool,
 // chosen at execution time (see GetExecutionQuote).
@@ -94,6 +96,40 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 // Admin or governance only.
 func SetExecutionFeeRate(cur realm, executionFeeRate int64) {
 	getImplementation().SetExecutionFeeRate(0, cur, executionFeeRate)
+}
+
+// SetOrderLimits sets the minimum input per execution
+// and the maximum executions per order. Admin or governance only.
+func SetOrderLimits(cur realm, minAmountPerExecution int64, maxExecutionCount int64) {
+	getImplementation().SetOrderLimits(0, cur, minAmountPerExecution, maxExecutionCount)
+}
+
+// AddAllowedInterval allows new orders to use interval, in seconds
+// (one minute to one year). The interval starts with a single slot,
+// offset 0 (see SetSlotStep). Admin or governance only.
+func AddAllowedInterval(cur realm, interval int64) {
+	getImplementation().AddAllowedInterval(0, cur, interval)
+}
+
+// RemoveAllowedInterval stops new orders from using interval.
+// Existing orders and groups of that interval keep running until they finish;
+// its slot step is dropped, and re-adding it starts from a single slot.
+// At least one interval must stay allowed. Admin or governance only.
+func RemoveAllowedInterval(cur realm, interval int64) {
+	getImplementation().RemoveAllowedInterval(0, cur, interval)
+}
+
+// SetMinExecutionGapRate sets the minimum gap between two executions of a
+// group, in basis points of its interval (0 to 10000), so a late execution is
+// not followed right away by the next one. Admin or governance only.
+func SetMinExecutionGapRate(cur realm, minExecutionGapRate int64) {
+	getImplementation().SetMinExecutionGapRate(0, cur, minExecutionGapRate)
+}
+
+// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines,
+// bounding its gas. Admin or governance only.
+func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
+	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders

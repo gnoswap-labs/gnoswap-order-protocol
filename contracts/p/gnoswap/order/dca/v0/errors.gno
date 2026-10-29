@@ -17,4 +17,10 @@ var (
 
 	// ErrInvalidCursor is returned when a schedule cursor cannot be parsed.
 	ErrInvalidCursor = errors.New("invalid cursor")
+
+	// ErrIntervalExists is returned when adding an interval already allowed.
+	ErrIntervalExists = errors.New("interval already allowed")
+
+	// ErrIntervalNotFound is returned when removing an interval not allowed.
+	ErrIntervalNotFound = errors.New("interval not allowed")
 )

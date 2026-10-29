@@ -170,6 +170,97 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 	}
 }
 
+func TestCalculateMinExecutionGap(t *testing.T) {
+	tests := []struct {
+		name                string
+		interval            int64
+		minExecutionGapRate int64
+		expected            int64
+		expectedError       error
+	}{
+		{name: "half an interval", interval: testMinute, minExecutionGapRate: 5_000, expected: 30},
+		{name: "no gap", interval: testMinute, minExecutionGapRate: 0, expected: 0},
+		{name: "full interval", interval: testDay, minExecutionGapRate: BasisPointDenominator, expected: testDay},
+		{name: "rounds up", interval: testMinute, minExecutionGapRate: 1, expected: 1},
+		{name: "negative interval", interval: -1, minExecutionGapRate: 1, expectedError: ErrInvalidInput},
+		{name: "negative gap", interval: testMinute, minExecutionGapRate: -1, expectedError: ErrInvalidInput},
+		{name: "zero interval", interval: 0, minExecutionGapRate: 5_000, expected: 0},
+		{name: "exact half rounds nothing", interval: testDay, minExecutionGapRate: 5_000, expected: testDay / 2},
+		{name: "just below a full interval rounds up", interval: testMinute, minExecutionGapRate: 9_999, expected: testMinute},
+		{name: "largest interval at a full gap", interval: math.MaxInt64, minExecutionGapRate: BasisPointDenominator, expected: math.MaxInt64},
+		{name: "largest interval at half a gap rounds up", interval: math.MaxInt64, minExecutionGapRate: 5_000, expected: math.MaxInt64/2 + 1},
+		{name: "rate above the denominator overflows", interval: math.MaxInt64, minExecutionGapRate: BasisPointDenominator + 1, expectedError: ErrOverflow},
+		{name: "largest rate overflows", interval: math.MaxInt64, minExecutionGapRate: math.MaxInt64, expectedError: ErrOverflow},
+		{name: "largest rate of a short interval stays exact", interval: 2, minExecutionGapRate: math.MaxInt64, expected: 1844674407370956},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			minExecutionGap, err := CalculateMinExecutionGap(tt.interval, tt.minExecutionGapRate)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, minExecutionGap)
+		})
+	}
+}
+
+func TestCalculateNextExecutionTimestampWithGap(t *testing.T) {
+	tests := []struct {
+		name               string
+		scheduledTimestamp int64
+		currentTimestamp   int64
+		interval           int64
+		minExecutionGap    int64
+		expected           int64
+		expectedError      error
+	}{
+		{name: "no gap keeps CalculateNextExecutionTimestamp", scheduledTimestamp: 1000, currentTimestamp: 1050, minExecutionGap: 0, expected: 1060},
+		{name: "gap of one second is the same", scheduledTimestamp: 1000, currentTimestamp: 1050, minExecutionGap: 1, expected: 1060},
+		{name: "slot inside the gap is skipped", scheduledTimestamp: 1000, currentTimestamp: 1050, minExecutionGap: 30, expected: 1120},
+		{name: "slot exactly at the gap is kept", scheduledTimestamp: 1000, currentTimestamp: 1030, minExecutionGap: 30, expected: 1060},
+		{name: "on-time round with half-interval gap", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: 30, expected: 1060},
+		{name: "gap of a full interval skips one slot", scheduledTimestamp: 1000, currentTimestamp: 1001, minExecutionGap: 60, expected: 1120},
+		{name: "gap of a full interval on time keeps the next slot", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: 60, expected: 1060},
+		{name: "gap above the interval skips several slots", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: 150, expected: 1180},
+		{name: "slot one second past the gap is kept", scheduledTimestamp: 1000, currentTimestamp: 1029, minExecutionGap: 30, expected: 1060},
+		{name: "slot one second inside the gap is skipped", scheduledTimestamp: 1000, currentTimestamp: 1031, minExecutionGap: 30, expected: 1120},
+		// 09:00 UTC daily slot executed at 11:00 with a half-day gap: the next slot is 09:00 the next day.
+		{name: "daily slot anchoring is kept", scheduledTimestamp: 9 * testHour, currentTimestamp: 11 * testHour, interval: testDay, minExecutionGap: testDay / 2, expected: testDay + 9*testHour},
+		{name: "daily slot skipped by a long gap", scheduledTimestamp: 9 * testHour, currentTimestamp: 23 * testHour, interval: testDay, minExecutionGap: testDay / 2, expected: 2*testDay + 9*testHour},
+		{name: "negative gap", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: -1, expectedError: ErrInvalidInput},
+		{name: "smallest int64 gap", scheduledTimestamp: 1000, currentTimestamp: 1000, minExecutionGap: math.MinInt64, expectedError: ErrInvalidInput},
+		{name: "gap ending at the largest int64 leaves no later slot", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64 - 9, minExecutionGap: 10, expectedError: ErrOverflow},
+		{name: "gap of one second at the largest int64 reaches the slot overflow", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64, minExecutionGap: 1, expectedError: ErrOverflow},
+		{name: "gap past the largest int64", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64 - 8, minExecutionGap: 10, expectedError: ErrOverflow},
+		{name: "largest gap from time zero", scheduledTimestamp: 0, currentTimestamp: 0, minExecutionGap: math.MaxInt64, expectedError: ErrOverflow},
+		{name: "largest gap past time one", scheduledTimestamp: 0, currentTimestamp: 2, minExecutionGap: math.MaxInt64, expectedError: ErrOverflow},
+		{name: "negative interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: -1, minExecutionGap: 30, expectedError: ErrInvalidInput},
+		{name: "negative current timestamp", scheduledTimestamp: 1000, currentTimestamp: -5, minExecutionGap: 0, expectedError: ErrInvalidInput},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			interval := tt.interval
+			if interval == 0 {
+				interval = testMinute
+			}
+
+			nextExecutionTimestamp, err := CalculateNextExecutionTimestampWithGap(tt.scheduledTimestamp, tt.currentTimestamp, interval, tt.minExecutionGap)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, nextExecutionTimestamp)
+		})
+	}
+}
+
 func TestCalculateOutputPerAmountX128(t *testing.T) {
 	tests := []struct {
 		name          string

@@ -74,6 +74,7 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), executionFeeRate) })
 	testing.SetRealm(adminRealm)
+	eq(int64(15), dca.GetConfig().ExecutionFeeRate()) // the router's default swap fee
 	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), 1_001) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
 	dca.SetExecutionFeeRate(cross(cur), pdca.MaxExecutionFeeRate)

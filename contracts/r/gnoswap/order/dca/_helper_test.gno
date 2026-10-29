@@ -106,6 +106,26 @@ func (m *mockDCAOrder) SetSlotStep(_ int, rlm realm, interval int64, slotStep in
 	m.record("SetSlotStep(%d,%d)", interval, slotStep)
 }
 
+func (m *mockDCAOrder) AddAllowedInterval(_ int, rlm realm, interval int64) {
+	m.record("AddAllowedInterval(%d)", interval)
+}
+
+func (m *mockDCAOrder) RemoveAllowedInterval(_ int, rlm realm, interval int64) {
+	m.record("RemoveAllowedInterval(%d)", interval)
+}
+
+func (m *mockDCAOrder) SetOrderLimits(_ int, rlm realm, minAmountPerExecution int64, maxExecutionCount int64) {
+	m.record("SetOrderLimits(%d,%d)", minAmountPerExecution, maxExecutionCount)
+}
+
+func (m *mockDCAOrder) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64) {
+	m.record("SetMinExecutionGapRate(%d)", minExecutionGapRate)
+}
+
+func (m *mockDCAOrder) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {
+	m.record("SetMaxClaimBatchSize(%d)", maxClaimBatchSize)
+}
+
 func (m *mockDCAOrder) GetOrder(orderID uint64) (*pdca.Order, error) {
 	m.record("GetOrder(%d)", orderID)
 	return nil, ufmt.Errorf("order %d", orderID)

@@ -180,8 +180,9 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		return ""
 	}
 
+	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	executionFeeRate := d.store.GetConfig().ExecutionFeeRate()
+	executionFeeRate := config.ExecutionFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
 	expectedExecutionFeeAmount := int64(0)
@@ -244,7 +245,8 @@ func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, erro
 }
 
 // isGroupExecutable reports whether the schedule allows
-// the group's next round now. Pools are not quoted here.
+// the group's next round now.
+// Pools are not quoted here.
 func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
 	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp()
 }

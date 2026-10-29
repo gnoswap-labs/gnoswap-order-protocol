@@ -72,9 +72,10 @@ func GetPendingExecutionFeeAmount(tokenPath string) int64 {
 }
 
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the selected pool, the expected router output,
-// the execution fee, and every candidate pool's quote or ineligibility
-// reason. "" if the group does not exist.
+// now: its input, the selected pool, the expected router output, the
+// execution fee taken from that output, the output left for the orders, and
+// every candidate pool's quote or ineligibility reason.
+// "" if the group does not exist.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 func GetExecutionQuote(groupID string) string {

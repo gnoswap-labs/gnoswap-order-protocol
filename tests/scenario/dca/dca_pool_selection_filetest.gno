@@ -61,6 +61,8 @@ func main(cur realm) {
 	deepPool := setupPool(cur, fee3000, "10000000") // higher fee, deep liquidity
 
 	testing.SetRealm(adminRealm)
+	// No fee, so the round output is the pool's quoted output.
+	dca.SetExecutionFeeRate(cross(cur), 0)
 	foo.Transfer(cross(cur), aliceAddr, 100_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 100_000)
@@ -165,6 +167,6 @@ func ok(cond bool, msg string) {
 
 // Output:
 // [SCENARIO] 1. The quote ranks pools by output, not by fee tier
-// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","executionFeeRate":"15","expectedExecutionFeeAmount":"14","expectedOrderAmountOut":"9937","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"9951"}]}
+// [INFO] quote: {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"10000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"9951","executionFeeRate":"0","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"9951","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":true,"ineligibleReason":"","amountOut":"9549"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"9951"}]}
 // [SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output
 // [SCENARIO] done

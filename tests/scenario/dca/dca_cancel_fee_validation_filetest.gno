@@ -1,6 +1,7 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - cancellation refunds and input validation.
+// DCA order - cancellation refunds, exact escrow of the order input,
+// admin-only configuration, and input validation.
 
 package main
 
@@ -34,6 +35,8 @@ import (
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
+
+const IntervalHourForTest int64 = 3600
 
 const (
 	fee500     uint32 = 500
@@ -76,7 +79,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 0, 3) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, -5, 3) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 0) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 10_001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1_001) }) // default max 1000
 	// Daily orders pick an hour; other offsets are rejected.
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 30, 1000, 3) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 1800, 1000, 3) })
@@ -85,7 +88,27 @@ func main(cur realm) {
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
 	eq(0, len(dca.GetGroupIDs(0, 10)))
 
-	println("[SCENARIO] 2. Orders escrow exactly their input")
+	println("[SCENARIO] 2. Admin-only configuration")
+	aborts(cur, "unauthorized", func() { dca.SetMinExecutionGapRate(cross(cur), 2_500) })
+	aborts(cur, "unauthorized", func() { dca.SetOrderLimits(cross(cur), 1, 100) })
+	testing.SetRealm(adminRealm)
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), 10_001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) })
+	dca.SetOrderLimits(cross(cur), 100, 20)
+	config := dca.GetConfig()
+	eq(int64(5_000), config.MinExecutionGapRate()) // unchanged by the rejected calls
+	eq(int64(100), config.MinAmountPerExecution())
+	eq(int64(20), config.MaxExecutionCount())
+	println("[INFO] config: minExecutionGapRate", config.MinExecutionGapRate(),
+		"minAmountPerExecution", config.MinAmountPerExecution(),
+		"maxExecutionCount", config.MaxExecutionCount())
+
+	testing.SetRealm(aliceRealm)
+	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 99, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 21) })
+
+	println("[SCENARIO] 3. Orders escrow exactly their input")
 
 	aliceBefore := foo.BalanceOf(aliceAddr)
 	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 5)
@@ -102,7 +125,7 @@ func main(cur realm) {
 	eq("2", joinIDs(dca.GetOrderIDsByOwner(bobAddr, 0, 10)))
 	eq("1,2", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
 
-	println("[SCENARIO] 3. Two rounds execute, then Alice cancels")
+	println("[SCENARIO] 4. Two rounds execute, then Alice cancels")
 	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
 	// A floor quoted for a different input reverts before any state change,
@@ -135,7 +158,7 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), aliceID) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.Claim(cross(cur), aliceID) })
 
-	println("[SCENARIO] 4. Bob's remaining rounds sell only his input")
+	println("[SCENARIO] 5. Bob's remaining rounds sell only his input")
 	testing.SetRealm(keeperRealm)
 
 	for i := 0; i < 3; i++ {
@@ -149,7 +172,7 @@ func main(cur realm) {
 
 	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
 
-	println("[SCENARIO] 5. Cancelling a fully executed order completes it with no refund")
+	println("[SCENARIO] 6. Cancelling a fully executed order completes it with no refund")
 	testing.SetRealm(bobRealm)
 
 	bobRefund, bobClaimed := dca.CancelOrder(cross(cur), bobID)
@@ -157,7 +180,7 @@ func main(cur realm) {
 	ok(bobClaimed > 0, "bob receives output")
 	ok(!orderExists(bobID), "completed orders are deleted")
 
-	// Escrow holds only output rounding dust.
+	// Every input was sold or refunded; only output rounding dust remains.
 	eq(int64(0), foo.BalanceOf(dca.Address()))
 	ok(bar.BalanceOf(dca.Address()) <= 5, "only rounding dust remains")
 
@@ -280,8 +303,10 @@ func setupPoolAndLiquidity(cur realm) {
 
 // Output:
 // [SCENARIO] 1. Input validation
-// [SCENARIO] 2. Orders escrow exactly their input
-// [SCENARIO] 3. Two rounds execute, then Alice cancels
-// [SCENARIO] 4. Bob's remaining rounds sell only his input
-// [SCENARIO] 5. Cancelling a fully executed order completes it with no refund
+// [SCENARIO] 2. Admin-only configuration
+// [INFO] config: minExecutionGapRate 5000 minAmountPerExecution 100 maxExecutionCount 20
+// [SCENARIO] 3. Orders escrow exactly their input
+// [SCENARIO] 4. Two rounds execute, then Alice cancels
+// [SCENARIO] 5. Bob's remaining rounds sell only his input
+// [SCENARIO] 6. Cancelling a fully executed order completes it with no refund
 // [SCENARIO] done
