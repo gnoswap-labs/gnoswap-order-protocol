@@ -1,0 +1,164 @@
+package limit
+
+import (
+	"chain"
+	"testing"
+
+	plimit "gno.land/p/gnoswap/order/limit/v0"
+	prbac "gno.land/p/gnoswap/rbac/v1"
+	"gno.land/p/gnoswap/store/v1"
+	"gno.land/p/gnoswap/version_manager/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
+	uassert "gno.land/p/nt/uassert/v0"
+	urequire "gno.land/p/nt/urequire/v0"
+
+	"gno.land/r/gnoswap/access/v1"
+)
+
+const (
+	proxyPath = "gno.land/r/gnoswap/order/limit"
+	implV0    = "gno.land/r/gnoswap/order/limit/impl/v0"
+	implV1    = "gno.land/r/gnoswap/order/limit/impl/v1"
+)
+
+var adminAddr = access.MustGetAddress(prbac.ROLE_ADMIN.String())
+
+func resetTestState() {
+	testing.SetRealm(testing.NewCodeRealm(proxyPath))
+
+	kvStore = store.NewKVStore(chain.PackageAddress(proxyPath))
+	versionManager = version_manager.NewVersionManager(proxyPath, kvStore, initializeDomainStore)
+	implementation = nil
+}
+
+// registerVersion registers pkgPath.
+func registerVersion(cur realm, pkgPath string) {
+	testing.SetRealm(testing.NewCodeRealm(pkgPath))
+	RegisterInitializer(cross(cur), func(_ int, rlm realm, _ plimit.ILimitOrderStore) plimit.ILimitOrder {
+		return &stubLimitOrder{}
+	})
+}
+
+// Rejected upgrades must leave the active version unchanged.
+func TestUpgradeImplRejected(cur realm, t *testing.T) {
+	tests := []struct {
+		name                 string
+		caller               address
+		expectedAbortMessage string
+	}{
+		{
+			name:                 "non-admin caller",
+			caller:               chain.PackageAddress("gno.land/r/gnoswap/other"),
+			expectedAbortMessage: "unauthorized",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			resetTestState()
+			registerVersion(cur, implV0)
+			registerVersion(cur, implV1)
+
+			testing.SetRealm(testing.NewUserRealm(tt.caller))
+			uassert.AbortsContains(t, cur, tt.expectedAbortMessage, func() {
+				UpgradeImpl(cross(cur), implV1)
+			})
+
+			uassert.Equal(t, implV0, GetImplementationPackagePath())
+		})
+	}
+}
+
+func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
+	resetTestState()
+	registerVersion(cur, implV0)
+	registerVersion(cur, implV1)
+
+	orderStore := NewLimitOrderStore(kvStore)
+	owner := address("g1upgradeowner")
+	order, err := plimit.NewOrder(7, owner, "in", "out", 20, 3, 0, 4, 100, 200)
+	urequire.NoError(t, err)
+
+	orders := newTree()
+	orders.Set(plimit.OrderKey(7), order)
+
+	ordersByOwner := newTree()
+	ordersByOwner.Set(plimit.OwnerOrderKey(owner, 7), uint64(7))
+
+	pendingExecutionFees := newTree()
+	pendingExecutionFees.Set("out", int64(29))
+
+	config := newTestConfig()
+	urequire.NoError(t, config.SetExecutionFeeRate(17))
+	config.SetDustThreshold(23)
+
+	testing.SetRealm(testing.NewCodeRealm(proxyPath))
+	urequire.NoError(t, orderStore.SetOrders(0, cur, orders))
+	urequire.NoError(t, orderStore.SetOrdersByOwner(0, cur, ordersByOwner))
+	urequire.NoError(t, orderStore.SetPendingExecutionFees(0, cur, pendingExecutionFees))
+	urequire.NoError(t, orderStore.SetNextOrderID(0, cur, 9))
+	urequire.NoError(t, orderStore.SetConfig(0, cur, config))
+
+	testing.SetRealm(testing.NewUserRealm(adminAddr))
+	UpgradeImpl(cross(cur), implV1)
+
+	uassert.Equal(t, implV1, GetImplementationPackagePath())
+
+	storedOrder, ok := orderStore.GetOrders().Get(plimit.OrderKey(7)).(*plimit.Order)
+	if !ok || storedOrder.ID() != 7 || storedOrder.MakingAmount() != 20 {
+		t.Fatalf("pending order was not retained after implementation upgrade")
+	}
+
+	ownerID, ok := orderStore.GetOrdersByOwner().Get(plimit.OwnerOrderKey(owner, 7)).(uint64)
+	if !ok || ownerID != 7 {
+		t.Fatalf("owner index = %v, want order ID 7", ownerID)
+	}
+
+	executionFeeAmount, ok := orderStore.GetPendingExecutionFees().Get("out").(int64)
+	if !ok || executionFeeAmount != 29 {
+		t.Fatalf("pending execution fee = %d, want 29", executionFeeAmount)
+	}
+
+	config = orderStore.GetConfig()
+	if orderStore.GetNextOrderID() != 9 || config.ExecutionFeeRate() != 17 || config.DustThreshold() != 23 {
+		t.Fatalf("next ID/config not retained after upgrade: got (%d, %d, %d), want (9, 17, 23)", orderStore.GetNextOrderID(), config.ExecutionFeeRate(), config.DustThreshold())
+	}
+}
+
+// stubLimitOrder satisfies plimit.ILimitOrder so a version can be registered;
+// the tests never call it.
+type stubLimitOrder struct{}
+
+func (*stubLimitOrder) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64 {
+	return 0
+}
+
+func (*stubLimitOrder) CancelOrder(_ int, rlm realm, orderID uint64) int64 { return 0 }
+
+func (*stubLimitOrder) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+	return 0, 0
+}
+
+func (*stubLimitOrder) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
+	return 0, 0
+}
+
+func (*stubLimitOrder) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64) {}
+
+func (*stubLimitOrder) SetMinMakingAmount(_ int, rlm realm, minMakingAmount int64) {}
+
+func (*stubLimitOrder) SetDustThreshold(_ int, rlm realm, dustThreshold int64) {}
+
+func (*stubLimitOrder) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {}
+
+func (*stubLimitOrder) SetMaxCleanupBatchSize(_ int, rlm realm, maxCleanupBatchSize int64) {}
+
+func (*stubLimitOrder) GetOrder(orderID uint64) *plimit.Order { return nil }
+
+func (*stubLimitOrder) GetConfig() *plimit.Config { return nil }
+
+func (*stubLimitOrder) GetOrders() *rotree.ReadOnlyTree { return nil }
+
+func (*stubLimitOrder) GetOrdersByOwner() *rotree.ReadOnlyTree { return nil }
+
+func (*stubLimitOrder) GetPendingExecutionFeeAmount(tokenPath string) int64 { return 0 }
