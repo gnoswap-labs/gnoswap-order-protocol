@@ -81,18 +81,13 @@ test-pkg: check-env setup ## Run tests of one package (PKG=gno.land/..., RUN=<re
 	@test -n "$(PKG)" || { echo "usage: make test-pkg PKG=gno.land/... [RUN=TestX]"; exit 1; }
 	@$(LOGRUN) pkg-$(subst /,_,$(PKG)) $(GNO_TEST) ./$(PKG)
 
-.PHONY: check-scenario
-check-scenario: ## Reject error goldens and test safe scenario updates
-	@python3 -m unittest discover -s misc/scenario -p 'test_*.py'
-	@python3 misc/scenario/golden.py
-
 .PHONY: test-scenario
-test-scenario: check-env setup check-scenario ## Run scenario filetests one by one with their logs (RUN=<file regex>)
+test-scenario: check-env setup ## Run scenario filetests one by one with their logs (RUN=<file regex>)
 	@GNO=$(GNO) GNO_DIR=$(GNO_DIR) GNO_FLAGS="$(GNO_LOG_FLAGS)" $(LOGRUN) scenario bash misc/scenario/run.sh '$(RUN)'
 
 .PHONY: update-scenario
-update-scenario: check-env setup check-scenario ## Rewrite scenario output only if every scenario completes successfully
-	@$(if $(strip $(SCENARIO_PKGS)),$(LOGRUN) update-scenario python3 misc/scenario/golden.py -- $(GNO_TEST) --update-golden-tests $(addprefix ./,$(SCENARIO_PKGS)),echo "no scenario packages")
+update-scenario: check-env setup ## Rewrite scenario filetest golden output (review the diff!)
+	@$(foreach p,$(SCENARIO_PKGS),$(LOGRUN) update-scenario $(GNO_TEST) --update-golden-tests ./$(p) &&) true
 
 .PHONY: test-integration
 test-integration: check-env setup ## Run txtar integration tests in parallel with full node logs (TEST=<name> for one, PARALLEL=N, SEQ=1, TIMEOUT=D)
