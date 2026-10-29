@@ -32,7 +32,7 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // The immediate caller must be authorized by the shared keeper policy.
 // Output is paid to the owner immediately, net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
-// Reverts while execution or withdrawals are halted for limit orders.
+// Reverts while execution is halted for limit orders.
 // routeArr and quoteArr are passed to the Router unchanged, supporting
 // multi-hop paths and input splits. No route is selected, stored, or substituted.
 func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
