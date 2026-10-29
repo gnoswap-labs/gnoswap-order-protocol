@@ -47,13 +47,13 @@ func main(cur realm) {
 	h.Execute(0, cur, groupID)
 
 	every := []string{"create", "execute", "claim", "cancel", "claimGroup"}
-	withdrawBlocked := []string{"execute", "claim", "cancel", "claimGroup"}
+	withdrawBlocked := []string{"claim", "cancel", "claimGroup"}
 	cases := []struct {
 		target, operation string
 		blocked           []string
 	}{
 		// An execute halt stops rounds and the new orders that would join them;
-		// a withdraw halt stops withdrawals and rounds, not new orders.
+		// a withdraw halt stops withdrawals, not rounds or new orders.
 		{halt.TargetDCA, halt.OperationExecute, []string{"create", "execute"}},
 		{halt.TargetDCA, halt.OperationWithdraw, withdrawBlocked},
 		{halt.TargetAll, halt.OperationExecute, []string{"create", "execute"}},
@@ -78,7 +78,7 @@ func main(cur realm) {
 		h.Eq(dcaHalted && c.operation == halt.OperationExecute, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 		h.Eq(dcaHalted && c.operation == halt.OperationWithdraw, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
 
-		// Rounds are hidden from keepers while execute or withdraw is halted.
+		// Rounds are hidden from keepers while execute is halted.
 		if blocked["execute"] {
 			h.Eq("", h.DueIDs(dca.GetExecutableGroups("", 10)))
 			h.Ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "quote not executable")
@@ -241,18 +241,16 @@ func runAllowed(cur realm, op string) {
 // [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=3606 swapOut=3597 routerFee=5 executionFee=35 orderOut=3562 next=1234568040
 // [INFO] escrow FOO=14424 BAR=3564 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
-// [SCENARIO] 2. halt dca/withdraw blocks [execute,claim,cancel,claimGroup]
+// [SCENARIO] 2. halt dca/withdraw blocks [claim,cancel,claimGroup]
 // [INFO] create order=5 owner=user4 group=FOO>BAR:60:0 amountPerExecution=1404 rounds=3-8 deposit=8424 next=1234568040
 // [INFO] log order=5 logs=[3-5 6-8]
 // [INFO] escrow FOO=22848 BAR=3564 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [INFO] round 2 active orders 4 escrow FOO 22848 BAR 3564
 // [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=5010 swapOut=4995 routerFee=7 executionFee=49 orderOut=4946 next=1234568100
 // [INFO] escrow FOO=17838 BAR=8510 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [INFO] round 3 active orders 4 escrow FOO 17838 BAR 8510
 // [SCENARIO] 3. halt all/execute blocks [create,execute]
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
@@ -273,18 +271,16 @@ func runAllowed(cur realm, op string) {
 // [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=3909 swapOut=3897 routerFee=5 executionFee=38 orderOut=3859 next=1234568160
 // [INFO] escrow FOO=10626 BAR=3863 pendingExecutionFee=FOO:0,BAR:0
 // [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
-// [SCENARIO] 4. halt all/withdraw blocks [execute,claim,cancel,claimGroup]
+// [SCENARIO] 4. halt all/withdraw blocks [claim,cancel,claimGroup]
 // [INFO] create order=6 owner=user5 group=FOO>BAR:60:0 amountPerExecution=1505 rounds=5-10 deposit=9030 next=1234568160
 // [INFO] log order=6 logs=[5-7 8-10]
 // [INFO] escrow FOO=19656 BAR=3863 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
-// [INFO] round 4 active orders 4 escrow FOO 19656 BAR 3863
 // [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=5414 swapOut=5394 routerFee=8 executionFee=53 orderOut=5341 next=1234568220
 // [INFO] escrow FOO=14242 BAR=9204 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [INFO] round 5 active orders 4 escrow FOO 14242 BAR 9204
 // [SCENARIO] 5. halt limit/execute blocks []
 // [INFO] create order=7 owner=user6 group=FOO>BAR:60:0 amountPerExecution=1606 rounds=6-11 deposit=9636 next=1234568220
 // [INFO] log order=7 logs=[6-8 9-11]
