@@ -88,13 +88,6 @@ func ReleaseExecutionLogs(executionLogs *bptree.BPTree, order *Order, executedRo
 	return releasedCount
 }
 
-// setReleasedRound records that the logs up to round are released.
-// A stored order belongs to the implementation realm that created it,
-// so another implementation, after an upgrade, may only change it through
-// a method: a direct field write from a package function panics with a
-// readonly tainted object error.
-func (o *Order) setReleasedRound(round uint64) { o.releasedRound = round }
-
 // ReleaseAllExecutionLogs removes every log of the order, executed or not,
 // and returns how many were released.
 func ReleaseAllExecutionLogs(executionLogs *bptree.BPTree, order *Order) int64 {
@@ -121,19 +114,6 @@ func ExecutionLogs(executionLogs *bptree.BPTree, order *Order, count int) []*Exe
 	})
 
 	return logs
-}
-
-// ExecutionLogCount returns the number of the order's unreleased logs.
-// Logs start at fixed offsets from the start round, so no lookup is needed.
-func (o *Order) ExecutionLogCount() int64 {
-	remainingRoundCount := o.endRound - o.releasedRound
-
-	logCount := remainingRoundCount / ExecutionLogRoundCount
-	if remainingRoundCount%ExecutionLogRoundCount != 0 {
-		logCount = gnsmath.SafeAddUint64(logCount, 1)
-	}
-
-	return gnsmath.SafeUint64ToInt64(logCount)
 }
 
 // lastRoundOfLog returns the last round of the log starting at firstRound.
