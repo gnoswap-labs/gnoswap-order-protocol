@@ -24,6 +24,7 @@ const (
 	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate"
 	errInvalidSlotOffset       = "[GNOSWAP-ORDER-DCA-028] invalid slot offset"
 	errInvalidSlotStep         = "[GNOSWAP-ORDER-DCA-029] invalid slot step"
+	errAmountInMismatch        = "[GNOSWAP-ORDER-DCA-032] round input does not match the quote"
 )
 
 func makeErrorWithDetails(message string, details string) error {

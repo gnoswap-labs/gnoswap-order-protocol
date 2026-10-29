@@ -83,8 +83,8 @@ so finished orders are paid without per-round history.
    pool (see Pool selection); the execution fee is deducted from the swap
    output (see Fees). Late execution skips missed slots and keeps the cadence,
    and the next round waits at least the execution gap. The keeper can pass an
-   `amountOutMin` quoted for `expectedAmountIn`; it is rescaled if the group
-   `orderAmount` changed before inclusion.
+   `amountOutMin` quoted for `expectedAmountIn`; the round reverts with `032`
+   if the group `orderAmount` changed before inclusion, and the keeper quotes again.
 3. **Claim** – anyone may trigger; output always goes to the owner, and the
    order's logs of executed rounds are released to the caller. A claim pays
    all accrued output in one transfer (a GRC20 total supply fits in int64), and
@@ -324,8 +324,8 @@ execution slot (see Execution slots). Admin or governance sets it with
 ### No TWAP price guard
 
 Rounds are not gated by a TWAP price guard. The executed amount is enforced by
-the best-quote pool selection and the keeper's `amountOutMin`, scaled to the
-actual input; a TWAP guard would add an oracle dependency and fail-closed
+the best-quote pool selection and the keeper's `amountOutMin`, quoted for the
+round's input; a TWAP guard would add an oracle dependency and fail-closed
 downtime when a pool's observation history is short, without improving the
 executed amount.
 
@@ -421,6 +421,7 @@ state so indexers can compute claimable amounts without state queries.
 | `027`                   | execution fee rate outside [0, 1000]                          |
 | `029`                   | slot step is not a positive divisor of the interval          |
 | `030`                   | nil initializer passed to `RegisterInitializer`              |
+| `032`                   | round input differs from the quoted `expectedAmountIn`       |
 
 </details>
 

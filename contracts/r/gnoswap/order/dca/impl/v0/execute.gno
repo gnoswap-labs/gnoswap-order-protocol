@@ -78,9 +78,9 @@ type groupRoundResult struct {
 	pendingExecutionFeeAmount   int64 // held by this realm for a later round
 }
 
-// executeGroupRound runs the group's next round: it checks the schedule,
-// picks the pool, swaps the whole round input, deducts the execution fee,
-// and credits the accumulator.
+// executeGroupRound runs the group's next round: it checks the schedule
+// and the quoted input, picks the pool, swaps the whole round input,
+// deducts the execution fee, and credits the accumulator.
 //
 // The execution fee is executionFeeRate of the router output (swapAmountOut),
 // in outputToken, taken after the swap like the router's own swap fee and
@@ -123,10 +123,9 @@ func (d *dcaOrderImpl) executeGroupRound(
 		)
 	}
 
-	selectedPool, err := selectRoundPool(group, orderAmount)
-	if err != nil {
-		return groupRoundResult{}, err
-	}
+	// Orders may join or leave between the keeper's quote and inclusion;
+	// the keeper then quotes again.
+	assertIsQuotedAmountIn(group, expectedAmountIn, amountOutMin)
 
 	selectedPool, err := selectRoundPool(group, orderAmount)
 	if err != nil {

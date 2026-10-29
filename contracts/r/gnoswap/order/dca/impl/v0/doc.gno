@@ -12,7 +12,7 @@
 //   - assert.gno, utils.gno: shared checks and helpers
 //
 // The executed amount is protected by the best-quote pool selection and the
-// keeper's amountOutMin, scaled to the actual input. The execution gap keeps
+// keeper's amountOutMin, quoted for the round's input. The execution gap keeps
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
 //
