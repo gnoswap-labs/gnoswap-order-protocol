@@ -68,11 +68,14 @@ func main(cur realm) {
 		expectHalt(cur, func() { lo.CleanupExpiredOrders(cross(cur), 0, 10) })
 
 		testing.SetRealm(testing.NewUserRealm(executor))
+
 		amountIn, amountOut := lo.ExecuteOrder(cross(cur), orderID, 200, route, "100")
 		equal(int64(200), amountIn)
+
 		if amountOut < 180 {
 			panic("execution did not satisfy the order minimum")
 		}
+
 		outputBefore += amountOut
 		equal(outputBefore, bar.BalanceOf(owner))
 
