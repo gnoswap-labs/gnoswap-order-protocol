@@ -80,12 +80,20 @@ func ReleaseExecutionLogs(executionLogs *bptree.BPTree, order *Order, executedRo
 		}
 
 		executionLogs.Remove(ExecutionLogKey(order.id, firstRound))
-		order.releasedRound = lastRound
+		order.setReleasedRound(lastRound)
+
 		releasedCount++
 	}
 
 	return releasedCount
 }
+
+// setReleasedRound records that the logs up to round are released.
+// A stored order belongs to the implementation realm that created it,
+// so another implementation, after an upgrade, may only change it through
+// a method: a direct field write from a package function panics with a
+// readonly tainted object error.
+func (o *Order) setReleasedRound(round uint64) { o.releasedRound = round }
 
 // ReleaseAllExecutionLogs removes every log of the order, executed or not,
 // and returns how many were released.
