@@ -84,8 +84,6 @@ var (
 	protocolFeeAccounting     int64
 	devopsBefore              int64
 	keeperBefore              int64
-	firstRouterOutput         int64
-	firstFee                  int64
 	cumulativeOutputAfterTwo  int64
 	cumulativeFeeAfterTwo     int64
 	partialSnapshot           plimit.Order
@@ -139,6 +137,7 @@ func setupMultiRoute(cur realm) {
 
 	testing.SetRealm(multiRouteAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, multiRouteKeeperAddr)
+	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), multiRouteExecutionFeeRate)
 
 	_, _, directErr := router.DrySwapRoute(
@@ -194,23 +193,22 @@ func executeTwoHopFill(cur realm) {
 	quotedFirstOutput := multiRouteExpectedOutput(
 		alphaPath, deltaPath, firstInput, alphaBetaDeltaRoute, "100",
 	)
+	firstSnapshot := *lo.GetOrder(orderID)
 	actualFirstInput, actualFirstOutput := h.Execute(
 		0, cur, orderID, firstInput, alphaBetaDeltaRoute, "100",
 	)
 	h.Eq(firstInput, actualFirstInput)
 	h.Eq(quotedFirstOutput, actualFirstOutput)
-	firstRouterOutput = quotedFirstOutput
-	firstFee = h.FeeFor(firstRouterOutput, multiRouteExecutionFeeRate)
+	firstFee := h.FeeFor(firstSnapshot.GrossOutput()+actualFirstOutput, firstSnapshot.ExecutionFeeRate()) - firstSnapshot.ExecutionFee()
 	h.Ok(firstFee > 0, "first multi-hop fill must charge an execution fee")
-	h.Eq(ownerOutputBefore+firstRouterOutput-firstFee, delta.BalanceOf(multiRouteOwnerAddr))
-	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= firstFee, "protocol_fee must receive the Limit execution fee")
-	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting >= firstFee, "protocol_fee must account for the Limit execution fee")
+	h.Eq(ownerOutputBefore+actualFirstOutput-firstFee, delta.BalanceOf(multiRouteOwnerAddr))
+	h.Eq(firstFee, delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore)
+	h.Eq(firstFee, multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting)
 	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
 	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
-	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(deltaPath))
+	multiRouteAssertNoSpenderAllowances()
 	h.Eq(int64(7000), alpha.BalanceOf(lo.Address()))
-	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
 	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
 	multiRouteAssertEqualIntSlices(routerCustodyBefore, multiRouteBalances(allTokens, []address{multiRouteRouterAddr}))
@@ -233,27 +231,32 @@ func executeThreeHopFill(cur realm) {
 	secondRouterOutput := multiRouteExpectedOutput(
 		alphaPath, deltaPath, secondInput, alphaBetaGammaDeltaRoute, "100",
 	)
+	secondSnapshot := *lo.GetOrder(orderID)
+	protocolFeeBeforeSecond := delta.BalanceOf(multiRouteProtocolFeeAddr)
+	protocolFeeAccountingBeforeSecond := multiRouteFeeAccrued(deltaPath)
 	actualSecondInput, actualSecondOutput := h.Execute(
 		0, cur, orderID, secondInput, alphaBetaGammaDeltaRoute, "100",
 	)
 	h.Eq(secondInput, actualSecondInput)
 	h.Eq(secondRouterOutput, actualSecondOutput)
-	cumulativeOutputAfterTwo = firstRouterOutput + secondRouterOutput
-	cumulativeFeeAfterTwo = h.FeeFor(cumulativeOutputAfterTwo, multiRouteExecutionFeeRate)
-	secondFee := cumulativeFeeAfterTwo - firstFee
+	cumulativeOutputAfterTwo = secondSnapshot.GrossOutput() + actualSecondOutput
+	cumulativeFeeAfterTwo = h.FeeFor(cumulativeOutputAfterTwo, secondSnapshot.ExecutionFeeRate())
+	secondFee := cumulativeFeeAfterTwo - secondSnapshot.ExecutionFee()
 	h.Ok(secondFee > 0, "second multi-hop fill must charge its cumulative fee delta")
-	h.Ok(secondFee != h.FeeFor(secondRouterOutput, multiRouteExecutionFeeRate), "second incremental fee must include the cumulative rounding carry")
+	h.Ok(secondFee != h.FeeFor(actualSecondOutput, multiRouteExecutionFeeRate), "second incremental fee must include the cumulative rounding carry")
 	h.Eq(ownerOutputBefore+cumulativeOutputAfterTwo-cumulativeFeeAfterTwo, delta.BalanceOf(multiRouteOwnerAddr))
-	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFeeAfterTwo, "protocol_fee must receive the cumulative Limit execution fees")
-	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting >= cumulativeFeeAfterTwo, "protocol_fee must account for the cumulative Limit execution fees")
+	h.Eq(secondFee, delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBeforeSecond)
+	h.Eq(cumulativeFeeAfterTwo, delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore)
+	h.Eq(secondFee, multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBeforeSecond)
+	h.Eq(cumulativeFeeAfterTwo, multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting)
 	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
 	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
-	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
+	multiRouteAssertNoSpenderAllowances()
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(deltaPath))
 	h.Eq(int64(3999), alpha.BalanceOf(lo.Address()))
 	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
-	h.Detail("rounding carry", secondFee-h.FeeFor(secondRouterOutput, multiRouteExecutionFeeRate))
+	h.Detail("rounding carry", secondFee-h.FeeFor(actualSecondOutput, multiRouteExecutionFeeRate))
 	h.Detail("cumulative fee", h.Amount(cumulativeFeeAfterTwo, deltaPath))
 
 	order := lo.GetOrder(orderID)
@@ -281,26 +284,30 @@ func executeSplitRouteCompletion(cur realm) {
 	thirdRouterOutput := multiRouteExpectedOutput(
 		alphaPath, deltaPath, thirdInput, splitRoutes, splitQuotes,
 	)
+	thirdSnapshot := *lo.GetOrder(orderID)
+	protocolFeeBeforeThird := delta.BalanceOf(multiRouteProtocolFeeAddr)
+	protocolFeeAccountingBeforeThird := multiRouteFeeAccrued(deltaPath)
 	actualThirdInput, actualThirdOutput := h.Execute(
 		0, cur, orderID, thirdInput, splitRoutes, splitQuotes,
 	)
 	h.Eq(thirdInput, actualThirdInput)
 	h.Eq(thirdRouterOutput, actualThirdOutput)
 	h.Eq(int64(0), alpha.BalanceOf(lo.Address()))
-	h.Eq(int64(0), alpha.Allowance(lo.Address(), multiRouteRouterAddr))
-	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteRouterAddr))
 
-	cumulativeOutput := cumulativeOutputAfterTwo + thirdRouterOutput
-	cumulativeFee := h.FeeFor(cumulativeOutput, multiRouteExecutionFeeRate)
-	thirdFee := cumulativeFee - cumulativeFeeAfterTwo
+	cumulativeOutput := thirdSnapshot.GrossOutput() + actualThirdOutput
+	cumulativeFee := h.FeeFor(cumulativeOutput, thirdSnapshot.ExecutionFeeRate())
+	thirdFee := cumulativeFee - thirdSnapshot.ExecutionFee()
 	h.Ok(thirdFee > 0, "split fill must charge its cumulative fee delta")
 	h.Eq(ownerOutputBefore+cumulativeOutput-cumulativeFee, delta.BalanceOf(multiRouteOwnerAddr))
-	h.Ok(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore >= cumulativeFee, "protocol_fee must receive the total Limit execution fees")
-	h.Ok(multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting >= cumulativeFee, "protocol_fee must account for the total Limit execution fees")
+	h.Eq(thirdFee, delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBeforeThird)
+	h.Eq(cumulativeFee, delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore)
+	h.Eq(thirdFee, multiRouteFeeAccrued(deltaPath)-protocolFeeAccountingBeforeThird)
+	h.Eq(cumulativeFee, multiRouteFeeAccrued(deltaPath)-protocolFeeAccounting)
 	h.Eq(devopsBefore, delta.BalanceOf(multiRouteDevopsAddr))
 	h.Eq(keeperBefore, delta.BalanceOf(multiRouteKeeperAddr))
 	h.Eq(int64(0), delta.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(deltaPath))
+	multiRouteAssertNoSpenderAllowances()
 	h.Eq(ownerAlphaBeforeOrder-multiRouteAmount, alpha.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerBetaBefore, beta.BalanceOf(multiRouteOwnerAddr))
 	h.Eq(ownerGammaBefore, gamma.BalanceOf(multiRouteOwnerAddr))
@@ -318,7 +325,7 @@ func executeSplitRouteCompletion(cur realm) {
 
 	h.Eq(false, orders.Has(plimit.OrderKey(orderID)))
 	h.Eq(false, ownerOrders.Has(plimit.OwnerOrderKey(multiRouteOwnerAddr, orderID)))
-	h.Detail("protocol fee collected", h.Amount(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore, deltaPath))
+	h.Detail("Limit execution fees forwarded to ProtocolFee", h.Amount(delta.BalanceOf(multiRouteProtocolFeeAddr)-protocolFeeBefore, deltaPath))
 	h.Detail("intermediate custody", ufmt.Sprintf("MRBETA %d, MRGAMMA %d",
 		beta.BalanceOf(lo.Address()), gamma.BalanceOf(lo.Address())))
 
@@ -328,8 +335,12 @@ func executeSplitRouteCompletion(cur realm) {
 func checkMultiRoutePostconditions() {
 	h.Eq(int64(0), alpha.Allowance(multiRouteOwnerAddr, lo.Address()))
 
+	multiRouteAssertNoSpenderAllowances()
+}
+func multiRouteAssertNoSpenderAllowances() {
 	for _, token := range allTokens {
 		h.Eq(int64(0), token.Allowance(lo.Address(), multiRouteRouterAddr))
+		h.Eq(int64(0), token.Allowance(lo.Address(), multiRouteProtocolFeeAddr))
 	}
 }
 
@@ -445,13 +456,13 @@ func multiRouteIntString(value int64) string {
 // [SCENARIO] 2. Keeper selects the two-hop route for the first partial fill
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 3001 MRALPHA, routes gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRBETA:500*POOL*gno.land/r/demo/main.MRBETA:gno.land/r/demo/main.MRDELTA:500, quotes 100
-//     fill    : sold 3001 MRALPHA, gross 2985 MRDELTA, execution fee 14 MRDELTA
-//     owner   : paid 2971 MRDELTA to owner, input refund 0 MRALPHA
-//     total   : filled 3001 MRALPHA, gross 2985 MRDELTA, execution fee 14 MRDELTA, remaining 7000 MRALPHA
+//     fill    : sold 3001 MRALPHA, gross 2989 MRDELTA, execution fee 14 MRDELTA
+//     owner   : paid 2975 MRDELTA to owner, input refund 0 MRALPHA
+//     total   : filled 3001 MRALPHA, gross 2989 MRDELTA, execution fee 14 MRDELTA, remaining 7000 MRALPHA
 //     order   : #1 by owner, MRALPHA -> MRDELTA, PARTIALLY_FILLED
 //     terms   : 10001 MRALPHA for 1 MRDELTA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
 //     settled : filled 3001 MRALPHA, refunded 0 MRALPHA, remaining 7000 MRALPHA
-//     output  : gross 2985 MRDELTA, execution fee 14 MRDELTA, owner net 2971 MRDELTA
+//     output  : gross 2989 MRDELTA, execution fee 14 MRDELTA, owner net 2975 MRDELTA
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 7000 MRALPHA, 0 MRDELTA
 //     pending : 0 MRALPHA / 0 MRDELTA execution fees
@@ -460,13 +471,13 @@ func multiRouteIntString(value int64) string {
 // [SCENARIO] 3. Keeper switches to the three-hop route for the second partial fill
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 3001 MRALPHA, routes gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRBETA:500*POOL*gno.land/r/demo/main.MRBETA:gno.land/r/demo/main.MRGAMMA:500*POOL*gno.land/r/demo/main.MRGAMMA:gno.land/r/demo/main.MRDELTA:500, quotes 100
-//     fill    : sold 3001 MRALPHA, gross 2972 MRDELTA, execution fee 15 MRDELTA
-//     owner   : paid 2957 MRDELTA to owner, input refund 0 MRALPHA
-//     total   : filled 6002 MRALPHA, gross 5957 MRDELTA, execution fee 29 MRDELTA, remaining 3999 MRALPHA
+//     fill    : sold 3001 MRALPHA, gross 2976 MRDELTA, execution fee 15 MRDELTA
+//     owner   : paid 2961 MRDELTA to owner, input refund 0 MRALPHA
+//     total   : filled 6002 MRALPHA, gross 5965 MRDELTA, execution fee 29 MRDELTA, remaining 3999 MRALPHA
 //     order   : #1 by owner, MRALPHA -> MRDELTA, PARTIALLY_FILLED
 //     terms   : 10001 MRALPHA for 1 MRDELTA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
 //     settled : filled 6002 MRALPHA, refunded 0 MRALPHA, remaining 3999 MRALPHA
-//     output  : gross 5957 MRDELTA, execution fee 29 MRDELTA, owner net 5928 MRDELTA
+//     output  : gross 5965 MRDELTA, execution fee 29 MRDELTA, owner net 5936 MRDELTA
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 3999 MRALPHA, 0 MRDELTA
 //     pending : 0 MRALPHA / 0 MRDELTA execution fees
@@ -476,14 +487,14 @@ func multiRouteIntString(value int64) string {
 // [SCENARIO] 4. Add the direct pool and split the final input across routes
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 3999 MRALPHA, routes gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRDELTA:500,gno.land/r/demo/main.MRALPHA:gno.land/r/demo/main.MRGAMMA:500*POOL*gno.land/r/demo/main.MRGAMMA:gno.land/r/demo/main.MRDELTA:500, quotes 70,30
-//     fill    : sold 3999 MRALPHA, gross 3981 MRDELTA, execution fee 20 MRDELTA
-//     owner   : paid 3961 MRDELTA to owner, input refund 0 MRALPHA
-//     total   : filled 10001 MRALPHA, gross 9938 MRDELTA, execution fee 49 MRDELTA, remaining 0 MRALPHA
+//     fill    : sold 3999 MRALPHA, gross 3986 MRDELTA, execution fee 20 MRDELTA
+//     owner   : paid 3966 MRDELTA to owner, input refund 0 MRALPHA
+//     total   : filled 10001 MRALPHA, gross 9951 MRDELTA, execution fee 49 MRDELTA, remaining 0 MRALPHA
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 MRALPHA, 0 MRDELTA
 //     pending : 0 MRALPHA / 0 MRDELTA execution fees
-//     protocol fee collected: 62 MRDELTA
+//     Limit execution fees forwarded to ProtocolFee: 49 MRDELTA
 //     intermediate custody: MRBETA 0, MRGAMMA 0
 //
 // [SCENARIO] done
