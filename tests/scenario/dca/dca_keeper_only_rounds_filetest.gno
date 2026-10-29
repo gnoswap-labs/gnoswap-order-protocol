@@ -111,37 +111,51 @@ func run(cur realm, caller runtime.Realm) {
 }
 
 // Output:
-// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=12345 rounds=1-6 deposit=74070 next=1234567920
-// [INFO] log order=1 logs=[1-3 4-6]
-// [INFO] escrow FOO=74070 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 12345 FOO per round, 6 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-6, deposit 74070 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4-6
+//     escrow  : 74070 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 1. Rounds are keeper-only from deployment; nobody holds the role yet
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
 // [SCENARIO] 2. Keeper A is granted and runs the round; the fee goes to protocol_fee, not to A
-// [INFO] keeper granted=keeperA
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeperA amountIn=12345 swapOut=12314 routerFee=18 executionFee=18 orderOut=12296 next=1234567980
-// [INFO] escrow FOO=61725 BAR=12296 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] GrantRole DCAKeeperRole to keeperA
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
+//     input   : expectedAmountIn 12345, amountOutMin 12314
+//     round   : 1, sold 12345 FOO, swap out 12314 BAR, router fee 18 BAR, execution fee 18 BAR
+//     orders  : receive 12296 BAR, next round at 1234567980
+//     escrow  : 61725 FOO, 12296 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 1 executor keeperA swapOut 12314 executionFee 18 to protocol_fee; executor earned 0
 // [SCENARIO] 3. Keeper A revoked, keeper B granted: only B runs the round
-// [INFO] keeper granted=keeperB
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeperB amountIn=12345 swapOut=12302 routerFee=18 executionFee=18 orderOut=12284 next=1234568040
-// [INFO] escrow FOO=49380 BAR=24580 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] GrantRole DCAKeeperRole to keeperB
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
+//     input   : expectedAmountIn 12345, amountOutMin 12302
+//     round   : 2, sold 12345 FOO, swap out 12302 BAR, router fee 18 BAR, execution fee 18 BAR
+//     orders  : receive 12284 BAR, next round at 1234568040
+//     escrow  : 49380 FOO, 24580 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 2 executor keeperB swapOut 12302 executionFee 18 to protocol_fee; executor earned 0
 // [SCENARIO] 4. At the 10% maximum rate the keeper still earns nothing
-// [INFO] config executionFeeRate=1000
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeperB amountIn=12345 swapOut=12290 routerFee=18 executionFee=1229 orderOut=11061 next=1234568100
-// [INFO] escrow FOO=37035 BAR=35641 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] SetExecutionFeeRate 1000 bps
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
+//     input   : expectedAmountIn 12345, amountOutMin 12290
+//     round   : 3, sold 12345 FOO, swap out 12290 BAR, router fee 18 BAR, execution fee 1229 BAR
+//     orders  : receive 11061 BAR, next round at 1234568100
+//     escrow  : 37035 FOO, 35641 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 3 executor keeperB swapOut 12290 executionFee 1229 to protocol_fee; executor earned 0
 // [SCENARIO] 5. Rounds made public: anyone runs the round
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=stranger amountIn=12345 swapOut=12278 routerFee=18 executionFee=1227 orderOut=11051 next=1234568160
-// [INFO] escrow FOO=24690 BAR=46692 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by stranger
+//     input   : expectedAmountIn 12345, amountOutMin 12278
+//     round   : 4, sold 12345 FOO, swap out 12278 BAR, router fee 18 BAR, execution fee 1227 BAR
+//     orders  : receive 11051 BAR, next round at 1234568160
+//     escrow  : 24690 FOO, 46692 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 4 executor stranger swapOut 12278 executionFee 1227 to protocol_fee; executor earned 0
 // [SCENARIO] done

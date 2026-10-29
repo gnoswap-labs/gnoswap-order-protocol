@@ -63,29 +63,37 @@ func main(cur realm) {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
-// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000 next=1234567920
-// [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=3000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 3000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 1. Every entry point rejects an attached ugnot send
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
-// [EXPECT] abort contains="handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
+// [EXPECT] reverted with "handle native coin is not allowed"
 // [SCENARIO] 2. Without the send the same calls go through
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234567980
-// [INFO] escrow FOO=2000 BAR=996 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=alice paid=995 claimedAmount=995 debtX128=338921237453254709609521109002041138610 status=active
-// [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=2000 BAR=1 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=1 owner=alice refund=2000 paid=0 claimedAmount=995
-// [INFO] escrow FOO=0 BAR=1 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 1, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234567980
+//     escrow  : 2000 FOO, 996 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by alice
+//     paid    : 995 BAR to alice, 995 BAR claimed in total, active
+//     logs    : rounds 1-3
+//     escrow  : 2000 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #1 by alice
+//     refund  : 2000 FOO
+//     paid    : 0 BAR to alice, 995 BAR claimed in total, completed
+//     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] done

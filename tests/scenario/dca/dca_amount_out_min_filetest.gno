@@ -91,36 +91,56 @@ func main(cur realm) {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=100
-// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=200000 rounds=1-4 deposit=800000 next=1234567920
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=800000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] SetExecutionFeeRate 100 bps
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 200000 FOO per round, 4 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 800000 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 800000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 1. Negative inputs are rejected before any write
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
 // [SCENARIO] 2. A join between quote and inclusion: the stale quote reverts
-// [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=100000 rounds=1-3 deposit=300000 next=1234567920
-// [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=1100000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-032]"
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=300000 swapOut=295909 routerFee=444 executionFee=2959 orderOut=292950 next=1234567980
-// [INFO] escrow FOO=800000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 100000 FOO per round, 3 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 300000 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 1100000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 300000, amountOutMin 292949
+//     round   : 1, sold 300000 FOO, swap out 295909 BAR, router fee 444 BAR, execution fee 2959 BAR
+//     orders  : receive 292950 BAR, next round at 1234567980
+//     escrow  : 800000 FOO, 292950 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] quoted 198043 for 200000; requoted 295909 for 300000
 // [SCENARIO] 3. A cancel between quote and inclusion: the larger-round quote reverts
-// [INFO] create order=3 owner=carol group=FOO>BAR:60:0 amountPerExecution=150000 rounds=2-3 deposit=300000 next=1234567980
-// [INFO] log order=3 logs=[2-3]
-// [INFO] escrow FOO=1100000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=3 owner=carol refund=300000 paid=0 claimedAmount=0
-// [INFO] escrow FOO=800000 BAR=292950 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-032]"
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=300000 swapOut=289088 routerFee=434 executionFee=2890 orderOut=286198 next=1234568040
-// [INFO] escrow FOO=500000 BAR=579148 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by carol
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 150000 FOO per round, 2 rounds
+//     order   : #3 in FOO>BAR:60:0, rounds 2-3, deposit 300000 FOO, next round at 1234567980
+//     logs    : rounds 2-3
+//     escrow  : 1100000 FOO, 292950 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #3 by carol
+//     refund  : 300000 FOO
+//     paid    : 0 BAR to carol, 0 BAR claimed in total, completed
+//     escrow  : 800000 FOO, 292950 BAR, pending execution fee 0 FOO / 0 BAR
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 300000, amountOutMin 289088
+//     round   : 2, sold 300000 FOO, swap out 289088 BAR, router fee 434 BAR, execution fee 2890 BAR
+//     orders  : receive 286198 BAR, next round at 1234568040
+//     escrow  : 500000 FOO, 579148 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] quoted 431148 for 450000; requoted 289088 for 300000
 // [SCENARIO] 4. A floor needs its quoted input; 0 for both runs without a floor
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-032]"
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=300000 swapOut=282500 routerFee=424 executionFee=2825 orderOut=279675 next=1234568100
-// [INFO] escrow FOO=200000 BAR=858823 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=200000 swapOut=184784 routerFee=277 executionFee=1847 orderOut=182937 next=1234568160
-// [INFO] escrow FOO=0 BAR=1041760 pendingExecutionFee=FOO:0,BAR:0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 300000, amountOutMin 282500
+//     round   : 3, sold 300000 FOO, swap out 282500 BAR, router fee 424 BAR, execution fee 2825 BAR
+//     orders  : receive 279675 BAR, next round at 1234568100
+//     escrow  : 200000 FOO, 858823 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 4, sold 200000 FOO, swap out 184784 BAR, router fee 277 BAR, execution fee 1847 BAR
+//     orders  : receive 182937 BAR, next round at 1234568160
+//     escrow  : 0 FOO, 1041760 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] done

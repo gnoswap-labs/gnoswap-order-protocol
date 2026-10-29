@@ -89,8 +89,11 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 	}
 
 	CheckAll()
-	Info("create", "order", id, "owner", owner, "group", Label(gid), "amountPerExecution", ape,
-		"rounds", strconv.FormatUint(o.Start+1, 10)+"-"+strconv.FormatUint(o.End, 10), "deposit", deposit, "next", g.Next)
+	Info("CreateOrder by " + Name(owner))
+	Detail("input", symbol(inputToken)+" -> "+symbol(outputToken)+", interval "+itoa(interval)+"s, slot offset "+itoa(slotOffset)+
+		", "+Amount(ape, inputToken)+" per round, "+itoa(count)+" rounds")
+	Detail("order", "#"+utoa(id)+" in "+Label(gid)+", rounds "+roundRange(o.Start+1, o.End)+
+		", deposit "+Amount(deposit, inputToken)+", next round at "+itoa(g.Next))
 	PrintLogs(id)
 	PrintEscrow()
 
@@ -204,9 +207,11 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	}
 
 	CheckAll()
-	Info("round", "group", Label(groupID), "round", g.Round, "executor", executor, "amountIn", executedIn,
-		"swapOut", r.SwapOut, "routerFee", r.RouterFee, "executionFee", r.ExecutionFee,
-		"orderOut", executedOut, "next", g.Next)
+	Info("ExecuteGroup " + Label(groupID) + " by " + Name(executor))
+	Detail("input", "expectedAmountIn "+itoa(expectedAmountIn)+", amountOutMin "+itoa(amountOutMin))
+	Detail("round", utoa(g.Round)+", sold "+Amount(executedIn, in)+", swap out "+Amount(r.SwapOut, out)+
+		", router fee "+Amount(r.RouterFee, out)+", execution fee "+Amount(r.ExecutionFee, out))
+	Detail("orders", "receive "+Amount(executedOut, out)+", next round at "+itoa(g.Next))
 	PrintEscrow()
 
 	return executedIn, executedOut
@@ -225,7 +230,8 @@ func Claim(_ int, rlm realm, o *Order) int64 {
 	Eq(ownerBalance+want, BalanceOf(token, o.Owner))
 	Eq(escrow-want, Escrow(token))
 	CheckAll()
-	printClaim("claim", o, got)
+	Info("Claim order #" + utoa(o.ID) + " by " + Name(rlm.Address()))
+	Detail("paid", payout(o, got))
 
 	if o.Active {
 		PrintLogs(o.ID)
@@ -262,7 +268,9 @@ func Cancel(_ int, rlm realm, o *Order) (int64, int64) {
 	Eq(ownerOut+wantClaim, BalanceOf(g.OutputToken, o.Owner))
 	Eq(escrowIn-wantRefund, Escrow(g.InputToken))
 	CheckAll()
-	Info("cancel", "order", o.ID, "owner", o.Owner, "refund", refund, "paid", claimed, "claimedAmount", o.Paid)
+	Info("CancelOrder order #" + utoa(o.ID) + " by " + Name(rlm.Address()))
+	Detail("refund", Amount(refund, g.InputToken))
+	Detail("paid", payout(o, claimed))
 	PrintEscrow()
 
 	return refund, claimed
@@ -329,15 +337,18 @@ func ClaimGroup(_ int, rlm realm, groupID string, startAfter uint64, maxCount in
 	}
 
 	CheckAll()
-	Info("page", "group", Label(groupID), "after", startAfter, "max", maxCount, "examined", len(page), "claimed", count, "next", cursor)
+	Info("ClaimGroupOrders " + Label(groupID) + " by " + Name(rlm.Address()))
+	Detail("input", "startAfterID "+utoa(startAfter)+", maxCount "+itoa(int64(maxCount)))
+	Detail("result", "examined "+itoa(int64(len(page)))+", claimed "+itoa(int64(count))+", next cursor "+utoa(cursor))
 
 	for i, o := range page {
 		if amounts[i] > 0 || !o.Active {
-			printClaim("pay", o, amounts[i])
-		}
+			detail := payout(o, amounts[i])
+			if o.Active && o.LogCount() > 0 {
+				detail += ", logs " + logRanges(o.ID)
+			}
 
-		if o.Active && o.LogCount() > 0 {
-			PrintLogs(o.ID)
+			Detail("order #"+utoa(o.ID), detail)
 		}
 	}
 

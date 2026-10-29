@@ -103,48 +103,71 @@ func main(cur realm) {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=100
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] SetExecutionFeeRate 100 bps
 // [SCENARIO] 1. Three 60s orders, round 1 runs
-// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-4 deposit=4000 next=1234567920
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=4000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=3000 rounds=1-3 deposit=9000 next=1234567920
-// [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=13000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=3 owner=carol group=FOO>BAR:60:0 amountPerExecution=500 rounds=1-4 deposit=2000 next=1234567920
-// [INFO] log order=3 logs=[1-3 4]
-// [INFO] escrow FOO=15000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=4500 swapOut=4490 routerFee=6 executionFee=44 orderOut=4446 next=1234567980
-// [INFO] escrow FOO=10500 BAR=4446 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 4000 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 4000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 3000 FOO per round, 3 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 9000 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 13000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by carol
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 500 FOO per round, 4 rounds
+//     order   : #3 in FOO>BAR:60:0, rounds 1-4, deposit 2000 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 15000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 4500, amountOutMin 4490
+//     round   : 1, sold 4500 FOO, swap out 4490 BAR, router fee 6 BAR, execution fee 44 BAR
+//     orders  : receive 4446 BAR, next round at 1234567980
+//     escrow  : 10500 FOO, 4446 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 2. Admin removes 60s; new 60s orders are rejected
-// [EXPECT] abort contains="unauthorized"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-003]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-003] invalid interval || interval(60)"
+// [EXPECT] reverted with "unauthorized"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003] invalid interval || interval(60)"
 // [SCENARIO] 3. The existing group keeps running and paying
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=4500 swapOut=4488 routerFee=6 executionFee=44 orderOut=4444 next=1234568040
-// [INFO] escrow FOO=6000 BAR=8890 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=alice paid=1975 claimedAmount=1975 debtX128=672246720428253986708755613348537644409 status=active
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=6000 BAR=6915 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=3 owner=carol refund=1000 paid=987 claimedAmount=987
-// [INFO] escrow FOO=5000 BAR=5928 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=4000 swapOut=3989 routerFee=5 executionFee=39 orderOut=3950 next=1234568100
-// [INFO] escrow FOO=1000 BAR=9878 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
-// [INFO] pay order=1 owner=alice paid=987 claimedAmount=2962 debtX128=1008275557762680719378838038187408753221 status=active
-// [INFO] log order=1 logs=[4]
-// [INFO] pay order=2 owner=bob paid=8889 claimedAmount=8889 debtX128=1008275557762680719378838038187408753221 status=completed
-// [INFO] escrow FOO=1000 BAR=2 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=996 routerFee=1 executionFee=9 orderOut=987 next=1234568160
-// [INFO] escrow FOO=0 BAR=989 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=alice paid=986 claimedAmount=3948 debtX128=1344134253913646982817188775722563977928 status=completed
-// [INFO] escrow FOO=0 BAR=3 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 4500, amountOutMin 4488
+//     round   : 2, sold 4500 FOO, swap out 4488 BAR, router fee 6 BAR, execution fee 44 BAR
+//     orders  : receive 4444 BAR, next round at 1234568040
+//     escrow  : 6000 FOO, 8890 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by alice
+//     paid    : 1975 BAR to alice, 1975 BAR claimed in total, active
+//     logs    : rounds 1-3, 4
+//     escrow  : 6000 FOO, 6915 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #3 by carol
+//     refund  : 1000 FOO
+//     paid    : 987 BAR to carol, 987 BAR claimed in total, completed
+//     escrow  : 5000 FOO, 5928 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 4000, amountOutMin 3989
+//     round   : 3, sold 4000 FOO, swap out 3989 BAR, router fee 5 BAR, execution fee 39 BAR
+//     orders  : receive 3950 BAR, next round at 1234568100
+//     escrow  : 1000 FOO, 9878 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 10
+//     result  : examined 2, claimed 2, next cursor 0
+//     order #1: 987 BAR to alice, 2962 BAR claimed in total, active, logs rounds 4
+//     order #2: 8889 BAR to bob, 8889 BAR claimed in total, completed
+//     escrow  : 1000 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 996
+//     round   : 4, sold 1000 FOO, swap out 996 BAR, router fee 1 BAR, execution fee 9 BAR
+//     orders  : receive 987 BAR, next round at 1234568160
+//     escrow  : 0 FOO, 989 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by alice
+//     paid    : 986 BAR to alice, 3948 BAR claimed in total, completed
+//     escrow  : 0 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 1 paid 3948 refund 0 pro-rata floor 3949
 // [INFO] order 2 paid 8889 refund 0 pro-rata floor 8888
 // [INFO] order 3 paid 987 refund 1000 pro-rata floor 987
 // [SCENARIO] 4. The idle group cannot be revived by a new 60s order
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-003]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
 // [SCENARIO] 5. The last allowed interval cannot be removed
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
 // [SCENARIO] done

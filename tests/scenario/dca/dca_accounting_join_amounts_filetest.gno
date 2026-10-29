@@ -112,71 +112,114 @@ func main(cur realm) {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=50
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] SetExecutionFeeRate 50 bps
 // [SCENARIO] 1. Each round a new order joins, then the round runs
-// [INFO] create order=1 owner=user0 group=FOO>BAR:60:0 amountPerExecution=333 rounds=1-4 deposit=1332 next=1234567920
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=1332 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by user0
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 333 FOO per round, 4 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 1332 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 1332 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 1 input 1332 start 0 end 4
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=333 swapOut=331 routerFee=0 executionFee=1 orderOut=330 next=1234567980
-// [INFO] escrow FOO=999 BAR=330 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=user0 paid=329 claimedAmount=329 debtX128=337216760011740819648389250608058587929 status=active
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=999 BAR=1 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=2 owner=user1 group=FOO>BAR:60:0 amountPerExecution=1000 rounds=2-3 deposit=2000 next=1234567980
-// [INFO] log order=2 logs=[2-3]
-// [INFO] escrow FOO=2999 BAR=1 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 333, amountOutMin 331
+//     round   : 1, sold 333 FOO, swap out 331 BAR, router fee 0 BAR, execution fee 1 BAR
+//     orders  : receive 330 BAR, next round at 1234567980
+//     escrow  : 999 FOO, 330 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by user0
+//     paid    : 329 BAR to user0, 329 BAR claimed in total, active
+//     logs    : rounds 1-3, 4
+//     escrow  : 999 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by user1
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 2 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 2-3, deposit 2000 FOO, next round at 1234567980
+//     logs    : rounds 2-3
+//     escrow  : 2999 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 2 input 2000 start 1 end 3
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1333 swapOut=1330 routerFee=1 executionFee=6 orderOut=1324 next=1234568040
-// [INFO] escrow FOO=1666 BAR=1325 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=2 owner=user1 paid=993 claimedAmount=993 debtX128=675201646585876247724539273293475776201 status=active
-// [INFO] log order=2 logs=[2-3]
-// [INFO] escrow FOO=1666 BAR=332 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=3 owner=user2 group=FOO>BAR:60:0 amountPerExecution=4999 rounds=3-5 deposit=14997 next=1234568040
-// [INFO] log order=3 logs=[3-5]
-// [INFO] escrow FOO=16663 BAR=332 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1333, amountOutMin 1330
+//     round   : 2, sold 1333 FOO, swap out 1330 BAR, router fee 1 BAR, execution fee 6 BAR
+//     orders  : receive 1324 BAR, next round at 1234568040
+//     escrow  : 1666 FOO, 1325 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #2 by user1
+//     paid    : 993 BAR to user1, 993 BAR claimed in total, active
+//     logs    : rounds 2-3
+//     escrow  : 1666 FOO, 332 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by user2
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 4999 FOO per round, 3 rounds
+//     order   : #3 in FOO>BAR:60:0, rounds 3-5, deposit 14997 FOO, next round at 1234568040
+//     logs    : rounds 3-5
+//     escrow  : 16663 FOO, 332 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 3 input 14997 start 2 end 5
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=6332 swapOut=6316 routerFee=9 executionFee=31 orderOut=6285 next=1234568100
-// [INFO] escrow FOO=10331 BAR=6617 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=3 owner=user2 paid=4961 claimedAmount=4961 debtX128=1012958228408064852093981693967617154754 status=active
-// [INFO] log order=3 logs=[3-5]
-// [INFO] escrow FOO=10331 BAR=1656 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=4 owner=user3 group=FOO>BAR:60:0 amountPerExecution=77 rounds=4-8 deposit=385 next=1234568100
-// [INFO] log order=4 logs=[4-6 7-8]
-// [INFO] escrow FOO=10716 BAR=1656 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 6332, amountOutMin 6316
+//     round   : 3, sold 6332 FOO, swap out 6316 BAR, router fee 9 BAR, execution fee 31 BAR
+//     orders  : receive 6285 BAR, next round at 1234568100
+//     escrow  : 10331 FOO, 6617 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #3 by user2
+//     paid    : 4961 BAR to user2, 4961 BAR claimed in total, active
+//     logs    : rounds 3-5
+//     escrow  : 10331 FOO, 1656 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by user3
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 77 FOO per round, 5 rounds
+//     order   : #4 in FOO>BAR:60:0, rounds 4-8, deposit 385 FOO, next round at 1234568100
+//     logs    : rounds 4-6, 7-8
+//     escrow  : 10716 FOO, 1656 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 4 input 385 start 3 end 8
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=5409 swapOut=5393 routerFee=8 executionFee=26 orderOut=5367 next=1234568160
-// [INFO] escrow FOO=5307 BAR=7023 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=4 owner=user3 paid=76 claimedAmount=76 debtX128=1350598358425568407909831484702743793852 status=active
-// [INFO] log order=4 logs=[4-6 7-8]
-// [INFO] escrow FOO=5307 BAR=6947 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=5 owner=user4 group=FOO>BAR:60:0 amountPerExecution=2500 rounds=5-5 deposit=2500 next=1234568160
-// [INFO] log order=5 logs=[5]
-// [INFO] escrow FOO=7807 BAR=6947 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 5409, amountOutMin 5393
+//     round   : 4, sold 5409 FOO, swap out 5393 BAR, router fee 8 BAR, execution fee 26 BAR
+//     orders  : receive 5367 BAR, next round at 1234568160
+//     escrow  : 5307 FOO, 7023 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #4 by user3
+//     paid    : 76 BAR to user3, 76 BAR claimed in total, active
+//     logs    : rounds 4-6, 7-8
+//     escrow  : 5307 FOO, 6947 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by user4
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2500 FOO per round, 1 rounds
+//     order   : #5 in FOO>BAR:60:0, rounds 5, deposit 2500 FOO, next round at 1234568160
+//     logs    : rounds 5
+//     escrow  : 7807 FOO, 6947 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 5 input 2500 start 4 end 5
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=7576 swapOut=7550 routerFee=11 executionFee=37 orderOut=7513 next=1234568220
-// [INFO] escrow FOO=231 BAR=14460 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=5 owner=user4 paid=2479 claimedAmount=2479 debtX128=1688051027733515962820118367706291123929 status=completed
-// [INFO] escrow FOO=231 BAR=11981 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 7576, amountOutMin 7550
+//     round   : 5, sold 7576 FOO, swap out 7550 BAR, router fee 11 BAR, execution fee 37 BAR
+//     orders  : receive 7513 BAR, next round at 1234568220
+//     escrow  : 231 FOO, 14460 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #5 by user4
+//     paid    : 2479 BAR to user4, 2479 BAR claimed in total, completed
+//     escrow  : 231 FOO, 11981 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 2. Finish all rounds and settle every order
-// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=77 swapOut=75 routerFee=0 executionFee=0 orderOut=75 next=1234568280
-// [INFO] escrow FOO=154 BAR=12056 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=7 executor=keeper amountIn=77 swapOut=75 routerFee=0 executionFee=0 orderOut=75 next=1234568340
-// [INFO] escrow FOO=77 BAR=12131 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=8 executor=keeper amountIn=77 swapOut=75 routerFee=0 executionFee=0 orderOut=75 next=1234568400
-// [INFO] escrow FOO=0 BAR=12206 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=user0 paid=991 claimedAmount=1320 debtX128=1350598358425568407909831484702743793852 status=completed
-// [INFO] escrow FOO=0 BAR=11215 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 77, amountOutMin 75
+//     round   : 6, sold 77 FOO, swap out 75 BAR, router fee 0 BAR, execution fee 0 BAR
+//     orders  : receive 75 BAR, next round at 1234568280
+//     escrow  : 154 FOO, 12056 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 77, amountOutMin 75
+//     round   : 7, sold 77 FOO, swap out 75 BAR, router fee 0 BAR, execution fee 0 BAR
+//     orders  : receive 75 BAR, next round at 1234568340
+//     escrow  : 77 FOO, 12131 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 77, amountOutMin 75
+//     round   : 8, sold 77 FOO, swap out 75 BAR, router fee 0 BAR, execution fee 0 BAR
+//     orders  : receive 75 BAR, next round at 1234568400
+//     escrow  : 0 FOO, 12206 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by keeper
+//     paid    : 991 BAR to user0, 1320 BAR claimed in total, completed
+//     escrow  : 0 FOO, 11215 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 1 rounds 4 paid 1320 pro-rata floor 1320
-// [INFO] claim order=2 owner=user1 paid=992 claimedAmount=1985 debtX128=1012958228408064852093981693967617154754 status=completed
-// [INFO] escrow FOO=0 BAR=10223 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] Claim order #2 by keeper
+//     paid    : 992 BAR to user1, 1985 BAR claimed in total, completed
+//     escrow  : 0 FOO, 10223 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 2 rounds 2 paid 1985 pro-rata floor 1985
-// [INFO] claim order=3 owner=user2 paid=9917 claimedAmount=14878 debtX128=1688051027733515962820118367706291123929 status=completed
-// [INFO] escrow FOO=0 BAR=306 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] Claim order #3 by keeper
+//     paid    : 9917 BAR to user2, 14878 BAR claimed in total, completed
+//     escrow  : 0 FOO, 306 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 3 rounds 3 paid 14878 pro-rata floor 14878
-// [INFO] claim order=4 owner=user3 paid=301 claimedAmount=377 debtX128=2682382619385608875537771441370548884676 status=completed
-// [INFO] escrow FOO=0 BAR=5 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] Claim order #4 by keeper
+//     paid    : 301 BAR to user3, 377 BAR claimed in total, completed
+//     escrow  : 0 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] order 4 rounds 5 paid 377 pro-rata floor 377
 // [INFO] order 5 rounds 1 paid 2479 pro-rata floor 2479
 // [INFO] dust 5

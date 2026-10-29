@@ -7,28 +7,26 @@ import (
 	dca "gno.land/r/gnoswap/order/dca"
 )
 
-// Scenario output uses three prefixes only:
+// Scenario output is meant to be read as a log of the scenario:
 //
-//	[SCENARIO] a step of the scenario, printed by the filetest
-//	[INFO]     the exact result of an action, printed by the harness
+//	[SCENARIO] a step of the scenario, printed by the filetest,
+//	           followed by a blank line once the step ends
+//	[INFO]     an action and who ran it, printed by the harness,
+//	           followed by indented details: its inputs and exact results
 //	[EXPECT]   an expected rejection, printed once the call aborted as expected
 //
-// Every action prints its exact results in one [INFO] line, named after the
-// action, so a filetest's `// Output:` golden pins them on top of the
-// assertions:
+// For example:
 //
-//	[INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-3 deposit=3000
-//	[INFO] log order=1 logs=[1-3]
-//	[INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568040
-//	[INFO] claim order=1 owner=alice paid=995 claimedAmount=995 debtX128=... status=active
-//	[INFO] cancel order=1 refund=2000 paid=0
-//	[INFO] page group=FOO>BAR:60:0 after=0 max=10 claimed=2 next=0
-//	[INFO] escrow FOO=2000 BAR=996 pendingExecutionFee=FOO:0,BAR:0
-//	[INFO] config executionFeeRate=30
-//	[EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
+//	[INFO] CreateOrder by alice
+//	    input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds
+//	    order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO, next round at 1234567920
+//	    logs    : rounds 1-3
+//	    escrow  : 3000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+//	[EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 //
-// Values are deterministic: the filetest clock and test addresses are fixed,
-// and nothing is printed in map iteration order.
+// A filetest's `// Output:` golden pins these values on top of the
+// assertions. Values are deterministic: the filetest clock and test
+// addresses are fixed, and nothing is printed in map iteration order.
 
 var names = map[address]string{}
 
@@ -55,76 +53,76 @@ func symbol(tokenPath string) string {
 	return tokenPath[strings.LastIndex(tokenPath, ".")+1:]
 }
 
-// Info prints "[INFO] <action> k1=v1 k2=v2 ...".
-func Info(action string, kv ...any) {
-	println("[INFO] " + action + formatPairs(kv))
+// Info prints an action line, "[INFO] <text>".
+func Info(text string) {
+	println("[INFO] " + text)
 }
 
-// Expect prints "[EXPECT] <outcome> k1=v1 k2=v2 ...".
-func Expect(outcome string, kv ...any) {
-	println("[EXPECT] " + outcome + formatPairs(kv))
-}
-
-func formatPairs(kv []any) string {
-	s := ""
-	for i := 0; i+1 < len(kv); i += 2 {
-		s += " " + kv[i].(string) + "=" + format(kv[i+1])
+// Detail prints an indented "<key>: <value>" line under an action.
+func Detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
 	}
 
-	return s
+	println("    " + key + ": " + value)
 }
 
-func format(v any) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case int:
-		return strconv.Itoa(x)
-	case int64:
-		return strconv.FormatInt(x, 10)
-	case uint64:
-		return strconv.FormatUint(x, 10)
-	case uint32:
-		return strconv.FormatUint(uint64(x), 10)
-	case bool:
-		return strconv.FormatBool(x)
-	case address:
-		return Name(x)
-	default:
-		panic("harness: cannot print value")
+// Expect prints "[EXPECT] <text>".
+func Expect(text string) {
+	println("[EXPECT] " + text)
+}
+
+// Amount formats an amount of a token: "<amount> <symbol>".
+func Amount(amount int64, tokenPath string) string {
+	return strconv.FormatInt(amount, 10) + " " + symbol(tokenPath)
+}
+
+func itoa(v int64) string  { return strconv.FormatInt(v, 10) }
+func utoa(v uint64) string { return strconv.FormatUint(v, 10) }
+
+func roundRange(first uint64, last uint64) string {
+	if first == last {
+		return utoa(first)
 	}
+
+	return utoa(first) + "-" + utoa(last)
 }
 
 // PrintEscrow prints the DCA realm's balances and pending execution fees.
 func PrintEscrow() {
-	Info("escrow", "FOO", Escrow(FooPath), "BAR", Escrow(BarPath), "pendingExecutionFee",
-		"FOO:"+strconv.FormatInt(dca.GetPendingExecutionFeeAmount(FooPath), 10)+
-			",BAR:"+strconv.FormatInt(dca.GetPendingExecutionFeeAmount(BarPath), 10))
+	Detail("escrow", Amount(Escrow(FooPath), FooPath)+", "+Amount(Escrow(BarPath), BarPath)+
+		", pending execution fee "+Amount(dca.GetPendingExecutionFeeAmount(FooPath), FooPath)+
+		" / "+Amount(dca.GetPendingExecutionFeeAmount(BarPath), BarPath))
 }
 
 // PrintLogs prints an order's unreleased execution logs as round ranges.
 func PrintLogs(orderID uint64) {
+	Detail("logs", logRanges(orderID))
+}
+
+func logRanges(orderID uint64) string {
 	ranges := []string{}
 
 	for _, l := range ExecutionLogs(orderID) {
-		r := strconv.FormatUint(l.FirstRound(), 10)
-		if l.LastRound() != l.FirstRound() {
-			r += "-" + strconv.FormatUint(l.LastRound(), 10)
-		}
-
-		ranges = append(ranges, r)
+		ranges = append(ranges, roundRange(l.FirstRound(), l.LastRound()))
 	}
 
-	Info("log", "order", orderID, "logs", "["+strings.Join(ranges, " ")+"]")
+	if len(ranges) == 0 {
+		return "none"
+	}
+
+	return "rounds " + strings.Join(ranges, ", ")
 }
 
-func printClaim(action string, o *Order, amount int64) {
+// payout describes an order's payout: the amount paid to its owner,
+// the total claimed, and the order status.
+func payout(o *Order, amount int64) string {
+	token := ModelGroup(o.GroupID).OutputToken
 	status := "completed"
-	debt := o.debt.ToString()
 
 	if o.Active {
 		status = "active"
 	}
 
-	Info(action, "order", o.ID, "owner", o.Owner, "paid", amount, "claimedAmount", o.Paid, "debtX128", debt, "status", status)
+	return Amount(amount, token) + " to " + Name(o.Owner) + ", " + Amount(o.Paid, token) + " claimed in total, " + status
 }

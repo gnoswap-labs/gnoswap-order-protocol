@@ -90,36 +90,58 @@ func main(cur realm) {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=20
-// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-10 deposit=10000 next=1234567920
-// [INFO] log order=1 logs=[1-3 4-6 7-9 10]
-// [INFO] escrow FOO=10000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] SetExecutionFeeRate 20 bps
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 10 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-10, deposit 10000 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4-6, 7-9, 10
+//     escrow  : 10000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 1. Rounds 1-2 on the cadence
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234567980
-// [INFO] escrow FOO=9000 BAR=996 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568040
-// [INFO] escrow FOO=8000 BAR=1992 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 1, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234567980
+//     escrow  : 9000 FOO, 996 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 2, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234568040
+//     escrow  : 8000 FOO, 1992 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 2. Round 3 runs 35s late; the slot 25s later is skipped
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568160
-// [INFO] escrow FOO=7000 BAR=2988 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 3, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234568160
+//     escrow  : 7000 FOO, 2988 BAR, pending execution fee 0 FOO / 0 BAR
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
 // [INFO] t0 + 180 ( 25 s after round 3): rejected with 010
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
 // [INFO] t0 + 185 ( 30 s after round 3): rejected with 010
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
 // [INFO] t0 + 235 ( 80 s after round 3): rejected with 010
 // [SCENARIO] 3. At the next slot the round executes
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568220
-// [INFO] escrow FOO=6000 BAR=3984 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 4, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234568220
+//     escrow  : 6000 FOO, 3984 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 4. A full-interval gap (10000) skips the slot after any late round
-// [INFO] config minExecutionGapRate=10000
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568340
-// [INFO] escrow FOO=5000 BAR=4980 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-010]"
-// [INFO] round group=FOO>BAR:60:0 round=6 executor=keeper amountIn=1000 swapOut=997 routerFee=1 executionFee=1 orderOut=996 next=1234568400
-// [INFO] escrow FOO=4000 BAR=5976 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] SetMinExecutionGapRate 10000 bps
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 5, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234568340
+//     escrow  : 5000 FOO, 4980 BAR, pending execution fee 0 FOO / 0 BAR
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 6, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 996 BAR, next round at 1234568400
+//     escrow  : 4000 FOO, 5976 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 5. The order kept its 10 rounds; a skipped slot is not a lost round
-// [INFO] cancel order=1 owner=alice refund=4000 paid=5975 claimedAmount=5975
-// [INFO] escrow FOO=0 BAR=1 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CancelOrder order #1 by alice
+//     refund  : 4000 FOO
+//     paid    : 5975 BAR to alice, 5975 BAR claimed in total, completed
+//     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] done

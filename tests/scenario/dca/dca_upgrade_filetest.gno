@@ -202,71 +202,107 @@ func snapshot() string {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
+// [INFO] GrantRole DCAKeeperRole to keeper
 // [SCENARIO] 1. Build state under v0: config, two groups, logs, pending fees
-// [INFO] config executionFeeRate=100
-// [INFO] config minExecutionGapRate=4000
-// [INFO] config maxClaimBatchSize=20
-// [INFO] create order=1 owner=alice group=FOO>BAR:60:0 amountPerExecution=1000 rounds=1-4 deposit=4000 next=1234567920
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=4000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=2 owner=bob group=FOO>BAR:60:0 amountPerExecution=2500 rounds=1-3 deposit=7500 next=1234567920
-// [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=11500 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=3 owner=carol group=FOO>BAR:120:0 amountPerExecution=700 rounds=1-3 deposit=2100 next=1234567920
-// [INFO] log order=3 logs=[1-3]
-// [INFO] escrow FOO=13600 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=3500 swapOut=3492 routerFee=5 executionFee=34 orderOut=3458 next=1234567980
-// [INFO] escrow FOO=10100 BAR=3458 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:120:0 round=1 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=6 orderOut=691 next=1234568040
-// [INFO] escrow FOO=9400 BAR=4149 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=1 owner=alice paid=987 claimedAmount=987 debtX128=336198978517887201901814112142586992918 status=active
-// [INFO] log order=1 logs=[1-3 4]
-// [INFO] escrow FOO=9400 BAR=3162 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] halt protocolFee=true
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=3500 swapOut=3491 routerFee=5 executionFee=34 orderOut=3457 next=1234568040
-// [INFO] escrow FOO=5900 BAR=6653 pendingExecutionFee=FOO:0,BAR:34
+// [INFO] SetExecutionFeeRate 100 bps
+// [INFO] SetMinExecutionGapRate 4000 bps
+// [INFO] SetMaxClaimBatchSize 20
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 4000 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 4000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2500 FOO per round, 3 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 7500 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 11500 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by carol
+//     input   : FOO -> BAR, interval 120s, slot offset 0, 700 FOO per round, 3 rounds
+//     order   : #3 in FOO>BAR:120:0, rounds 1-3, deposit 2100 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 13600 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 3500, amountOutMin 3492
+//     round   : 1, sold 3500 FOO, swap out 3492 BAR, router fee 5 BAR, execution fee 34 BAR
+//     orders  : receive 3458 BAR, next round at 1234567980
+//     escrow  : 10100 FOO, 3458 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
+//     input   : expectedAmountIn 700, amountOutMin 697
+//     round   : 1, sold 700 FOO, swap out 697 BAR, router fee 1 BAR, execution fee 6 BAR
+//     orders  : receive 691 BAR, next round at 1234568040
+//     escrow  : 9400 FOO, 4149 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by alice
+//     paid    : 987 BAR to alice, 987 BAR claimed in total, active
+//     logs    : rounds 1-3, 4
+//     escrow  : 9400 FOO, 3162 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GnoSwap protocol fee halt true
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 3500, amountOutMin 3491
+//     round   : 2, sold 3500 FOO, swap out 3491 BAR, router fee 5 BAR, execution fee 34 BAR
+//     orders  : receive 3457 BAR, next round at 1234568040
+//     escrow  : 5900 FOO, 6653 BAR, pending execution fee 0 FOO / 34 BAR
 // [INFO] pending execution fee 34
 // [SCENARIO] 2. Only admin upgrades; unknown paths are rejected
-// [EXPECT] abort contains="unauthorized"
-// [EXPECT] abort contains="initializer not found"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "unauthorized"
+// [EXPECT] reverted with "initializer not found"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
 // [SCENARIO] 3. Admin upgrades to testonly; all stored data reads back unchanged
 // [SCENARIO] 4. Under testonly: rounds, claims, cancels, new orders, fees all exact
-// [INFO] halt protocolFee=false
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=3500 swapOut=3490 routerFee=5 executionFee=34 orderOut=3456 next=1234568100
-// [INFO] escrow FOO=2400 BAR=10075 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:120:0 round=2 executor=keeper amountIn=700 swapOut=697 routerFee=1 executionFee=6 orderOut=691 next=1234568160
-// [INFO] escrow FOO=1700 BAR=10766 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=4 owner=dave group=FOO>BAR:60:0 amountPerExecution=333 rounds=4-5 deposit=666 next=1234568100
-// [INFO] log order=4 logs=[4-5]
-// [INFO] escrow FOO=2366 BAR=10766 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=2 owner=bob paid=7407 claimedAmount=7407 debtX128=1008305264953443658451045158192819463144 status=completed
-// [INFO] escrow FOO=2366 BAR=3359 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=3 owner=carol refund=700 paid=1381 claimedAmount=1381
-// [INFO] escrow FOO=1666 BAR=1978 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] config maxClaimBatchSize=30
-// [INFO] config executionFeeRate=250
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=1333 swapOut=1329 routerFee=1 executionFee=33 orderOut=1296 next=1234568160
-// [INFO] escrow FOO=333 BAR=3274 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=2 claimed=2 next=0
-// [INFO] pay order=1 owner=alice paid=2947 claimedAmount=3934 debtX128=1339142434893080754211385361667366801513 status=completed
-// [INFO] pay order=4 owner=dave paid=323 claimedAmount=323 debtX128=1339142434893080754211385361667366801513 status=active
-// [INFO] log order=4 logs=[4-5]
-// [INFO] escrow FOO=333 BAR=4 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] GnoSwap protocol fee halt false
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 3500, amountOutMin 3490
+//     round   : 3, sold 3500 FOO, swap out 3490 BAR, router fee 5 BAR, execution fee 34 BAR
+//     orders  : receive 3456 BAR, next round at 1234568100
+//     escrow  : 2400 FOO, 10075 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
+//     input   : expectedAmountIn 700, amountOutMin 697
+//     round   : 2, sold 700 FOO, swap out 697 BAR, router fee 1 BAR, execution fee 6 BAR
+//     orders  : receive 691 BAR, next round at 1234568160
+//     escrow  : 1700 FOO, 10766 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by dave
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 333 FOO per round, 2 rounds
+//     order   : #4 in FOO>BAR:60:0, rounds 4-5, deposit 666 FOO, next round at 1234568100
+//     logs    : rounds 4-5
+//     escrow  : 2366 FOO, 10766 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #2 by bob
+//     paid    : 7407 BAR to bob, 7407 BAR claimed in total, completed
+//     escrow  : 2366 FOO, 3359 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #3 by carol
+//     refund  : 700 FOO
+//     paid    : 1381 BAR to carol, 1381 BAR claimed in total, completed
+//     escrow  : 1666 FOO, 1978 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] SetMaxClaimBatchSize 30
+// [INFO] SetExecutionFeeRate 250 bps
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1333, amountOutMin 1329
+//     round   : 4, sold 1333 FOO, swap out 1329 BAR, router fee 1 BAR, execution fee 33 BAR
+//     orders  : receive 1296 BAR, next round at 1234568160
+//     escrow  : 333 FOO, 3274 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 10
+//     result  : examined 2, claimed 2, next cursor 0
+//     order #1: 2947 BAR to alice, 3934 BAR claimed in total, completed
+//     order #4: 323 BAR to dave, 323 BAR claimed in total, active, logs rounds 4-5
+//     escrow  : 333 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 5. The execution lock blocks UpgradeImpl (021) and entry points (017)
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-021]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-017]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
 // [SCENARIO] 6. Roll back to v0: data unchanged, orders keep working
-// [INFO] round group=FOO>BAR:60:0 round=5 executor=keeper amountIn=333 swapOut=331 routerFee=0 executionFee=8 orderOut=323 next=1234568220
-// [INFO] escrow FOO=0 BAR=327 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=0 max=10 examined=1 claimed=1 next=0
-// [INFO] pay order=4 owner=dave paid=322 claimedAmount=645 debtX128=1669206112116693738291475446353436267880 status=completed
-// [INFO] escrow FOO=0 BAR=5 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 333, amountOutMin 331
+//     round   : 5, sold 333 FOO, swap out 331 BAR, router fee 0 BAR, execution fee 8 BAR
+//     orders  : receive 323 BAR, next round at 1234568220
+//     escrow  : 0 FOO, 327 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 10
+//     result  : examined 1, claimed 1, next cursor 0
+//     order #4: 322 BAR to dave, 645 BAR claimed in total, completed
+//     escrow  : 0 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] total paid 13367 dust 5
 // [SCENARIO] done

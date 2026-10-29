@@ -1,6 +1,8 @@
 package harness
 
 import (
+	"strconv"
+
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 
 	gshalt "gno.land/r/gnoswap/halt/v1"
@@ -14,21 +16,21 @@ func SetExecutionFeeRate(_ int, rlm realm, rate int64) {
 	dca.SetExecutionFeeRate(cross(rlm), rate)
 	executionRate = rate
 	Eq(rate, Config().ExecutionFeeRate())
-	Info("config", "executionFeeRate", rate)
+	Info("SetExecutionFeeRate " + itoa(rate) + " bps")
 }
 
 func SetMinExecutionGapRate(_ int, rlm realm, rate int64) {
 	dca.SetMinExecutionGapRate(cross(rlm), rate)
 	gapRate = rate
 	Eq(rate, Config().MinExecutionGapRate())
-	Info("config", "minExecutionGapRate", rate)
+	Info("SetMinExecutionGapRate " + itoa(rate) + " bps")
 }
 
 func SetMaxClaimBatchSize(_ int, rlm realm, size int64) {
 	dca.SetMaxClaimBatchSize(cross(rlm), size)
 	maxClaimBatch = size
 	Eq(size, Config().MaxClaimBatchSize())
-	Info("config", "maxClaimBatchSize", size)
+	Info("SetMaxClaimBatchSize " + itoa(size))
 }
 
 // SetProtocolFeeHalted switches GnoSwap's protocol fee collection halt.
@@ -36,7 +38,7 @@ func SetMaxClaimBatchSize(_ int, rlm realm, size int64) {
 func SetProtocolFeeHalted(_ int, rlm realm, halted bool) {
 	gshalt.SetOperationStatus(cross(rlm), gshalt.OpTypeProtocolFee, halted)
 	pfHalted = halted
-	Info("halt", "protocolFee", halted)
+	Info("GnoSwap protocol fee halt " + strconv.FormatBool(halted))
 }
 
 // Config returns a copy of the stored config.

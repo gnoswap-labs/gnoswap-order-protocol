@@ -136,57 +136,91 @@ func round(cur realm, gid string) h.RoundQuote {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
+// [INFO] GrantRole DCAKeeperRole to keeper
 // [SCENARIO] 1. No creation fee: the deposit is the input, and a cancel returns all of it
-// [INFO] create order=1 owner=carol group=FOO>BAR:60:0 amountPerExecution=1001 rounds=1-3 deposit=3003 next=1234567920
-// [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=3003 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=1 owner=carol refund=3003 paid=0 claimedAmount=0
-// [INFO] escrow FOO=0 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=2 owner=alice group=FOO>BAR:60:0 amountPerExecution=100000 rounds=1-4 deposit=400000 next=1234567920
-// [INFO] log order=2 logs=[1-3 4]
-// [INFO] escrow FOO=400000 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=3 owner=bob group=BAR>FOO:60:0 amountPerExecution=70000 rounds=1-4 deposit=280000 next=1234567920
-// [INFO] log order=3 logs=[1-3 4]
-// [INFO] escrow FOO=400000 BAR=280000 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by carol
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1001 FOO per round, 3 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3003 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 3003 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #1 by carol
+//     refund  : 3003 FOO
+//     paid    : 0 BAR to carol, 0 BAR claimed in total, completed
+//     escrow  : 0 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 100000 FOO per round, 4 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 1-4, deposit 400000 FOO, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 400000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by bob
+//     input   : BAR -> FOO, interval 60s, slot offset 0, 70000 BAR per round, 4 rounds
+//     order   : #3 in BAR>FOO:60:0, rounds 1-4, deposit 280000 BAR, next round at 1234567920
+//     logs    : rounds 1-3, 4
+//     escrow  : 400000 FOO, 280000 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 2. Default 15 bps of the swap output; the input is swapped whole
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=100000 swapOut=99409 routerFee=149 executionFee=149 orderOut=99260 next=1234567980
-// [INFO] escrow FOO=300000 BAR=379260 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 100000, amountOutMin 99409
+//     round   : 1, sold 100000 FOO, swap out 99409 BAR, router fee 149 BAR, execution fee 149 BAR
+//     orders  : receive 99260 BAR, next round at 1234567980
+//     escrow  : 300000 FOO, 379260 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] FOO>BAR:60:0 round 1 in 100000 swapOut 99409 routerFee 149 executionFee 149 out 99260
-// [INFO] round group=BAR>FOO:60:0 round=1 executor=keeper amountIn=70000 swapOut=70217 routerFee=105 executionFee=105 orderOut=70112 next=1234567980
-// [INFO] escrow FOO=370112 BAR=309260 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
+//     input   : expectedAmountIn 70000, amountOutMin 70217
+//     round   : 1, sold 70000 BAR, swap out 70217 FOO, router fee 105 FOO, execution fee 105 FOO
+//     orders  : receive 70112 FOO, next round at 1234567980
+//     escrow  : 370112 FOO, 309260 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] BAR>FOO:60:0 round 1 in 70000 swapOut 70217 routerFee 105 executionFee 105 out 70112
 // [SCENARIO] 3. The fee rounds down on the round's swap output
-// [INFO] config executionFeeRate=7
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=100000 swapOut=99179 routerFee=148 executionFee=69 orderOut=99110 next=1234568040
-// [INFO] escrow FOO=270112 BAR=408370 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] SetExecutionFeeRate 7 bps
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 100000, amountOutMin 99179
+//     round   : 2, sold 100000 FOO, swap out 99179 BAR, router fee 148 BAR, execution fee 69 BAR
+//     orders  : receive 99110 BAR, next round at 1234568040
+//     escrow  : 270112 FOO, 408370 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] FOO>BAR:60:0 round 2 in 100000 swapOut 99179 routerFee 148 executionFee 69 out 99110
-// [INFO] round group=BAR>FOO:60:0 round=2 executor=keeper amountIn=70000 swapOut=70380 routerFee=105 executionFee=49 orderOut=70331 next=1234568040
-// [INFO] escrow FOO=340443 BAR=338370 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
+//     input   : expectedAmountIn 70000, amountOutMin 70380
+//     round   : 2, sold 70000 BAR, swap out 70380 FOO, router fee 105 FOO, execution fee 49 FOO
+//     orders  : receive 70331 FOO, next round at 1234568040
+//     escrow  : 340443 FOO, 338370 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] BAR>FOO:60:0 round 2 in 70000 swapOut 70380 routerFee 105 executionFee 49 out 70331
 // [SCENARIO] 4. The bound matches the router's swap fee: 1000 bps accepted, 1001 rejected
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-027]"
-// [EXPECT] abort contains=""
-// [INFO] config executionFeeRate=1000
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
+// [EXPECT] reverted with ""
+// [INFO] SetExecutionFeeRate 1000 bps
 // [SCENARIO] 5. Router fee and execution fee both at 10%
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=100000 swapOut=89189 routerFee=9909 executionFee=8918 orderOut=80271 next=1234568100
-// [INFO] escrow FOO=240443 BAR=418641 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 100000, amountOutMin 89189
+//     round   : 3, sold 100000 FOO, swap out 89189 BAR, router fee 9909 BAR, execution fee 8918 BAR
+//     orders  : receive 80271 BAR, next round at 1234568100
+//     escrow  : 240443 FOO, 418641 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] FOO>BAR:60:0 round 3 in 100000 swapOut 89189 routerFee 9909 executionFee 8918 out 80271
-// [INFO] round group=BAR>FOO:60:0 round=3 executor=keeper amountIn=70000 swapOut=63583 routerFee=7064 executionFee=6358 orderOut=57225 next=1234568100
-// [INFO] escrow FOO=297668 BAR=348641 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
+//     input   : expectedAmountIn 70000, amountOutMin 63583
+//     round   : 3, sold 70000 BAR, swap out 63583 FOO, router fee 7064 FOO, execution fee 6358 FOO
+//     orders  : receive 57225 FOO, next round at 1234568100
+//     escrow  : 297668 FOO, 348641 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] BAR>FOO:60:0 round 3 in 70000 swapOut 63583 routerFee 7064 executionFee 6358 out 57225
 // [SCENARIO] 6. A zero rate: the orders receive the whole router output
-// [INFO] config executionFeeRate=0
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=100000 swapOut=98722 routerFee=148 executionFee=0 orderOut=98722 next=1234568160
-// [INFO] escrow FOO=197668 BAR=447363 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] SetExecutionFeeRate 0 bps
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 100000, amountOutMin 98722
+//     round   : 4, sold 100000 FOO, swap out 98722 BAR, router fee 148 BAR, execution fee 0 BAR
+//     orders  : receive 98722 BAR, next round at 1234568160
+//     escrow  : 197668 FOO, 447363 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] FOO>BAR:60:0 round 4 in 100000 swapOut 98722 routerFee 148 executionFee 0 out 98722
-// [INFO] round group=BAR>FOO:60:0 round=4 executor=keeper amountIn=70000 swapOut=70703 routerFee=106 executionFee=0 orderOut=70703 next=1234568160
-// [INFO] escrow FOO=268371 BAR=377363 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
+//     input   : expectedAmountIn 70000, amountOutMin 70703
+//     round   : 4, sold 70000 BAR, swap out 70703 FOO, router fee 106 FOO, execution fee 0 FOO
+//     orders  : receive 70703 FOO, next round at 1234568160
+//     escrow  : 268371 FOO, 377363 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] BAR>FOO:60:0 round 4 in 70000 swapOut 70703 routerFee 106 executionFee 0 out 70703
 // [SCENARIO] 7. Claims pay the net output of every round; the keeper holds nothing
-// [INFO] claim order=2 owner=alice paid=377362 claimedAmount=377362 debtX128=1284099748283861013879294319842743475795 status=completed
-// [INFO] escrow FOO=268371 BAR=1 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] claim order=3 owner=bob paid=268370 claimedAmount=268370 debtX128=1304598844184845376830418668158158095380 status=completed
-// [INFO] escrow FOO=1 BAR=1 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] Claim order #2 by alice
+//     paid    : 377362 BAR to alice, 377362 BAR claimed in total, completed
+//     escrow  : 268371 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #3 by bob
+//     paid    : 268370 FOO to bob, 268370 FOO claimed in total, completed
+//     escrow  : 1 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] alice paid 377362 BAR, bob paid 268370 FOO; protocol_fee holds FOO 13892 BAR 19490
 // [SCENARIO] done

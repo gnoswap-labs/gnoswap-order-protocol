@@ -102,7 +102,7 @@ func SetupFaucet(_ int, rlm realm) {
 func GrantKeeper(_ int, rlm realm, addr address) {
 	keeper.GrantRole(cross(rlm), keeper.DCAKeeperRole, addr)
 	Ok(keeper.HasRole(keeper.DCAKeeperRole, addr), "keeper role granted")
-	Info("keeper", "granted", addr)
+	Info("GrantRole DCAKeeperRole to " + Name(addr))
 }
 
 // CreatePool, called as admin, creates the BAR/FOO pool of a fee tier at tick 0.

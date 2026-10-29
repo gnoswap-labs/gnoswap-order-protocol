@@ -119,577 +119,646 @@ func main(cur realm) {
 }
 
 // Output:
-// [INFO] keeper granted=keeper
-// [INFO] config executionFeeRate=50
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] SetExecutionFeeRate 50 bps
 // [SCENARIO] 1. 62 orders join one group
-// [INFO] create order=1 owner=u0 group=FOO>BAR:60:0 amountPerExecution=100 rounds=1-3 deposit=300 next=1234567920
-// [INFO] log order=1 logs=[1-3]
-// [INFO] escrow FOO=300 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=2 owner=u1 group=FOO>BAR:60:0 amountPerExecution=137 rounds=1-3 deposit=411 next=1234567920
-// [INFO] log order=2 logs=[1-3]
-// [INFO] escrow FOO=711 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=3 owner=u2 group=FOO>BAR:60:0 amountPerExecution=174 rounds=1-3 deposit=522 next=1234567920
-// [INFO] log order=3 logs=[1-3]
-// [INFO] escrow FOO=1233 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=4 owner=u3 group=FOO>BAR:60:0 amountPerExecution=211 rounds=1-3 deposit=633 next=1234567920
-// [INFO] log order=4 logs=[1-3]
-// [INFO] escrow FOO=1866 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=5 owner=u4 group=FOO>BAR:60:0 amountPerExecution=248 rounds=1-3 deposit=744 next=1234567920
-// [INFO] log order=5 logs=[1-3]
-// [INFO] escrow FOO=2610 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=6 owner=u5 group=FOO>BAR:60:0 amountPerExecution=285 rounds=1-3 deposit=855 next=1234567920
-// [INFO] log order=6 logs=[1-3]
-// [INFO] escrow FOO=3465 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=7 owner=u6 group=FOO>BAR:60:0 amountPerExecution=322 rounds=1-3 deposit=966 next=1234567920
-// [INFO] log order=7 logs=[1-3]
-// [INFO] escrow FOO=4431 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=8 owner=u7 group=FOO>BAR:60:0 amountPerExecution=359 rounds=1-3 deposit=1077 next=1234567920
-// [INFO] log order=8 logs=[1-3]
-// [INFO] escrow FOO=5508 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=9 owner=u8 group=FOO>BAR:60:0 amountPerExecution=396 rounds=1-3 deposit=1188 next=1234567920
-// [INFO] log order=9 logs=[1-3]
-// [INFO] escrow FOO=6696 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=10 owner=u9 group=FOO>BAR:60:0 amountPerExecution=433 rounds=1-3 deposit=1299 next=1234567920
-// [INFO] log order=10 logs=[1-3]
-// [INFO] escrow FOO=7995 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=11 owner=u10 group=FOO>BAR:60:0 amountPerExecution=470 rounds=1-3 deposit=1410 next=1234567920
-// [INFO] log order=11 logs=[1-3]
-// [INFO] escrow FOO=9405 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=12 owner=u11 group=FOO>BAR:60:0 amountPerExecution=507 rounds=1-3 deposit=1521 next=1234567920
-// [INFO] log order=12 logs=[1-3]
-// [INFO] escrow FOO=10926 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=13 owner=u12 group=FOO>BAR:60:0 amountPerExecution=544 rounds=1-3 deposit=1632 next=1234567920
-// [INFO] log order=13 logs=[1-3]
-// [INFO] escrow FOO=12558 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=14 owner=u13 group=FOO>BAR:60:0 amountPerExecution=581 rounds=1-3 deposit=1743 next=1234567920
-// [INFO] log order=14 logs=[1-3]
-// [INFO] escrow FOO=14301 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=15 owner=u14 group=FOO>BAR:60:0 amountPerExecution=618 rounds=1-3 deposit=1854 next=1234567920
-// [INFO] log order=15 logs=[1-3]
-// [INFO] escrow FOO=16155 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=16 owner=u15 group=FOO>BAR:60:0 amountPerExecution=655 rounds=1-3 deposit=1965 next=1234567920
-// [INFO] log order=16 logs=[1-3]
-// [INFO] escrow FOO=18120 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=17 owner=u16 group=FOO>BAR:60:0 amountPerExecution=692 rounds=1-3 deposit=2076 next=1234567920
-// [INFO] log order=17 logs=[1-3]
-// [INFO] escrow FOO=20196 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=18 owner=u17 group=FOO>BAR:60:0 amountPerExecution=729 rounds=1-3 deposit=2187 next=1234567920
-// [INFO] log order=18 logs=[1-3]
-// [INFO] escrow FOO=22383 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=19 owner=u18 group=FOO>BAR:60:0 amountPerExecution=766 rounds=1-3 deposit=2298 next=1234567920
-// [INFO] log order=19 logs=[1-3]
-// [INFO] escrow FOO=24681 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=20 owner=u19 group=FOO>BAR:60:0 amountPerExecution=803 rounds=1-3 deposit=2409 next=1234567920
-// [INFO] log order=20 logs=[1-3]
-// [INFO] escrow FOO=27090 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=21 owner=u20 group=FOO>BAR:60:0 amountPerExecution=840 rounds=1-3 deposit=2520 next=1234567920
-// [INFO] log order=21 logs=[1-3]
-// [INFO] escrow FOO=29610 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=22 owner=u21 group=FOO>BAR:60:0 amountPerExecution=877 rounds=1-3 deposit=2631 next=1234567920
-// [INFO] log order=22 logs=[1-3]
-// [INFO] escrow FOO=32241 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=23 owner=u22 group=FOO>BAR:60:0 amountPerExecution=914 rounds=1-3 deposit=2742 next=1234567920
-// [INFO] log order=23 logs=[1-3]
-// [INFO] escrow FOO=34983 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=24 owner=u23 group=FOO>BAR:60:0 amountPerExecution=951 rounds=1-3 deposit=2853 next=1234567920
-// [INFO] log order=24 logs=[1-3]
-// [INFO] escrow FOO=37836 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=25 owner=u24 group=FOO>BAR:60:0 amountPerExecution=988 rounds=1-3 deposit=2964 next=1234567920
-// [INFO] log order=25 logs=[1-3]
-// [INFO] escrow FOO=40800 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=26 owner=u25 group=FOO>BAR:60:0 amountPerExecution=1025 rounds=1-3 deposit=3075 next=1234567920
-// [INFO] log order=26 logs=[1-3]
-// [INFO] escrow FOO=43875 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=27 owner=u26 group=FOO>BAR:60:0 amountPerExecution=1062 rounds=1-3 deposit=3186 next=1234567920
-// [INFO] log order=27 logs=[1-3]
-// [INFO] escrow FOO=47061 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=28 owner=u27 group=FOO>BAR:60:0 amountPerExecution=1099 rounds=1-3 deposit=3297 next=1234567920
-// [INFO] log order=28 logs=[1-3]
-// [INFO] escrow FOO=50358 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=29 owner=u28 group=FOO>BAR:60:0 amountPerExecution=1136 rounds=1-3 deposit=3408 next=1234567920
-// [INFO] log order=29 logs=[1-3]
-// [INFO] escrow FOO=53766 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=30 owner=u29 group=FOO>BAR:60:0 amountPerExecution=1173 rounds=1-3 deposit=3519 next=1234567920
-// [INFO] log order=30 logs=[1-3]
-// [INFO] escrow FOO=57285 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=31 owner=u30 group=FOO>BAR:60:0 amountPerExecution=1210 rounds=1-3 deposit=3630 next=1234567920
-// [INFO] log order=31 logs=[1-3]
-// [INFO] escrow FOO=60915 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=32 owner=u31 group=FOO>BAR:60:0 amountPerExecution=1247 rounds=1-3 deposit=3741 next=1234567920
-// [INFO] log order=32 logs=[1-3]
-// [INFO] escrow FOO=64656 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=33 owner=u32 group=FOO>BAR:60:0 amountPerExecution=1284 rounds=1-3 deposit=3852 next=1234567920
-// [INFO] log order=33 logs=[1-3]
-// [INFO] escrow FOO=68508 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=34 owner=u33 group=FOO>BAR:60:0 amountPerExecution=1321 rounds=1-3 deposit=3963 next=1234567920
-// [INFO] log order=34 logs=[1-3]
-// [INFO] escrow FOO=72471 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=35 owner=u34 group=FOO>BAR:60:0 amountPerExecution=1358 rounds=1-3 deposit=4074 next=1234567920
-// [INFO] log order=35 logs=[1-3]
-// [INFO] escrow FOO=76545 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=36 owner=u35 group=FOO>BAR:60:0 amountPerExecution=1395 rounds=1-3 deposit=4185 next=1234567920
-// [INFO] log order=36 logs=[1-3]
-// [INFO] escrow FOO=80730 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=37 owner=u36 group=FOO>BAR:60:0 amountPerExecution=1432 rounds=1-3 deposit=4296 next=1234567920
-// [INFO] log order=37 logs=[1-3]
-// [INFO] escrow FOO=85026 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=38 owner=u37 group=FOO>BAR:60:0 amountPerExecution=1469 rounds=1-3 deposit=4407 next=1234567920
-// [INFO] log order=38 logs=[1-3]
-// [INFO] escrow FOO=89433 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=39 owner=u38 group=FOO>BAR:60:0 amountPerExecution=1506 rounds=1-3 deposit=4518 next=1234567920
-// [INFO] log order=39 logs=[1-3]
-// [INFO] escrow FOO=93951 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=40 owner=u39 group=FOO>BAR:60:0 amountPerExecution=1543 rounds=1-3 deposit=4629 next=1234567920
-// [INFO] log order=40 logs=[1-3]
-// [INFO] escrow FOO=98580 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=41 owner=u40 group=FOO>BAR:60:0 amountPerExecution=1580 rounds=1-3 deposit=4740 next=1234567920
-// [INFO] log order=41 logs=[1-3]
-// [INFO] escrow FOO=103320 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=42 owner=u41 group=FOO>BAR:60:0 amountPerExecution=1617 rounds=1-3 deposit=4851 next=1234567920
-// [INFO] log order=42 logs=[1-3]
-// [INFO] escrow FOO=108171 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=43 owner=u42 group=FOO>BAR:60:0 amountPerExecution=1654 rounds=1-3 deposit=4962 next=1234567920
-// [INFO] log order=43 logs=[1-3]
-// [INFO] escrow FOO=113133 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=44 owner=u43 group=FOO>BAR:60:0 amountPerExecution=1691 rounds=1-3 deposit=5073 next=1234567920
-// [INFO] log order=44 logs=[1-3]
-// [INFO] escrow FOO=118206 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=45 owner=u44 group=FOO>BAR:60:0 amountPerExecution=1728 rounds=1-3 deposit=5184 next=1234567920
-// [INFO] log order=45 logs=[1-3]
-// [INFO] escrow FOO=123390 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=46 owner=u45 group=FOO>BAR:60:0 amountPerExecution=1765 rounds=1-3 deposit=5295 next=1234567920
-// [INFO] log order=46 logs=[1-3]
-// [INFO] escrow FOO=128685 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=47 owner=u46 group=FOO>BAR:60:0 amountPerExecution=1802 rounds=1-3 deposit=5406 next=1234567920
-// [INFO] log order=47 logs=[1-3]
-// [INFO] escrow FOO=134091 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=48 owner=u47 group=FOO>BAR:60:0 amountPerExecution=1839 rounds=1-3 deposit=5517 next=1234567920
-// [INFO] log order=48 logs=[1-3]
-// [INFO] escrow FOO=139608 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=49 owner=u48 group=FOO>BAR:60:0 amountPerExecution=1876 rounds=1-3 deposit=5628 next=1234567920
-// [INFO] log order=49 logs=[1-3]
-// [INFO] escrow FOO=145236 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=50 owner=u49 group=FOO>BAR:60:0 amountPerExecution=1913 rounds=1-3 deposit=5739 next=1234567920
-// [INFO] log order=50 logs=[1-3]
-// [INFO] escrow FOO=150975 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=51 owner=u50 group=FOO>BAR:60:0 amountPerExecution=1950 rounds=1-3 deposit=5850 next=1234567920
-// [INFO] log order=51 logs=[1-3]
-// [INFO] escrow FOO=156825 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=52 owner=u51 group=FOO>BAR:60:0 amountPerExecution=1987 rounds=1-3 deposit=5961 next=1234567920
-// [INFO] log order=52 logs=[1-3]
-// [INFO] escrow FOO=162786 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=53 owner=u52 group=FOO>BAR:60:0 amountPerExecution=2024 rounds=1-3 deposit=6072 next=1234567920
-// [INFO] log order=53 logs=[1-3]
-// [INFO] escrow FOO=168858 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=54 owner=u53 group=FOO>BAR:60:0 amountPerExecution=2061 rounds=1-3 deposit=6183 next=1234567920
-// [INFO] log order=54 logs=[1-3]
-// [INFO] escrow FOO=175041 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=55 owner=u54 group=FOO>BAR:60:0 amountPerExecution=2098 rounds=1-3 deposit=6294 next=1234567920
-// [INFO] log order=55 logs=[1-3]
-// [INFO] escrow FOO=181335 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=56 owner=u55 group=FOO>BAR:60:0 amountPerExecution=2135 rounds=1-3 deposit=6405 next=1234567920
-// [INFO] log order=56 logs=[1-3]
-// [INFO] escrow FOO=187740 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=57 owner=u56 group=FOO>BAR:60:0 amountPerExecution=2172 rounds=1-3 deposit=6516 next=1234567920
-// [INFO] log order=57 logs=[1-3]
-// [INFO] escrow FOO=194256 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=58 owner=u57 group=FOO>BAR:60:0 amountPerExecution=2209 rounds=1-3 deposit=6627 next=1234567920
-// [INFO] log order=58 logs=[1-3]
-// [INFO] escrow FOO=200883 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=59 owner=u58 group=FOO>BAR:60:0 amountPerExecution=2246 rounds=1-3 deposit=6738 next=1234567920
-// [INFO] log order=59 logs=[1-3]
-// [INFO] escrow FOO=207621 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=60 owner=u59 group=FOO>BAR:60:0 amountPerExecution=2283 rounds=1-3 deposit=6849 next=1234567920
-// [INFO] log order=60 logs=[1-3]
-// [INFO] escrow FOO=214470 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=61 owner=u60 group=FOO>BAR:60:0 amountPerExecution=2320 rounds=1-3 deposit=6960 next=1234567920
-// [INFO] log order=61 logs=[1-3]
-// [INFO] escrow FOO=221430 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=62 owner=u61 group=FOO>BAR:60:0 amountPerExecution=2357 rounds=1-3 deposit=7071 next=1234567920
-// [INFO] log order=62 logs=[1-3]
-// [INFO] escrow FOO=228501 BAR=0 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] round group=FOO>BAR:60:0 round=1 executor=keeper amountIn=76167 swapOut=75787 routerFee=113 executionFee=378 orderOut=75409 next=1234567980
-// [INFO] escrow FOO=152334 BAR=75409 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] CreateOrder by u0
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 100 FOO per round, 3 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 300 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 300 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u1
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 137 FOO per round, 3 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 411 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 711 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u2
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 174 FOO per round, 3 rounds
+//     order   : #3 in FOO>BAR:60:0, rounds 1-3, deposit 522 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 1233 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u3
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 211 FOO per round, 3 rounds
+//     order   : #4 in FOO>BAR:60:0, rounds 1-3, deposit 633 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 1866 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u4
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 248 FOO per round, 3 rounds
+//     order   : #5 in FOO>BAR:60:0, rounds 1-3, deposit 744 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 2610 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u5
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 285 FOO per round, 3 rounds
+//     order   : #6 in FOO>BAR:60:0, rounds 1-3, deposit 855 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 3465 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u6
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 322 FOO per round, 3 rounds
+//     order   : #7 in FOO>BAR:60:0, rounds 1-3, deposit 966 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 4431 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u7
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 359 FOO per round, 3 rounds
+//     order   : #8 in FOO>BAR:60:0, rounds 1-3, deposit 1077 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 5508 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u8
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 396 FOO per round, 3 rounds
+//     order   : #9 in FOO>BAR:60:0, rounds 1-3, deposit 1188 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 6696 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u9
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 433 FOO per round, 3 rounds
+//     order   : #10 in FOO>BAR:60:0, rounds 1-3, deposit 1299 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 7995 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u10
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 470 FOO per round, 3 rounds
+//     order   : #11 in FOO>BAR:60:0, rounds 1-3, deposit 1410 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 9405 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u11
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 507 FOO per round, 3 rounds
+//     order   : #12 in FOO>BAR:60:0, rounds 1-3, deposit 1521 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 10926 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u12
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 544 FOO per round, 3 rounds
+//     order   : #13 in FOO>BAR:60:0, rounds 1-3, deposit 1632 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 12558 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u13
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 581 FOO per round, 3 rounds
+//     order   : #14 in FOO>BAR:60:0, rounds 1-3, deposit 1743 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 14301 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u14
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 618 FOO per round, 3 rounds
+//     order   : #15 in FOO>BAR:60:0, rounds 1-3, deposit 1854 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 16155 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u15
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 655 FOO per round, 3 rounds
+//     order   : #16 in FOO>BAR:60:0, rounds 1-3, deposit 1965 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 18120 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u16
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 692 FOO per round, 3 rounds
+//     order   : #17 in FOO>BAR:60:0, rounds 1-3, deposit 2076 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 20196 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u17
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 729 FOO per round, 3 rounds
+//     order   : #18 in FOO>BAR:60:0, rounds 1-3, deposit 2187 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 22383 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u18
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 766 FOO per round, 3 rounds
+//     order   : #19 in FOO>BAR:60:0, rounds 1-3, deposit 2298 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 24681 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u19
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 803 FOO per round, 3 rounds
+//     order   : #20 in FOO>BAR:60:0, rounds 1-3, deposit 2409 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 27090 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u20
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 840 FOO per round, 3 rounds
+//     order   : #21 in FOO>BAR:60:0, rounds 1-3, deposit 2520 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 29610 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u21
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 877 FOO per round, 3 rounds
+//     order   : #22 in FOO>BAR:60:0, rounds 1-3, deposit 2631 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 32241 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u22
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 914 FOO per round, 3 rounds
+//     order   : #23 in FOO>BAR:60:0, rounds 1-3, deposit 2742 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 34983 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u23
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 951 FOO per round, 3 rounds
+//     order   : #24 in FOO>BAR:60:0, rounds 1-3, deposit 2853 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 37836 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u24
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 988 FOO per round, 3 rounds
+//     order   : #25 in FOO>BAR:60:0, rounds 1-3, deposit 2964 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 40800 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u25
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1025 FOO per round, 3 rounds
+//     order   : #26 in FOO>BAR:60:0, rounds 1-3, deposit 3075 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 43875 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u26
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1062 FOO per round, 3 rounds
+//     order   : #27 in FOO>BAR:60:0, rounds 1-3, deposit 3186 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 47061 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u27
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1099 FOO per round, 3 rounds
+//     order   : #28 in FOO>BAR:60:0, rounds 1-3, deposit 3297 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 50358 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u28
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1136 FOO per round, 3 rounds
+//     order   : #29 in FOO>BAR:60:0, rounds 1-3, deposit 3408 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 53766 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u29
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1173 FOO per round, 3 rounds
+//     order   : #30 in FOO>BAR:60:0, rounds 1-3, deposit 3519 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 57285 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u30
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1210 FOO per round, 3 rounds
+//     order   : #31 in FOO>BAR:60:0, rounds 1-3, deposit 3630 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 60915 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u31
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1247 FOO per round, 3 rounds
+//     order   : #32 in FOO>BAR:60:0, rounds 1-3, deposit 3741 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 64656 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u32
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1284 FOO per round, 3 rounds
+//     order   : #33 in FOO>BAR:60:0, rounds 1-3, deposit 3852 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 68508 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u33
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1321 FOO per round, 3 rounds
+//     order   : #34 in FOO>BAR:60:0, rounds 1-3, deposit 3963 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 72471 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u34
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1358 FOO per round, 3 rounds
+//     order   : #35 in FOO>BAR:60:0, rounds 1-3, deposit 4074 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 76545 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u35
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1395 FOO per round, 3 rounds
+//     order   : #36 in FOO>BAR:60:0, rounds 1-3, deposit 4185 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 80730 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u36
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1432 FOO per round, 3 rounds
+//     order   : #37 in FOO>BAR:60:0, rounds 1-3, deposit 4296 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 85026 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u37
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1469 FOO per round, 3 rounds
+//     order   : #38 in FOO>BAR:60:0, rounds 1-3, deposit 4407 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 89433 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u38
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1506 FOO per round, 3 rounds
+//     order   : #39 in FOO>BAR:60:0, rounds 1-3, deposit 4518 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 93951 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u39
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1543 FOO per round, 3 rounds
+//     order   : #40 in FOO>BAR:60:0, rounds 1-3, deposit 4629 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 98580 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u40
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1580 FOO per round, 3 rounds
+//     order   : #41 in FOO>BAR:60:0, rounds 1-3, deposit 4740 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 103320 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u41
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1617 FOO per round, 3 rounds
+//     order   : #42 in FOO>BAR:60:0, rounds 1-3, deposit 4851 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 108171 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u42
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1654 FOO per round, 3 rounds
+//     order   : #43 in FOO>BAR:60:0, rounds 1-3, deposit 4962 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 113133 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u43
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1691 FOO per round, 3 rounds
+//     order   : #44 in FOO>BAR:60:0, rounds 1-3, deposit 5073 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 118206 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u44
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1728 FOO per round, 3 rounds
+//     order   : #45 in FOO>BAR:60:0, rounds 1-3, deposit 5184 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 123390 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u45
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1765 FOO per round, 3 rounds
+//     order   : #46 in FOO>BAR:60:0, rounds 1-3, deposit 5295 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 128685 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u46
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1802 FOO per round, 3 rounds
+//     order   : #47 in FOO>BAR:60:0, rounds 1-3, deposit 5406 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 134091 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u47
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1839 FOO per round, 3 rounds
+//     order   : #48 in FOO>BAR:60:0, rounds 1-3, deposit 5517 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 139608 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u48
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1876 FOO per round, 3 rounds
+//     order   : #49 in FOO>BAR:60:0, rounds 1-3, deposit 5628 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 145236 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u49
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1913 FOO per round, 3 rounds
+//     order   : #50 in FOO>BAR:60:0, rounds 1-3, deposit 5739 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 150975 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u50
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1950 FOO per round, 3 rounds
+//     order   : #51 in FOO>BAR:60:0, rounds 1-3, deposit 5850 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 156825 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u51
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1987 FOO per round, 3 rounds
+//     order   : #52 in FOO>BAR:60:0, rounds 1-3, deposit 5961 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 162786 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u52
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2024 FOO per round, 3 rounds
+//     order   : #53 in FOO>BAR:60:0, rounds 1-3, deposit 6072 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 168858 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u53
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2061 FOO per round, 3 rounds
+//     order   : #54 in FOO>BAR:60:0, rounds 1-3, deposit 6183 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 175041 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u54
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2098 FOO per round, 3 rounds
+//     order   : #55 in FOO>BAR:60:0, rounds 1-3, deposit 6294 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 181335 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u55
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2135 FOO per round, 3 rounds
+//     order   : #56 in FOO>BAR:60:0, rounds 1-3, deposit 6405 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 187740 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u56
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2172 FOO per round, 3 rounds
+//     order   : #57 in FOO>BAR:60:0, rounds 1-3, deposit 6516 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 194256 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u57
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2209 FOO per round, 3 rounds
+//     order   : #58 in FOO>BAR:60:0, rounds 1-3, deposit 6627 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 200883 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u58
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2246 FOO per round, 3 rounds
+//     order   : #59 in FOO>BAR:60:0, rounds 1-3, deposit 6738 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 207621 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u59
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2283 FOO per round, 3 rounds
+//     order   : #60 in FOO>BAR:60:0, rounds 1-3, deposit 6849 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 214470 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u60
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2320 FOO per round, 3 rounds
+//     order   : #61 in FOO>BAR:60:0, rounds 1-3, deposit 6960 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 221430 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by u61
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2357 FOO per round, 3 rounds
+//     order   : #62 in FOO>BAR:60:0, rounds 1-3, deposit 7071 FOO, next round at 1234567920
+//     logs    : rounds 1-3
+//     escrow  : 228501 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 76167, amountOutMin 75787
+//     round   : 1, sold 76167 FOO, swap out 75787 BAR, router fee 113 BAR, execution fee 378 BAR
+//     orders  : receive 75409 BAR, next round at 1234567980
+//     escrow  : 152334 FOO, 75409 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 2. Default cap 50: maxOrderCount 100 is capped, the cursor continues
-// [INFO] page group=FOO>BAR:60:0 after=0 max=100 examined=50 claimed=50 next=50
-// [INFO] pay order=1 owner=u0 paid=99 claimedAmount=99 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=1 logs=[1-3]
-// [INFO] pay order=2 owner=u1 paid=135 claimedAmount=135 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=2 logs=[1-3]
-// [INFO] pay order=3 owner=u2 paid=172 claimedAmount=172 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=3 logs=[1-3]
-// [INFO] pay order=4 owner=u3 paid=208 claimedAmount=208 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=4 logs=[1-3]
-// [INFO] pay order=5 owner=u4 paid=245 claimedAmount=245 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=5 logs=[1-3]
-// [INFO] pay order=6 owner=u5 paid=282 claimedAmount=282 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=6 logs=[1-3]
-// [INFO] pay order=7 owner=u6 paid=318 claimedAmount=318 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=7 logs=[1-3]
-// [INFO] pay order=8 owner=u7 paid=355 claimedAmount=355 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=8 logs=[1-3]
-// [INFO] pay order=9 owner=u8 paid=392 claimedAmount=392 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=9 logs=[1-3]
-// [INFO] pay order=10 owner=u9 paid=428 claimedAmount=428 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=10 logs=[1-3]
-// [INFO] pay order=11 owner=u10 paid=465 claimedAmount=465 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=11 logs=[1-3]
-// [INFO] pay order=12 owner=u11 paid=501 claimedAmount=501 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=12 logs=[1-3]
-// [INFO] pay order=13 owner=u12 paid=538 claimedAmount=538 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=13 logs=[1-3]
-// [INFO] pay order=14 owner=u13 paid=575 claimedAmount=575 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=14 logs=[1-3]
-// [INFO] pay order=15 owner=u14 paid=611 claimedAmount=611 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=15 logs=[1-3]
-// [INFO] pay order=16 owner=u15 paid=648 claimedAmount=648 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=16 logs=[1-3]
-// [INFO] pay order=17 owner=u16 paid=685 claimedAmount=685 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=17 logs=[1-3]
-// [INFO] pay order=18 owner=u17 paid=721 claimedAmount=721 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=18 logs=[1-3]
-// [INFO] pay order=19 owner=u18 paid=758 claimedAmount=758 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=19 logs=[1-3]
-// [INFO] pay order=20 owner=u19 paid=795 claimedAmount=795 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=20 logs=[1-3]
-// [INFO] pay order=21 owner=u20 paid=831 claimedAmount=831 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=21 logs=[1-3]
-// [INFO] pay order=22 owner=u21 paid=868 claimedAmount=868 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=22 logs=[1-3]
-// [INFO] pay order=23 owner=u22 paid=904 claimedAmount=904 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=23 logs=[1-3]
-// [INFO] pay order=24 owner=u23 paid=941 claimedAmount=941 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=24 logs=[1-3]
-// [INFO] pay order=25 owner=u24 paid=978 claimedAmount=978 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=25 logs=[1-3]
-// [INFO] pay order=26 owner=u25 paid=1014 claimedAmount=1014 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=26 logs=[1-3]
-// [INFO] pay order=27 owner=u26 paid=1051 claimedAmount=1051 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=27 logs=[1-3]
-// [INFO] pay order=28 owner=u27 paid=1088 claimedAmount=1088 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=28 logs=[1-3]
-// [INFO] pay order=29 owner=u28 paid=1124 claimedAmount=1124 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=29 logs=[1-3]
-// [INFO] pay order=30 owner=u29 paid=1161 claimedAmount=1161 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=30 logs=[1-3]
-// [INFO] pay order=31 owner=u30 paid=1197 claimedAmount=1197 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=31 logs=[1-3]
-// [INFO] pay order=32 owner=u31 paid=1234 claimedAmount=1234 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=32 logs=[1-3]
-// [INFO] pay order=33 owner=u32 paid=1271 claimedAmount=1271 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=33 logs=[1-3]
-// [INFO] pay order=34 owner=u33 paid=1307 claimedAmount=1307 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=34 logs=[1-3]
-// [INFO] pay order=35 owner=u34 paid=1344 claimedAmount=1344 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=35 logs=[1-3]
-// [INFO] pay order=36 owner=u35 paid=1381 claimedAmount=1381 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=36 logs=[1-3]
-// [INFO] pay order=37 owner=u36 paid=1417 claimedAmount=1417 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=37 logs=[1-3]
-// [INFO] pay order=38 owner=u37 paid=1454 claimedAmount=1454 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=38 logs=[1-3]
-// [INFO] pay order=39 owner=u38 paid=1491 claimedAmount=1491 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=39 logs=[1-3]
-// [INFO] pay order=40 owner=u39 paid=1527 claimedAmount=1527 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=40 logs=[1-3]
-// [INFO] pay order=41 owner=u40 paid=1564 claimedAmount=1564 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=41 logs=[1-3]
-// [INFO] pay order=42 owner=u41 paid=1600 claimedAmount=1600 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=42 logs=[1-3]
-// [INFO] pay order=43 owner=u42 paid=1637 claimedAmount=1637 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=43 logs=[1-3]
-// [INFO] pay order=44 owner=u43 paid=1674 claimedAmount=1674 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=44 logs=[1-3]
-// [INFO] pay order=45 owner=u44 paid=1710 claimedAmount=1710 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=45 logs=[1-3]
-// [INFO] pay order=46 owner=u45 paid=1747 claimedAmount=1747 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=46 logs=[1-3]
-// [INFO] pay order=47 owner=u46 paid=1784 claimedAmount=1784 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=47 logs=[1-3]
-// [INFO] pay order=48 owner=u47 paid=1820 claimedAmount=1820 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=48 logs=[1-3]
-// [INFO] pay order=49 owner=u48 paid=1857 claimedAmount=1857 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=49 logs=[1-3]
-// [INFO] pay order=50 owner=u49 paid=1893 claimedAmount=1893 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=50 logs=[1-3]
-// [INFO] escrow FOO=152334 BAR=25609 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] create order=63 owner=late group=FOO>BAR:60:0 amountPerExecution=999 rounds=2-4 deposit=2997 next=1234567980
-// [INFO] log order=63 logs=[2-4]
-// [INFO] escrow FOO=155331 BAR=25609 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=55 owner=u54 refund=4196 paid=2077 claimedAmount=2077
-// [INFO] escrow FOO=151135 BAR=23532 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=50 max=100 examined=12 claimed=11 next=0
-// [INFO] pay order=51 owner=u50 paid=1930 claimedAmount=1930 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=51 logs=[1-3]
-// [INFO] pay order=52 owner=u51 paid=1967 claimedAmount=1967 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=52 logs=[1-3]
-// [INFO] pay order=53 owner=u52 paid=2003 claimedAmount=2003 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=53 logs=[1-3]
-// [INFO] pay order=54 owner=u53 paid=2040 claimedAmount=2040 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=54 logs=[1-3]
-// [INFO] pay order=56 owner=u55 paid=2113 claimedAmount=2113 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=56 logs=[1-3]
-// [INFO] pay order=57 owner=u56 paid=2150 claimedAmount=2150 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=57 logs=[1-3]
-// [INFO] pay order=58 owner=u57 paid=2187 claimedAmount=2187 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=58 logs=[1-3]
-// [INFO] pay order=59 owner=u58 paid=2223 claimedAmount=2223 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=59 logs=[1-3]
-// [INFO] pay order=60 owner=u59 paid=2260 claimedAmount=2260 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=60 logs=[1-3]
-// [INFO] pay order=61 owner=u60 paid=2296 claimedAmount=2296 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=61 logs=[1-3]
-// [INFO] pay order=62 owner=u61 paid=2333 claimedAmount=2333 debtX128=336895939280016917973789380858143409320 status=active
-// [INFO] log order=62 logs=[1-3]
-// [INFO] log order=63 logs=[2-4]
-// [INFO] escrow FOO=151135 BAR=30 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=63 max=10 examined=0 claimed=0 next=0
-// [INFO] escrow FOO=151135 BAR=30 pendingExecutionFee=FOO:0,BAR:0
-// [EXPECT] abort contains="[GNOSWAP-ORDER-DCA-004]"
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 100
+//     result  : examined 50, claimed 50, next cursor 50
+//     order #1: 99 BAR to u0, 99 BAR claimed in total, active, logs rounds 1-3
+//     order #2: 135 BAR to u1, 135 BAR claimed in total, active, logs rounds 1-3
+//     order #3: 172 BAR to u2, 172 BAR claimed in total, active, logs rounds 1-3
+//     order #4: 208 BAR to u3, 208 BAR claimed in total, active, logs rounds 1-3
+//     order #5: 245 BAR to u4, 245 BAR claimed in total, active, logs rounds 1-3
+//     order #6: 282 BAR to u5, 282 BAR claimed in total, active, logs rounds 1-3
+//     order #7: 318 BAR to u6, 318 BAR claimed in total, active, logs rounds 1-3
+//     order #8: 355 BAR to u7, 355 BAR claimed in total, active, logs rounds 1-3
+//     order #9: 392 BAR to u8, 392 BAR claimed in total, active, logs rounds 1-3
+//     order #10: 428 BAR to u9, 428 BAR claimed in total, active, logs rounds 1-3
+//     order #11: 465 BAR to u10, 465 BAR claimed in total, active, logs rounds 1-3
+//     order #12: 501 BAR to u11, 501 BAR claimed in total, active, logs rounds 1-3
+//     order #13: 538 BAR to u12, 538 BAR claimed in total, active, logs rounds 1-3
+//     order #14: 575 BAR to u13, 575 BAR claimed in total, active, logs rounds 1-3
+//     order #15: 611 BAR to u14, 611 BAR claimed in total, active, logs rounds 1-3
+//     order #16: 648 BAR to u15, 648 BAR claimed in total, active, logs rounds 1-3
+//     order #17: 685 BAR to u16, 685 BAR claimed in total, active, logs rounds 1-3
+//     order #18: 721 BAR to u17, 721 BAR claimed in total, active, logs rounds 1-3
+//     order #19: 758 BAR to u18, 758 BAR claimed in total, active, logs rounds 1-3
+//     order #20: 795 BAR to u19, 795 BAR claimed in total, active, logs rounds 1-3
+//     order #21: 831 BAR to u20, 831 BAR claimed in total, active, logs rounds 1-3
+//     order #22: 868 BAR to u21, 868 BAR claimed in total, active, logs rounds 1-3
+//     order #23: 904 BAR to u22, 904 BAR claimed in total, active, logs rounds 1-3
+//     order #24: 941 BAR to u23, 941 BAR claimed in total, active, logs rounds 1-3
+//     order #25: 978 BAR to u24, 978 BAR claimed in total, active, logs rounds 1-3
+//     order #26: 1014 BAR to u25, 1014 BAR claimed in total, active, logs rounds 1-3
+//     order #27: 1051 BAR to u26, 1051 BAR claimed in total, active, logs rounds 1-3
+//     order #28: 1088 BAR to u27, 1088 BAR claimed in total, active, logs rounds 1-3
+//     order #29: 1124 BAR to u28, 1124 BAR claimed in total, active, logs rounds 1-3
+//     order #30: 1161 BAR to u29, 1161 BAR claimed in total, active, logs rounds 1-3
+//     order #31: 1197 BAR to u30, 1197 BAR claimed in total, active, logs rounds 1-3
+//     order #32: 1234 BAR to u31, 1234 BAR claimed in total, active, logs rounds 1-3
+//     order #33: 1271 BAR to u32, 1271 BAR claimed in total, active, logs rounds 1-3
+//     order #34: 1307 BAR to u33, 1307 BAR claimed in total, active, logs rounds 1-3
+//     order #35: 1344 BAR to u34, 1344 BAR claimed in total, active, logs rounds 1-3
+//     order #36: 1381 BAR to u35, 1381 BAR claimed in total, active, logs rounds 1-3
+//     order #37: 1417 BAR to u36, 1417 BAR claimed in total, active, logs rounds 1-3
+//     order #38: 1454 BAR to u37, 1454 BAR claimed in total, active, logs rounds 1-3
+//     order #39: 1491 BAR to u38, 1491 BAR claimed in total, active, logs rounds 1-3
+//     order #40: 1527 BAR to u39, 1527 BAR claimed in total, active, logs rounds 1-3
+//     order #41: 1564 BAR to u40, 1564 BAR claimed in total, active, logs rounds 1-3
+//     order #42: 1600 BAR to u41, 1600 BAR claimed in total, active, logs rounds 1-3
+//     order #43: 1637 BAR to u42, 1637 BAR claimed in total, active, logs rounds 1-3
+//     order #44: 1674 BAR to u43, 1674 BAR claimed in total, active, logs rounds 1-3
+//     order #45: 1710 BAR to u44, 1710 BAR claimed in total, active, logs rounds 1-3
+//     order #46: 1747 BAR to u45, 1747 BAR claimed in total, active, logs rounds 1-3
+//     order #47: 1784 BAR to u46, 1784 BAR claimed in total, active, logs rounds 1-3
+//     order #48: 1820 BAR to u47, 1820 BAR claimed in total, active, logs rounds 1-3
+//     order #49: 1857 BAR to u48, 1857 BAR claimed in total, active, logs rounds 1-3
+//     order #50: 1893 BAR to u49, 1893 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 152334 FOO, 25609 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by late
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 999 FOO per round, 3 rounds
+//     order   : #63 in FOO>BAR:60:0, rounds 2-4, deposit 2997 FOO, next round at 1234567980
+//     logs    : rounds 2-4
+//     escrow  : 155331 FOO, 25609 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #55 by u54
+//     refund  : 4196 FOO
+//     paid    : 2077 BAR to u54, 2077 BAR claimed in total, completed
+//     escrow  : 151135 FOO, 23532 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 50, maxCount 100
+//     result  : examined 12, claimed 11, next cursor 0
+//     order #51: 1930 BAR to u50, 1930 BAR claimed in total, active, logs rounds 1-3
+//     order #52: 1967 BAR to u51, 1967 BAR claimed in total, active, logs rounds 1-3
+//     order #53: 2003 BAR to u52, 2003 BAR claimed in total, active, logs rounds 1-3
+//     order #54: 2040 BAR to u53, 2040 BAR claimed in total, active, logs rounds 1-3
+//     order #56: 2113 BAR to u55, 2113 BAR claimed in total, active, logs rounds 1-3
+//     order #57: 2150 BAR to u56, 2150 BAR claimed in total, active, logs rounds 1-3
+//     order #58: 2187 BAR to u57, 2187 BAR claimed in total, active, logs rounds 1-3
+//     order #59: 2223 BAR to u58, 2223 BAR claimed in total, active, logs rounds 1-3
+//     order #60: 2260 BAR to u59, 2260 BAR claimed in total, active, logs rounds 1-3
+//     order #61: 2296 BAR to u60, 2296 BAR claimed in total, active, logs rounds 1-3
+//     order #62: 2333 BAR to u61, 2333 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 151135 FOO, 30 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 63, maxCount 10
+//     result  : examined 0, claimed 0, next cursor 0
+//     escrow  : 151135 FOO, 30 BAR, pending execution fee 0 FOO / 0 BAR
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
 // [SCENARIO] 3. Cap 7: round 2 in 9 pages; the cursor order cancels between pages
-// [INFO] config maxClaimBatchSize=7
-// [INFO] round group=FOO>BAR:60:0 round=2 executor=keeper amountIn=75068 swapOut=74252 routerFee=111 executionFee=371 orderOut=73881 next=1234568040
-// [INFO] escrow FOO=76067 BAR=73911 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=0 max=100 examined=7 claimed=7 next=7
-// [INFO] pay order=1 owner=u0 paid=98 claimedAmount=197 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=1 logs=[1-3]
-// [INFO] pay order=2 owner=u1 paid=134 claimedAmount=269 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=2 logs=[1-3]
-// [INFO] pay order=3 owner=u2 paid=171 claimedAmount=343 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=3 logs=[1-3]
-// [INFO] pay order=4 owner=u3 paid=207 claimedAmount=415 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=4 logs=[1-3]
-// [INFO] pay order=5 owner=u4 paid=244 claimedAmount=489 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=5 logs=[1-3]
-// [INFO] pay order=6 owner=u5 paid=280 claimedAmount=562 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=6 logs=[1-3]
-// [INFO] pay order=7 owner=u6 paid=316 claimedAmount=634 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=7 logs=[1-3]
-// [INFO] escrow FOO=76067 BAR=72461 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] cancel order=7 owner=u6 refund=322 paid=0 claimedAmount=634
-// [INFO] escrow FOO=75745 BAR=72461 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=7 max=100 examined=7 claimed=7 next=14
-// [INFO] pay order=8 owner=u7 paid=353 claimedAmount=708 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=8 logs=[1-3]
-// [INFO] pay order=9 owner=u8 paid=389 claimedAmount=781 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=9 logs=[1-3]
-// [INFO] pay order=10 owner=u9 paid=426 claimedAmount=854 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=10 logs=[1-3]
-// [INFO] pay order=11 owner=u10 paid=462 claimedAmount=927 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=11 logs=[1-3]
-// [INFO] pay order=12 owner=u11 paid=498 claimedAmount=999 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=12 logs=[1-3]
-// [INFO] pay order=13 owner=u12 paid=535 claimedAmount=1073 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=13 logs=[1-3]
-// [INFO] pay order=14 owner=u13 paid=571 claimedAmount=1146 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=14 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=69227 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=14 max=100 examined=7 claimed=7 next=21
-// [INFO] pay order=15 owner=u14 paid=608 claimedAmount=1219 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=15 logs=[1-3]
-// [INFO] pay order=16 owner=u15 paid=644 claimedAmount=1292 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=16 logs=[1-3]
-// [INFO] pay order=17 owner=u16 paid=681 claimedAmount=1366 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=17 logs=[1-3]
-// [INFO] pay order=18 owner=u17 paid=717 claimedAmount=1438 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=18 logs=[1-3]
-// [INFO] pay order=19 owner=u18 paid=753 claimedAmount=1511 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=19 logs=[1-3]
-// [INFO] pay order=20 owner=u19 paid=790 claimedAmount=1585 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=20 logs=[1-3]
-// [INFO] pay order=21 owner=u20 paid=826 claimedAmount=1657 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=21 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=64208 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=21 max=100 examined=7 claimed=7 next=28
-// [INFO] pay order=22 owner=u21 paid=863 claimedAmount=1731 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=22 logs=[1-3]
-// [INFO] pay order=23 owner=u22 paid=899 claimedAmount=1803 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=23 logs=[1-3]
-// [INFO] pay order=24 owner=u23 paid=935 claimedAmount=1876 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=24 logs=[1-3]
-// [INFO] pay order=25 owner=u24 paid=972 claimedAmount=1950 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=25 logs=[1-3]
-// [INFO] pay order=26 owner=u25 paid=1008 claimedAmount=2022 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=26 logs=[1-3]
-// [INFO] pay order=27 owner=u26 paid=1045 claimedAmount=2096 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=27 logs=[1-3]
-// [INFO] pay order=28 owner=u27 paid=1081 claimedAmount=2169 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=28 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=57405 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=28 max=100 examined=7 claimed=7 next=35
-// [INFO] pay order=29 owner=u28 paid=1118 claimedAmount=2242 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=29 logs=[1-3]
-// [INFO] pay order=30 owner=u29 paid=1154 claimedAmount=2315 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=30 logs=[1-3]
-// [INFO] pay order=31 owner=u30 paid=1190 claimedAmount=2387 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=31 logs=[1-3]
-// [INFO] pay order=32 owner=u31 paid=1227 claimedAmount=2461 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=32 logs=[1-3]
-// [INFO] pay order=33 owner=u32 paid=1263 claimedAmount=2534 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=33 logs=[1-3]
-// [INFO] pay order=34 owner=u33 paid=1300 claimedAmount=2607 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=34 logs=[1-3]
-// [INFO] pay order=35 owner=u34 paid=1336 claimedAmount=2680 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=35 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=48817 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=35 max=100 examined=7 claimed=7 next=42
-// [INFO] pay order=36 owner=u35 paid=1372 claimedAmount=2753 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=36 logs=[1-3]
-// [INFO] pay order=37 owner=u36 paid=1409 claimedAmount=2826 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=37 logs=[1-3]
-// [INFO] pay order=38 owner=u37 paid=1445 claimedAmount=2899 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=38 logs=[1-3]
-// [INFO] pay order=39 owner=u38 paid=1482 claimedAmount=2973 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=39 logs=[1-3]
-// [INFO] pay order=40 owner=u39 paid=1518 claimedAmount=3045 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=40 logs=[1-3]
-// [INFO] pay order=41 owner=u40 paid=1555 claimedAmount=3119 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=41 logs=[1-3]
-// [INFO] pay order=42 owner=u41 paid=1591 claimedAmount=3191 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=42 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=38445 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=42 max=100 examined=7 claimed=7 next=49
-// [INFO] pay order=43 owner=u42 paid=1627 claimedAmount=3264 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=43 logs=[1-3]
-// [INFO] pay order=44 owner=u43 paid=1664 claimedAmount=3338 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=44 logs=[1-3]
-// [INFO] pay order=45 owner=u44 paid=1700 claimedAmount=3410 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=45 logs=[1-3]
-// [INFO] pay order=46 owner=u45 paid=1737 claimedAmount=3484 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=46 logs=[1-3]
-// [INFO] pay order=47 owner=u46 paid=1773 claimedAmount=3557 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=47 logs=[1-3]
-// [INFO] pay order=48 owner=u47 paid=1809 claimedAmount=3629 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=48 logs=[1-3]
-// [INFO] pay order=49 owner=u48 paid=1846 claimedAmount=3703 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=49 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=26289 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=49 max=100 examined=7 claimed=7 next=57
-// [INFO] pay order=50 owner=u49 paid=1882 claimedAmount=3775 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=50 logs=[1-3]
-// [INFO] pay order=51 owner=u50 paid=1919 claimedAmount=3849 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=51 logs=[1-3]
-// [INFO] pay order=52 owner=u51 paid=1955 claimedAmount=3922 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=52 logs=[1-3]
-// [INFO] pay order=53 owner=u52 paid=1991 claimedAmount=3994 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=53 logs=[1-3]
-// [INFO] pay order=54 owner=u53 paid=2028 claimedAmount=4068 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=54 logs=[1-3]
-// [INFO] pay order=56 owner=u55 paid=2101 claimedAmount=4214 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=56 logs=[1-3]
-// [INFO] pay order=57 owner=u56 paid=2137 claimedAmount=4287 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=57 logs=[1-3]
-// [INFO] escrow FOO=75745 BAR=12276 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=57 max=100 examined=6 claimed=6 next=0
-// [INFO] pay order=58 owner=u57 paid=2174 claimedAmount=4361 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=58 logs=[1-3]
-// [INFO] pay order=59 owner=u58 paid=2210 claimedAmount=4433 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=59 logs=[1-3]
-// [INFO] pay order=60 owner=u59 paid=2246 claimedAmount=4506 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=60 logs=[1-3]
-// [INFO] pay order=61 owner=u60 paid=2283 claimedAmount=4579 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=61 logs=[1-3]
-// [INFO] pay order=62 owner=u61 paid=2319 claimedAmount=4652 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=62 logs=[1-3]
-// [INFO] pay order=63 owner=late paid=983 claimedAmount=983 debtX128=671797649069619073607848891857057290475 status=active
-// [INFO] log order=63 logs=[2-4]
-// [INFO] escrow FOO=75745 BAR=61 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] SetMaxClaimBatchSize 7
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 75068, amountOutMin 74252
+//     round   : 2, sold 75068 FOO, swap out 74252 BAR, router fee 111 BAR, execution fee 371 BAR
+//     orders  : receive 73881 BAR, next round at 1234568040
+//     escrow  : 76067 FOO, 73911 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 7
+//     order #1: 98 BAR to u0, 197 BAR claimed in total, active, logs rounds 1-3
+//     order #2: 134 BAR to u1, 269 BAR claimed in total, active, logs rounds 1-3
+//     order #3: 171 BAR to u2, 343 BAR claimed in total, active, logs rounds 1-3
+//     order #4: 207 BAR to u3, 415 BAR claimed in total, active, logs rounds 1-3
+//     order #5: 244 BAR to u4, 489 BAR claimed in total, active, logs rounds 1-3
+//     order #6: 280 BAR to u5, 562 BAR claimed in total, active, logs rounds 1-3
+//     order #7: 316 BAR to u6, 634 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 76067 FOO, 72461 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CancelOrder order #7 by u6
+//     refund  : 322 FOO
+//     paid    : 0 BAR to u6, 634 BAR claimed in total, completed
+//     escrow  : 75745 FOO, 72461 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 7, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 14
+//     order #8: 353 BAR to u7, 708 BAR claimed in total, active, logs rounds 1-3
+//     order #9: 389 BAR to u8, 781 BAR claimed in total, active, logs rounds 1-3
+//     order #10: 426 BAR to u9, 854 BAR claimed in total, active, logs rounds 1-3
+//     order #11: 462 BAR to u10, 927 BAR claimed in total, active, logs rounds 1-3
+//     order #12: 498 BAR to u11, 999 BAR claimed in total, active, logs rounds 1-3
+//     order #13: 535 BAR to u12, 1073 BAR claimed in total, active, logs rounds 1-3
+//     order #14: 571 BAR to u13, 1146 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 69227 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 14, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 21
+//     order #15: 608 BAR to u14, 1219 BAR claimed in total, active, logs rounds 1-3
+//     order #16: 644 BAR to u15, 1292 BAR claimed in total, active, logs rounds 1-3
+//     order #17: 681 BAR to u16, 1366 BAR claimed in total, active, logs rounds 1-3
+//     order #18: 717 BAR to u17, 1438 BAR claimed in total, active, logs rounds 1-3
+//     order #19: 753 BAR to u18, 1511 BAR claimed in total, active, logs rounds 1-3
+//     order #20: 790 BAR to u19, 1585 BAR claimed in total, active, logs rounds 1-3
+//     order #21: 826 BAR to u20, 1657 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 64208 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 21, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 28
+//     order #22: 863 BAR to u21, 1731 BAR claimed in total, active, logs rounds 1-3
+//     order #23: 899 BAR to u22, 1803 BAR claimed in total, active, logs rounds 1-3
+//     order #24: 935 BAR to u23, 1876 BAR claimed in total, active, logs rounds 1-3
+//     order #25: 972 BAR to u24, 1950 BAR claimed in total, active, logs rounds 1-3
+//     order #26: 1008 BAR to u25, 2022 BAR claimed in total, active, logs rounds 1-3
+//     order #27: 1045 BAR to u26, 2096 BAR claimed in total, active, logs rounds 1-3
+//     order #28: 1081 BAR to u27, 2169 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 57405 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 28, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 35
+//     order #29: 1118 BAR to u28, 2242 BAR claimed in total, active, logs rounds 1-3
+//     order #30: 1154 BAR to u29, 2315 BAR claimed in total, active, logs rounds 1-3
+//     order #31: 1190 BAR to u30, 2387 BAR claimed in total, active, logs rounds 1-3
+//     order #32: 1227 BAR to u31, 2461 BAR claimed in total, active, logs rounds 1-3
+//     order #33: 1263 BAR to u32, 2534 BAR claimed in total, active, logs rounds 1-3
+//     order #34: 1300 BAR to u33, 2607 BAR claimed in total, active, logs rounds 1-3
+//     order #35: 1336 BAR to u34, 2680 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 48817 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 35, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 42
+//     order #36: 1372 BAR to u35, 2753 BAR claimed in total, active, logs rounds 1-3
+//     order #37: 1409 BAR to u36, 2826 BAR claimed in total, active, logs rounds 1-3
+//     order #38: 1445 BAR to u37, 2899 BAR claimed in total, active, logs rounds 1-3
+//     order #39: 1482 BAR to u38, 2973 BAR claimed in total, active, logs rounds 1-3
+//     order #40: 1518 BAR to u39, 3045 BAR claimed in total, active, logs rounds 1-3
+//     order #41: 1555 BAR to u40, 3119 BAR claimed in total, active, logs rounds 1-3
+//     order #42: 1591 BAR to u41, 3191 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 38445 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 42, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 49
+//     order #43: 1627 BAR to u42, 3264 BAR claimed in total, active, logs rounds 1-3
+//     order #44: 1664 BAR to u43, 3338 BAR claimed in total, active, logs rounds 1-3
+//     order #45: 1700 BAR to u44, 3410 BAR claimed in total, active, logs rounds 1-3
+//     order #46: 1737 BAR to u45, 3484 BAR claimed in total, active, logs rounds 1-3
+//     order #47: 1773 BAR to u46, 3557 BAR claimed in total, active, logs rounds 1-3
+//     order #48: 1809 BAR to u47, 3629 BAR claimed in total, active, logs rounds 1-3
+//     order #49: 1846 BAR to u48, 3703 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 26289 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 49, maxCount 100
+//     result  : examined 7, claimed 7, next cursor 57
+//     order #50: 1882 BAR to u49, 3775 BAR claimed in total, active, logs rounds 1-3
+//     order #51: 1919 BAR to u50, 3849 BAR claimed in total, active, logs rounds 1-3
+//     order #52: 1955 BAR to u51, 3922 BAR claimed in total, active, logs rounds 1-3
+//     order #53: 1991 BAR to u52, 3994 BAR claimed in total, active, logs rounds 1-3
+//     order #54: 2028 BAR to u53, 4068 BAR claimed in total, active, logs rounds 1-3
+//     order #56: 2101 BAR to u55, 4214 BAR claimed in total, active, logs rounds 1-3
+//     order #57: 2137 BAR to u56, 4287 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 12276 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 57, maxCount 100
+//     result  : examined 6, claimed 6, next cursor 0
+//     order #58: 2174 BAR to u57, 4361 BAR claimed in total, active, logs rounds 1-3
+//     order #59: 2210 BAR to u58, 4433 BAR claimed in total, active, logs rounds 1-3
+//     order #60: 2246 BAR to u59, 4506 BAR claimed in total, active, logs rounds 1-3
+//     order #61: 2283 BAR to u60, 4579 BAR claimed in total, active, logs rounds 1-3
+//     order #62: 2319 BAR to u61, 4652 BAR claimed in total, active, logs rounds 1-3
+//     order #63: 983 BAR to late, 983 BAR claimed in total, active, logs rounds 2-4
+//     escrow  : 75745 FOO, 61 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 4. maxOrderCount 5 below the cap: round 3 in 13 pages, originals complete
-// [INFO] round group=FOO>BAR:60:0 round=3 executor=keeper amountIn=74746 swapOut=73502 routerFee=110 executionFee=367 orderOut=73135 next=1234568100
-// [INFO] escrow FOO=999 BAR=73196 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=0 max=5 examined=5 claimed=5 next=5
-// [INFO] pay order=1 owner=u0 paid=97 claimedAmount=294 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=2 owner=u1 paid=134 claimedAmount=403 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=3 owner=u2 paid=170 claimedAmount=513 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=4 owner=u3 paid=206 claimedAmount=621 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=5 owner=u4 paid=242 claimedAmount=731 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=72347 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=5 max=5 examined=5 claimed=5 next=11
-// [INFO] pay order=6 owner=u5 paid=278 claimedAmount=840 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=8 owner=u7 paid=351 claimedAmount=1059 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=9 owner=u8 paid=387 claimedAmount=1168 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=10 owner=u9 paid=423 claimedAmount=1277 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=11 owner=u10 paid=459 claimedAmount=1386 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=70449 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=11 max=5 examined=5 claimed=5 next=16
-// [INFO] pay order=12 owner=u11 paid=496 claimedAmount=1495 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=13 owner=u12 paid=532 claimedAmount=1605 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=14 owner=u13 paid=568 claimedAmount=1714 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=15 owner=u14 paid=604 claimedAmount=1823 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=16 owner=u15 paid=640 claimedAmount=1932 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=67609 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=16 max=5 examined=5 claimed=5 next=21
-// [INFO] pay order=17 owner=u16 paid=677 claimedAmount=2043 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=18 owner=u17 paid=713 claimedAmount=2151 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=19 owner=u18 paid=749 claimedAmount=2260 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=20 owner=u19 paid=785 claimedAmount=2370 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=21 owner=u20 paid=821 claimedAmount=2478 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=63864 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=21 max=5 examined=5 claimed=5 next=26
-// [INFO] pay order=22 owner=u21 paid=858 claimedAmount=2589 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=23 owner=u22 paid=894 claimedAmount=2697 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=24 owner=u23 paid=930 claimedAmount=2806 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=25 owner=u24 paid=966 claimedAmount=2916 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=26 owner=u25 paid=1002 claimedAmount=3024 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=59214 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=26 max=5 examined=5 claimed=5 next=31
-// [INFO] pay order=27 owner=u26 paid=1039 claimedAmount=3135 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=28 owner=u27 paid=1075 claimedAmount=3244 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=29 owner=u28 paid=1111 claimedAmount=3353 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=30 owner=u29 paid=1147 claimedAmount=3462 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=31 owner=u30 paid=1183 claimedAmount=3570 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=53659 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=31 max=5 examined=5 claimed=5 next=36
-// [INFO] pay order=32 owner=u31 paid=1220 claimedAmount=3681 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=33 owner=u32 paid=1256 claimedAmount=3790 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=34 owner=u33 paid=1292 claimedAmount=3899 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=35 owner=u34 paid=1328 claimedAmount=4008 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=36 owner=u35 paid=1364 claimedAmount=4117 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=47199 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=36 max=5 examined=5 claimed=5 next=41
-// [INFO] pay order=37 owner=u36 paid=1401 claimedAmount=4227 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=38 owner=u37 paid=1437 claimedAmount=4336 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=39 owner=u38 paid=1473 claimedAmount=4446 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=40 owner=u39 paid=1509 claimedAmount=4554 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=41 owner=u40 paid=1545 claimedAmount=4664 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=39834 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=41 max=5 examined=5 claimed=5 next=46
-// [INFO] pay order=42 owner=u41 paid=1582 claimedAmount=4773 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=43 owner=u42 paid=1618 claimedAmount=4882 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=44 owner=u43 paid=1654 claimedAmount=4992 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=45 owner=u44 paid=1690 claimedAmount=5100 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=46 owner=u45 paid=1726 claimedAmount=5210 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=31564 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=46 max=5 examined=5 claimed=5 next=51
-// [INFO] pay order=47 owner=u46 paid=1763 claimedAmount=5320 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=48 owner=u47 paid=1799 claimedAmount=5428 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=49 owner=u48 paid=1835 claimedAmount=5538 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=50 owner=u49 paid=1871 claimedAmount=5646 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=51 owner=u50 paid=1907 claimedAmount=5756 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=22389 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=51 max=5 examined=5 claimed=5 next=57
-// [INFO] pay order=52 owner=u51 paid=1944 claimedAmount=5866 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=53 owner=u52 paid=1980 claimedAmount=5974 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=54 owner=u53 paid=2016 claimedAmount=6084 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=56 owner=u55 paid=2088 claimedAmount=6302 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=57 owner=u56 paid=2125 claimedAmount=6412 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=12236 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=57 max=5 examined=5 claimed=5 next=62
-// [INFO] pay order=58 owner=u57 paid=2161 claimedAmount=6522 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=59 owner=u58 paid=2197 claimedAmount=6630 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=60 owner=u59 paid=2233 claimedAmount=6739 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=61 owner=u60 paid=2269 claimedAmount=6848 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] pay order=62 owner=u61 paid=2306 claimedAmount=6958 debtX128=1004745912585564201446046279202498760852 status=completed
-// [INFO] escrow FOO=999 BAR=1070 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=62 max=5 examined=1 claimed=1 next=0
-// [INFO] pay order=63 owner=late paid=977 claimedAmount=1960 debtX128=1004745912585564201446046279202498760852 status=active
-// [INFO] log order=63 logs=[2-4]
-// [INFO] escrow FOO=999 BAR=93 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 74746, amountOutMin 73502
+//     round   : 3, sold 74746 FOO, swap out 73502 BAR, router fee 110 BAR, execution fee 367 BAR
+//     orders  : receive 73135 BAR, next round at 1234568100
+//     escrow  : 999 FOO, 73196 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 5
+//     order #1: 97 BAR to u0, 294 BAR claimed in total, completed
+//     order #2: 134 BAR to u1, 403 BAR claimed in total, completed
+//     order #3: 170 BAR to u2, 513 BAR claimed in total, completed
+//     order #4: 206 BAR to u3, 621 BAR claimed in total, completed
+//     order #5: 242 BAR to u4, 731 BAR claimed in total, completed
+//     escrow  : 999 FOO, 72347 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 5, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 11
+//     order #6: 278 BAR to u5, 840 BAR claimed in total, completed
+//     order #8: 351 BAR to u7, 1059 BAR claimed in total, completed
+//     order #9: 387 BAR to u8, 1168 BAR claimed in total, completed
+//     order #10: 423 BAR to u9, 1277 BAR claimed in total, completed
+//     order #11: 459 BAR to u10, 1386 BAR claimed in total, completed
+//     escrow  : 999 FOO, 70449 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 11, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 16
+//     order #12: 496 BAR to u11, 1495 BAR claimed in total, completed
+//     order #13: 532 BAR to u12, 1605 BAR claimed in total, completed
+//     order #14: 568 BAR to u13, 1714 BAR claimed in total, completed
+//     order #15: 604 BAR to u14, 1823 BAR claimed in total, completed
+//     order #16: 640 BAR to u15, 1932 BAR claimed in total, completed
+//     escrow  : 999 FOO, 67609 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 16, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 21
+//     order #17: 677 BAR to u16, 2043 BAR claimed in total, completed
+//     order #18: 713 BAR to u17, 2151 BAR claimed in total, completed
+//     order #19: 749 BAR to u18, 2260 BAR claimed in total, completed
+//     order #20: 785 BAR to u19, 2370 BAR claimed in total, completed
+//     order #21: 821 BAR to u20, 2478 BAR claimed in total, completed
+//     escrow  : 999 FOO, 63864 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 21, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 26
+//     order #22: 858 BAR to u21, 2589 BAR claimed in total, completed
+//     order #23: 894 BAR to u22, 2697 BAR claimed in total, completed
+//     order #24: 930 BAR to u23, 2806 BAR claimed in total, completed
+//     order #25: 966 BAR to u24, 2916 BAR claimed in total, completed
+//     order #26: 1002 BAR to u25, 3024 BAR claimed in total, completed
+//     escrow  : 999 FOO, 59214 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 26, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 31
+//     order #27: 1039 BAR to u26, 3135 BAR claimed in total, completed
+//     order #28: 1075 BAR to u27, 3244 BAR claimed in total, completed
+//     order #29: 1111 BAR to u28, 3353 BAR claimed in total, completed
+//     order #30: 1147 BAR to u29, 3462 BAR claimed in total, completed
+//     order #31: 1183 BAR to u30, 3570 BAR claimed in total, completed
+//     escrow  : 999 FOO, 53659 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 31, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 36
+//     order #32: 1220 BAR to u31, 3681 BAR claimed in total, completed
+//     order #33: 1256 BAR to u32, 3790 BAR claimed in total, completed
+//     order #34: 1292 BAR to u33, 3899 BAR claimed in total, completed
+//     order #35: 1328 BAR to u34, 4008 BAR claimed in total, completed
+//     order #36: 1364 BAR to u35, 4117 BAR claimed in total, completed
+//     escrow  : 999 FOO, 47199 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 36, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 41
+//     order #37: 1401 BAR to u36, 4227 BAR claimed in total, completed
+//     order #38: 1437 BAR to u37, 4336 BAR claimed in total, completed
+//     order #39: 1473 BAR to u38, 4446 BAR claimed in total, completed
+//     order #40: 1509 BAR to u39, 4554 BAR claimed in total, completed
+//     order #41: 1545 BAR to u40, 4664 BAR claimed in total, completed
+//     escrow  : 999 FOO, 39834 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 41, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 46
+//     order #42: 1582 BAR to u41, 4773 BAR claimed in total, completed
+//     order #43: 1618 BAR to u42, 4882 BAR claimed in total, completed
+//     order #44: 1654 BAR to u43, 4992 BAR claimed in total, completed
+//     order #45: 1690 BAR to u44, 5100 BAR claimed in total, completed
+//     order #46: 1726 BAR to u45, 5210 BAR claimed in total, completed
+//     escrow  : 999 FOO, 31564 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 46, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 51
+//     order #47: 1763 BAR to u46, 5320 BAR claimed in total, completed
+//     order #48: 1799 BAR to u47, 5428 BAR claimed in total, completed
+//     order #49: 1835 BAR to u48, 5538 BAR claimed in total, completed
+//     order #50: 1871 BAR to u49, 5646 BAR claimed in total, completed
+//     order #51: 1907 BAR to u50, 5756 BAR claimed in total, completed
+//     escrow  : 999 FOO, 22389 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 51, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 57
+//     order #52: 1944 BAR to u51, 5866 BAR claimed in total, completed
+//     order #53: 1980 BAR to u52, 5974 BAR claimed in total, completed
+//     order #54: 2016 BAR to u53, 6084 BAR claimed in total, completed
+//     order #56: 2088 BAR to u55, 6302 BAR claimed in total, completed
+//     order #57: 2125 BAR to u56, 6412 BAR claimed in total, completed
+//     escrow  : 999 FOO, 12236 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 57, maxCount 5
+//     result  : examined 5, claimed 5, next cursor 62
+//     order #58: 2161 BAR to u57, 6522 BAR claimed in total, completed
+//     order #59: 2197 BAR to u58, 6630 BAR claimed in total, completed
+//     order #60: 2233 BAR to u59, 6739 BAR claimed in total, completed
+//     order #61: 2269 BAR to u60, 6848 BAR claimed in total, completed
+//     order #62: 2306 BAR to u61, 6958 BAR claimed in total, completed
+//     escrow  : 999 FOO, 1070 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 62, maxCount 5
+//     result  : examined 1, claimed 1, next cursor 0
+//     order #63: 977 BAR to late, 1960 BAR claimed in total, active, logs rounds 2-4
+//     escrow  : 999 FOO, 93 BAR, pending execution fee 0 FOO / 0 BAR
 // [SCENARIO] 5. The late order finishes; one page completes it
-// [INFO] round group=FOO>BAR:60:0 round=4 executor=keeper amountIn=999 swapOut=979 routerFee=1 executionFee=4 orderOut=975 next=1234568160
-// [INFO] escrow FOO=0 BAR=1068 pendingExecutionFee=FOO:0,BAR:0
-// [INFO] page group=FOO>BAR:60:0 after=0 max=5 examined=1 claimed=1 next=0
-// [INFO] pay order=63 owner=late paid=974 claimedAmount=2934 debtX128=1336853327748642281402793268437707976236 status=completed
-// [INFO] escrow FOO=0 BAR=94 pendingExecutionFee=FOO:0,BAR:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 999, amountOutMin 979
+//     round   : 4, sold 999 FOO, swap out 979 BAR, router fee 1 BAR, execution fee 4 BAR
+//     orders  : receive 975 BAR, next round at 1234568160
+//     escrow  : 0 FOO, 1068 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
+//     input   : startAfterID 0, maxCount 5
+//     result  : examined 1, claimed 1, next cursor 0
+//     order #63: 974 BAR to late, 2934 BAR claimed in total, completed
+//     escrow  : 0 FOO, 94 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] total out 223400 paid 223306 dust 94 orders 63
 // [SCENARIO] done
