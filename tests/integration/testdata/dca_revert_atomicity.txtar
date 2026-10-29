@@ -116,13 +116,19 @@ stderr 'GNOSWAP-ORDER-DCA-025'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"RoleGranted"'
 
-## 1. A floor above the real output fails inside the router swap
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 999999 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+## 1. A floor above the real output fails inside the router swap.
+## -simulate=skip delivers the failing tx in a block (nonzero height and a
+## hash), so the checks below cover a failed DeliverTx, not a simulation.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 999999 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ROUTER-001\] slippage check failed'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
 
 ## 2. The single empty BAZ/FOO pool is used without a quote and the router fails
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ROUTER-020'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
 
 ## Nothing changed: both groups are still due, the full input is escrowed,
 ## nothing went to the pools, and no execution lock is left
