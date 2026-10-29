@@ -26,6 +26,7 @@ const (
 	errInvalidConfig           = "[GNOSWAP-ORDER-LIMIT-021] invalid config"
 	errInvalidState            = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
 	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee rate"
+	errNotKeeper               = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
 )
 
 func makeErrorWithDetails(message string, details string) error {

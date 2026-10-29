@@ -28,8 +28,8 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 }
 
 // ExecuteOrder partially or fully fills a pending, unexpired order with exactly amountIn.
-// Anyone may call it; output is paid to the owner immediately,
-// net of the order's execution fee.
+// The immediate caller must be authorized by the shared keeper policy.
+// Output is paid to the owner immediately, net of the order's execution fee.
 // It returns the input consumed and the Router-net output.
 // routeArr and quoteArr are passed to the Router unchanged, supporting
 // multi-hop paths and input splits. No route is selected, stored, or substituted.

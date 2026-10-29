@@ -2,8 +2,10 @@ package impl
 
 import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
+	ufmt "gno.land/p/nt/ufmt/v0"
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/keeper"
 )
 
 func (l *limitOrderImpl) assertIsCall(_ int, rlm realm) realm {
@@ -23,5 +25,13 @@ func (l *limitOrderImpl) assertIsAdminCall(_ int, rlm realm) realm {
 func assertIsOrderOwner(order *plimit.Order, caller address) {
 	if order.Owner() != caller {
 		panic(makeErrorWithDetails(errNotOrderOwner, "order belongs to another caller").Error())
+	}
+}
+
+// Authorization belongs to the proxy target and its immediate caller, not to
+// the implementation or the transaction's origin signer.
+func assertIsAuthorizedKeeper(target string, caller address) {
+	if !keeper.IsAuthorized(target, keeper.SelectorExecuteOrder, caller) {
+		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s)", caller.String())).Error())
 	}
 }

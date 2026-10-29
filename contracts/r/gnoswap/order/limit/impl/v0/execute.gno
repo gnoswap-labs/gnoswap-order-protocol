@@ -16,6 +16,8 @@ import (
 func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
 
+	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
+
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())
