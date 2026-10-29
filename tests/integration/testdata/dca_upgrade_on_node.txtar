@@ -1,11 +1,13 @@
-# Implementation upgrade on an in-process node, one slot. The test-only
-# implementation gno.land/r/gnoswap/order/dca/impl/testonly (from
-# tests/scenario/dca/impl_testonly, delegating to v0; never deployed) is
-# loaded at genesis next to impl/v0 and registers with the proxy. Only admin
-# switches to it; an unknown path is rejected. An order created under v0 is
-# read back unchanged, executed, and claimed under testonly; a new order is
-# created and cancelled under testonly; after switching back to v0 the first
-# order is cancelled with the exact refund.
+# Implementation upgrade on an in-process node, one slot. The test-only v1
+# implementation gno.land/r/gnoswap/order/dca/impl/v1 (from
+# tests/scenario/dca/impl_v1, a full copy of impl/v0 like GnoSwap's
+# implements/v2_valid fixtures; never deployed) is loaded at genesis next to
+# impl/v0 and registers with the proxy. Only admin switches to it; an
+# unknown path is rejected. UpgradeImpl runs v1's registered initializer
+# once (InitializeCount 0 -> 1, unchanged on the switch back). An order
+# created under v0 is read back unchanged, executed, and claimed under v1; a
+# new order is created and cancelled under v1; after switching back to v0
+# the first order is cancelled with the exact refund.
 #
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -56,7 +58,7 @@ loadpkg gno.land/r/gnoswap/order/halt
 loadpkg gno.land/r/gnoswap/order/dca
 loadpkg gno.land/r/gnoswap/order/dca/impl/v0
 
-loadpkg gno.land/r/gnoswap/order/dca/impl/testonly
+loadpkg gno.land/r/gnoswap/order/dca/impl/v1
 
 adduser user1
 adduser keeper1
@@ -87,22 +89,28 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args
 stdout '\(1 uint64\)'
 
 ## Only admin upgrades; unknown versions are rejected
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/testonly" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v9" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stderr 'initializer not found'
 
-## Upgrade to testonly: the stored order and escrow read back unchanged
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/testonly" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+## v1 is registered, but its initializer has not run yet
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca/impl/v1.InitializeCount()"
+stdout '\(0 int\)'
+
+## Upgrade to v1: its initializer runs once; the stored order and escrow read back unchanged
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"ChangeImplementation"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetImplementationPackagePath()"
-stdout 'gno.land/r/gnoswap/order/dca/impl/testonly'
+stdout 'gno.land/r/gnoswap/order/dca/impl/v1'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(3000 int64\)'
 
-## Under testonly: a new order, the round of both, a claim, and a cancel
+## Under v1: a new order, the round of both, a claim, and a cancel
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(2 uint64\)'
 exec sleep 61
@@ -120,11 +128,13 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args
 stdout '\(1000 int64\)'
 stdout '\(996 int64\)'
 
-## Back to v0: the first order is cancelled with its two unexecuted rounds refunded
+## Back to v0: v1's initializer does not run again; the first order is cancelled with its two unexecuted rounds refunded
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetImplementationPackagePath()"
 stdout 'gno.land/r/gnoswap/order/dca/impl/v0'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(2000 int64\)'
 stdout '\(0 int64\)'
