@@ -104,11 +104,6 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetConfig(0, rlm, newTestConfig()) },
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasConfig() },
 		},
-		{
-			name: "extension",
-			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetExtension(0, rlm, "k", 1) },
-			has:  func(s plimit.ILimitOrderStore) bool { return s.HasExtension("k") },
-		},
 	}
 
 	for _, tt := range tests {
@@ -119,14 +114,6 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			uassert.False(t, tt.has(s))
 		})
 	}
-}
-
-func TestStoreDeleteExtensionRejectsSpoofedRealm(cur realm, t *testing.T) {
-	s := newTestStore(cur)
-	urequire.NoError(t, s.SetExtension(0, cur, "k", 1))
-
-	uassert.ErrorContains(t, s.DeleteExtension(0, cur.Previous(), "k"), ErrSpoofedRealm)
-	uassert.True(t, s.HasExtension("k"))
 }
 
 // A code realm outside the store's write ACL must not write,
@@ -164,11 +151,6 @@ func TestStoreRejectsUnauthorizedRealm(cur realm, t *testing.T) {
 			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetConfig(0, rlm, newTestConfig()) },
 			has:  func(s plimit.ILimitOrderStore) bool { return s.HasConfig() },
 		},
-		{
-			name: "extension",
-			set:  func(s plimit.ILimitOrderStore, rlm realm) error { return s.SetExtension(0, rlm, "k", 1) },
-			has:  func(s plimit.ILimitOrderStore) bool { return s.HasExtension("k") },
-		},
 	}
 
 	for _, tt := range tests {
@@ -177,19 +159,6 @@ func TestStoreRejectsUnauthorizedRealm(cur realm, t *testing.T) {
 			uassert.False(t, tt.has(foreign))
 		})
 	}
-
-	uassert.ErrorContains(t, foreign.DeleteExtension(0, cur, "k"), store.ErrWritePermissionDenied)
-	uassert.False(t, foreign.HasExtension("k"))
-}
-
-// Extensions are namespaced, so they cannot overwrite the fixed layout.
-func TestStoreExtensionDoesNotShadowLayoutKey(cur realm, t *testing.T) {
-	s := newTestStore(cur)
-
-	urequire.NoError(t, s.SetNextOrderID(0, cur, 3))
-	urequire.NoError(t, s.SetExtension(0, cur, StoreKeyNextOrderID.String(), uint64(99)))
-
-	uassert.Equal(t, uint64(3), s.GetNextOrderID())
 }
 
 func TestStoreRetainsConfigDustThreshold(cur realm, t *testing.T) {

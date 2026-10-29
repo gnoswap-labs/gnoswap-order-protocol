@@ -36,11 +36,6 @@ const (
 	StoreKeyPendingExecutionFees StoreKey = "pendingExecutionFees"
 	StoreKeyNextOrderID          StoreKey = "nextOrderID"
 	StoreKeyConfig               StoreKey = "config"
-
-	// extKeyPrefix namespaces state added by later implementations.
-	// The proxy cannot change after deployment,
-	// so new state goes through the Extension accessors.
-	extKeyPrefix = "ext:"
 )
 
 type limitOrderStore struct {
@@ -162,24 +157,4 @@ func (s *limitOrderStore) SetConfig(_ int, rlm realm, config *plimit.Config) err
 	}
 
 	return s.kvStore.Set(0, rlm, StoreKeyConfig.String(), config)
-}
-
-func (s *limitOrderStore) HasExtension(key string) bool {
-	return s.kvStore.Has(extKeyPrefix + key)
-}
-
-func (s *limitOrderStore) GetExtension(key string) (any, error) {
-	return s.kvStore.Get(extKeyPrefix + key)
-}
-
-func (s *limitOrderStore) SetExtension(_ int, rlm realm, key string, value any) error {
-	return s.set(0, rlm, extKeyPrefix+key, value)
-}
-
-func (s *limitOrderStore) DeleteExtension(_ int, rlm realm, key string) error {
-	if !rlm.IsCurrent() {
-		return errors.New(ErrSpoofedRealm)
-	}
-
-	return s.kvStore.Delete(0, rlm, extKeyPrefix+key)
 }

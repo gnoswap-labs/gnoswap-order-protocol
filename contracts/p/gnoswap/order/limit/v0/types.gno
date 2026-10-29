@@ -81,8 +81,6 @@ type ILimitOrderGetter interface {
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.
-// Typed accessors are fixed at deployment,
-// so later versions add state through the Extension accessors.
 type ILimitOrderStore interface {
 	HasOrders() bool
 	GetOrders() *bptree.BPTree
@@ -103,9 +101,4 @@ type ILimitOrderStore interface {
 	HasConfig() bool
 	GetConfig() *Config
 	SetConfig(_ int, rlm realm, config *Config) error
-
-	HasExtension(key string) bool
-	GetExtension(key string) (any, error)
-	SetExtension(_ int, rlm realm, key string, value any) error
-	DeleteExtension(_ int, rlm realm, key string) error
 }
