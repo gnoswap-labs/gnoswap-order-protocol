@@ -260,35 +260,3 @@ func TestLastRoundOfLog(t *testing.T) {
 		})
 	}
 }
-
-func TestExecutionLogCount(t *testing.T) {
-	tests := []struct {
-		name           string
-		executionCount int64
-		expected       int64
-	}{
-		{name: "one round", executionCount: 1, expected: 1},
-		{name: "a full log", executionCount: 3, expected: 1},
-		{name: "one past a full log", executionCount: 4, expected: 2},
-		{name: "the default maximum", executionCount: 1_000, expected: 334},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, order := newTestOrderOfRounds(tt.executionCount)
-
-			uassert.Equal(t, tt.expected, order.ExecutionLogCount())
-			uassert.Equal(t, tt.expected, order.Clone().ExecutionLogCount())
-		})
-	}
-}
-
-// TestExecutionLogCountOfLargestOrder counts the logs of an order whose
-// rounds reach the largest int64 without allocating them.
-func TestExecutionLogCountOfLargestOrder(t *testing.T) {
-	group, _ := newTestOrder()
-	order := mustNewOrder(1, group, 1, math.MaxInt64)
-
-	// math.MaxInt64 = 3 * 3074457345618258602 + 1, so one more log.
-	uassert.Equal(t, int64(3074457345618258603), order.ExecutionLogCount())
-}

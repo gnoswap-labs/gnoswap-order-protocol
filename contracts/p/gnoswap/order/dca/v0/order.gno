@@ -130,3 +130,20 @@ func (o *Order) SetDebtX128(v *u256.Uint) { o.debtX128.Set(v) }
 
 func (o *Order) ClaimedAmount() *u256.Uint     { return o.claimedAmount.Clone() }
 func (o *Order) SetClaimedAmount(v *u256.Uint) { o.claimedAmount.Set(v) }
+
+// ExecutionLogCount returns the number of the order's unreleased logs.
+// Logs start at fixed offsets from the start round, so no lookup is needed.
+func (o *Order) ExecutionLogCount() int64 {
+	remainingRoundCount := o.endRound - o.releasedRound
+
+	logCount := remainingRoundCount / ExecutionLogRoundCount
+	if remainingRoundCount%ExecutionLogRoundCount != 0 {
+		logCount = gnsmath.SafeAddUint64(logCount, 1)
+	}
+
+	return gnsmath.SafeUint64ToInt64(logCount)
+}
+
+// setReleasedRound is a method, not a field write, so an implementation
+// other than the order's creator can update it after an upgrade.
+func (o *Order) setReleasedRound(round uint64) { o.releasedRound = round }
