@@ -29,11 +29,11 @@ import (
 )
 
 const (
-	fee500       uint32 = 500
-	maxApprove   int64  = 9223372036854775806
-	dustMaking   int64  = 10000
-	dustTaking   int64  = 9000
-	dustLimit    int64  = 100
+	fee500     uint32 = 500
+	maxApprove int64  = 9223372036854775806
+	dustMaking int64  = 10000
+	dustTaking int64  = 9000
+	dustLimit  int64  = 100
 )
 
 var (
@@ -68,6 +68,7 @@ func main(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	inputEscrowBeforeMinimum := foo.BalanceOf(lo.Address())
 	aliceFooBeforeMinimum := foo.BalanceOf(aliceAddr)
+
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-004]", func() {
 		lo.CreateOrder(cross(cur), fooPath, barPath, 99, 90, 0, time.Now().Unix()+3600)
 	})
@@ -91,6 +92,7 @@ func main(cur realm) {
 
 func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	testing.SetRealm(aliceRealm)
+
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	aliceBarBefore := bar.BalanceOf(aliceAddr)
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
@@ -98,6 +100,7 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	outputEscrowBefore := bar.BalanceOf(lo.Address())
 	orderID := lo.CreateOrder(cross(cur), fooPath, barPath, dustMaking, dustTaking, 0, time.Now().Unix()+3600)
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
+
 	fillAmount := dustMaking - residual
 	if residual == 0 {
 		fillAmount = dustMaking
@@ -108,7 +111,9 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 		halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, true)
 		h.Eq(true, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	}
+
 	testing.SetRealm(keeperRealm)
+
 	actualInput, grossOutput := lo.ExecuteOrder(cross(cur), orderID, fillAmount, routePath, "100")
 	fee := h.FeeFor(grossOutput, feeRate)
 	h.Eq(fillAmount, actualInput)
@@ -118,6 +123,7 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	refundIn := foo.BalanceOf(aliceAddr) - (aliceFooBefore - dustMaking)
 	remainingInput := foo.BalanceOf(lo.Address()) - inputEscrowBefore
+
 	h.Eq(expectedDustRefund(residual), refundIn)
 	h.Eq(expectedLiveRemainder(residual), remainingInput)
 	h.Eq(dustMaking, actualInput+refundIn+remainingInput)
@@ -126,15 +132,18 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 	stillLive := remainingInput > 0
 	liveGlobalCount, liveOwnerCount := lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()
 	h.OrderIndexes(stillLive, lo.GetOrders().Has(plimit.OrderKey(orderID)), lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, orderID)))
+
 	if stillLive {
 		order := lo.GetOrder(orderID)
 		h.Eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
 		h.Eq(actualInput, order.FilledInput())
 		h.Eq(int64(0), order.RefundedInput())
 		h.Eq(remainingInput, order.RemainingInput())
+
 		if residual != 101 {
 			panic("only residual 101 should remain indexed")
 		}
+
 		testing.SetRealm(aliceRealm)
 		h.Eq(remainingInput, lo.CancelOrder(cross(cur), orderID))
 		h.Eq(aliceFooBefore-fillAmount, foo.BalanceOf(aliceAddr))
@@ -148,6 +157,7 @@ func runDefaultDustCase(cur realm, residual int64, withdrawalHalt bool) {
 		halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
 		h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	}
+
 	println("[RESULT] residual", residual, "filled", actualInput, "refund", refundIn, "remaining", remainingInput, "live indexes", liveGlobalCount, liveOwnerCount)
 }
 
@@ -155,6 +165,7 @@ func expectedDustRefund(residual int64) int64 {
 	if residual > 0 && residual <= dustLimit {
 		return residual
 	}
+
 	return 0
 }
 
@@ -162,6 +173,7 @@ func expectedLiveRemainder(residual int64) int64 {
 	if residual > dustLimit {
 		return residual
 	}
+
 	return 0
 }
 
@@ -171,6 +183,7 @@ func runDustConfigUpdateCase(cur realm) {
 	h.Eq(int64(0), lo.GetConfig().DustThreshold())
 
 	testing.SetRealm(aliceRealm)
+
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	aliceBarBefore := bar.BalanceOf(aliceAddr)
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddr)
@@ -180,11 +193,13 @@ func runDustConfigUpdateCase(cur realm) {
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 
 	testing.SetRealm(keeperRealm)
+
 	firstInput, firstOutput := lo.ExecuteOrder(cross(cur), orderID, dustMaking-100, routePath, "100")
 	firstFee := h.FeeFor(firstOutput, feeRate)
 	h.Eq(dustMaking-100, firstInput)
 	firstRefundIn := foo.BalanceOf(aliceAddr) - (aliceFooBefore - dustMaking)
 	firstRemainingInput := foo.BalanceOf(lo.Address()) - inputEscrowBefore
+
 	h.Eq(int64(0), firstRefundIn)
 	h.Eq(int64(100), firstRemainingInput)
 	h.Eq(dustMaking, firstInput+firstRefundIn+firstRemainingInput)
@@ -202,6 +217,7 @@ func runDustConfigUpdateCase(cur realm) {
 	lo.SetDustThreshold(cross(cur), dustLimit)
 	h.Eq(dustLimit, lo.GetConfig().DustThreshold())
 	testing.SetRealm(keeperRealm)
+
 	secondInput, secondOutput := lo.ExecuteOrder(cross(cur), orderID, 50, routePath, "100")
 	cumulativeOutput := firstOutput + secondOutput
 	cumulativeFee := h.FeeFor(cumulativeOutput, feeRate)
