@@ -80,7 +80,8 @@ func ReleaseExecutionLogs(executionLogs *bptree.BPTree, order *Order, executedRo
 		}
 
 		executionLogs.Remove(ExecutionLogKey(order.id, firstRound))
-		order.releasedRound = lastRound
+		order.setReleasedRound(lastRound)
+
 		releasedCount++
 	}
 
@@ -113,19 +114,6 @@ func ExecutionLogs(executionLogs *bptree.BPTree, order *Order, count int) []*Exe
 	})
 
 	return logs
-}
-
-// ExecutionLogCount returns the number of the order's unreleased logs.
-// Logs start at fixed offsets from the start round, so no lookup is needed.
-func (o *Order) ExecutionLogCount() int64 {
-	remainingRoundCount := o.endRound - o.releasedRound
-
-	logCount := remainingRoundCount / ExecutionLogRoundCount
-	if remainingRoundCount%ExecutionLogRoundCount != 0 {
-		logCount = gnsmath.SafeAddUint64(logCount, 1)
-	}
-
-	return gnsmath.SafeUint64ToInt64(logCount)
 }
 
 // lastRoundOfLog returns the last round of the log starting at firstRound.
