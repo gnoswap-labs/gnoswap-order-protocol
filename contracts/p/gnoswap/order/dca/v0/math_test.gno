@@ -62,6 +62,9 @@ func TestCalculateNextExecutionTimestamp(t *testing.T) {
 		{name: "early call past the largest int64", scheduledTimestamp: math.MaxInt64 - 59, currentTimestamp: 0, interval: 60, expectedError: ErrOverflow},
 		{name: "late call on the largest int64 slot", scheduledTimestamp: math.MaxInt64 - 120, currentTimestamp: math.MaxInt64 - 1, interval: 60, expected: math.MaxInt64},
 		{name: "late call past the largest int64", scheduledTimestamp: math.MaxInt64 - 120, currentTimestamp: math.MaxInt64, interval: 60, expectedError: ErrOverflow},
+		{name: "on time with a minute interval", scheduledTimestamp: 1000, currentTimestamp: 1000, interval: 60, expected: 1060},
+		{name: "largest timestamp with a one-second interval", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64, interval: 1, expectedError: ErrOverflow},
+		{name: "last representable slot with a one-second interval", scheduledTimestamp: 0, currentTimestamp: math.MaxInt64 - 1, interval: 1, expected: math.MaxInt64},
 		{name: "largest interval from time zero", scheduledTimestamp: 0, currentTimestamp: 0, interval: math.MaxInt64, expected: math.MaxInt64},
 		{name: "largest interval overflows from a later slot", scheduledTimestamp: 1, currentTimestamp: 1, interval: math.MaxInt64, expectedError: ErrOverflow},
 	}
@@ -108,6 +111,9 @@ func TestCalculateFirstSlotTimestamp(t *testing.T) {
 		{name: "largest timestamp one second before the slot", currentTimestamp: math.MaxInt64 - 1, interval: testMinute, slotOffset: 7, expected: math.MaxInt64},
 		{name: "overflow past the largest timestamp", currentTimestamp: math.MaxInt64, interval: testMinute, slotOffset: 8, expectedError: ErrOverflow},
 		{name: "overflow", currentTimestamp: math.MaxInt64 - 1, interval: testDay, slotOffset: 0, expectedError: ErrOverflow},
+		// The wait stays below the interval even when it is near math.MaxInt64.
+		{name: "largest interval with its last offset", currentTimestamp: 5, interval: math.MaxInt64, slotOffset: math.MaxInt64 - 1, expected: math.MaxInt64 - 1},
+		{name: "largest interval past its offset", currentTimestamp: 5, interval: math.MaxInt64, slotOffset: 4, expectedError: ErrOverflow},
 	}
 
 	for _, tt := range tests {

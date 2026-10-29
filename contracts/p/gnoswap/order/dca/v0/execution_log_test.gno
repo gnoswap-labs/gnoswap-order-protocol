@@ -282,3 +282,13 @@ func TestExecutionLogCount(t *testing.T) {
 		})
 	}
 }
+
+// TestExecutionLogCountOfLargestOrder counts the logs of an order whose
+// rounds reach the largest int64 without allocating them.
+func TestExecutionLogCountOfLargestOrder(t *testing.T) {
+	group, _ := newTestOrder()
+	order := mustNewOrder(1, group, 1, math.MaxInt64)
+
+	// math.MaxInt64 = 3 * 3074457345618258602 + 1, so one more log.
+	uassert.Equal(t, int64(3074457345618258603), order.ExecutionLogCount())
+}
