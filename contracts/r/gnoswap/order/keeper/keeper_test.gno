@@ -85,7 +85,7 @@ func TestDefaultTargetFunctionRoles(t *testing.T) {
 		expected manager.RoleId
 	}{
 		{name: "dca rounds are public", target: DCATarget, selector: SelectorExecuteGroup, expected: manager.PublicRole},
-		{name: "unassigned selector", target: DCATarget, selector: "SettleGroup", expected: manager.AdminRole},
+		{name: "unassigned selector", target: DCATarget, selector: "ClaimGroupOrders", expected: manager.AdminRole},
 		{name: "unknown target", target: testTarget, selector: SelectorExecuteGroup, expected: manager.AdminRole},
 	}
 
@@ -339,7 +339,7 @@ func TestSetTargetFunctionRole(cur realm, t *testing.T) {
 }
 
 func TestSetTargetFunctionRoles(cur realm, t *testing.T) {
-	selectors := []manager.Selector{SelectorExecuteGroup, "SettleGroup"}
+	selectors := []manager.Selector{SelectorExecuteGroup, "ClaimGroupOrders"}
 
 	tests := []struct {
 		name          string

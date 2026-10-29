@@ -1,0 +1,129 @@
+package dca
+
+import (
+	bptree "gno.land/p/nt/bptree/v0"
+)
+
+// These interfaces are the contract between the proxy realm
+// gno.land/r/gnoswap/order/dca and its implementations.
+// Keeping them in an immutable package lets every implementation version
+// compile against the same definitions.
+
+// IDCAOrder is the implementation interface behind the order/dca proxy.
+type IDCAOrder interface {
+	IDCAOrderManager
+	IDCAOrderExecutor
+	IDCAOrderAdmin
+	IDCAOrderGetter
+}
+
+// IDCAOrderManager covers owner-facing order operations.
+type IDCAOrderManager interface {
+	// CreateOrder escrows amountPerExecution*executionCount of inputToken,
+	// and joins the (inputToken, outputToken, interval, slotOffset) group.
+	CreateOrder(
+		_ int,
+		rlm realm,
+		inputToken string,
+		outputToken string,
+		interval int64,
+		slotOffset int64,
+		amountPerExecution int64,
+		executionCount int64,
+	) uint64
+
+	// CancelOrder pays accrued output, refunds unsold input,
+	// and closes the order. Owner only.
+	CancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
+
+	// Claim pays accrued output to the order owner. Anyone may call it.
+	Claim(_ int, rlm realm, orderID uint64) (claimedAmount int64)
+}
+
+// IDCAOrderExecutor covers the permissionless keeper entry points.
+type IDCAOrderExecutor interface {
+	// ExecuteGroup sells the group's per-round input through the router,
+	// on the pool with the best quote, and deducts the execution fee
+	// from the output.
+	// amountOutMin (0 disables it) is the router output floor
+	// quoted for expectedAmountIn.
+	// If the group orderAmount differs from expectedAmountIn,
+	// the round reverts so the keeper can quote again.
+	// Passing 0 for both runs the round without a floor.
+	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (executedAmountIn int64, executedAmountOut int64)
+
+	// ClaimGroupOrders pays accrued output to the owners of up to
+	// maxOrderCount orders of a group, after startAfterOrderID in ID order.
+	// It returns the number of orders paid or completed,
+	// and the cursor for the next call (0 when the group is done).
+	ClaimGroupOrders(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (claimedOrderCount int, nextCursor uint64)
+}
+
+// IDCAOrderAdmin covers admin or governance operations.
+type IDCAOrderAdmin interface {
+	// SetExecutionFeeRate sets the share of each execution's output,
+	// in basis points, sent to the protocol fee realm.
+	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
+
+	// SetSlotStep sets the spacing of the slot offsets
+	// new orders may use at interval.
+	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
+}
+
+// IDCAOrderGetter covers read-only queries.
+// Returned orders, groups, and configs are copies of the stored state.
+type IDCAOrderGetter interface {
+	GetOrder(orderID uint64) (*Order, error)
+	GetGroup(groupID string) (*Group, error)
+	GetConfig() *Config
+	GetClaimableAmount(orderID uint64) int64
+	GetGroupIDs(offset int, count int) []string
+	GetExecutableGroups(cursor string, count int) ([]*Group, error)
+	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64
+	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
+	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
+	GetPendingExecutionFeeAmount(tokenPath string) int64
+	GetExecutionQuote(groupID string) string
+}
+
+// IDCAOrderStore is the persistent storage shared by all versions.
+type IDCAOrderStore interface {
+	HasOrders() bool
+	GetOrders() *bptree.BPTree
+	SetOrders(_ int, rlm realm, orders *bptree.BPTree) error
+
+	HasOrdersByOwner() bool
+	GetOrdersByOwner() *bptree.BPTree
+	SetOrdersByOwner(_ int, rlm realm, ordersByOwner *bptree.BPTree) error
+
+	HasGroups() bool
+	GetGroups() *bptree.BPTree
+	SetGroups(_ int, rlm realm, groups *bptree.BPTree) error
+
+	HasScheduledGroups() bool
+	GetScheduledGroups() *bptree.BPTree
+	SetScheduledGroups(_ int, rlm realm, groups *bptree.BPTree) error
+
+	HasNextOrderID() bool
+	GetNextOrderID() uint64
+	SetNextOrderID(_ int, rlm realm, id uint64) error
+
+	HasConfig() bool
+	GetConfig() *Config
+	SetConfig(_ int, rlm realm, config *Config) error
+
+	IsExecuting() bool
+	SetExecuting(_ int, rlm realm, executing bool) error
+
+	HasOrdersByGroup() bool
+	GetOrdersByGroup() *bptree.BPTree
+	SetOrdersByGroup(_ int, rlm realm, ordersByGroup *bptree.BPTree) error
+
+	HasPendingExecutionFees() bool
+	GetPendingExecutionFees() *bptree.BPTree
+	SetPendingExecutionFees(_ int, rlm realm, pendingExecutionFees *bptree.BPTree) error
+
+	HasExecutionLogs() bool
+	GetExecutionLogs() *bptree.BPTree
+	SetExecutionLogs(_ int, rlm realm, executionLogs *bptree.BPTree) error
+}

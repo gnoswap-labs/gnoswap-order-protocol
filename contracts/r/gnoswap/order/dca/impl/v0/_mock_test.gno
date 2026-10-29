@@ -1,0 +1,124 @@
+package impl
+
+import (
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	bptree "gno.land/p/nt/bptree/v0"
+
+	_ "gno.land/r/gnoswap/common/v1" // activates common, used by the guards
+)
+
+// mockDCAOrderStore is an in-memory IDCAOrderStore without realm checks,
+// for testing the implementation without the proxy realm.
+type mockDCAOrderStore struct {
+	orders          *bptree.BPTree
+	ordersByOwner   *bptree.BPTree
+	groups          *bptree.BPTree
+	scheduledGroups *bptree.BPTree
+	nextOrderID     uint64
+	hasNextOrderID  bool
+	config          *pdca.Config
+	executing       bool
+	ordersByGroup   *bptree.BPTree
+
+	pendingExecutionFees *bptree.BPTree
+	executionLogs        *bptree.BPTree
+}
+
+func newMockDCAOrderStore() *mockDCAOrderStore {
+	return &mockDCAOrderStore{}
+}
+
+func (s *mockDCAOrderStore) HasOrders() bool           { return s.orders != nil }
+func (s *mockDCAOrderStore) GetOrders() *bptree.BPTree { return s.orders }
+func (s *mockDCAOrderStore) HasOrdersByOwner() bool    { return s.ordersByOwner != nil }
+func (s *mockDCAOrderStore) GetOrdersByOwner() *bptree.BPTree {
+	return s.ordersByOwner
+}
+func (s *mockDCAOrderStore) HasGroups() bool           { return s.groups != nil }
+func (s *mockDCAOrderStore) GetGroups() *bptree.BPTree { return s.groups }
+func (s *mockDCAOrderStore) HasScheduledGroups() bool  { return s.scheduledGroups != nil }
+func (s *mockDCAOrderStore) GetScheduledGroups() *bptree.BPTree {
+	return s.scheduledGroups
+}
+func (s *mockDCAOrderStore) HasNextOrderID() bool    { return s.hasNextOrderID }
+func (s *mockDCAOrderStore) GetNextOrderID() uint64  { return s.nextOrderID }
+func (s *mockDCAOrderStore) HasConfig() bool         { return s.config != nil }
+func (s *mockDCAOrderStore) GetConfig() *pdca.Config { return s.config }
+func (s *mockDCAOrderStore) IsExecuting() bool       { return s.executing }
+
+func (s *mockDCAOrderStore) SetOrders(_ int, _ realm, v *bptree.BPTree) error {
+	s.orders = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) SetOrdersByOwner(_ int, _ realm, v *bptree.BPTree) error {
+	s.ordersByOwner = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) SetGroups(_ int, _ realm, v *bptree.BPTree) error {
+	s.groups = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) SetScheduledGroups(_ int, _ realm, v *bptree.BPTree) error {
+	s.scheduledGroups = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) SetNextOrderID(_ int, _ realm, id uint64) error {
+	s.nextOrderID = id
+	s.hasNextOrderID = true
+
+	return nil
+}
+
+func (s *mockDCAOrderStore) SetConfig(_ int, _ realm, config *pdca.Config) error {
+	s.config = config
+	return nil
+}
+
+func (s *mockDCAOrderStore) SetExecuting(_ int, _ realm, executing bool) error {
+	s.executing = executing
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasOrdersByGroup() bool { return s.ordersByGroup != nil }
+func (s *mockDCAOrderStore) GetOrdersByGroup() *bptree.BPTree {
+	return s.ordersByGroup
+}
+
+func (s *mockDCAOrderStore) SetOrdersByGroup(_ int, _ realm, v *bptree.BPTree) error {
+	s.ordersByGroup = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasPendingExecutionFees() bool { return s.pendingExecutionFees != nil }
+func (s *mockDCAOrderStore) GetPendingExecutionFees() *bptree.BPTree {
+	return s.pendingExecutionFees
+}
+
+func (s *mockDCAOrderStore) SetPendingExecutionFees(_ int, _ realm, v *bptree.BPTree) error {
+	s.pendingExecutionFees = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasExecutionLogs() bool { return s.executionLogs != nil }
+func (s *mockDCAOrderStore) GetExecutionLogs() *bptree.BPTree {
+	return s.executionLogs
+}
+
+func (s *mockDCAOrderStore) SetExecutionLogs(_ int, _ realm, v *bptree.BPTree) error {
+	s.executionLogs = v
+	return nil
+}
+
+// newTestDCAOrder returns an implementation over a new, initialized mock store.
+func newTestDCAOrder(cur realm) *dcaOrderImpl {
+	s := newMockDCAOrderStore()
+	if err := initStoreData(0, cur, s); err != nil {
+		panic(err)
+	}
+
+	return NewDCAOrderImpl(s).(*dcaOrderImpl)
+}
