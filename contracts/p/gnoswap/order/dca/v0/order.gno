@@ -1,6 +1,7 @@
 package dca
 
 import (
+	"gno.land/p/gnoswap/gnsmath/v1"
 	"math"
 
 	u256 "gno.land/p/gnoswap/uint256/v1"
@@ -87,7 +88,7 @@ func NewOrder(
 		groupID:            group.ID(),
 		amountPerExecution: amountPerExecution,
 		startRound:         startRound,
-		endRound:           startRound + uint64(executionCount),
+		endRound:           gnsmath.SafeAddUint64(startRound, uint64(executionCount)),
 		debtX128:           group.AccumulatedOutputPerAmountX128(), // already a copy
 		claimedAmount:      u256.Zero(),
 		releasedRound:      startRound,

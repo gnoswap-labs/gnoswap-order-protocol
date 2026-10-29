@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
@@ -92,7 +93,7 @@ func (d *dcaOrderImpl) claimGroupOrders(
 			return groupOrdersClaimResult{}, err
 		}
 
-		result.releasedExecutionLogCount += releasedCount
+		result.releasedExecutionLogCount = gnsmath.SafeAddInt64(result.releasedExecutionLogCount, releasedCount)
 
 		if isUpdated {
 			result.claimedOrderCount++
@@ -115,7 +116,7 @@ func (d *dcaOrderImpl) getGroupOrderIDs(groupID string, startAfterID uint64, cou
 	}
 
 	prefix := pdca.GroupOrderPrefix(groupID)
-	start := pdca.GroupOrderKey(groupID, startAfterID+1)
+	start := pdca.GroupOrderKey(groupID, gnsmath.SafeAddUint64(startAfterID, 1))
 
 	orderIDs := []uint64{}
 	hasMore := false

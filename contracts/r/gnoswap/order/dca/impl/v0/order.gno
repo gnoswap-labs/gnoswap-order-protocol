@@ -104,7 +104,7 @@ func (d *dcaOrderImpl) createOrder(
 	}
 
 	orderID := d.store.GetNextOrderID()
-	if err := d.store.SetNextOrderID(0, rlm, orderID+1); err != nil {
+	if err := d.store.SetNextOrderID(0, rlm, gnsmath.SafeAddUint64(orderID, 1)); err != nil {
 		return nil, nil, false, 0, err
 	}
 
@@ -119,14 +119,14 @@ func (d *dcaOrderImpl) createOrder(
 
 	roundMark := group.GetOrCreateRoundMark(order.EndRound())
 	roundMark.SetOrderAmount(gnsmath.SafeAddInt64(roundMark.OrderAmount(), amountPerExecution))
-	roundMark.SetOrderCount(roundMark.OrderCount() + 1)
+	roundMark.SetOrderCount(gnsmath.SafeAddInt64(roundMark.OrderCount(), 1))
 
 	groupOrderAmount := gnsmath.SafeAddInt64(group.OrderAmount(), amountPerExecution)
 	if err := d.rescheduleGroup(group, groupOrderAmount, nextExecutionTimestamp); err != nil {
 		return nil, nil, false, 0, err
 	}
 
-	group.SetActiveOrderCount(group.ActiveOrderCount() + 1)
+	group.SetActiveOrderCount(gnsmath.SafeAddInt64(group.ActiveOrderCount(), 1))
 
 	d.store.GetOrders().Set(pdca.OrderKey(orderID), order)
 	d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(owner, orderID), orderID)

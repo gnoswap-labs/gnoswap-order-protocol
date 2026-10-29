@@ -126,7 +126,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	}
 
 	// Effects independent of the swap result.
-	round := group.Round() + 1
+	round := gnsmath.SafeAddUint64(group.Round(), 1)
 	group.SetRound(round)
 
 	// Orders ending at this round stop selling from the next round.

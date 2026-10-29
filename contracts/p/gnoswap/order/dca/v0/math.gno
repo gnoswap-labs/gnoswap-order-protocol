@@ -29,16 +29,23 @@ func CalculateNextExecutionTimestamp(scheduledTimestamp int64, currentTimestamp 
 		return 0, ErrInvalidInput
 	}
 
-	// Slots elapsed from scheduledTimestamp to the next one, at least one.
+	// Slots from scheduledTimestamp to the next one, at least one,
+	// and the most that stay within math.MaxInt64.
+	maxSlotCount := (math.MaxInt64 - scheduledTimestamp) / interval
+
 	slotCount := int64(1)
 
-	currentSlot := (math.MaxInt64 - scheduledTimestamp) / interval
-	if currentSlot == math.MaxInt64 {
-		return 0, ErrOverflow
+	if currentTimestamp >= scheduledTimestamp {
+		elapsedSlotCount := (currentTimestamp - scheduledTimestamp) / interval
+		if elapsedSlotCount >= maxSlotCount {
+			return 0, ErrOverflow
+		}
+
+		slotCount = gnsmath.SafeAddInt64(elapsedSlotCount, 1)
 	}
 
-	if currentTimestamp >= scheduledTimestamp {
-		slotCount = currentSlot + 1
+	if slotCount > maxSlotCount {
+		return 0, ErrOverflow
 	}
 
 	return gnsmath.SafeAddInt64(scheduledTimestamp, gnsmath.SafeMulInt64(slotCount, interval)), nil
@@ -53,12 +60,18 @@ func CalculateFirstSlotTimestamp(currentTimestamp int64, interval int64, slotOff
 		return 0, ErrInvalidInput
 	}
 
-	wait := (slotOffset - currentTimestamp%interval + interval) % interval
+	// slotOffset and the remainder are both in [0, interval),
+	// so the wait stays within [0, interval) without overflowing.
+	wait := slotOffset - currentTimestamp%interval
+	if wait < 0 {
+		wait = gnsmath.SafeAddInt64(wait, interval)
+	}
+
 	if currentTimestamp > math.MaxInt64-wait {
 		return 0, ErrOverflow
 	}
 
-	return currentTimestamp + wait, nil
+	return gnsmath.SafeAddInt64(currentTimestamp, wait), nil
 }
 
 // CalculateExecutionFeeAmount returns

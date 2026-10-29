@@ -1,6 +1,7 @@
 package dca
 
 import (
+	"gno.land/p/gnoswap/gnsmath/v1"
 	bptree "gno.land/p/nt/bptree/v0"
 
 	"gno.land/p/gnoswap/utils/v1"
@@ -44,7 +45,7 @@ func (l *ExecutionLog) RoundCount() uint64 { return l.lastRound - l.firstRound +
 func AllocateExecutionLogs(executionLogs *bptree.BPTree, order *Order) int64 {
 	allocatedCount := int64(0)
 
-	for firstRound := order.releasedRound + 1; firstRound <= order.endRound; {
+	for firstRound := gnsmath.SafeAddUint64(order.releasedRound, 1); firstRound <= order.endRound; {
 		lastRound := lastRoundOfLog(firstRound, order.endRound)
 		executionLogs.Set(ExecutionLogKey(order.id, firstRound), lastRound)
 
@@ -54,7 +55,7 @@ func AllocateExecutionLogs(executionLogs *bptree.BPTree, order *Order) int64 {
 			break
 		}
 
-		firstRound = lastRound + 1
+		firstRound = gnsmath.SafeAddUint64(lastRound, 1)
 	}
 
 	return allocatedCount
@@ -71,7 +72,7 @@ func ReleaseExecutionLogs(executionLogs *bptree.BPTree, order *Order, executedRo
 	releasedCount := int64(0)
 
 	for order.releasedRound < order.endRound {
-		firstRound := order.releasedRound + 1
+		firstRound := gnsmath.SafeAddUint64(order.releasedRound, 1)
 
 		lastRound := lastRoundOfLog(firstRound, order.endRound)
 		if lastRound > executedRound {
@@ -119,7 +120,12 @@ func ExecutionLogs(executionLogs *bptree.BPTree, order *Order, count int) []*Exe
 func (o *Order) ExecutionLogCount() int64 {
 	remainingRoundCount := o.endRound - o.releasedRound
 
-	return int64((remainingRoundCount + ExecutionLogRoundCount - 1) / ExecutionLogRoundCount)
+	logCount := remainingRoundCount / ExecutionLogRoundCount
+	if remainingRoundCount%ExecutionLogRoundCount != 0 {
+		logCount = gnsmath.SafeAddUint64(logCount, 1)
+	}
+
+	return gnsmath.SafeUint64ToInt64(logCount)
 }
 
 // lastRoundOfLog returns the last round of the log starting at firstRound.
@@ -128,5 +134,5 @@ func lastRoundOfLog(firstRound uint64, endRound uint64) uint64 {
 		return endRound
 	}
 
-	return firstRound + ExecutionLogRoundCount - 1
+	return gnsmath.SafeAddUint64(firstRound, ExecutionLogRoundCount-1)
 }

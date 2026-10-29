@@ -3,6 +3,7 @@ package impl
 import (
 	"time"
 
+	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/utils/v1"
@@ -60,7 +61,7 @@ func (d *dcaOrderImpl) GetOrderIDsByOwner(owner address, startAfterID uint64, co
 			return []uint64{}
 		}
 
-		start = pdca.OwnerOrderKey(owner, startAfterID+1)
+		start = pdca.OwnerOrderKey(owner, gnsmath.SafeAddUint64(startAfterID, 1))
 	}
 
 	orderIDs := []uint64{}
