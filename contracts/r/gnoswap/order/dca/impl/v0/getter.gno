@@ -112,6 +112,26 @@ func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
 	return groupIDs
 }
 
+// IsWhitelistedPool reports whether rounds may trade on poolPath.
+func (d *dcaOrderImpl) IsWhitelistedPool(poolPath string) bool {
+	return d.store.GetWhitelistedPools().Has(poolPath)
+}
+
+// GetWhitelistedPools returns whitelisted pool paths in key order.
+func (d *dcaOrderImpl) GetWhitelistedPools(offset int, count int) []string {
+	if offset < 0 || count <= 0 {
+		return []string{}
+	}
+
+	poolPaths := []string{}
+	d.store.GetWhitelistedPools().IterateByOffset(offset, count, func(key string, _ any) bool {
+		poolPaths = append(poolPaths, key)
+		return false
+	})
+
+	return poolPaths
+}
+
 // GetExecutableGroups lists copies of due groups after the cursor entry.
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
@@ -198,7 +218,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	if amountIn > 0 {
 		routerFeeRate := router.GetSwapFee()
 
-		selectedPool, candidates := selectPool(group.InputToken(), group.OutputToken(), amountIn, true)
+		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
 			selectedPoolPath = selectedPool.poolPath

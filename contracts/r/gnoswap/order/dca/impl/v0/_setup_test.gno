@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
+	bptree "gno.land/p/nt/bptree/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 
 	_ "gno.land/r/gnoswap/pool/v1"
@@ -81,6 +82,25 @@ func ensureStack(cur realm) {
 	ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
 	ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
 	ensurePool(cur, testBarPath, testBazPath, testFee500, "1000000")
+}
+
+// testStackPoolPaths returns the paths of the pools ensureStack creates.
+func testStackPoolPaths() []string {
+	return []string{
+		pool.GetPoolPath(testBarPath, testFooPath, testFee500),
+		pool.GetPoolPath(testBarPath, testFooPath, testFee3000),
+		pool.GetPoolPath(testBarPath, testBazPath, testFee500),
+	}
+}
+
+// newTestWhitelist returns a pool whitelist of poolPaths.
+func newTestWhitelist(poolPaths ...string) *bptree.BPTree {
+	whitelistedPools := bptree.NewBPTreeN(dcaBPTreeFanOut)
+	for _, poolPath := range poolPaths {
+		whitelistedPools.Set(poolPath, true)
+	}
+
+	return whitelistedPools
 }
 
 // ensurePublicRounds makes ExecuteGroup public on the implementation path.

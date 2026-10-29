@@ -16,12 +16,14 @@ const (
 	LimitKeeperLabel = "LIMIT_ORDER_KEEPER"
 )
 
-// Order realm targets and execution selectors.
+// Order realm targets and keeper selectors.
 const (
-	DCATarget                             = "gno.land/r/gnoswap/order/dca"
-	SelectorExecuteGroup manager.Selector = "ExecuteGroup"
-	LimitTarget                           = "gno.land/r/gnoswap/order/limit"
-	SelectorExecuteOrder manager.Selector = "ExecuteOrder"
+	DCATarget                                      = "gno.land/r/gnoswap/order/dca"
+	SelectorExecuteGroup          manager.Selector = "ExecuteGroup"
+	SelectorAddWhitelistedPool    manager.Selector = "AddWhitelistedPool"
+	SelectorRemoveWhitelistedPool manager.Selector = "RemoveWhitelistedPool"
+	LimitTarget                                    = "gno.land/r/gnoswap/order/limit"
+	SelectorExecuteOrder          manager.Selector = "ExecuteOrder"
 )
 
 // maxLabelLength bounds a role label.

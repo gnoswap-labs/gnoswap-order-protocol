@@ -30,7 +30,7 @@ func TestGetCandidatePools(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			poolPaths := []string{}
 
-			for _, candidate := range getCandidatePools(tt.inputToken, tt.outputToken) {
+			for _, candidate := range getCandidatePools(newTestWhitelist(testStackPoolPaths()...), tt.inputToken, tt.outputToken) {
 				uassert.False(t, candidate.isQuoted, "candidates start unquoted")
 				uassert.True(t, candidate.isEligible(), "candidates start eligible")
 				poolPaths = append(poolPaths, candidate.poolPath)
@@ -69,7 +69,7 @@ func TestSelectPool(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			selectedPool, candidates := selectPool(tt.inputToken, tt.outputToken, tt.amountIn, tt.quoteAll)
+			selectedPool, candidates := selectPool(newTestWhitelist(testStackPoolPaths()...), tt.inputToken, tt.outputToken, tt.amountIn, tt.quoteAll)
 
 			uassert.Equal(t, tt.expectedCandidates, len(candidates))
 
@@ -126,7 +126,7 @@ func TestSelectRoundPool(cur realm, t *testing.T) {
 			groupID := pdca.MakeGroupID(testFooPath, tt.outputToken, intervalMinute, 0)
 			group := pdca.NewGroup(groupID, testFooPath, tt.outputToken, intervalMinute, 0, 1_000)
 
-			selectedPool, err := selectRoundPool(group, tt.amountIn)
+			selectedPool, err := selectRoundPool(newTestWhitelist(testStackPoolPaths()...), group, tt.amountIn)
 			if len(tt.expectedError) > 0 {
 				for _, part := range tt.expectedError {
 					uassert.ErrorContains(t, err, part)

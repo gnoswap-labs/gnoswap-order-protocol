@@ -117,6 +117,7 @@ func setupPool(cur realm, fee uint32, liquidity string) string {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, fee))
 	foo.Transfer(cross(cur), lpAddr, 50_000_000)
 	bar.Transfer(cross(cur), lpAddr, 50_000_000)
 

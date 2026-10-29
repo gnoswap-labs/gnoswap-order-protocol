@@ -64,21 +64,28 @@ func TestAssertIsValidPair(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	tests := []struct {
-		name          string
-		inputToken    string
-		outputToken   string
-		expectedPanic string
+		name           string
+		inputToken     string
+		outputToken    string
+		emptyWhitelist bool
+		expectedPanic  string
 	}{
 		{name: "pair with a pool", inputToken: testFooPath, outputToken: testBarPath},
 		{name: "reverse direction uses the same pool", inputToken: testBarPath, outputToken: testFooPath},
 		{name: "same token", inputToken: testFooPath, outputToken: testFooPath, expectedPanic: errInvalidToken},
 		{name: "single-pool pair", inputToken: testBazPath, outputToken: testBarPath},
 		{name: "pair without a pool", inputToken: testFooPath, outputToken: testBazPath, expectedPanic: errInvalidPool},
+		{name: "pool is not whitelisted", inputToken: testFooPath, outputToken: testBarPath, emptyWhitelist: true, expectedPanic: errInvalidPool},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			call := func() { assertIsValidPair(tt.inputToken, tt.outputToken) }
+			whitelistedPools := newTestWhitelist(testStackPoolPaths()...)
+			if tt.emptyWhitelist {
+				whitelistedPools = newTestWhitelist()
+			}
+
+			call := func() { assertIsValidPair(whitelistedPools, tt.inputToken, tt.outputToken) }
 			if tt.expectedPanic != "" {
 				uassert.PanicsContains(t, cur, tt.expectedPanic, call)
 				return

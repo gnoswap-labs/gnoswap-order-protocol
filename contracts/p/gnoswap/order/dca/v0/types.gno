@@ -84,6 +84,12 @@ type IDCAOrderAdmin interface {
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.
 	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
+
+	// AddWhitelistedPool and RemoveWhitelistedPool manage the pools rounds
+	// may trade on. New orders need a whitelisted pool for their pair.
+	// Admin, governance, or the keeper role assigned to the selector.
+	AddWhitelistedPool(_ int, rlm realm, poolPath string)
+	RemoveWhitelistedPool(_ int, rlm realm, poolPath string)
 }
 
 // IDCAOrderGetter covers read-only queries.
@@ -100,6 +106,8 @@ type IDCAOrderGetter interface {
 	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
 	GetPendingExecutionFeeAmount(tokenPath string) int64
 	GetExecutionQuote(groupID string) string
+	IsWhitelistedPool(poolPath string) bool
+	GetWhitelistedPools(offset int, count int) []string
 }
 
 // IDCAOrderStore is the persistent storage shared by all versions.
@@ -142,4 +150,8 @@ type IDCAOrderStore interface {
 	HasExecutionLogs() bool
 	GetExecutionLogs() *bptree.BPTree
 	SetExecutionLogs(_ int, rlm realm, executionLogs *bptree.BPTree) error
+
+	HasWhitelistedPools() bool
+	GetWhitelistedPools() *bptree.BPTree
+	SetWhitelistedPools(_ int, rlm realm, whitelistedPools *bptree.BPTree) error
 }

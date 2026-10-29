@@ -22,6 +22,7 @@ type mockDCAOrderStore struct {
 
 	pendingExecutionFees *bptree.BPTree
 	executionLogs        *bptree.BPTree
+	whitelistedPools     *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
@@ -113,8 +114,31 @@ func (s *mockDCAOrderStore) SetExecutionLogs(_ int, _ realm, v *bptree.BPTree) e
 	return nil
 }
 
-// newTestDCAOrder returns an implementation over a new, initialized mock store.
+func (s *mockDCAOrderStore) HasWhitelistedPools() bool { return s.whitelistedPools != nil }
+func (s *mockDCAOrderStore) GetWhitelistedPools() *bptree.BPTree {
+	return s.whitelistedPools
+}
+
+func (s *mockDCAOrderStore) SetWhitelistedPools(_ int, _ realm, v *bptree.BPTree) error {
+	s.whitelistedPools = v
+	return nil
+}
+
+// newTestDCAOrder returns an implementation over a new, initialized mock
+// store that whitelists the pools of ensureStack.
 func newTestDCAOrder(cur realm) *dcaOrderImpl {
+	d := newTestDCAOrderWithoutWhitelist(cur)
+
+	for _, poolPath := range testStackPoolPaths() {
+		d.store.GetWhitelistedPools().Set(poolPath, true)
+	}
+
+	return d
+}
+
+// newTestDCAOrderWithoutWhitelist returns an implementation over a new,
+// initialized mock store with an empty pool whitelist, as deployed.
+func newTestDCAOrderWithoutWhitelist(cur realm) *dcaOrderImpl {
 	s := newMockDCAOrderStore()
 	if err := initStoreData(0, cur, s); err != nil {
 		panic(err)

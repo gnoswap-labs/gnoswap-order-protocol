@@ -6,6 +6,7 @@
 //   - execute.gno: ExecuteGroup, the router swap, and the execution fee deduction
 //   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
+//   - whitelist.gno: the pools rounds may trade on
 //   - claim_group_orders.gno: ClaimGroupOrders
 //   - config.gno: admin configuration and slot steps
 //   - getter.gno: read-only queries

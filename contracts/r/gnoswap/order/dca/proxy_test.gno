@@ -80,6 +80,24 @@ func proxyCalls() []proxyCall {
 			expectedCall: "SetExecutionFeeRate(30)",
 		},
 		{
+			name:     "AddWhitelistedPool",
+			crossing: true,
+			call: func(cur realm) string {
+				AddWhitelistedPool(cross(cur), "a:b:500")
+				return ""
+			},
+			expectedCall: "AddWhitelistedPool(a:b:500)",
+		},
+		{
+			name:     "RemoveWhitelistedPool",
+			crossing: true,
+			call: func(cur realm) string {
+				RemoveWhitelistedPool(cross(cur), "a:b:500")
+				return ""
+			},
+			expectedCall: "RemoveWhitelistedPool(a:b:500)",
+		},
+		{
 			name:     "SetSlotStep",
 			crossing: true,
 			call: func(cur realm) string {
@@ -218,6 +236,18 @@ func proxyCalls() []proxyCall {
 			call:           func(cur realm) string { return GetExecutionQuote("g") },
 			expectedCall:   "GetExecutionQuote(g)",
 			expectedResult: "quote",
+		},
+		{
+			name:           "IsWhitelistedPool",
+			call:           func(cur realm) string { return ufmt.Sprintf("%v", IsWhitelistedPool("a:b:500")) },
+			expectedCall:   "IsWhitelistedPool(a:b:500)",
+			expectedResult: "true",
+		},
+		{
+			name:           "GetWhitelistedPools",
+			call:           func(cur realm) string { return strings.Join(GetWhitelistedPools(1, 2), "|") },
+			expectedCall:   "GetWhitelistedPools(1,2)",
+			expectedResult: "p1|p2",
 		},
 	}
 }

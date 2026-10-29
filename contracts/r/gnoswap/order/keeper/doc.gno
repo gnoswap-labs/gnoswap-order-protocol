@@ -13,8 +13,9 @@
 //   - DCAKeeperRole (1): DCA order keepers
 //   - LimitKeeperRole (2): limit order keepers
 //
-// DCA ExecuteGroup is assigned to DCAKeeperRole at deployment, so only
-// granted keepers run DCA rounds.
+// DCA ExecuteGroup, AddWhitelistedPool, and RemoveWhitelistedPool are
+// assigned to DCAKeeperRole at deployment, so only granted keepers run DCA
+// rounds and manage the DCA pool whitelist (admin and governance manage it too).
 //
 // Admin or governance adds custom roles with AddRole.
 //

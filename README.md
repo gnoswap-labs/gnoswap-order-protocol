@@ -6,7 +6,7 @@ A DCA user escrows `amountPerExecution * executionCount` of a token and the real
 `amountPerExecution` of it for another token through the GnoSwap router every
 `interval` seconds, at a chosen slot of the interval (e.g. 09:00 UTC daily).
 The pool is not fixed by the order: each round trades on the
-pair's best pool at execution time.
+pair's best whitelisted pool at execution time (see [Pool whitelist](#pool-whitelist)).
 Rounds are executed by keepers holding the DCA keeper role; like the router's swap
 fee, the execution fee is deducted from each round's swap output, and the rest of
 the bought token accrues to the order and can be claimed at any time.
@@ -88,7 +88,8 @@ so finished orders are paid without per-round history.
 
 ### Lifecycle
 
-1. **CreateOrder** – pulls exactly `amountPerExecution * executionCount`
+1. **CreateOrder** – requires a whitelisted pool for the pair (see Pool whitelist),
+   pulls exactly `amountPerExecution * executionCount`
    from the caller (approve `Address()` first) and joins the group. The caller
    also pays for the order's execution logs, one per three rounds (see Execution logs).
    A new or idle group runs its next round at the first slot from now
@@ -300,13 +301,15 @@ Refunds go to the signer only while `ugnot` is not a restricted denom; with
 
 Each round picks one direct pool of the pair at execution time:
 
-1. **Candidates**: the existing pools of the pair, one per fee tier, by fee.
+1. **Candidates**: the whitelisted pools of the pair, one per fee tier, by fee
+   (see Pool whitelist).
 2. **Ranking**: the pool whose `DrySwap` of the full round amount
    returns the most output, consuming all input. Ties keep the lower fee tier.
 
 The quote ranks because it already reflects fee, depth, and the round's price
 impact. Lowest fee or deepest liquidity alone can pick a worse execution.
-If no pool can fill the round, it reverts with `026` and each pool's reason.
+If no pool can fill the round, it reverts with `026` and each pool's reason;
+a pair with no whitelisted pool has no candidates and reverts with `026` too.
 The pool used is recorded in `DCAGroupExecuted` (`poolPath`).
 
 Keepers call `GetExecutionQuote(groupID)`, which evaluates every candidate the
@@ -328,6 +331,30 @@ absorb the full input. Measured on the txtar node:
 
 Only direct pools are used; multi-hop routes are out of scope.
 A round trades on a single pool; it is not split across pools.
+
+### Pool whitelist
+
+Rounds trade only on whitelisted pools. The whitelist lives in the proxy
+store (`whitelistedPools`: `poolPath -> true`) and starts empty at deployment,
+so pools must be whitelisted before the first order.
+
+- `AddWhitelistedPool(poolPath)` whitelists an existing GnoSwap pool
+  (`token0:token1:fee`); `RemoveWhitelistedPool(poolPath)` removes one.
+  Adding a missing or already whitelisted pool, or removing one that is not
+  whitelisted, fails with `033`.
+- Callers: admin or governance, or accounts holding the role
+  `gno.land/r/gnoswap/order/keeper` assigns to the `AddWhitelistedPool` /
+  `RemoveWhitelistedPool` selectors on the DCA target (`DCA_ORDER_KEEPER` at
+  deployment). Others fail with `025`.
+- `CreateOrder` requires at least one whitelisted pool connecting the pair
+  (`001` otherwise).
+- Pool selection and `GetExecutionQuote` consider only the pair's whitelisted
+  pools. Removing a pool does not touch existing orders: their rounds keep
+  trading on the pair's other whitelisted pools, and revert with `026` while the
+  pair has none, until a pool is whitelisted again. `GetExecutableGroups` does
+  not check the whitelist.
+- Getters: `IsWhitelistedPool(poolPath)`, `GetWhitelistedPools(offset, count)`
+  (key order). Changes emit `DCAWhitelistedPoolUpdated`.
 
 ### Execution gap
 
@@ -362,8 +389,10 @@ assigned the role allowed to call it, or `PublicRole` for anyone.
 - Admin or governance calls `GrantRole`, `RevokeRole`, `SetRoleGrantDelay`,
   `SetTargetFunctionRole(s)`, `SetTargetClosed`, and `SetRoleLabel`; members can
   `RenounceRole`.
-- DCA's `ExecuteGroup` selector is assigned to `DCA_ORDER_KEEPER` at
-  deployment, so only granted keepers run rounds. A public round could be
+- DCA's `ExecuteGroup`, `AddWhitelistedPool`, and `RemoveWhitelistedPool`
+  selectors are assigned to `DCA_ORDER_KEEPER` at deployment, so only granted
+  keepers run rounds and manage the pool whitelist (admin and governance may
+  always manage it). A public round could be
   sandwiched in one transaction, since the executor sets `amountOutMin`.
   Grant the role to keeper addresses:
 
@@ -441,6 +470,7 @@ All entry points live on the proxy `gno.land/r/gnoswap/order/dca`.
 | `SetMinExecutionGapRate(minExecutionGapRate)` | admin / governance | Minimum gap between a group's rounds, in bps of its interval (max 10000). |
 | `SetMaxClaimBatchSize(maxClaimBatchSize)` | admin / governance | Cap the orders one `ClaimGroupOrders` call examines (default 50, max 500). |
 | `SetSlotStep(interval, slotStep)` | admin / governance | Set the spacing of the slot offsets new orders may use at an interval. |
+| `AddWhitelistedPool(poolPath)` / `RemoveWhitelistedPool(poolPath)` | admin / governance / DCA keeper | Manage the pools rounds may trade on. |
 | `UpgradeImpl(packagePath)` | admin / governance | Switch implementation version. |
 
 Read-only getters return copies of stored state:
@@ -453,6 +483,7 @@ Read-only getters return copies of stored state:
 `GetExecutionLogs(orderID, count) ([]*ExecutionLog, error)`,
 `GetPendingExecutionFeeAmount(tokenPath) int64`,
 `GetExecutionQuote(groupID) string` (JSON, 64-bit integers as strings),
+`IsWhitelistedPool(poolPath) bool`, `GetWhitelistedPools(offset, count) []string`,
 `GetImplementationPackagePath`, `Address`.
 `GetExecutableGroups` pages with the cursor
 `pdca.FormatScheduleCursor(group.NextExecutionTimestamp(), group.ID())` of the
@@ -493,7 +524,7 @@ even when the new step no longer allows it.
 Events: `DCAGroupCreated`, `DCAOrderCreated`, `DCAGroupExecuted`, `DCAOrderClaimed`,
 `DCAOrderCancelled`, `DCAGroupOrdersClaimed`, `DCAExecutionFeeCollected`,
 `DCAExecutionFeeRateChanged`, `DCASlotStepChanged`, `DCAExecutionLogsReleased`, `DCAConfigUpdated`,
-`DCAAllowedIntervalUpdated` (the keeper realm emits
+`DCAAllowedIntervalUpdated`, `DCAWhitelistedPoolUpdated` (the keeper realm emits
 `RoleLabel`, `RoleGranted`, `RoleRevoked`, `RoleGrantDelayChanged`, `TargetClosed`,
 `TargetFunctionRoleUpdated`; `order/halt` emits `OrderHaltUpdated` and
 `OrderHaltTargetAdded`). Events carry the accumulator state so indexers can
@@ -505,7 +536,7 @@ compute claimable amounts without state queries.
 | Code                    | Meaning                                                      |
 | ----------------------- | ------------------------------------------------------------ |
 | `GNOSWAP-ORDER-DCA-000` | spoofed realm on a store write                               |
-| `001` / `002`           | no pool connects the pair / inputToken equals outputToken    |
+| `001` / `002`           | no whitelisted pool connects the pair / inputToken equals outputToken |
 | `003` / `028`           | interval not allowed / slot offset not allowed               |
 | `004` / `005`           | invalid amount / number of executions                        |
 | `006` / `008`           | order not found / caller is not the owner                    |
@@ -522,6 +553,7 @@ compute claimable amounts without state queries.
 | `030`                   | nil initializer passed to `RegisterInitializer`              |
 | `031`                   | operation halted                                             |
 | `032`                   | round input differs from the quoted `expectedAmountIn`       |
+| `033`                   | pool missing, already whitelisted, or not whitelisted        |
 
 </details>
 

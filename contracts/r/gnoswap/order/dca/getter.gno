@@ -81,3 +81,14 @@ func GetPendingExecutionFeeAmount(tokenPath string) int64 {
 func GetExecutionQuote(groupID string) string {
 	return getImplementation().GetExecutionQuote(groupID)
 }
+
+// IsWhitelistedPool reports whether rounds may trade on poolPath.
+func IsWhitelistedPool(poolPath string) bool {
+	return getImplementation().IsWhitelistedPool(poolPath)
+}
+
+// GetWhitelistedPools returns up to count whitelisted pool paths
+// in key order, skipping the first offset.
+func GetWhitelistedPools(offset int, count int) []string {
+	return getImplementation().GetWhitelistedPools(offset, count)
+}
