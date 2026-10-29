@@ -45,6 +45,11 @@ func run() error {
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %v", flags.Args())
 	}
+	absRoot, err := filepath.Abs(*root)
+	if err != nil {
+		return fmt.Errorf("resolve repository root: %w", err)
+	}
+	*root = absRoot
 	if *state == "" {
 		*state = filepath.Join(*root, "tmp", "dca-order-e2e", time.Now().UTC().Format("20060102T150405Z"))
 	}

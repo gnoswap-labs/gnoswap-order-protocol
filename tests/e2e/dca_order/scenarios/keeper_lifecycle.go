@@ -12,8 +12,8 @@ import (
 // two-minute group with a one-minute slot offset:
 //
 //   - FOO->BAR (Alice 100000x4, Alice 40000x3) and BAR->FOO (Bob 70000x2) start
-//     on the same minute slot; the opposite directions of one pair go out in
-//     separate transactions.
+//     on the same minute slot. Each round runs at its own randomized time
+//     after the slot, in a transaction of its own.
 //   - After round 1 Alice cancels the 40000x3 order, Bob joins FOO->BAR with
 //     500x2, and Bob claims his BAR->FOO order himself.
 //   - The keeper claims after every third round and after any round that
@@ -195,9 +195,19 @@ func runKeeperLifecycle(ctx context.Context, h *harness) (map[string]any, error)
 	if err := h.requireSettled(before, after, s); err != nil {
 		return nil, err
 	}
+	if err := requireOwnTransactions(s.Rounds); err != nil {
+		return nil, err
+	}
+	offsets, err := requireExecutionWindow(keeper, s.Rounds)
+	if err != nil {
+		return nil, err
+	}
+	if len(offsets) != 8 {
+		return nil, fmt.Errorf("keeper logged %d executed rounds, expected 8", len(offsets))
+	}
 	if err := requireNoKeeperFailures(keeper); err != nil {
 		return nil, err
 	}
 	_ = aliceOffset
-	return map[string]any{"settlement": s, "before": before, "after": after}, nil
+	return map[string]any{"settlement": s, "before": before, "after": after, "executionOffsets": offsets}, nil
 }

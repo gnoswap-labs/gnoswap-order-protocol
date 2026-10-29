@@ -17,7 +17,7 @@ the keeper from that source with the keeper's own module pins.
 | --- | --- |
 | Gno | `07e44776c26187830b7dcbd2454991b5a1960378` |
 | GnoSwap | `0a19202f0293cb8470a6d996fbf1b13df29d7227` (`test/allow-protocol-fee`) |
-| DCA keeper | `4af3ce6c7e4a5fede48f3cf0adfd49608f936939` (`feat/implements-dca-keeper`) |
+| DCA keeper | `5a674b4ff5a708c5047a0f6afe853e095dbbd279` (`feat/implements-dca-keeper`) |
 
 Test another keeper revision with a branch, tag or commit; the run records the
 resolved commit in `result.json`:
@@ -47,11 +47,17 @@ DCA orders use the one-minute interval. `keeper-lifecycle` also allows a
 two-minute interval split into one-minute slots, to cover a non-zero slot
 offset and groups of different intervals under one keeper.
 
+The keeper runs as one process with its in-memory job queue (scheduler →
+queue → executor). It draws each round's time as slot + 6s ± [-4s, +5s]: the
+local overlay's window, short enough for one-minute rounds. Every scenario
+with a polling keeper checks that each drawn time falls in that window and
+that the round's block time is not before it, allowing a block of lag.
+
 | Scenario | Keeper | Assertions |
 | --- | --- | --- |
-| `keeper-lifecycle` | polling | Two directions of one pair run on the same slot in separate transactions. After round 1 an owner cancels (exact refund of unsold rounds), another order joins the group mid-way, and an owner claims directly. The keeper claims after every third round and after any round that ends orders, so every order is paid and deleted without owner claims. The two-minute group runs only on its odd-minute slot. |
-| `halt` | polling | A DCA `execute` halt rejects new orders but not claims; the keeper sends nothing through a due slot. A `withdraw` halt on `all` rejects claims, cancels, `ClaimGroupOrders` and an authorized direct round, while a new order is still accepted. Halting only `limit` leaves DCA running: the keeper runs the missed round late and the order created during the halt executes. |
-| `keeper-guards` | `-once` scans | A keeper key without the role fails preflight. A direct round without the role, below the minimum output, or on an unfilled pool reverts with no custody change. Without quotes a batch with an unfillable round falls back to one round per transaction; with quotes the keeper sends nothing for it, then runs it with a 3% quoted minimum once liquidity appears. A keeper scan racing a second keeper runs a round exactly once. |
+| `keeper-lifecycle` | polling | Two directions of one pair share a slot; each round runs at its own randomized time in a transaction of its own. After round 1 an owner cancels (exact refund of unsold rounds), another order joins the group mid-way, and an owner claims directly. The keeper claims after every third round and after any round that ends orders, so every order is paid and deleted without owner claims. The two-minute group runs only on its odd-minute slot. |
+| `halt` | polling | A DCA `execute` halt rejects new orders but not claims; the keeper sends nothing through a due slot and its whole execution window. A `withdraw` halt on `all` rejects claims, cancels, `ClaimGroupOrders` and an authorized direct round, while a new order is still accepted. Halting only `limit` leaves DCA running: the keeper runs the missed round late and the order created during the halt executes. |
+| `keeper-guards` | `-once` scans | A keeper key without the role fails preflight. A direct round without the role, below the minimum output, or on an unfilled pool reverts with no custody change. Without quotes the unfillable round fails alone while the healthy rounds execute; with quotes the keeper sends nothing for it, then runs it with a 3% quoted minimum once liquidity appears. A keeper scan racing a second keeper runs a round exactly once. |
 
 Every scenario replays its rounds and payouts from committed receipts,
 including the keeper's transactions, with the contract's arithmetic:

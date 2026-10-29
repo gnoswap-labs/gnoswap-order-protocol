@@ -6,12 +6,14 @@ import (
 	"time"
 
 	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/dca_order/internal/chain"
+	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/dca_order/internal/environment"
 )
 
 // runHalt drives the order halt realm under a live polling keeper:
 //
 //   - After round 1, a DCA execute halt stops new orders but not claims.
-//     The keeper sees no due group and sends nothing through the next slot.
+//     The keeper sees no due group and sends nothing through the next slot
+//     and its whole randomized execution window.
 //   - A withdraw halt on every target ("all") blocks claims, cancels,
 //     ClaimGroupOrders and even an authorized direct round. A new order is
 //     still accepted (CreateOrder checks only the execute halt) but its group
@@ -67,7 +69,9 @@ func runHalt(ctx context.Context, h *harness) (map[string]any, error) {
 		return nil, err
 	}
 	slot2 := group.NextExecutionTimestamp
-	if err := h.waitChainTime(ctx, slot2+10); err != nil {
+	// Past the latest time the keeper could draw for the round, plus a poll.
+	idleUntil := slot2 + environment.ExecutionDelaySeconds + environment.ExecutionLateSeconds + environment.PollIntervalSeconds + 3
+	if err := h.waitChainTime(ctx, idleUntil); err != nil {
 		return nil, err
 	}
 	if err := h.requireIdleWhileHalted(groupA, 1, haltedSequence, "execute halt"); err != nil {
@@ -149,7 +153,7 @@ func runHalt(ctx context.Context, h *harness) (map[string]any, error) {
 		return nil, err
 	}
 	round2 := s.Rounds[groupA][1]
-	if round2.TxHash != a2.TxHash || round2.Scheduled != slot2 || round2.Executed <= slot2+10 {
+	if round2.TxHash != a2.TxHash || round2.Scheduled != slot2 || round2.Executed <= idleUntil {
 		return nil, fmt.Errorf("round 2 should run late at the slot it missed (%d): %+v", slot2, round2)
 	}
 	if outcome := s.Outcomes[aliceOrder.id]; outcome.Payouts != 2 || !outcome.Completed {
@@ -165,10 +169,14 @@ func runHalt(ctx context.Context, h *harness) (map[string]any, error) {
 	if err := h.requireSettled(before, after, s); err != nil {
 		return nil, err
 	}
+	offsets, err := requireExecutionWindow(keeper, s.Rounds)
+	if err != nil {
+		return nil, err
+	}
 	if err := requireNoKeeperFailures(keeper); err != nil {
 		return nil, err
 	}
-	return map[string]any{"settlement": s, "before": before, "after": after, "missedSlot": slot2}, nil
+	return map[string]any{"settlement": s, "before": before, "after": after, "missedSlot": slot2, "executionOffsets": offsets}, nil
 }
 
 // requireIdleWhileHalted checks that a due group stays unexecuted, is not

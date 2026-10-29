@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	chainclient "github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/dca_order/internal/chain"
 	"github.com/gnoswap-labs/gnoswap-order-protocol/tests/e2e/dca_order/internal/environment"
@@ -14,6 +15,10 @@ const (
 	errNotOrderOwner     = "[GNOSWAP-ORDER-DCA-008]"
 	errRouterSlippage    = "[GNOSWAP-ROUTER-001]"
 	errRouterNoLiquidity = "[GNOSWAP-ROUTER-020]"
+
+	msgRoundFailed = "round attempt failed; the scheduler retries it"
+
+	blockTimeLagSeconds = 2
 )
 
 func saveJSON(path string, value any) error {
@@ -186,7 +191,8 @@ func requireRoundAmounts(rounds []roundRecord, groupID string, amounts ...int64)
 func requireNoKeeperFailures(keeper *environment.KeeperProcess) error {
 	for _, event := range keeper.Events() {
 		switch event.Msg {
-		case "round attempt failed; will retry", "claim group orders failed", "round outcome unknown; pausing scan", "scan incomplete":
+		case msgRoundFailed, "claim group orders failed; the scheduler retries it", "queue claim job failed; the scheduler queues it",
+			"dropping queue message", "worker failed; stopping", "scan incomplete":
 			return fmt.Errorf("keeper logged %q: %v", event.Msg, event.Fields)
 		}
 		if event.Level == "ERROR" {
@@ -233,6 +239,58 @@ func executedRounds(events []environment.KeeperEvent) map[string]environment.Kee
 		}
 	}
 	return executed
+}
+
+// requireExecutionWindow checks the keeper's randomized execution time for
+// every round it ran: it drew a time in [slot+delay-early, slot+delay+late]
+// and the round's block time is not before that draw. A round halted past
+// its window keeps the drawn time and simply runs later.
+func requireExecutionWindow(keeper *environment.KeeperProcess, rounds map[string][]roundRecord) ([]int64, error) {
+	var offsets []int64
+	for _, event := range keeper.Events() {
+		if event.Msg != "round executed" {
+			continue
+		}
+		groupRounds := rounds[event.String("group")]
+		round := event.Int("round")
+		if round < 1 || int(round) > len(groupRounds) {
+			return nil, fmt.Errorf("keeper logged round %d of %s, which no receipt shows", round, event.String("group"))
+		}
+		r := groupRounds[round-1]
+		drawn, err := time.Parse(time.RFC3339, event.String("scheduledAt"))
+		if err != nil {
+			return nil, fmt.Errorf("keeper round %d of %s has no execution time: %w", round, r.GroupID, err)
+		}
+		offset := drawn.Unix() - r.Scheduled
+		if offset < environment.ExecutionDelaySeconds-environment.ExecutionEarlySeconds ||
+			offset > environment.ExecutionDelaySeconds+environment.ExecutionLateSeconds {
+			return nil, fmt.Errorf("keeper drew round %d of %s at slot%+ds, outside [%+d, %+d]", round, r.GroupID, offset,
+				environment.ExecutionDelaySeconds-environment.ExecutionEarlySeconds, environment.ExecutionDelaySeconds+environment.ExecutionLateSeconds)
+		}
+		// The keeper sends once wall time reaches the drawn time; a block's
+		// time is its predecessor's commit time, so it may read up to a
+		// block earlier.
+		if r.Executed < drawn.Unix()-blockTimeLagSeconds {
+			return nil, fmt.Errorf("round %d of %s ran at block time %d, before the drawn time %d", round, r.GroupID, r.Executed, drawn.Unix())
+		}
+		offsets = append(offsets, offset)
+	}
+	return offsets, nil
+}
+
+// requireOwnTransactions checks that every round went out in a transaction
+// of its own.
+func requireOwnTransactions(rounds map[string][]roundRecord) error {
+	seen := map[string]string{}
+	for groupID, groupRounds := range rounds {
+		for _, r := range groupRounds {
+			if other, ok := seen[r.TxHash]; ok {
+				return fmt.Errorf("round %d of %s shared transaction %s with %s", r.Round, groupID, r.TxHash, other)
+			}
+			seen[r.TxHash] = fmt.Sprintf("round %d of %s", r.Round, groupID)
+		}
+	}
+	return nil
 }
 
 func formatUint(value uint64) string { return strconv.FormatUint(value, 10) }

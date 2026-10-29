@@ -21,7 +21,7 @@ E2E_LOG_DIR       ?= $(ROOT)/logs/e2e
 # published, so the E2E checks out this source; KEEPER_VERSION also accepts a
 # branch or tag, e.g. KEEPER_VERSION=feat/implements-dca-keeper.
 KEEPER_REPO       ?= https://github.com/gnoswap-labs/gnoswap-order-service.git
-E2E_KEEPER_COMMIT := 4af3ce6c7e4a5fede48f3cf0adfd49608f936939
+E2E_KEEPER_COMMIT := 5a674b4ff5a708c5047a0f6afe853e095dbbd279
 KEEPER_VERSION    ?= $(E2E_KEEPER_COMMIT)
 
 SHELL_GNOROOT := $(GNOROOT)

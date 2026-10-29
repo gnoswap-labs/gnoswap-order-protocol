@@ -75,10 +75,20 @@ type KeeperProcess struct {
 	stopped bool
 }
 
-// keeperConfig is the keeper's YAML for the isolated chain. Polling and
-// retry delays are shortened so a one-minute DCA interval leaves room for
-// several observations per slot; the claim cadence keeps the production
-// default of three rounds.
+// The keeper runs each round at slot + delay, moved by a random offset in
+// [-early, +late] so the time cannot be predicted. The window is shortened
+// (the keeper's local overlay values) so a one-minute DCA interval leaves
+// room for several observations per slot.
+const (
+	ExecutionDelaySeconds = 6
+	ExecutionEarlySeconds = 4
+	ExecutionLateSeconds  = 5
+	PollIntervalSeconds   = 2
+)
+
+// keeperConfig is the keeper's YAML for the isolated chain: one process with
+// the in-memory job queue, short polling and retry delays, and the
+// production claim cadence of three rounds.
 const keeperConfig = `log_level: info
 chain:
   rpc_url: %q
@@ -97,12 +107,13 @@ tx:
   gas_adjust: 1.3
   max_deposit: 10000000ugnot
 keeper:
-  poll_interval_seconds: 2
+  poll_interval_seconds: %d
   page_size: 50
-  batch_size: 5
   retry_base_seconds: 2
   retry_max_seconds: 8
-  start_jitter_seconds: 0
+  execution_delay_seconds: %d
+  execution_early_seconds: %d
+  execution_late_seconds: %d
   slippage_bps: 300
   pairs: []
   dry_run: false
@@ -110,6 +121,8 @@ claim:
   every_rounds: 3
   page_size: 50
   max_pages: 20
+queue:
+  driver: memory
 `
 
 // StartKeeper starts the keeper binary against the run's node.
@@ -122,7 +135,8 @@ func StartKeeper(ctx context.Context, binary, remote, state string, opts KeeperO
 		return nil, err
 	}
 	configPath := filepath.Join(dir, "config.yaml")
-	config := fmt.Sprintf(keeperConfig, remote, chainclient.ChainID, chainclient.DCAPath, chainclient.KeeperPath, chainclient.HaltPath)
+	config := fmt.Sprintf(keeperConfig, remote, chainclient.ChainID, chainclient.DCAPath, chainclient.KeeperPath, chainclient.HaltPath,
+		PollIntervalSeconds, ExecutionDelaySeconds, ExecutionEarlySeconds, ExecutionLateSeconds)
 	if err := WriteAtomicFile(configPath, []byte(config), 0o600); err != nil {
 		return nil, fmt.Errorf("write keeper config: %w", err)
 	}

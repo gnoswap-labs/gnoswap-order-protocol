@@ -18,9 +18,9 @@ import (
 //     nothing; a direct round from an account without the role reverts.
 //   - A round whose minimum output the pool cannot meet reverts without
 //     moving funds or leaving a router allowance.
-//   - Without quotes (slippage 0), a batch holding a round no pool can fill
-//     fails as a whole and is retried one group per transaction, so healthy
-//     rounds still execute. Opposite directions of a pair never share a batch.
+//   - Without quotes (slippage 0), every round goes out in its own
+//     transaction, so a round no pool can fill fails alone and the healthy
+//     rounds, including both directions of a pair, still execute.
 //   - With quotes, the keeper does not even send a round no pool can fill,
 //     and sends it with a quoted minimum output once liquidity appears.
 //   - A keeper scan racing a second keeper on the same due round lets
@@ -102,8 +102,8 @@ func runKeeperGuards(ctx context.Context, h *harness) (map[string]any, error) {
 		}
 	}
 
-	// Without quotes: the batch with the unfillable round fails and every
-	// group is retried alone.
+	// Without quotes: every round goes out in its own transaction, so the
+	// unfillable round fails alone and the healthy rounds still execute.
 	events, exitErr, err = h.keeperOnce(ctx, "keeper", map[string]string{"KEEPER_SLIPPAGE_BPS": "0"})
 	if err != nil {
 		return nil, err
@@ -111,16 +111,16 @@ func runKeeperGuards(ctx context.Context, h *harness) (map[string]any, error) {
 	if exitErr == nil {
 		return nil, errors.New("a keeper scan with a failed round must exit with an error")
 	}
-	if countEvents(events, "batch failed; retrying groups one by one", nil) != 1 ||
-		countEvents(events, "round attempt failed; will retry", map[string]string{"group": groupFooBaz, "stage": "execute"}) != 1 {
-		return nil, fmt.Errorf("the keeper did not isolate the unfillable round: %v", events)
+	if countEvents(events, msgRoundFailed, map[string]string{"group": groupFooBaz, "stage": "execute"}) != 1 ||
+		countEvents(events, msgRoundFailed, nil) != 1 {
+		return nil, fmt.Errorf("only the unfillable round should fail, at execution: %v", events)
 	}
 	executed := executedRounds(events)
 	if len(executed) != 2 || executed[groupFooBar].String("tx") == "" || executed[groupBarFoo].String("tx") == "" ||
 		executed[groupFooBar].String("tx") == executed[groupBarFoo].String("tx") {
 		return nil, fmt.Errorf("the healthy rounds should execute in separate transactions: %v", executed)
 	}
-	report["batchFallback"] = events
+	report["unquotedScan"] = events
 
 	// With quotes: no transaction for a round no pool can fill.
 	keeperSequence, err := h.sequence(h.accounts.Keeper)
@@ -131,8 +131,8 @@ func runKeeperGuards(ctx context.Context, h *harness) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if exitErr == nil || countEvents(events, "round attempt failed; will retry", map[string]string{"group": groupFooBaz, "stage": "quote"}) != 1 ||
-		!strings.Contains(lastEvent(events, "round attempt failed; will retry").String("error"), "no pool can fill") {
+	if exitErr == nil || countEvents(events, msgRoundFailed, map[string]string{"group": groupFooBaz, "stage": "quote"}) != 1 ||
+		!strings.Contains(lastEvent(events, msgRoundFailed).String("error"), "no pool can fill") {
 		return nil, fmt.Errorf("the keeper should refuse the unfillable round at the quote: exit=%v events=%v", exitErr, events)
 	}
 	if sequence, err := h.sequence(h.accounts.Keeper); err != nil || sequence != keeperSequence {
