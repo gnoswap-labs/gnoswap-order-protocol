@@ -3,6 +3,7 @@ package dca
 import (
 	"math"
 
+	"gno.land/p/gnoswap/gnsmath/v1"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 )
 
@@ -30,15 +31,17 @@ func CalculateNextExecutionTimestamp(scheduledTimestamp int64, currentTimestamp 
 
 	// Slots elapsed from scheduledTimestamp to the next one, at least one.
 	slotCount := int64(1)
-	if currentTimestamp >= scheduledTimestamp {
-		slotCount = (currentTimestamp-scheduledTimestamp)/interval + 1
-	}
 
-	if slotCount > (math.MaxInt64-scheduledTimestamp)/interval {
+	currentSlot := (math.MaxInt64 - scheduledTimestamp) / interval
+	if currentSlot == math.MaxInt64 {
 		return 0, ErrOverflow
 	}
 
-	return scheduledTimestamp + slotCount*interval, nil
+	if currentTimestamp >= scheduledTimestamp {
+		slotCount = currentSlot + 1
+	}
+
+	return gnsmath.SafeAddInt64(scheduledTimestamp, gnsmath.SafeMulInt64(slotCount, interval)), nil
 }
 
 // CalculateFirstSlotTimestamp returns the first slot at or after
