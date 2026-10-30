@@ -15,6 +15,7 @@ here rather than maintaining a separate copy.
 - `contracts/r/gnoswap/order/`: DCA/limit proxies and implementations, keeper, halt.
 - `tests/scenario/`: DCA and limit-order filetests.
 - `tests/integration/testdata/`: txtar tests with real node transactions.
+- `docs/`: source-backed DCA and limit-order module guides, separate from setup.
 - `Makefile`: dependency setup, test runners, formatting, and linting.
 - `gnowork.toml`: local Gno workspace configuration.
 - `misc/bootstrap/bootstrap.sh`: dependency checkouts and Gno CLI build.

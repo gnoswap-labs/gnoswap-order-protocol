@@ -1,0 +1,223 @@
+# Limit Order Module (`order/limit/`)
+
+Limit orders escrow a fixed amount of an input token in exchange for an owner-net
+output target. Authorized keepers execute all or part of the escrow through the
+Router using a route plan supplied for each fill; the owner receives output
+immediately, less the order's execution fee.
+
+## Key Files
+
+| File | Purpose |
+| --- | --- |
+| [`proxy.gno`](../contracts/r/gnoswap/order/limit/proxy.gno) | Public calls and operation-level behavior |
+| [`impl/v0/order.gno`](../contracts/r/gnoswap/order/limit/impl/v0/order.gno) | Order creation, owner cancellation, and expiry cleanup |
+| [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execute.gno) | Keeper fill, Router call, payout, and state updates |
+| [`impl/v0/config.gno`](../contracts/r/gnoswap/order/limit/impl/v0/config.gno) | Amount, dust, duration, and cleanup configuration |
+| [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execution_fee.gno) | Fee-rate updates and ProtocolFee forwarding/pending fees |
+| [`impl/v0/assert.gno`](../contracts/r/gnoswap/order/limit/impl/v0/assert.gno) | Caller, keeper, and halt checks |
+| [`impl/v0/init.gno`](../contracts/r/gnoswap/order/limit/impl/v0/init.gno) | Initializes missing persistent order indexes and configuration |
+| [`getter.gno`](../contracts/r/gnoswap/order/limit/getter.gno) | Pending-order, config, index, and pending-fee queries |
+| [`upgrade.gno`](../contracts/r/gnoswap/order/limit/upgrade.gno) | Implementation registration and activation |
+| [`v0/order.gno`](../contracts/p/gnoswap/order/limit/v0/order.gno) | Order terms, per-fill minimum, and accounting |
+| [`v0/math.gno`](../contracts/p/gnoswap/order/limit/v0/math.gno) | Ratio rounding and cumulative execution-fee math |
+| [`v0/config.gno`](../contracts/p/gnoswap/order/limit/v0/config.gno) | Domain configuration values |
+| [`keeper.gno`](../contracts/r/gnoswap/order/keeper/keeper.gno) | Shared keeper roles and target-function policy |
+| [`halt.gno`](../contracts/r/gnoswap/order/halt/halt.gno) | Shared operation halt switches |
+
+## Public Calls
+
+The proxy exposes these state-changing order operations:
+
+```go
+CreateOrder(cur realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64
+ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64)
+CancelOrder(cur realm, orderID uint64) int64
+CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64)
+```
+
+`ExecuteOrder` returns `(inputConsumed, routerNetOutput)`. The second value is
+before the Limit execution fee; it is not the amount credited to the owner.
+
+The admin/governance configuration entry points are:
+
+```go
+SetExecutionFeeRate(cur realm, executionFeeRate int64)
+SetMinMakingAmount(cur realm, minMakingAmount int64)
+SetDustThreshold(cur realm, dustThreshold int64)
+SetOrderDeadlines(cur realm, minDuration, maxDuration int64)
+SetMaxCleanupBatchSize(cur realm, maxCleanupBatchSize int64)
+```
+
+Queries are `GetOrder(orderID uint64) *plimit.Order`, `GetConfig() *plimit.Config`,
+`GetOrders() *rotree.ReadOnlyTree`, `GetOrdersByOwner() *rotree.ReadOnlyTree`,
+and `GetPendingExecutionFeeAmount(tokenPath string) int64`. Settled orders are
+absent from the pending-order indexes and `GetOrder` returns `nil`.
+
+## Creation Terms and Configuration
+
+`CreateOrder` takes raw token units. The caller approves the Limit realm at
+[`Address()`](../contracts/r/gnoswap/order/limit/state.gno) for `makingAmount`;
+creation transfers that full input amount into Limit custody. It does not spend
+a token allowance for `tokenOut` or require a pool to exist yet.
+
+The order records the owner, token paths, `makingAmount`, `takingAmount`,
+`slippageBps`, creation/expiry timestamps, and the current execution-fee rate.
+Creation requires:
+
+- Both token paths are registered, nonempty, and different.
+- `makingAmount` and `takingAmount` are positive, and `makingAmount` is at
+  least the configured minimum input amount.
+- `slippageBps` is in `[0, 1_000]` (0–10%).
+- `expiresAt` is positive, later than the current time, and its duration from
+  creation is within the configured minimum and maximum.
+
+The v0 defaults are a 100-raw-unit minimum input, 300–2,592,000 seconds
+(5 minutes–30 days) for order duration, a 15-bps execution fee, a 100-unit dust
+threshold, and a 100-order cleanup batch. These are initial defaults, not fixed
+protocol limits. The execution-fee rate is bounded to 0–1,000 bps; the cleanup
+batch setting is bounded to 1–500. `SetMinMakingAmount` requires a positive
+value, `SetDustThreshold` a nonnegative value (0 disables dust refunds), and
+`SetOrderDeadlines` a positive minimum with maximum at least the minimum.
+
+Minimum-input and deadline configuration is checked when creating an order;
+existing orders keep their terms and expiry. The fee rate is snapshotted per
+order, so later rate changes affect new orders only. Dust threshold changes are
+global and apply to later fills of existing as well as new orders.
+
+## Price Rule and Fill Accounting
+
+`makingAmount` is the escrowed input and `takingAmount` is the target owner-net
+output at the original ratio, before applying permitted slippage. For a fill
+of `fillInput`, the minimum output to the owner is rounded up:
+
+```text
+ceil(takingAmount * fillInput * (10,000 - slippageBps)
+     / (makingAmount * 10,000))
+```
+
+The check is on output **after the Limit execution fee**, not just the Router
+quote. Limit computes the corresponding minimum Router-net output, accounting
+for the order's next cumulative fee-rounding boundary, and passes it to the
+Router. It also validates the received Router output against the owner-net
+minimum when applying the fill.
+
+A fill must have `0 < amountIn <= RemainingInput()`, and the order must still
+be unexpired. The Router must consume exactly the requested `amountIn`; a
+partial Router spend is rejected. The input allowance to the Router is set for
+the fill and reset afterward. Successful fill accounting increments
+`FilledInput`, cumulative Router-net `GrossOutput`, and cumulative
+`ExecutionFee`. If the order is fully filled it is removed from both pending
+indexes. Otherwise it remains available for another fill until expiry or
+cancellation.
+
+## Routing and Pool Selection
+
+The order stores no route or pool. Each `ExecuteOrder` caller supplies
+`routeArr` and `quoteArr`, which Limit passes unchanged to Router's exact-input
+route call. The Router validates and executes that plan; it is not a route
+selected or substituted by the Limit contract. An order can be created without
+a matching pool, use one pool for an early fill, and use a different pool or
+path for a later fill as liquidity and routes change.
+
+Route strings use `TOKEN_IN:TOKEN_OUT:FEE` legs, with `*POOL*` between hops.
+Comma-separated routes can be paired with comma-separated quote shares (for
+example, `70,30`). Each supplied route must satisfy Router validation for its
+token path, quote distribution, and referenced pools. A failing route or one
+that cannot meet the fee-adjusted minimum rejects the fill. See the
+[multi-route](../tests/scenario/limit/limit_order_multi_route_filetest.gno),
+[route-selection](../tests/scenario/limit/limit_route_selection_filetest.gno),
+and [minimum-output rejection](../tests/scenario/limit/limit_slippage_rejected_minimum_filetest.gno)
+scenarios.
+
+## Execution Fees and Payout
+
+The order snapshots `executionFeeRate` at creation, in basis points of
+cumulative Router-net output. The cumulative fee is
+`floor(cumulativeRouterNetOutput * rate / 10,000)`; each fill charges only the
+increase over the fee already recorded. This cumulative rounding prevents
+splitting fills from reducing the total fee.
+
+After a successful fill, Limit transfers `routerNetOutput - feeDelta` in
+`tokenOut` directly to the owner. The keeper is not paid from the fill. Limit
+forwards the fee delta to the ProtocolFee realm. If ProtocolFee collection is
+halted or rejects collection, Limit records the amount as pending by output
+token and keeps those tokens in custody; this does not block the fill or owner
+payout. A later fill with that same output token retries the accumulated amount,
+even if that fill's own fee is zero. Cancellation and expiry cleanup do not
+remove pending execution fees. Query a token's held amount with
+`GetPendingExecutionFeeAmount(tokenPath)`.
+
+After a fill, if the remaining input is positive and no greater than the global
+`DustThreshold`, Limit refunds that remainder to the owner and settles the
+order. A zero threshold disables this behavior. Otherwise the remainder stays
+escrowed for another fill or later cancellation/cleanup.
+
+## Cancellation and Expiry Cleanup
+
+The owner can cancel a pending order before or after expiry. Cancellation
+refunds its remaining input, removes both pending indexes, and returns the
+refunded amount. It does not undo completed fills or affect separately pending
+execution fees. An order expires when `now >= expiresAt`; expired orders cannot
+be filled, but remain pending until the owner cancels or someone cleans them up.
+
+`CleanupExpiredOrders` is public and sends input refunds to order owners, not to
+the cleanup caller. It scans pending order IDs in ascending order after
+`startAfterOrderID`. A call examines at most
+`min(maxOrders, MaxCleanupBatchSize)` records, whether or not they are expired;
+its first return value counts expired orders refunded, not records scanned. If
+more records remain, the second return value is the last examined ID to pass as
+the next cursor. A nonzero cursor can be returned even when that page refunded
+nothing. Continue with returned cursors until the cursor is `0`. The configured
+scan cap bounds records examined per call; increasing `maxOrders` cannot bypass
+it.
+
+## Keeper Authorization, Halts, and Upgrades
+
+`ExecuteOrder` checks the immediate caller of the Limit realm against the shared
+keeper policy for the `ExecuteOrder` selector on the Limit target. Authorization
+is based on that caller, not the transaction's origin signer. Admin/governance
+has no implicit fill bypass; the immediate caller must independently be
+authorized by the keeper policy.
+
+The shared halt controls apply to Limit operations as follows:
+
+| Halt operation | Blocked calls |
+| --- | --- |
+| `execute` | `CreateOrder`, `ExecuteOrder` |
+| `withdraw` | `CancelOrder`, `CleanupExpiredOrders` |
+
+A halt for `all` also applies to Limit. These checks apply to admins and keepers
+as well: an admin cannot bypass a halted operation. ProtocolFee collection halt
+is separate; it makes execution fees pending but does not halt Limit fills.
+
+The Limit proxy owns the persistent store and exposes stable entry points. The
+first implementation registered under the Limit package path becomes active;
+admin/governance can use `UpgradeImpl` to activate a previously registered
+implementation by package path. Implementations use the proxy's shared store,
+so an upgrade changes the active code without replacing the pending-order
+indexes, configuration, order IDs, or pending execution-fee balances.
+
+## Pitfalls
+
+- Treat `takingAmount` as an owner-net ratio target. The returned
+  `routerNetOutput` is before the Limit fee and may be larger than the minimum
+  the owner must receive.
+- Do not assume Limit finds the best pool or saves a route at order creation;
+  every fill uses the caller-supplied Router plan.
+- An expired order is not automatically removed. It remains escrowed until
+  owner cancellation or public cleanup.
+- Cleanup pages advance over live records too, and a page with zero expired
+  orders may still require another cursor call.
+- Do not substitute the current global fee configuration for an existing
+  order's snapshot, or treat pending ProtocolFee amounts as order principal.
+
+## Relevant Scenarios
+
+- [Creation escrow and configuration](../tests/scenario/limit/limit_creation_escrow_filetest.gno)
+- [Slippage and owner-net minimum](../tests/scenario/limit/limit_slippage_forward_filetest.gno)
+- [Fee snapshot](../tests/scenario/limit/limit_fee_snapshot_filetest.gno)
+- [Pending-fee retry](../tests/scenario/limit/limit_pending_fee_flush_filetest.gno)
+- [Expiry lifecycle](../tests/scenario/limit/limit_expiry_lifecycle_filetest.gno)
+- [Cleanup cursor and page bound](../tests/scenario/limit/limit_cleanup_cursor_filetest.gno), [scan cap across live records](../tests/scenario/limit/limit_cleanup_scan_limit_filetest.gno)
+- [Halt matrix](../tests/scenario/limit/limit_halt_matrix_filetest.gno)
+- [Upgrade round trip](../tests/scenario/limit/limit_upgrade_round_trip_filetest.gno)

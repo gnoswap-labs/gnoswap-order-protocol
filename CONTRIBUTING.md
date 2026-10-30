@@ -29,7 +29,7 @@ make test
 
 The order execution-fee path requires a GnoSwap revision whose
 `protocol_fee.AddToProtocolFee` accepts order realms as callers. The setup command
-above selects the compatibility branch used by this repository's contract tests.
+above selects the compatibility branch documented for order fee collection.
 Use a verified compatible commit SHA for reproducible builds.
 
 ### Dependency Versions
@@ -117,7 +117,7 @@ Docker is not required by this runner.
 
 ```sh
 make test-integration TEST=order_dca_lifecycle
-make test-integration TEST=order_limit_lifecycle
+make test-integration TEST=order_limit_wallet_creation
 ```
 
 The runner executes selected txtars in parallel. `PARALLEL=N` limits concurrency,
@@ -135,6 +135,18 @@ The runner executes selected txtars in parallel. `PARALLEL=N` limits concurrency
 | `make fmt` | Format contract and scenario sources in place |
 | `make lint-whitespace` | Check Gno statement spacing with WSL v5 |
 | `make fmt-whitespace` | Fix Gno statement spacing in place |
+
+### Continuous Integration
+
+[CI](.github/workflows/ci.yml) runs formatting, whitespace, unit, scenario, and
+txtar checks for pull requests and pushes to non-`main` branches. Pushes to
+`main` run formatting and whitespace checks. The shared toolchain job resolves
+dependency versions to commits and caches checkouts and the built Gno CLI.
+
+CI selects `GNOSWAP_VERSION` from the repository Actions variable, falling back
+to `main`. Keep that selection compatible with the order fee-collection path;
+local `.env` values are not available in a clean CI checkout. Failed test jobs
+upload their `logs/` output.
 
 ### Test Logs
 

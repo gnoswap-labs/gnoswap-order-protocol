@@ -1,0 +1,115 @@
+# DCA Order Module (`gno.land/r/gnoswap/order/dca`)
+
+The DCA proxy escrows users' input tokens and groups orders into scheduled rounds. A keeper executes each due group as one direct-pool swap; orders accrue their share of the output after the router and DCA execution fees.
+
+## Packages and Key Files
+
+The public package is the persistent proxy at `gno.land/r/gnoswap/order/dca`. The implementation package in this tree is `gno.land/r/gnoswap/order/dca/impl/v0`; its `init` registers an initializer with the proxy. Shared record types and math live in the pure package `gno.land/p/gnoswap/order/dca/v0` (called `pdca` below). Query `GetImplementationPackagePath()` to see which registered implementation is active.
+
+| File | Purpose |
+| --- | --- |
+| [`proxy.gno`](../contracts/r/gnoswap/order/dca/proxy.gno) | Public state-changing entry points and their caller rules |
+| [`getter.gno`](../contracts/r/gnoswap/order/dca/getter.gno) | Public reads, quotes, and pagination |
+| [`state.gno`](../contracts/r/gnoswap/order/dca/state.gno) / [`store.gno`](../contracts/r/gnoswap/order/dca/store.gno) | Proxy-owned KV store, escrow address, and data shared by implementation versions |
+| [`upgrade.gno`](../contracts/r/gnoswap/order/dca/upgrade.gno) | Implementation registration and activation |
+| [`impl/v0/order.gno`](../contracts/r/gnoswap/order/dca/impl/v0/order.gno) | Order creation, input escrow, cancellation, and individual claims |
+| [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execute.gno) | Due-round execution, swap, accumulator update, and output accounting |
+| [`impl/v0/pool_selection.gno`](../contracts/r/gnoswap/order/dca/impl/v0/pool_selection.gno) | Direct-pool discovery, quote ranking, and execution selection |
+| [`impl/v0/claim_group_orders.gno`](../contracts/r/gnoswap/order/dca/impl/v0/claim_group_orders.gno) | Bounded group claims and order-ID cursor paging |
+| [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execution_fee.gno) | DCA execution-fee rate and protocol-fee forwarding |
+| [`impl/v0/config.gno`](../contracts/r/gnoswap/order/dca/impl/v0/config.gno) / [`consts.gno`](../contracts/r/gnoswap/order/dca/impl/v0/consts.gno) | Configuration validation and v0 defaults |
+| [`v0/group.gno`](../contracts/p/gnoswap/order/dca/v0/group.gno), [`order.gno`](../contracts/p/gnoswap/order/dca/v0/order.gno), [`math.gno`](../contracts/p/gnoswap/order/dca/v0/math.gno), [`execution_log.gno`](../contracts/p/gnoswap/order/dca/v0/execution_log.gno) | Shared group/order state, payout math, and execution-log lifecycle |
+
+Useful scenarios: [`dca_basic_lifecycle`](../tests/scenario/dca/dca_basic_lifecycle_filetest.gno), [`dca_execution_slot`](../tests/scenario/dca/dca_execution_slot_filetest.gno), [`dca_timing_gap_allow`](../tests/scenario/dca/dca_timing_gap_allow_filetest.gno), [`dca_timing_long_delay`](../tests/scenario/dca/dca_timing_long_delay_filetest.gno), [`dca_pool_selection`](../tests/scenario/dca/dca_pool_selection_filetest.gno), [`dca_stale_keeper_request`](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno), [`dca_execution_fee`](../tests/scenario/dca/dca_execution_fee_filetest.gno), [`dca_execution_log_lifecycle`](../tests/scenario/dca/dca_execution_log_lifecycle_filetest.gno), [`dca_claim_group_orders_pagination`](../tests/scenario/dca/dca_claim_group_orders_pagination_filetest.gno), [`dca_halt_matrix`](../tests/scenario/dca/dca_halt_matrix_filetest.gno), and [`dca_upgrade_filetest`](../tests/scenario/dca/dca_upgrade_filetest.gno).
+
+## Public API
+
+Write signatures include the leading `cur realm`; callers pass it as `cross(cur)`. Getters are read-only and have no realm parameter. Types qualified with `pdca` come from `gno.land/p/gnoswap/order/dca/v0`.
+
+**Orders and rounds** ([proxy](../contracts/r/gnoswap/order/dca/proxy.gno)):
+
+- `CreateOrder(cur realm, inputToken string, outputToken string, interval int64, slotOffset int64, amountPerExecution int64, executionCount int64) uint64`
+- `ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64)`
+- `Claim(cur realm, orderID uint64) int64`
+- `CancelOrder(cur realm, orderID uint64) (int64, int64)` — refunded input, then output paid
+- `ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64)` — updated-order count, then next cursor
+
+**Admin/governance configuration** ([proxy](../contracts/r/gnoswap/order/dca/proxy.gno)):
+
+- `SetExecutionFeeRate(cur realm, executionFeeRate int64)`; `SetOrderLimits(cur realm, minAmountPerExecution int64, maxExecutionCount int64)`
+- `AddAllowedInterval(cur realm, interval int64)`; `RemoveAllowedInterval(cur realm, interval int64)`
+- `SetMinExecutionGapRate(cur realm, minExecutionGapRate int64)`; `SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)`
+- `SetSlotStep(cur realm, interval int64, slotStep int64)`; `UpgradeImpl(cur realm, packagePath string)`
+
+**Reads** ([getters](../contracts/r/gnoswap/order/dca/getter.gno), [state](../contracts/r/gnoswap/order/dca/state.gno), [upgrade](../contracts/r/gnoswap/order/dca/upgrade.gno)):
+
+- `Address() address`; `GetImplementationPackagePath() string`
+- `GetConfig() *pdca.Config`; `GetOrder(orderID uint64) (*pdca.Order, error)`; `GetClaimableAmount(orderID uint64) int64`
+- `GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64`; `GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64`
+- `GetGroup(groupID string) (*pdca.Group, error)`; `GetGroupIDs(offset int, count int) []string`
+- `GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error)`; `GetExecutionQuote(groupID string) string`
+- `GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error)`; `GetPendingExecutionFeeAmount(tokenPath string) int64`
+
+`RegisterInitializer(cur realm, initializer func(_ int, rlm realm, dcaStore pdca.IDCAOrderStore) pdca.IDCAOrder)` is for implementation packages under the DCA realm path, not ordinary order callers.
+
+## Groups, Creation, and Escrow
+
+A group aggregates active orders with the same ordered token pair, interval, and slot offset. Its ID is `inputToken:outputToken:interval:slotOffset`; reverse-direction orders or orders at another slot are separate groups. Each round swaps the sum of active orders' `amountPerExecution` in one trade.
+
+`CreateOrder` requires distinct tokens with at least one existing direct pool, an allowed interval and slot, `amountPerExecution` at least the configured minimum, and an execution count in `[1, maxExecutionCount]`. It also requires approval of the DCA proxy's `Address()` for `amountPerExecution * executionCount`. That full input amount is transferred into proxy escrow at creation; there is no separate token-denominated creation fee. GNOT attached as native coin is not accepted.
+
+An order joins the group's next round and participates in the next `executionCount` rounds: its range is `(startRound, endRound]`, where `startRound` is the group's current executed-round count. A new or idle group is scheduled at the first matching slot at or after creation; an order joining an already active group keeps that group's next scheduled execution. Creation records an end-round mark so payout can stop at the order's own final round.
+
+Creation also allocates one execution-log entry per three rounds (the final entry may cover one or two). Each describes its round range and per-round input; swap results are emitted in `DCAGroupExecuted` events rather than stored in each log. The creator pays the chain storage deposit up front. A log is released only after all its rounds execute, unless its order is finalized; freeing it refunds the storage deposit to the transaction signer who caused the release. This storage refund is separate from input-token escrow. See [`execution_log.gno`](../contracts/p/gnoswap/order/dca/v0/execution_log.gno) and the [log lifecycle scenario](../tests/scenario/dca/dca_execution_log_lifecycle_filetest.gno).
+
+## Slots and Late Rounds
+
+A group's scheduled times satisfy `unixTimestamp % interval == slotOffset`. `slotOffset` must be in `[0, interval)` and a multiple of the interval's slot step. v0 initially allows 60-second, hourly, daily, weekly, and fixed 30-day intervals; their initial slot steps are respectively 60 seconds, one hour, one hour, one day, and one day. Daily slots are UTC offsets from midnight. Weekly boundaries are Thursday 00:00 UTC (the Unix epoch began on a Thursday); the 30-day interval is a fixed epoch-based cycle, not a calendar month.
+
+`SetSlotStep` requires a positive divisor of the interval; a step equal to the interval allows only offset 0. Changing a step only changes validation for new orders—existing groups keep their slots. Removing an allowed interval blocks new orders using it, but its existing groups continue; at least one interval must remain allowed. Re-adding an interval starts with only slot 0.
+
+A keeper execution runs **one** round, even when several interval slots were missed. The next time remains on the original cadence: missed slots are skipped rather than batched or used for immediate catch-up. `minExecutionGapRate` sets an additional minimum delay after an actual execution, as basis points of the interval, rounded up to seconds. The next scheduled slot must be both later than now and at least that gap away; if a cadence slot falls inside the gap, it is skipped. v0 starts at 5,000 bps (half an interval); zero disables the additional gap. A new or restarted idle group is scheduled from creation time rather than inheriting a stale slot.
+
+`GetExecutableGroups("", count)` returns due groups oldest-first. Continue paging with `pdca.FormatScheduleCursor` for the last result; this cursor fixes a position in the schedule index. Execution halts make this getter return no groups.
+
+## Execution, Pool Choice, and Quotes
+
+`ExecuteGroup` is restricted to callers authorized for the `ExecuteGroup` selector under `gno.land/r/gnoswap/order/keeper`'s DCA keeper role. At execution time, the implementation selects one direct pool for the pair. With multiple pools it simulates the full round input against each eligible pool and chooses the highest output; equal quotes keep the lower fee tier. It does not route through multiple pools. A lone existing pool is used directly without a preliminary quote, but the router still requires it to consume the full input. If no pool can fill the round, execution reverts.
+
+`GetExecutionQuote(groupID)` returns JSON including the current `amountIn`, selected pool, expected output, expected execution fee, net expected order output, and each candidate's quote or ineligibility reason. It quotes every pool, even when only one exists. `expectedAmountOut` is after the router swap fee and before the DCA execution fee; `expectedOrderAmountOut` is after both. Unknown groups return an empty string, and a due group may still fail execution if the pool state changes.
+
+The keeper should pass the quote's `amountIn` as `expectedAmountIn`, and derive `amountOutMin` from `expectedAmountOut` using its chosen slippage tolerance. Whenever the quoted-input check is enabled, `expectedAmountIn` must equal the group's current aggregate `orderAmount`; only `(expectedAmountIn, amountOutMin) == (0, 0)` skips that check and disables the output floor. Otherwise `amountOutMin` is checked by the router against output after the router fee, before the DCA fee. If an order is added or cancelled after quoting, a positive stale input amount reverts; the contract does not scale the old output floor to the new group size. The keeper must quote again. A request for a round already executed fails the due-time check, preventing a retry from running it twice.
+
+The router is called with no price limit, so the round must spend its full input rather than partially fill. The keeper receives no input or output token; `ExecuteGroup` returns the actual input traded and output credited to orders.
+
+## Net Accounting, Claims, and Cancellation
+
+After the router swap, the DCA fee is deducted and the remaining output updates the group's Q128 accumulator by `floor(netOutput * 2^128 / roundInput)`. Each order's debt starts at the accumulator value when it joins, so it earns nothing from earlier rounds. Its accrued payout is `floor(amountPerExecution * (endAccumulator - debt) / 2^128)`. A claim advances the debt; an end-round snapshot lets the order settle against the accumulator at its own final round, even if its group continues. The fractional remainders from these floors can remain as escrow dust.
+
+`Claim` is permissionless, but transfers accrued output only to the order owner. It releases logs whose complete round ranges have executed. A zero-value claim before the final round does not advance payout state or emit an order-claimed event. Once the final round executes, claiming finalizes the order: its remaining logs and indexes are released/deleted, and the active order record is removed. `GetOrder` only returns active orders; final outcomes are represented by events, not retained order records.
+
+`CancelOrder` is owner-only. It pays accrued output, refunds `amountPerExecution * (endRound - group.Round())` for unexecuted rounds, removes the order's amount from future rounds, releases its remaining logs, and deletes the active record. If all rounds already executed, cancellation instead completes the order: it pays accrued output and refunds no input.
+
+`ClaimGroupOrders` is permissionless and pays each owner's output as `Claim` does. It examines at most `min(maxOrderCount, maxClaimBatchSize)` active group orders in ascending ID order after `startAfterOrderID`; `maxOrderCount` must be positive. Its return is the number paid or completed and the last examined ID when more remain; pass that cursor to the next call until it returns 0. Finished orders are deleted. Log storage refunds go to the caller who releases them, making keeper claims a storage-refund incentive, not a token payout. `GetOrderIDsByOwner` and `GetOrderIDsByGroup` also page active orders by ascending ID.
+
+## Fees and Protocol-Fee Collection
+
+The DCA execution fee is a share of the router's output in the output token, charged once per group round, not per order: `floor(routerOutput * executionFeeRate / 10,000)`. It is taken after the router fee and before updating the accumulator, so claims, cancellations, and group claims all distribute the same net output. Admin or governance may set the rate from 0 through 1,000 bps; the v0 initial rate is 15 bps. A rate change affects later rounds only, not output already accrued.
+
+The DCA realm approves and forwards each execution fee to the protocol-fee realm. If that collection rejects the transfer (including while protocol-fee collection is halted), the round still succeeds and the DCA execution fee is recorded as pending by output-token path. A later round with that same output token forwards the pending amount together with its own DCA fee; pending fees for other output tokens remain separate. `GetPendingExecutionFeeAmount` reports only this DCA execution-fee balance, not the router's own fee accounting.
+
+## Authorization, Halts, and Upgrades
+
+- `CreateOrder` and `ExecuteGroup` are blocked by the DCA `execute` halt; this also prevents new orders from joining rounds that cannot run. `Claim`, `CancelOrder`, and `ClaimGroupOrders` are blocked by the DCA `withdraw` halt. A withdraw halt does not stop rounds, and halting the limit-order target does not affect DCA. The `all` halt target also applies to DCA.
+- `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes to the owner. Only the owner may cancel. Only DCA keepers may execute groups. Admin or governance controls configuration and `UpgradeImpl`.
+- Order, execution, and admin configuration methods reject re-entry while a group swap is in progress. The execution lock is stored in the proxy, and `UpgradeImpl` also rejects an upgrade during execution.
+- The proxy's version manager passes each registered implementation the same proxy-owned `IDCAOrderStore`. `impl/v0` initializes missing store trees/config without replacing existing data. `UpgradeImpl` switches only to a registered package path; use `GetImplementationPackagePath` to inspect the active path. The [upgrade scenario](../tests/scenario/dca/dca_upgrade_filetest.gno) checks that orders, groups, logs, indexes, configuration, and pending fees survive switching implementations.
+- Getters return copies of stored orders, groups, and configuration, rather than pointers that could mutate proxy state.
+
+## Pitfalls
+
+- Order input is escrowed up front, but output remains in the DCA realm until a claim or cancellation pays it to the owner.
+- Pool existence at creation does not guarantee enough liquidity for a later full-size round; DCA only uses a direct pool and cannot partially fill.
+- `amountOutMin` is a router-output floor before the DCA fee. Do not mistake `expectedOrderAmountOut` for the router-output quote or subtract the DCA fee twice.
+- A stale keeper quote is rejected when aggregate input changes; re-quote after any order joins or leaves the group.
+- The execution-log storage deposit is not part of the input-token amount. Its refund follows the transaction that frees the log, which may be a keeper's group claim.

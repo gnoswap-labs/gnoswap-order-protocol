@@ -26,6 +26,7 @@ Smart contracts for dollar-cost averaging (DCA) and limit orders on
 ├── tests/
 │   ├── scenario/                 # DCA and limit-order filetests
 │   └── integration/testdata/     # Txtar tests on an in-process Gno.land node
+├── docs/                         # Contract module guides
 ├── misc/                         # Toolchain, linking, IDE, and test utilities
 ├── Makefile
 ├── gnowork.toml
@@ -39,6 +40,11 @@ Smart contracts for dollar-cost averaging (DCA) and limit orders on
 The DCA and limit-order realms follow GnoSwap's proxy/implementation pattern.
 Permanent proxies own custody and persistent storage; versioned implementations
 provide business logic through shared interfaces in pure packages.
+
+## Documentation
+
+- [DCA Order](docs/dca-order.md): scheduling, group execution, claims, and fees.
+- [Limit Order](docs/limit-order.md): partial fills, price constraints, and expiry.
 
 ## Contributing
 
