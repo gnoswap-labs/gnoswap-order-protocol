@@ -58,25 +58,55 @@ var (
 	barPath      = "gno.land/r/onbloc/bar.BAR"
 )
 
+var (
+	groupID  = fooPath + ":" + barPath + ":60:0"
+	orderID  uint64
+	out1     int64
+	out2     int64
+	out3     int64
+	claimed1 int64
+)
+
 func main(cur realm) {
+	setup(cur)
+	createOrder(cur)
+	executeFirstRound(cur)
+	rejectEarlyExecution(cur)
+	claimForTheOwner(cur)
+	runRemainingRounds(cur)
+	rejectIdleGroup(cur)
+	claimAndCompleteOrder(cur)
+	rejectDeletedOrder(cur)
+	restartIdleGroupAtNextSlot(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+	info("GrantRole DCAKeeperRole to keeper by admin")
 
 	setupPoolAndLiquidity(cur)
+	println()
+}
 
+func createOrder(cur realm) {
 	println("[SCENARIO] 1. Alice creates a 3-round DCA order selling 1000 FOO per minute")
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 10_000)
+	info("Transfer 10000 FOO from admin to alice")
 
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 3000)
-	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 3)
+	info("Approve 3000 FOO from alice to the DCA realm")
+
+	orderID = dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 3)
 	eq(uint64(1), orderID)
 	eq(int64(7_000), foo.BalanceOf(aliceAddr))
 	eq(int64(3_000), foo.BalanceOf(dca.Address()))
 
-	groupID := fooPath + ":" + barPath + ":60:0"
 	group := mustGroup(dca.GetGroup(groupID))
 	eq(int64(0), group.NextExecutionTimestamp()%minute) // rounds run on minute boundaries
 	eq(int64(1000), group.OrderAmount())
@@ -84,25 +114,49 @@ func main(cur realm) {
 	// One log covers the order's three rounds.
 	eq(int64(1), logCount(orderID))
 
+	order := mustOrder(dca.GetOrder(orderID))
+
+	info("CreateOrder by alice")
+	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds")
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, rounds %d-%d, deposit 3000 FOO", orderID, order.StartRound()+1, order.EndRound()))
+	detail("group", ufmt.Sprintf("orderAmount %d FOO, %d active order, next round at %d", group.OrderAmount(), group.ActiveOrderCount(), group.NextExecutionTimestamp()))
+	detail("logs", ufmt.Sprintf("%d log covering rounds 1-3", logCount(orderID)))
+	detail("balance", ufmt.Sprintf("alice %d FOO, escrow %d FOO", foo.BalanceOf(aliceAddr), foo.BalanceOf(dca.Address())))
+	println()
+}
+
+func executeFirstRound(cur realm) {
 	println("[SCENARIO] 2. Keeper executes round 1 at the group's first slot")
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	info("GetExecutableGroups before the slot: none")
 	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
+	info("GetExecutableGroups at the slot: FOO>BAR:60:0")
 	testing.SetRealm(keeperRealm)
 
-	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	var in1 int64
+
+	in1, out1 = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), in1)
 	ok(out1 > 0, "round 1 must produce output")
 	eq(int64(2_000), foo.BalanceOf(dca.Address()))
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
 	// Executing releases nothing; the log waits for a claim.
 	eq(int64(1), logCount(orderID))
+	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in1, out1)
+	println()
+}
 
+func rejectEarlyExecution(cur realm) {
 	println("[SCENARIO] 3. Executing again before the interval reverts")
+	info("ExecuteGroup FOO>BAR:60:0 by keeper (before the next slot)")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	})
+	println()
+}
 
+func claimForTheOwner(cur realm) {
 	println("[SCENARIO] 4. Anyone can claim; output always goes to the owner")
 	// Payouts round down; at most 1 unit per claim stays as dust.
 	claimable1 := dca.GetClaimableAmount(orderID)
@@ -110,7 +164,7 @@ func main(cur realm) {
 
 	// The claim pays the keeper nothing.
 	keeperBarBefore := bar.BalanceOf(keeperAddr)
-	claimed1 := dca.Claim(cross(cur), orderID)
+	claimed1 = dca.Claim(cross(cur), orderID)
 	eq(claimable1, claimed1)
 	eq(claimed1, bar.BalanceOf(aliceAddr))
 	eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
@@ -123,31 +177,51 @@ func main(cur realm) {
 	eq(uint64(3), logs[0].LastRound())
 	eq(int64(1000), logs[0].AmountIn())
 
+	info(ufmt.Sprintf("Claim order #%d by keeper", orderID))
+	detail("paid", ufmt.Sprintf("%d BAR to alice (claimable was %d BAR), keeper received nothing", claimed1, claimable1))
+	detail("logs", ufmt.Sprintf("rounds %d-%d, %d FOO per round", logs[0].FirstRound(), logs[0].LastRound(), logs[0].AmountIn()))
+	println()
+}
+
+func runRemainingRounds(cur realm) {
 	println("[SCENARIO] 5. Rounds 2 and 3 run on schedule")
 	testing.SkipHeights(minute / 5)
 
-	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	var in2, in3 int64
+
+	in2, out2 = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in2, out2)
 
 	testing.SkipHeights(minute / 5)
 
-	_, out3 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in3, out3 = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(0), foo.BalanceOf(dca.Address()))
+	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in3, out3)
 
-	group = mustGroup(dca.GetGroup(groupID))
+	group := mustGroup(dca.GetGroup(groupID))
 	eq(uint64(3), group.Round())
 	eq(int64(0), group.OrderAmount())
+	info(ufmt.Sprintf("Group FOO>BAR:60:0 after round %d: orderAmount %d FOO", group.Round(), group.OrderAmount()))
+	println()
+}
 
+func rejectIdleGroup(cur realm) {
 	println("[SCENARIO] 6. A group without active order amount cannot execute")
 	testing.SkipHeights(minute / 5)
+	info("ExecuteGroup FOO>BAR:60:0 by keeper (no active order amount)")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	})
+	println()
+}
 
+func claimAndCompleteOrder(cur realm) {
 	println("[SCENARIO] 7. Final claim completes the order and deletes it")
 
 	order := mustOrder(dca.GetOrder(orderID))
 	eq(int64(1), logCount(orderID))
-	println("[INFO] order:", order.ID(), order.ClaimedAmount().ToString(), order.DebtX128().ToString())
+	info(ufmt.Sprintf("GetOrder #%d", order.ID()))
+	detail("order", ufmt.Sprintf("claimed %s BAR, debtX128 %s", order.ClaimedAmount().ToString(), order.DebtX128().ToString()))
 
 	claimable2 := dca.GetClaimableAmount(orderID)
 	ok(claimable2 <= out1+out2+out3-claimed1 && out1+out2+out3-claimed1-claimable2 <= 2, "claimable must cover rounds 2-3 (<= 1 dust per claim)")
@@ -165,30 +239,75 @@ func main(cur realm) {
 	// Only rounding dust (< 1 unit per claim) may remain in escrow.
 	ok(bar.BalanceOf(dca.Address()) <= 2, "unexpected output left in escrow")
 
+	info(ufmt.Sprintf("Claim order #%d by alice", orderID))
+	detail("paid", ufmt.Sprintf("%d BAR to alice, %d BAR claimed in total, completed and deleted", claimed2, claimed1+claimed2))
+	detail("escrow", ufmt.Sprintf("%d FOO, %d BAR dust", foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address())))
+	println()
+}
+
+func rejectDeletedOrder(cur realm) {
 	println("[SCENARIO] 8. A deleted order cannot be claimed or cancelled again")
+	info(ufmt.Sprintf("Claim order #%d by alice (deleted)", orderID))
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() {
 		dca.Claim(cross(cur), orderID)
 	})
+	info(ufmt.Sprintf("CancelOrder order #%d by alice (deleted)", orderID))
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() {
 		dca.CancelOrder(cross(cur), orderID)
 	})
+	println()
+}
 
+func restartIdleGroupAtNextSlot(cur realm) {
 	println("[SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one")
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 1000)
+	info("Transfer 1000 FOO from admin to alice")
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 1000)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
-	ok(mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp() >= time.Now().Unix(), "an idle group must not run at a stale slot")
+	info("Approve 1000 FOO from alice to the DCA realm")
+
+	newOrderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1)
+	next := mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp()
+	now := time.Now().Unix()
+	ok(next >= now, "an idle group must not run at a stale slot")
+	info("CreateOrder by alice")
+	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 round")
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, next round at %d (now %d)", newOrderID, next, now))
+
 	skipToSlot(groupID)
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 
-	in4, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in4, out4 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), in4)
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in4, out4)
+	println()
+}
 
-	println("[SCENARIO] done")
+// printRound prints an executed round as an action block.
+func printRound(title string, in int64, out int64) {
+	group := mustGroup(dca.GetGroup(groupID))
+
+	info(title)
+	detail("round", ufmt.Sprintf("%d, sold %d FOO, orders receive %d BAR", group.Round(), in, out))
+	detail("next", ufmt.Sprintf("orderAmount %d FOO, next round at %d", group.OrderAmount(), group.NextExecutionTimestamp()))
+	detail("escrow", ufmt.Sprintf("%d FOO, %d BAR", foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address())))
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 // skipToSlot skips blocks (5s each) until the group's next round is due:
@@ -220,9 +339,16 @@ func ok(cond bool, msg string) {
 }
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+
+	println("[EXPECT] reverted with \"" + substr + "\"")
 }
 
 // dueIDs joins the IDs of the groups returned by GetExecutableGroups.
@@ -285,9 +411,11 @@ func setupPoolAndLiquidity(cur realm) {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")
 	dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, fee500))
 	foo.Transfer(cross(cur), lpAddr, 50_000_000)
 	bar.Transfer(cross(cur), lpAddr, 50_000_000)
+	info("Transfer 50000000 FOO and 50000000 BAR from admin to lp")
 
 	testing.SetRealm(lpRealm)
 	foo.Approve(cross(cur), poolAddr, maxApprove)
@@ -307,17 +435,81 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
+	info("Mint BAR/FOO fee 500 position by lp")
+	detail("input", "ticks -10000 to 10000, 10000000 BAR and 10000000 FOO desired")
 }
 
 // Output:
+// [INFO] GrantRole DCAKeeperRole to keeper by admin
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin
+// [INFO] Transfer 50000000 FOO and 50000000 BAR from admin to lp
+// [INFO] Mint BAR/FOO fee 500 position by lp
+//     input   : ticks -10000 to 10000, 10000000 BAR and 10000000 FOO desired
+//
 // [SCENARIO] 1. Alice creates a 3-round DCA order selling 1000 FOO per minute
+// [INFO] Transfer 10000 FOO from admin to alice
+// [INFO] Approve 3000 FOO from alice to the DCA realm
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO
+//     group   : orderAmount 1000 FOO, 1 active order, next round at 1234567920
+//     logs    : 1 log covering rounds 1-3
+//     balance : alice 7000 FOO, escrow 3000 FOO
+//
 // [SCENARIO] 2. Keeper executes round 1 at the group's first slot
+// [INFO] GetExecutableGroups before the slot: none
+// [INFO] GetExecutableGroups at the slot: FOO>BAR:60:0
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     round   : 1, sold 1000 FOO, orders receive 996 BAR
+//     next    : orderAmount 1000 FOO, next round at 1234567980
+//     escrow  : 2000 FOO, 996 BAR
+//
 // [SCENARIO] 3. Executing again before the interval reverts
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (before the next slot)
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+//
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
+// [INFO] Claim order #1 by keeper
+//     paid    : 995 BAR to alice (claimable was 995 BAR), keeper received nothing
+//     logs    : rounds 1-3, 1000 FOO per round
+//
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     round   : 2, sold 1000 FOO, orders receive 996 BAR
+//     next    : orderAmount 1000 FOO, next round at 1234568040
+//     escrow  : 1000 FOO, 997 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     round   : 3, sold 1000 FOO, orders receive 996 BAR
+//     next    : orderAmount 0 FOO, next round at 1234568100
+//     escrow  : 0 FOO, 1993 BAR
+// [INFO] Group FOO>BAR:60:0 after round 3: orderAmount 0 FOO
+//
 // [SCENARIO] 6. A group without active order amount cannot execute
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (no active order amount)
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+//
 // [SCENARIO] 7. Final claim completes the order and deletes it
-// [INFO] order: 1 995 338921237453254709609521109002041138610
+// [INFO] GetOrder #1
+//     order   : claimed 995 BAR, debtX128 338921237453254709609521109002041138610
+// [INFO] Claim order #1 by alice
+//     paid    : 1991 BAR to alice, 2986 BAR claimed in total, completed and deleted
+//     escrow  : 0 FOO, 2 BAR dust
+//
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
+// [INFO] Claim order #1 by alice (deleted)
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
+// [INFO] CancelOrder order #1 by alice (deleted)
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
+//
 // [SCENARIO] 9. A new order in an idle group runs at the next slot, not a stale one
+// [INFO] Transfer 1000 FOO from admin to alice
+// [INFO] Approve 1000 FOO from alice to the DCA realm
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 round
+//     order   : #2 in FOO>BAR:60:0, next round at 1234568100 (now 1234568100)
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     round   : 4, sold 1000 FOO, orders receive 996 BAR
+//     next    : orderAmount 0 FOO, next round at 1234568160
+//     escrow  : 0 FOO, 998 BAR
+//
 // [SCENARIO] done

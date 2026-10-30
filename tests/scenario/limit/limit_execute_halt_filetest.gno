@@ -32,7 +32,22 @@ import (
 
 var t = &testing.T{}
 
+type haltScenario struct {
+	admin        address
+	owner        address
+	executor     address
+	route        string
+	orderID      uint64
+	outputBefore int64
+}
+
 func main(cur realm) {
+	scenario := setupHaltScenario(cur)
+	checkHaltPolicy(cur, &scenario)
+	reconcileHaltScenario(cur, &scenario)
+}
+
+func setupHaltScenario(cur realm) haltScenario {
 	admin := access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	owner := testutils.TestAddress("limit-halt-owner")
 	executor := testutils.TestAddress("limit-halt-executor")
@@ -59,42 +74,55 @@ func main(cur realm) {
 	orderID := lo.CreateOrder(cross(cur), inputToken, outputToken, 1000, 900, 0, time.Now().Unix()+3600)
 	outputBefore := bar.BalanceOf(owner)
 
+	return haltScenario{
+		admin:        admin,
+		owner:        owner,
+		executor:     executor,
+		route:        route,
+		orderID:      orderID,
+		outputBefore: outputBefore,
+	}
+}
+
+func checkHaltPolicy(cur realm, scenario *haltScenario) {
 	for _, target := range []string{halt.TargetLimit, halt.TargetAll} {
-		testing.SetRealm(testing.NewUserRealm(admin))
+		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationWithdraw, true)
 
-		testing.SetRealm(testing.NewUserRealm(owner))
-		expectHalt(cur, func() { lo.CancelOrder(cross(cur), orderID) })
+		testing.SetRealm(testing.NewUserRealm(scenario.owner))
+		expectHalt(cur, func() { lo.CancelOrder(cross(cur), scenario.orderID) })
 		expectHalt(cur, func() { lo.CleanupExpiredOrders(cross(cur), 0, 10) })
 
-		testing.SetRealm(testing.NewUserRealm(executor))
+		testing.SetRealm(testing.NewUserRealm(scenario.executor))
 
-		amountIn, amountOut := lo.ExecuteOrder(cross(cur), orderID, 200, route, "100")
+		amountIn, amountOut := lo.ExecuteOrder(cross(cur), scenario.orderID, 200, scenario.route, "100")
 		equal(int64(200), amountIn)
 
 		if amountOut < 180 {
 			panic("execution did not satisfy the order minimum")
 		}
 
-		outputBefore += amountOut
-		equal(outputBefore, bar.BalanceOf(owner))
+		scenario.outputBefore += amountOut
+		equal(scenario.outputBefore, bar.BalanceOf(scenario.owner))
 
-		testing.SetRealm(testing.NewUserRealm(admin))
+		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationExecute, true)
-		testing.SetRealm(testing.NewUserRealm(executor))
-		expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), orderID, 200, route, "100") })
+		testing.SetRealm(testing.NewUserRealm(scenario.executor))
+		expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), scenario.orderID, 200, scenario.route, "100") })
 
-		testing.SetRealm(testing.NewUserRealm(admin))
+		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationExecute, false)
 		halt.SetHalted(cross(cur), target, halt.OperationWithdraw, false)
 	}
+}
 
-	equal(int64(400), lo.GetOrder(orderID).FilledInput())
+func reconcileHaltScenario(cur realm, scenario *haltScenario) {
+	equal(int64(400), lo.GetOrder(scenario.orderID).FilledInput())
 	equal(int64(600), foo.BalanceOf(lo.Address()))
-	testing.SetRealm(testing.NewUserRealm(owner))
-	equal(int64(600), lo.CancelOrder(cross(cur), orderID))
+	testing.SetRealm(testing.NewUserRealm(scenario.owner))
+	equal(int64(600), lo.CancelOrder(cross(cur), scenario.orderID))
 	equal(int64(0), foo.BalanceOf(lo.Address()))
-	equal(true, lo.GetOrder(orderID) == nil)
+	equal(true, lo.GetOrder(scenario.orderID) == nil)
 	println("execute ignores target and global withdraw halts; execute halts and refund guards remain enforced")
 }
 

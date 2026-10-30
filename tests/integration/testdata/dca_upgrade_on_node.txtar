@@ -1,0 +1,145 @@
+# Implementation upgrade on an in-process node, one slot. The test-only v1
+# implementation gno.land/r/gnoswap/order/dca/impl/v1 (from
+# tests/scenario/dca/impl_v1, a full copy of impl/v0 like GnoSwap's
+# implements/v2_valid fixtures; never deployed) is loaded at genesis next to
+# impl/v0 and registers with the proxy. Only admin switches to it; an
+# unknown path is rejected. UpgradeImpl runs v1's registered initializer
+# once (InitializeCount 0 -> 1, unchanged on the switch back). An order
+# created under v0 is read back unchanged, executed, and claimed under v1; a
+# new order is created and cancelled under v1; after switching back to v0
+# the first order is cancelled with the exact refund.
+#
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+
+loadpkg gno.land/r/gnoswap/order/dca/impl/v1
+
+adduser user1
+adduser keeper1
+
+gnoland start
+
+## Fund the users with gas
+gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1000000000ugnot -to $keeper1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+## BAR/FOO 0.05% pool at tick 0 with 10M liquidity in [-10000, 10000]
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func AddWhitelistedPool -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+## Rounds are keeper-only from deployment: grant keeper1 the DCA keeper role
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $keeper1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleGranted"'
+
+## Under v0: user1 creates 1000 FOO x 3 rounds
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 5000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 5000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 uint64\)'
+
+## Only admin upgrades; unknown versions are rejected
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'unauthorized'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v9" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stderr 'initializer not found'
+
+## v1 is registered, but its initializer has not run yet
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca/impl/v1.InitializeCount()"
+stdout '\(0 int\)'
+
+## Upgrade to v1: its initializer runs once; the stored order and escrow read back unchanged
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"ChangeImplementation"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetImplementationPackagePath()"
+stdout 'gno.land/r/gnoswap/order/dca/impl/v1'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(3000 int64\)'
+
+## Under v1: a new order, the round of both, a claim, and a cancel
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(2 uint64\)'
+exec sleep 61
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout '\(2000 int64\)'
+stdout '\(1994 int64\)'
+stdout '"type":"DCAGroupExecuted"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
+stdout '\(996 int64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(996 int64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1000 int64\)'
+stdout '\(996 int64\)'
+
+## Back to v0: v1's initializer does not run again; the first order is cancelled with its two unexecuted rounds refunded
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func UpgradeImpl -args "gno.land/r/gnoswap/order/dca/impl/v0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetImplementationPackagePath()"
+stdout 'gno.land/r/gnoswap/order/dca/impl/v0'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca/impl/v1.InitializeCount()"
+stdout '\(1 int\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(2000 int64\)'
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(0 int64\)'

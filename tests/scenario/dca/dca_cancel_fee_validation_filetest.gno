@@ -63,15 +63,38 @@ var (
 	barPath      = "gno.land/r/onbloc/bar.BAR"
 )
 
+var (
+	groupID = fooPath + ":" + barPath + ":60:0"
+
+	aliceID, bobID uint64
+	out1, out2     int64
+)
+
 func main(cur realm) {
+	setup(cur)
+	validateInputs(cur)
+	configureAsAdmin(cur)
+	escrowInputs(cur)
+	cancelAfterTwoRounds(cur)
+	runBobsRounds(cur)
+	cancelCompletedOrder(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
+	info("GrantRole DCAKeeperRole to keeper")
 
 	setupPoolAndLiquidity(cur)
+	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")
+	detail("mint", "lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]")
+	println()
+}
 
-	groupID := fooPath + ":" + barPath + ":60:0"
-
+func validateInputs(cur realm) {
 	println("[SCENARIO] 1. Input validation")
 	fund(cur, aliceRealm, aliceAddr, 1_000_000)
 	testing.SetRealm(aliceRealm)
@@ -92,7 +115,11 @@ func main(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, -3600, 1000, 3) })
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
 	eq(0, len(dca.GetGroupIDs(0, 10)))
+	info("No group was created by the rejected orders")
+	println()
+}
 
+func configureAsAdmin(cur realm) {
 	println("[SCENARIO] 2. Admin-only configuration")
 	aborts(cur, "unauthorized", func() { dca.SetMinExecutionGapRate(cross(cur), 2_500) })
 	aborts(cur, "unauthorized", func() { dca.SetOrderLimits(cross(cur), 1, 100) })
@@ -105,31 +132,43 @@ func main(cur realm) {
 	eq(int64(5_000), config.MinExecutionGapRate()) // unchanged by the rejected calls
 	eq(int64(100), config.MinAmountPerExecution())
 	eq(int64(20), config.MaxExecutionCount())
-	println("[INFO] config: minExecutionGapRate", config.MinExecutionGapRate(),
-		"minAmountPerExecution", config.MinAmountPerExecution(),
-		"maxExecutionCount", config.MaxExecutionCount())
+	info("SetOrderLimits by admin")
+	detail("input", "minAmountPerExecution 100, maxExecutionCount 20")
+	detail("config", ufmt.Sprintf("minExecutionGapRate %d bps, minAmountPerExecution %d, maxExecutionCount %d",
+		config.MinExecutionGapRate(), config.MinAmountPerExecution(), config.MaxExecutionCount()))
 
 	testing.SetRealm(aliceRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-004]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 99, 3) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 21) })
+	println()
+}
 
+func escrowInputs(cur realm) {
 	println("[SCENARIO] 3. Orders escrow exactly their input")
 
 	aliceBefore := foo.BalanceOf(aliceAddr)
-	aliceID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 5)
+	aliceID = dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 5)
+	printCreateOrder("alice", aliceID, 1000, 5)
 
 	eq(aliceBefore-5000, foo.BalanceOf(aliceAddr))
 
 	fund(cur, bobRealm, bobAddr, 1_000_000)
 	testing.SetRealm(bobRealm)
 
-	bobID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 2000, 5)
+	bobID = dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 2000, 5)
+	printCreateOrder("bob", bobID, 2000, 5)
 	eq(int64(5000+10000), foo.BalanceOf(dca.Address()))
 	eq("1", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10)))
 	eq("", joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 1, 10)))
 	eq("2", joinIDs(dca.GetOrderIDsByOwner(bobAddr, 0, 10)))
 	eq("1,2", joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10)))
+	info("Order IDs")
+	detail("owner", "alice: ["+joinIDs(dca.GetOrderIDsByOwner(aliceAddr, 0, 10))+"], bob: ["+joinIDs(dca.GetOrderIDsByOwner(bobAddr, 0, 10))+"]")
+	detail("group", "FOO>BAR:60:0: ["+joinIDs(dca.GetOrderIDsByGroup(groupID, 0, 10))+"]")
+	println()
+}
 
+func cancelAfterTwoRounds(cur realm) {
 	println("[SCENARIO] 4. Two rounds execute, then Alice cancels")
 	skipToSlot(groupID)
 	testing.SetRealm(keeperRealm)
@@ -138,12 +177,15 @@ func main(cur realm) {
 	// (A failing floor is not exercised here: filetest revive keeps the
 	// partial state of a call that aborts mid-swap, which a chain reverts.)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, 2000, 1940) })
-	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 3000, 2910)
+
+	var in1 int64
+
+	in1, out1 = executeGroup(cur, 3000, 2910)
 	ok(out1 >= 2910, "quoted floor must hold")
 	eq(int64(3000), in1)
 	testing.SkipHeights(minute / 5)
 
-	_, out2 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	_, out2 = executeGroup(cur, 0, 0)
 
 	testing.SetRealm(bobRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-008]", func() { dca.CancelOrder(cross(cur), aliceID) })
@@ -160,23 +202,31 @@ func main(cur realm) {
 	eq(claimed, bar.BalanceOf(aliceAddr))
 	ok(!orderExists(aliceID), "cancelled orders are deleted")
 	eq(int64(2000), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group order amount drops to bob only
+	printCancelOrder("alice", aliceID, refund, claimed)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), aliceID) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.Claim(cross(cur), aliceID) })
+	println()
+}
 
+func runBobsRounds(cur realm) {
 	println("[SCENARIO] 5. Bob's remaining rounds sell only his input")
 	testing.SetRealm(keeperRealm)
 
 	for i := 0; i < 3; i++ {
 		testing.SkipHeights(minute / 5)
 
-		in, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+		in, _ := executeGroup(cur, 0, 0)
 		eq(int64(2000), in)
 		// A second executor learns the round already ran.
 		aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1) })
 	}
 
 	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
+	info("The group is idle: orderAmount 0")
+	println()
+}
 
+func cancelCompletedOrder(cur realm) {
 	println("[SCENARIO] 6. Cancelling a fully executed order completes it with no refund")
 	testing.SetRealm(bobRealm)
 
@@ -184,12 +234,41 @@ func main(cur realm) {
 	eq(int64(0), bobRefund)
 	ok(bobClaimed > 0, "bob receives output")
 	ok(!orderExists(bobID), "completed orders are deleted")
+	printCancelOrder("bob", bobID, bobRefund, bobClaimed)
 
 	// Every input was sold or refunded; only output rounding dust remains.
 	eq(int64(0), foo.BalanceOf(dca.Address()))
 	ok(bar.BalanceOf(dca.Address()) <= 5, "only rounding dust remains")
+	info("Escrow after every order")
+	detail("escrow", ufmt.Sprintf("%d FOO, %d BAR rounding dust", foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address())))
+	println()
+}
 
-	println("[SCENARIO] done")
+// executeGroup runs the group's next round as the keeper and prints it.
+func executeGroup(cur realm, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
+	in, out := dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin)
+	group := mustGroup(dca.GetGroup(groupID))
+
+	info("ExecuteGroup FOO>BAR:60:0 by keeper")
+	detail("input", ufmt.Sprintf("expectedAmountIn %d, amountOutMin %d", expectedAmountIn, amountOutMin))
+	detail("round", ufmt.Sprintf("%d, sold %d FOO, orders receive %d BAR, next round at %d", group.Round(), in, out, group.NextExecutionTimestamp()))
+
+	return in, out
+}
+
+func printCreateOrder(owner string, orderID uint64, amountPerExecution int64, executionCount int64) {
+	order := mustOrder(dca.GetOrder(orderID))
+
+	info("CreateOrder by " + owner)
+	detail("input", ufmt.Sprintf("FOO -> BAR, interval 60s, slot offset 0, %d FOO per round, %d rounds", amountPerExecution, executionCount))
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, rounds %d-%d, deposit %d FOO, escrow %d FOO",
+		orderID, order.StartRound()+1, order.EndRound(), amountPerExecution*executionCount, foo.BalanceOf(dca.Address())))
+}
+
+func printCancelOrder(owner string, orderID uint64, refund int64, claimed int64) {
+	info(ufmt.Sprintf("CancelOrder order #%d by %s", orderID, owner))
+	detail("refund", ufmt.Sprintf("%d FOO", refund))
+	detail("paid", ufmt.Sprintf("%d BAR to %s, order deleted", claimed, owner))
 }
 
 func fund(cur realm, userRealm runtime.Realm, user address, amount int64) {
@@ -228,9 +307,30 @@ func ok(cond bool, msg string) {
 }
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+
+	println("[EXPECT] reverted with \"" + substr + "\"")
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 // dueIDs joins the IDs of the groups returned by GetExecutableGroups.
@@ -308,11 +408,83 @@ func setupPoolAndLiquidity(cur realm) {
 }
 
 // Output:
+// [INFO] GrantRole DCAKeeperRole to keeper
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin
+//     mint    : lp adds 10000000 FOO and 10000000 BAR in ticks [-10000, 10000]
+//
 // [SCENARIO] 1. Input validation
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-002]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-001]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-005]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-005]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "int64 multiplication overflow"
+// [INFO] No group was created by the rejected orders
+//
 // [SCENARIO] 2. Admin-only configuration
-// [INFO] config: minExecutionGapRate 5000 minAmountPerExecution 100 maxExecutionCount 20
+// [EXPECT] reverted with "unauthorized"
+// [EXPECT] reverted with "unauthorized"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [INFO] SetOrderLimits by admin
+//     input   : minAmountPerExecution 100, maxExecutionCount 20
+//     config  : minExecutionGapRate 5000 bps, minAmountPerExecution 100, maxExecutionCount 20
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-005]"
+//
 // [SCENARIO] 3. Orders escrow exactly their input
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 5 rounds
+//     order   : #1 in FOO>BAR:60:0, rounds 1-5, deposit 5000 FOO, escrow 5000 FOO
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2000 FOO per round, 5 rounds
+//     order   : #2 in FOO>BAR:60:0, rounds 1-5, deposit 10000 FOO, escrow 15000 FOO
+// [INFO] Order IDs
+//     owner   : alice: [1], bob: [2]
+//     group   : FOO>BAR:60:0: [1,2]
+//
 // [SCENARIO] 4. Two rounds execute, then Alice cancels
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 3000, amountOutMin 2910
+//     round   : 1, sold 3000 FOO, orders receive 2989 BAR, next round at 1234567980
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 2, sold 3000 FOO, orders receive 2988 BAR, next round at 1234568040
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-008]"
+// [INFO] CancelOrder order #1 by alice
+//     refund  : 3000 FOO
+//     paid    : 1992 BAR to alice, order deleted
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
+//
 // [SCENARIO] 5. Bob's remaining rounds sell only his input
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 3, sold 2000 FOO, orders receive 1993 BAR, next round at 1234568100
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 4, sold 2000 FOO, orders receive 1993 BAR, next round at 1234568160
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 5, sold 2000 FOO, orders receive 1993 BAR, next round at 1234568220
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [INFO] The group is idle: orderAmount 0
+//
 // [SCENARIO] 6. Cancelling a fully executed order completes it with no refund
+// [INFO] CancelOrder order #2 by bob
+//     refund  : 0 FOO
+//     paid    : 9963 BAR to bob, order deleted
+// [INFO] Escrow after every order
+//     escrow  : 0 FOO, 1 BAR rounding dust
+//
 // [SCENARIO] done

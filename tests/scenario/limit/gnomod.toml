@@ -1,0 +1,2 @@
+module = "gno.land/r/gnoswap/scenario/order/limit"
+gno = "0.9"

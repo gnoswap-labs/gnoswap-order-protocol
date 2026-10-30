@@ -59,72 +59,137 @@ var (
 	barPath      = "gno.land/r/onbloc/bar.BAR"
 )
 
-func main(cur realm) {
-	setupPoolAndLiquidity(cur)
+var (
+	groupID      = fooPath + ":" + barPath + ":60:0"
+	customRoleID manager.RoleId
+)
 
-	groupID := fooPath + ":" + barPath + ":60:0"
+func main(cur realm) {
+	setup(cur)
+	restrictRoundsToKeepers(cur)
+	rejectCallersWithoutRole(cur)
+	runRoundAsDCAKeeper(cur)
+	assignCustomRole(cur)
+	reopenRoundsAfterRevoke(cur)
+
+	println("[SCENARIO] done")
+}
+
+func setup(cur realm) {
+	setupPoolAndLiquidity(cur)
 
 	testing.SetRealm(adminRealm)
 	foo.Transfer(cross(cur), aliceAddr, 10_000)
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 10_000)
-	dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 4)
-	skipToSlot(groupID)
 
+	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 4)
+
+	info("CreateOrder by alice")
+	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds")
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, deposit 4000 FOO", orderID))
+	skipToSlot(groupID)
+	println()
+}
+
+func restrictRoundsToKeepers(cur realm) {
 	println("[SCENARIO] 1. Rounds are restricted to DCA keepers from deployment; only admin manages keeper roles")
-	eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
+
+	role := keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup)
+	eq(keeper.DCAKeeperRole.Uint64(), role.Uint64())
+	info(ufmt.Sprintf("GetTargetFunctionRole dca/ExecuteGroup: role %d, DCAKeeperRole", role.Uint64()))
+
 	testing.SetRealm(keeperRealm)
+	info("SetTargetFunctionRole dca/ExecuteGroup to PublicRole by keeper")
 	aborts(cur, "unauthorized", func() {
 		keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
 	})
+	info("GrantRole DCAKeeperRole to keeper by keeper")
 	aborts(cur, "unauthorized", func() { keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr) })
 
-	println("[SCENARIO] 2. Without the DCA keeper role, callers cannot run rounds")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	println()
+}
 
+func rejectCallersWithoutRole(cur realm) {
+	println("[SCENARIO] 2. Without the DCA keeper role, callers cannot run rounds")
+
+	tryExecuteGroup(cur, "keeper")
+
+	println()
+}
+
+func runRoundAsDCAKeeper(cur realm) {
 	println("[SCENARIO] 3. A DCA keeper runs the round; a limit keeper cannot")
+
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
+	info("GrantRole LimitKeeperRole to keeper by admin")
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	tryExecuteGroup(cur, "keeper")
 
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 	ok(keeper.HasRole(keeper.DCAKeeperRole, keeperAddr), "keeper granted")
+	info("GrantRole DCAKeeperRole to keeper by admin")
 	testing.SetRealm(keeperRealm)
+	executeGroup(cur, "keeper")
 
-	executedAmountIn, _ := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
-	eq(int64(1000), executedAmountIn)
+	println()
+}
 
+func assignCustomRole(cur realm) {
 	println("[SCENARIO] 4. A custom role can be added and assigned")
+
 	testing.SetRealm(adminRealm)
 
-	customRoleID := keeper.AddRole(cross(cur), "DCA_BACKUP_KEEPER")
+	customRoleID = keeper.AddRole(cross(cur), "DCA_BACKUP_KEEPER")
+	info(ufmt.Sprintf("AddRole DCA_BACKUP_KEEPER by admin: role %d", customRoleID.Uint64()))
 	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, customRoleID)
+	info("SetTargetFunctionRole dca/ExecuteGroup to DCA_BACKUP_KEEPER by admin")
 	keeper.GrantRole(cross(cur), customRoleID, bobAddr)
+	info("GrantRole DCA_BACKUP_KEEPER to bob by admin")
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	tryExecuteGroup(cur, "keeper")
 	testing.SetRealm(bobRealm)
+	executeGroup(cur, "bob")
 
-	executedAmountIn, _ = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
-	eq(int64(1000), executedAmountIn)
+	println()
+}
 
+func reopenRoundsAfterRevoke(cur realm) {
 	println("[SCENARIO] 5. Revoked keepers are rejected until rounds are public again")
+
 	testing.SetRealm(adminRealm)
 	keeper.RevokeRole(cross(cur), customRoleID, bobAddr)
+	info("RevokeRole DCA_BACKUP_KEEPER from bob by admin")
 	testing.SkipHeights(minute / 5)
 	testing.SetRealm(bobRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	tryExecuteGroup(cur, "bob")
 
 	testing.SetRealm(adminRealm)
 	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
+	info("SetTargetFunctionRole dca/ExecuteGroup to PublicRole by admin")
 	testing.SetRealm(bobRealm)
+	executeGroup(cur, "bob")
 
-	executedAmountIn, _ = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	println()
+}
+
+// executeGroup runs the round as caller and checks it sold alice's 1000 FOO.
+func executeGroup(cur realm, caller string) {
+	executedAmountIn, executedAmountOut := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
 	eq(int64(1000), executedAmountIn)
+	info("ExecuteGroup FOO>BAR:60:0 by " + caller)
+	detail("input", "expectedAmountIn 0, amountOutMin 0")
+	detail("result", ufmt.Sprintf("sold %d FOO, orders receive %d BAR", executedAmountIn, executedAmountOut))
+}
 
-	println("[SCENARIO] done")
+// tryExecuteGroup expects ExecuteGroup by caller to revert with 025.
+func tryExecuteGroup(cur realm, caller string) {
+	info("ExecuteGroup FOO>BAR:60:0 by " + caller)
+	detail("input", "expectedAmountIn 0, amountOutMin 0")
+	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
 }
 
 // skipToSlot skips blocks (5s each) until the group's next round is due:
@@ -156,9 +221,30 @@ func ok(cond bool, msg string) {
 }
 
 func aborts(cur realm, substr string, fn func()) {
+	// An empty substring would match any failure, including an unexpected panic.
+	if substr == "" {
+		panic("aborts needs a non-empty expected error")
+	}
+
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+
+	println("[EXPECT] reverted with \"" + substr + "\"")
+}
+
+// info prints an action line, "[INFO] <text>".
+func info(text string) {
+	println("[INFO] " + text)
+}
+
+// detail prints an indented "<key>: <value>" line under an action.
+func detail(key string, value string) {
+	for len(key) < 8 {
+		key += " "
+	}
+
+	println("    " + key + ": " + value)
 }
 
 func setupPoolAndLiquidity(cur realm) {
@@ -187,12 +273,56 @@ func setupPoolAndLiquidity(cur realm) {
 		lpAddr,
 		"",
 	)
+	info("CreatePool BAR/FOO fee 500 at tick 0 by admin; lp mints a position of 10000000 BAR and 10000000 FOO in ticks [-10000, 10000]")
 }
 
 // Output:
+// [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin; lp mints a position of 10000000 BAR and 10000000 FOO in ticks [-10000, 10000]
+// [INFO] CreateOrder by alice
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds
+//     order   : #1 in FOO>BAR:60:0, deposit 4000 FOO
+//
 // [SCENARIO] 1. Rounds are restricted to DCA keepers from deployment; only admin manages keeper roles
+// [INFO] GetTargetFunctionRole dca/ExecuteGroup: role 1, DCAKeeperRole
+// [INFO] SetTargetFunctionRole dca/ExecuteGroup to PublicRole by keeper
+// [EXPECT] reverted with "unauthorized"
+// [INFO] GrantRole DCAKeeperRole to keeper by keeper
+// [EXPECT] reverted with "unauthorized"
+//
 // [SCENARIO] 2. Without the DCA keeper role, callers cannot run rounds
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+//
 // [SCENARIO] 3. A DCA keeper runs the round; a limit keeper cannot
+// [INFO] GrantRole LimitKeeperRole to keeper by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [INFO] GrantRole DCAKeeperRole to keeper by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     result  : sold 1000 FOO, orders receive 996 BAR
+//
 // [SCENARIO] 4. A custom role can be added and assigned
+// [INFO] AddRole DCA_BACKUP_KEEPER by admin: role 3
+// [INFO] SetTargetFunctionRole dca/ExecuteGroup to DCA_BACKUP_KEEPER by admin
+// [INFO] GrantRole DCA_BACKUP_KEEPER to bob by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [INFO] ExecuteGroup FOO>BAR:60:0 by bob
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     result  : sold 1000 FOO, orders receive 996 BAR
+//
 // [SCENARIO] 5. Revoked keepers are rejected until rounds are public again
+// [INFO] RevokeRole DCA_BACKUP_KEEPER from bob by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by bob
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [INFO] SetTargetFunctionRole dca/ExecuteGroup to PublicRole by admin
+// [INFO] ExecuteGroup FOO>BAR:60:0 by bob
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     result  : sold 1000 FOO, orders receive 996 BAR
+//
 // [SCENARIO] done

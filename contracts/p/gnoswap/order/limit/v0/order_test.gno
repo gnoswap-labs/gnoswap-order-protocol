@@ -411,6 +411,94 @@ func TestOrderCloneAccountingIsIsolated(t *testing.T) {
 	}
 }
 
+func TestMaximumExecutionFeeRateMinimumOutputBoundary(t *testing.T) {
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 500, 500, 0, MaxExecutionFeeRate, 100, 200)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	minimum, err := order.GetMinimumOutput(500)
+	if err != nil {
+		t.Fatalf("GetMinimumOutput(500) error = %v", err)
+	}
+
+	if minimum != 555 {
+		t.Fatalf("GetMinimumOutput(500) = %d, want 555", minimum)
+	}
+
+	before := order.Clone()
+	err = order.ApplyFill(500, 554, 199)
+	assertModelError(t, err, ErrSlippageExceeded)
+	assertOrderAccounting(t, order, before)
+
+	if err := order.ApplyFill(500, 555, 199); err != nil {
+		t.Fatalf("ApplyFill(500, 555) error = %v", err)
+	}
+
+	if order.FilledInput() != 500 || order.RemainingInput() != 0 || order.RefundedInput() != 0 ||
+		order.GrossOutput() != 555 || order.ExecutionFee() != 55 {
+		t.Fatalf("accounting = (filled %d, remaining %d, refunded %d, gross %d, execution fee %d), want (500, 0, 0, 555, 55)",
+			order.FilledInput(), order.RemainingInput(), order.RefundedInput(), order.GrossOutput(), order.ExecutionFee())
+	}
+
+	ownerNet := order.GrossOutput() - order.ExecutionFee()
+	if ownerNet != 500 {
+		t.Fatalf("owner-net output = %d, want 500", ownerNet)
+	}
+}
+
+func TestApplyMaximumInt64OrderFill(t *testing.T) {
+	order, err := NewOrder(1, address("g1owner"), "in", "out", math.MaxInt64, math.MaxInt64, 0, 0, 100, 200)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	if err := order.ApplyFill(math.MaxInt64, math.MaxInt64, 199); err != nil {
+		t.Fatalf("ApplyFill(MaxInt64, MaxInt64) error = %v", err)
+	}
+
+	if order.FilledInput() != math.MaxInt64 || order.RemainingInput() != 0 || order.RefundedInput() != 0 ||
+		order.GrossOutput() != math.MaxInt64 || order.ExecutionFee() != 0 {
+		t.Fatalf("accounting = (filled %d, remaining %d, refunded %d, gross %d, execution fee %d), want (MaxInt64, 0, 0, MaxInt64, 0)",
+			order.FilledInput(), order.RemainingInput(), order.RefundedInput(), order.GrossOutput(), order.ExecutionFee())
+	}
+}
+
+func TestGetMinimumOutputUsesRemainingPrincipal(t *testing.T) {
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 20, 20, 0, 0, 100, 200)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	if err := order.ApplyFill(5, 5, 101); err != nil {
+		t.Fatalf("initial ApplyFill(5, 5) error = %v", err)
+	}
+
+	before := order.Clone()
+
+	minimum, err := order.GetMinimumOutput(15)
+	if err != nil {
+		t.Fatalf("GetMinimumOutput(15) error = %v", err)
+	}
+
+	if minimum != 15 {
+		t.Fatalf("GetMinimumOutput(15) = %d, want 15", minimum)
+	}
+
+	assertOrderAccounting(t, order, before)
+
+	for _, fillInput := range []int64{16, 0, -1} {
+		minimum, err := order.GetMinimumOutput(fillInput)
+		assertModelError(t, err, ErrInvalidFillAmount)
+
+		if minimum != 0 {
+			t.Fatalf("GetMinimumOutput(%d) = %d, want 0", fillInput, minimum)
+		}
+
+		assertOrderAccounting(t, order, before)
+	}
+}
+
 func newModelTestOrder(t *testing.T, makingAmount, takingAmount, slippageBps int64) *Order {
 	t.Helper()
 
