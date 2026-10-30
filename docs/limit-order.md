@@ -1,4 +1,4 @@
-# Limit Order Module (`order/limit/`)
+# Limit Order Module (`gno.land/r/gnoswap/order/limit`)
 
 Limit orders escrow a fixed amount of an input token in exchange for an owner-net
 output target. Authorized keepers execute all or part of the escrow through the
@@ -6,6 +6,13 @@ Router using a route plan supplied for each fill; the owner receives output
 immediately, less the order's execution fee.
 
 ## Key Files
+
+The public package is the persistent proxy at `gno.land/r/gnoswap/order/limit`.
+The implementation package in this tree is
+`gno.land/r/gnoswap/order/limit/impl/v0`; its `init` registers an initializer
+with the proxy. Shared record types and math live in the pure package
+`gno.land/p/gnoswap/order/limit/v0` (called `plimit` below). Query
+`GetImplementationPackagePath()` to see which registered implementation is active.
 
 | File | Purpose |
 | --- | --- |
@@ -26,7 +33,12 @@ immediately, less the order's execution fee.
 
 ## Public Calls
 
-The proxy exposes these state-changing order operations:
+Write signatures include the leading `cur realm`; Gno callers pass `cross(cur)`.
+Getters are read-only and have no realm parameter. Types qualified with `plimit`
+come from `gno.land/p/gnoswap/order/limit/v0`; `rotree` is the read-only B+tree type
+used by index queries.
+
+### Order Operations
 
 ```go
 CreateOrder(cur realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64
@@ -38,7 +50,9 @@ CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, u
 `ExecuteOrder` returns `(inputConsumed, routerNetOutput)`. The second value is
 before the Limit execution fee; it is not the amount credited to the owner.
 
-The admin/governance configuration entry points are:
+### Configuration
+
+Admin/governance configuration entry points:
 
 ```go
 SetExecutionFeeRate(cur realm, executionFeeRate int64)
@@ -48,10 +62,31 @@ SetOrderDeadlines(cur realm, minDuration, maxDuration int64)
 SetMaxCleanupBatchSize(cur realm, maxCleanupBatchSize int64)
 ```
 
-Queries are `GetOrder(orderID uint64) *plimit.Order`, `GetConfig() *plimit.Config`,
-`GetOrders() *rotree.ReadOnlyTree`, `GetOrdersByOwner() *rotree.ReadOnlyTree`,
-and `GetPendingExecutionFeeAmount(tokenPath string) int64`. Settled orders are
-absent from the pending-order indexes and `GetOrder` returns `nil`.
+### Queries
+
+```go
+Address() address
+GetImplementationPackagePath() string
+GetConfig() *plimit.Config
+GetOrder(orderID uint64) *plimit.Order
+GetOrders() *rotree.ReadOnlyTree
+GetOrdersByOwner() *rotree.ReadOnlyTree
+GetPendingExecutionFeeAmount(tokenPath string) int64
+```
+
+Settled orders are absent from the pending-order indexes and `GetOrder` returns
+`nil`.
+
+### Implementation Management
+
+```go
+UpgradeImpl(cur realm, packagePath string)
+RegisterInitializer(cur realm, initializer func(_ int, rlm realm, orderStore plimit.ILimitOrderStore) plimit.ILimitOrder)
+```
+
+`UpgradeImpl` requires admin/governance authorization. `RegisterInitializer` is
+for implementation packages under the Limit realm path, not ordinary order
+callers.
 
 ## Creation Terms and Configuration
 
@@ -171,7 +206,7 @@ nothing. Continue with returned cursors until the cursor is `0`. The configured
 scan cap bounds records examined per call; increasing `maxOrders` cannot bypass
 it.
 
-## Keeper Authorization, Halts, and Upgrades
+## Authorization, Halts, and Upgrades
 
 `ExecuteOrder` checks the immediate caller of the Limit realm against the shared
 keeper policy for the `ExecuteOrder` selector on the Limit target. Authorization
