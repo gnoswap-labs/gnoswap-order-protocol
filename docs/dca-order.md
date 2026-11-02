@@ -171,7 +171,10 @@ groups.
 selector under `gno.land/r/gnoswap/order/keeper`'s DCA keeper role. At execution
 time, the implementation selects one whitelisted direct pool for the pair. With
 multiple whitelisted pools it simulates the full round input against each eligible pool and chooses
-the highest output; equal quotes keep the lower fee tier. It does not route
+the highest output; equal quotes keep the lower fee tier. A pool without active
+liquidity at its current price is ineligible without a simulation: simulating it
+walks the tick range to the price limit, which could exhaust the gas of the
+round or of a quote for the whole pair. It does not route
 through multiple pools. A lone whitelisted pool is used directly without a
 preliminary quote, but the router still requires it to consume the full input.
 If no whitelisted pool can fill the round, or the pair has none, execution
@@ -180,7 +183,7 @@ reverts.
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
 selected pool, expected output, expected execution fee, net expected order
 output, and each candidate's quote or ineligibility reason. It quotes every
-whitelisted pool, even when only one exists. `expectedAmountOut` is after the router swap
+whitelisted pool with active liquidity, even when only one exists. `expectedAmountOut` is after the router swap
 fee and before the DCA execution fee; `expectedOrderAmountOut` is after both.
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.

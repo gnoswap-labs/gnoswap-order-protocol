@@ -35,6 +35,7 @@ import (
 // testImplAddr, the realm's own address.
 
 const (
+	testFee10000   uint32 = 10000
 	testFee500     uint32 = 500
 	testFee3000    uint32 = 3000
 	testMaxApprove int64  = 9223372036854775806
@@ -148,6 +149,22 @@ func ensurePool(cur realm, token0 string, token1 string, fee uint32, liquidity s
 		testLPAddr,
 		"",
 	)
+	markClock()
+
+	return poolPath
+}
+
+// ensureEmptyPool creates the token0/token1 pool of fee at tick 0 without
+// liquidity unless it exists, and returns its path.
+func ensureEmptyPool(cur realm, token0 string, token1 string, fee uint32) string {
+	poolPath := pool.GetPoolPath(token0, token1, fee)
+	if pool.ExistsPoolPath(poolPath) {
+		return poolPath
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	gns.Approve(cross(cur), testPoolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(cross(cur), token0, token1, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	markClock()
 
 	return poolPath

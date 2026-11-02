@@ -20,9 +20,18 @@ import (
 //  2. ranking: the pool whose DrySwap of the full round amount returns the
 //     most output, consuming all input; ties keep the lower fee
 //
+// A pool without active liquidity at its current price is ineligible without a
+// DrySwap: a swap there walks the tick range up to the price limit, which can
+// exhaust the gas of the round or of a quote, and with it every round of the
+// pair.
+//
 // To save gas, a round quotes only when the pair has two or more pools.
 // A single pool is used directly; the router reverts the swap
 // if that pool cannot absorb the full input.
+
+// reasonNoActiveLiquidity is the ineligibility reason of a pool without active
+// liquidity at its current price.
+const reasonNoActiveLiquidity = "no active liquidity at the current price"
 
 // Sqrt price limits that never bind, as used by the router.
 const (
@@ -87,6 +96,11 @@ func selectPool(
 	var bestCandidate *poolCandidate
 
 	for _, candidate := range candidates {
+		if reason := liquidityIneligibility(candidate.poolPath); reason != "" {
+			candidate.ineligibleReason = reason
+			continue
+		}
+
 		quotedAmountOut, err := quoteExactIn(inputToken, outputToken, candidate.fee, amountIn)
 		if err != nil {
 			candidate.ineligibleReason = err.Error()
@@ -102,6 +116,21 @@ func selectPool(
 	}
 
 	return bestCandidate, candidates
+}
+
+// liquidityIneligibility returns why a pool cannot be quoted for lack of active
+// liquidity at its current price; "" when it has some.
+func liquidityIneligibility(poolPath string) string {
+	liquidity, err := pool.GetLiquidity(poolPath)
+	if err != nil {
+		return err.Error()
+	}
+
+	if liquidity == "0" {
+		return reasonNoActiveLiquidity
+	}
+
+	return ""
 }
 
 // selectRoundPool is selectPool for execution. When no pool can fill the
