@@ -1,7 +1,10 @@
 package impl
 
 import (
+	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
+	prbac "gno.land/p/gnoswap/rbac/v1"
+	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -60,15 +63,40 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 	}
 }
 
+// assertIsWhitelistManagerCall runs the checks shared by the pool whitelist
+// entry points and returns the calling realm. Admin and governance may
+// always call them; other callers need the role gno.land/r/gnoswap/order/keeper
+// assigns to selector on target, the DCA proxy package path
+// (DCAKeeperRole at deployment).
+func (d *dcaOrderImpl) assertIsWhitelistManagerCall(_ int, rlm realm, selector manager.Selector) realm {
+	access.AssertIsRlmCurrent(0, rlm)
+	common.AssertIsNotHandleNativeCoin()
+	d.assertIsNotExecuting()
+
+	prev := rlm.Previous()
+	caller := prev.Address()
+
+	if isAdminOrGovernance(caller) || keeper.IsAuthorized(rlm.PkgPath(), selector, caller) {
+		return prev
+	}
+
+	panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s) selector(%s)", caller.String(), string(selector))).Error())
+}
+
+// isAdminOrGovernance reports whether caller is the GnoSwap admin or governance.
+func isAdminOrGovernance(caller address) bool {
+	return access.IsAuthorized(prbac.ROLE_ADMIN.String(), caller) || access.IsAuthorized(prbac.ROLE_GOVERNANCE.String(), caller)
+}
+
 // assertIsValidPair checks that inputToken and outputToken differ
-// and that at least one direct pool connects them.
-func assertIsValidPair(inputToken string, outputToken string) {
+// and that at least one whitelisted direct pool connects them.
+func assertIsValidPair(whitelistedPools *bptree.BPTree, inputToken string, outputToken string) {
 	if inputToken == outputToken {
 		panic(makeErrorWithDetails(errInvalidToken, ufmt.Sprintf("inputToken and outputToken are both %s", inputToken)).Error())
 	}
 
-	if len(getCandidatePools(inputToken, outputToken)) == 0 {
-		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no pool for %s -> %s", inputToken, outputToken)).Error())
+	if len(getCandidatePools(whitelistedPools, inputToken, outputToken)) == 0 {
+		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no whitelisted pool for %s -> %s", inputToken, outputToken)).Error())
 	}
 }
 

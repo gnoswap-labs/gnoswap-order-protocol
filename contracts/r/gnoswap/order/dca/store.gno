@@ -35,6 +35,7 @@ func (s StoreKey) String() string {
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
 //	executionLogs        ExecutionLogKey -> *ExecutionLog, unreleased logs of active orders
+//	whitelistedPools     poolPath -> true, pools rounds may trade on
 const (
 	StoreKeyOrders               StoreKey = "orders"
 	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
@@ -46,6 +47,7 @@ const (
 	StoreKeyOrdersByGroup        StoreKey = "ordersByGroup"
 	StoreKeyPendingExecutionFees StoreKey = "pendingExecutionFees"
 	StoreKeyExecutionLogs        StoreKey = "executionLogs"
+	StoreKeyWhitelistedPools     StoreKey = "whitelistedPools"
 )
 
 type dcaOrderStore struct {
@@ -223,4 +225,16 @@ func (s *dcaOrderStore) GetExecutionLogs() *bptree.BPTree {
 
 func (s *dcaOrderStore) SetExecutionLogs(_ int, rlm realm, executionLogs *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyExecutionLogs, executionLogs)
+}
+
+func (s *dcaOrderStore) HasWhitelistedPools() bool {
+	return s.kvStore.Has(StoreKeyWhitelistedPools.String())
+}
+
+func (s *dcaOrderStore) GetWhitelistedPools() *bptree.BPTree {
+	return s.getTree(StoreKeyWhitelistedPools)
+}
+
+func (s *dcaOrderStore) SetWhitelistedPools(_ int, rlm realm, whitelistedPools *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyWhitelistedPools, whitelistedPools)
 }

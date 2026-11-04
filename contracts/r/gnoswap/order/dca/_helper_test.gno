@@ -126,6 +126,14 @@ func (m *mockDCAOrder) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize 
 	m.record("SetMaxClaimBatchSize(%d)", maxClaimBatchSize)
 }
 
+func (m *mockDCAOrder) AddWhitelistedPool(_ int, rlm realm, poolPath string) {
+	m.record("AddWhitelistedPool(%s)", poolPath)
+}
+
+func (m *mockDCAOrder) RemoveWhitelistedPool(_ int, rlm realm, poolPath string) {
+	m.record("RemoveWhitelistedPool(%s)", poolPath)
+}
+
 func (m *mockDCAOrder) GetOrder(orderID uint64) (*pdca.Order, error) {
 	m.record("GetOrder(%d)", orderID)
 	return nil, ufmt.Errorf("order %d", orderID)
@@ -179,4 +187,14 @@ func (m *mockDCAOrder) GetPendingExecutionFeeAmount(tokenPath string) int64 {
 func (m *mockDCAOrder) GetExecutionQuote(groupID string) string {
 	m.record("GetExecutionQuote(%s)", groupID)
 	return "quote"
+}
+
+func (m *mockDCAOrder) IsWhitelistedPool(poolPath string) bool {
+	m.record("IsWhitelistedPool(%s)", poolPath)
+	return true
+}
+
+func (m *mockDCAOrder) GetWhitelistedPools(offset int, count int) []string {
+	m.record("GetWhitelistedPools(%d,%d)", offset, count)
+	return []string{"p1", "p2"}
 }

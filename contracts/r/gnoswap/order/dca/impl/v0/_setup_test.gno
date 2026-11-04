@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
+	bptree "gno.land/p/nt/bptree/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 
 	_ "gno.land/r/gnoswap/pool/v1"
@@ -34,6 +35,7 @@ import (
 // testImplAddr, the realm's own address.
 
 const (
+	testFee10000   uint32 = 10000
 	testFee500     uint32 = 500
 	testFee3000    uint32 = 3000
 	testMaxApprove int64  = 9223372036854775806
@@ -83,6 +85,25 @@ func ensureStack(cur realm) {
 	ensurePool(cur, testBarPath, testBazPath, testFee500, "1000000")
 }
 
+// testStackPoolPaths returns the paths of the pools ensureStack creates.
+func testStackPoolPaths() []string {
+	return []string{
+		pool.GetPoolPath(testBarPath, testFooPath, testFee500),
+		pool.GetPoolPath(testBarPath, testFooPath, testFee3000),
+		pool.GetPoolPath(testBarPath, testBazPath, testFee500),
+	}
+}
+
+// newTestWhitelist returns a pool whitelist of poolPaths.
+func newTestWhitelist(poolPaths ...string) *bptree.BPTree {
+	whitelistedPools := bptree.NewBPTreeN(dcaBPTreeFanOut)
+	for _, poolPath := range poolPaths {
+		whitelistedPools.Set(poolPath, true)
+	}
+
+	return whitelistedPools
+}
+
 // ensurePublicRounds makes ExecuteGroup public on the implementation path.
 // Entry points cross into this realm, so the keeper check sees
 // testImplPath instead of the proxy path wired public at deployment.
@@ -128,6 +149,22 @@ func ensurePool(cur realm, token0 string, token1 string, fee uint32, liquidity s
 		testLPAddr,
 		"",
 	)
+	markClock()
+
+	return poolPath
+}
+
+// ensureEmptyPool creates the token0/token1 pool of fee at tick 0 without
+// liquidity unless it exists, and returns its path.
+func ensureEmptyPool(cur realm, token0 string, token1 string, fee uint32) string {
+	poolPath := pool.GetPoolPath(token0, token1, fee)
+	if pool.ExistsPoolPath(poolPath) {
+		return poolPath
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	gns.Approve(cross(cur), testPoolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(cross(cur), token0, token1, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	markClock()
 
 	return poolPath

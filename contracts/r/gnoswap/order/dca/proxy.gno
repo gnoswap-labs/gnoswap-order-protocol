@@ -9,15 +9,16 @@ package dca
 // The execution fee is global and admin-set (see GetConfig): the rate in
 // effect applies to every round's swap output.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
-// share one group and execute together. Each round trades on the pair's best pool,
-// chosen at execution time (see GetExecutionQuote).
+// share one group and execute together. Each round trades on the pair's
+// best whitelisted pool, chosen at execution time (see GetExecutionQuote).
 //
 // The caller also pays the storage deposit of the order's execution logs,
 // one per three rounds; each is refunded to whoever releases it after all of
 // its rounds execute (see ClaimGroupOrders).
 //
 // Parameters:
-//   - inputToken, outputToken: at least one direct pool must connect them.
+//   - inputToken, outputToken: at least one whitelisted direct pool must
+//     connect them (see AddWhitelistedPool).
 //   - interval: one of GetConfig().AllowedIntervals().
 //   - slotOffset: seconds after each interval boundary of the unix epoch at
 //     which rounds run, a multiple of GetConfig().SlotStep(interval)
@@ -74,9 +75,9 @@ func Claim(cur realm, orderID uint64) int64 {
 //     The round reverts if the orderAmount differs;
 //     0 is accepted only with amountOutMin 0.
 //
-// Pool selection: among the pair's pools (one per fee tier),
+// Pool selection: among the pair's whitelisted pools (one per fee tier),
 // the pool with the best quote for the full round is used.
-// The round reverts when no pool can fill it.
+// The round reverts when no whitelisted pool can fill it.
 //
 // Reverts while the execute operation is halted.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
@@ -154,4 +155,26 @@ func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
 // Admin or governance only.
 func SetSlotStep(cur realm, interval int64, slotStep int64) {
 	getImplementation().SetSlotStep(0, cur, interval, slotStep)
+}
+
+// AddWhitelistedPool lets rounds trade on poolPath, an existing GnoSwap pool
+// ("token0:token1:fee"). New orders need at least one whitelisted pool
+// for their pair, and rounds only choose among the pair's whitelisted pools.
+//
+// Admin, governance, or accounts holding the role assigned to the
+// AddWhitelistedPool selector in gno.land/r/gnoswap/order/keeper
+// (DCAKeeperRole at deployment).
+func AddWhitelistedPool(cur realm, poolPath string) {
+	getImplementation().AddWhitelistedPool(0, cur, poolPath)
+}
+
+// RemoveWhitelistedPool stops rounds from trading on poolPath.
+// Existing groups keep running on the pair's other whitelisted pools;
+// a round of a pair with none left reverts until one is whitelisted again.
+//
+// Admin, governance, or accounts holding the role assigned to the
+// RemoveWhitelistedPool selector in gno.land/r/gnoswap/order/keeper
+// (DCAKeeperRole at deployment).
+func RemoveWhitelistedPool(cur realm, poolPath string) {
+	getImplementation().RemoveWhitelistedPool(0, cur, poolPath)
 }

@@ -33,6 +33,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "executing flag", has: func(s pdca.IDCAOrderStore) bool { return s.IsExecuting() }},
 		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() }},
 		{name: "execution logs", has: func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() }},
+		{name: "whitelisted pools", has: func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() }},
 	}
 
 	for _, tt := range tests {
@@ -90,6 +91,12 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExecutionLogs(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetExecutionLogs() },
+		},
+		{
+			name: "whitelisted pools",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetWhitelistedPools(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetWhitelistedPools() },
 		},
 	}
 
@@ -218,6 +225,11 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetExecutionLogs(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() },
 		},
+		{
+			name: "whitelisted pools",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetWhitelistedPools(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() },
+		},
 	}
 
 	for _, tt := range tests {
@@ -252,6 +264,7 @@ func TestStoreKeys(t *testing.T) {
 		{key: StoreKeyOrdersByGroup, expected: "ordersByGroup"},
 		{key: StoreKeyPendingExecutionFees, expected: "pendingExecutionFees"},
 		{key: StoreKeyExecutionLogs, expected: "executionLogs"},
+		{key: StoreKeyWhitelistedPools, expected: "whitelistedPools"},
 	}
 
 	for _, tt := range tests {
@@ -326,6 +339,13 @@ func storeTreeGetters() []struct {
 			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetExecutionLogs() },
 			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
 				return s.SetExecutionLogs(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyWhitelistedPools,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetWhitelistedPools() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetWhitelistedPools(0, rlm, tree)
 			},
 		},
 	}

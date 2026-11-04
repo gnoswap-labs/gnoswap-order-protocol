@@ -105,10 +105,12 @@ func GrantKeeper(_ int, rlm realm, addr address) {
 	Info("GrantRole DCAKeeperRole to " + Name(addr))
 }
 
-// CreatePool, called as admin, creates the BAR/FOO pool of a fee tier at tick 0.
+// CreatePool, called as admin, creates and whitelists the BAR/FOO pool of a
+// fee tier at tick 0.
 func CreatePool(_ int, rlm realm, fee uint32) {
 	gns.Approve(cross(rlm), PoolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(rlm), BarPath, FooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	dca.AddWhitelistedPool(cross(rlm), pool.GetPoolPath(BarPath, FooPath, fee))
 }
 
 // Mint, called as admin, adds a BAR/FOO position to an existing pool.

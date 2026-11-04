@@ -27,6 +27,7 @@ const (
 	errInvalidSlotStep         = "[GNOSWAP-ORDER-DCA-029] invalid slot step"
 	errHalted                  = "[GNOSWAP-ORDER-DCA-031] operation halted"
 	errAmountInMismatch        = "[GNOSWAP-ORDER-DCA-032] round input does not match the quote"
+	errInvalidWhitelistedPool  = "[GNOSWAP-ORDER-DCA-033] invalid whitelisted pool"
 )
 
 func makeErrorWithDetails(message string, details string) error {

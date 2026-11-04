@@ -23,6 +23,7 @@ active.
 | [`impl/v0/order.gno`](../contracts/r/gnoswap/order/dca/impl/v0/order.gno) | Order creation, input escrow, cancellation, and individual claims |
 | [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execute.gno) | Due-round execution, swap, accumulator update, and output accounting |
 | [`impl/v0/pool_selection.gno`](../contracts/r/gnoswap/order/dca/impl/v0/pool_selection.gno) | Direct-pool discovery, quote ranking, and execution selection |
+| [`impl/v0/whitelist.gno`](../contracts/r/gnoswap/order/dca/impl/v0/whitelist.gno) | Pool whitelist management |
 | [`impl/v0/claim_group_orders.gno`](../contracts/r/gnoswap/order/dca/impl/v0/claim_group_orders.gno) | Bounded group claims and order-ID cursor paging |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execution_fee.gno) | DCA execution-fee rate and protocol-fee forwarding |
 | [`impl/v0/config.gno`](../contracts/r/gnoswap/order/dca/impl/v0/config.gno) / [`consts.gno`](../contracts/r/gnoswap/order/dca/impl/v0/consts.gno) | Configuration validation and v0 defaults |
@@ -62,6 +63,13 @@ SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
+Admin, governance, or DCA keeper pool whitelist entry points:
+
+```go
+AddWhitelistedPool(cur realm, poolPath string)
+RemoveWhitelistedPool(cur realm, poolPath string)
+```
+
 ### Queries
 
 ```go
@@ -78,6 +86,8 @@ GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error)
 GetExecutionQuote(groupID string) string
 GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error)
 GetPendingExecutionFeeAmount(tokenPath string) int64
+IsWhitelistedPool(poolPath string) bool
+GetWhitelistedPools(offset, count int) []string
 ```
 
 ### Implementation Management
@@ -98,7 +108,7 @@ slot offset. Its ID is `inputToken:outputToken:interval:slotOffset`;
 reverse-direction orders or orders at another slot are separate groups. Each
 round swaps the sum of active orders' `amountPerExecution` in one trade.
 
-`CreateOrder` requires distinct tokens with at least one existing direct pool,
+`CreateOrder` requires distinct tokens with at least one whitelisted direct pool,
 an allowed interval and slot, `amountPerExecution` at least the configured
 minimum, and an execution count in `[1, maxExecutionCount]`. It also requires
 approval of the DCA proxy's `Address()` for `amountPerExecution *
@@ -159,17 +169,21 @@ groups.
 
 `ExecuteGroup` is restricted to callers authorized for the `ExecuteGroup`
 selector under `gno.land/r/gnoswap/order/keeper`'s DCA keeper role. At execution
-time, the implementation selects one direct pool for the pair. With multiple
-pools it simulates the full round input against each eligible pool and chooses
-the highest output; equal quotes keep the lower fee tier. It does not route
-through multiple pools. A lone existing pool is used directly without a
+time, the implementation selects one whitelisted direct pool for the pair. With
+multiple whitelisted pools it simulates the full round input against each eligible pool and chooses
+the highest output; equal quotes keep the lower fee tier. A pool without active
+liquidity at its current price is ineligible without a simulation: simulating it
+walks the tick range to the price limit, which could exhaust the gas of the
+round or of a quote for the whole pair. It does not route
+through multiple pools. A lone whitelisted pool is used directly without a
 preliminary quote, but the router still requires it to consume the full input.
-If no pool can fill the round, execution reverts.
+If no whitelisted pool can fill the round, or the pair has none, execution
+reverts.
 
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
 selected pool, expected output, expected execution fee, net expected order
 output, and each candidate's quote or ineligibility reason. It quotes every
-pool, even when only one exists. `expectedAmountOut` is after the router swap
+whitelisted pool with active liquidity, even when only one exists. `expectedAmountOut` is after the router swap
 fee and before the DCA execution fee; `expectedOrderAmountOut` is after both.
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.
@@ -188,6 +202,22 @@ executed fails the due-time check, preventing a retry from running it twice.
 The router is called with no price limit, so the round must spend its full input
 rather than partially fill. The keeper receives no input or output token;
 `ExecuteGroup` returns the actual input traded and output credited to orders.
+
+## Pool Whitelist
+
+The proxy store keeps the pools rounds may trade on in `whitelistedPools`. It
+starts empty at deployment, so pools must be whitelisted before the first order.
+
+`AddWhitelistedPool` accepts an existing pool path (`token0:token1:fee`) that is
+not already whitelisted; `RemoveWhitelistedPool` accepts a whitelisted path.
+Admin or governance may always call them. Other callers need the role the keeper
+realm assigns to each selector on the DCA target, `DCA_ORDER_KEEPER` at
+deployment. Changes emit `DCAWhitelistedPoolUpdated`.
+
+Removing a pool does not touch existing orders. Their rounds keep trading on the
+pair's other whitelisted pools and revert while the pair has none, until a pool
+is whitelisted again. `GetExecutableGroups` does not check the whitelist, so it
+can list such a group. `GetWhitelistedPools` lists paths in key order.
 
 ## Net Accounting, Claims, and Cancellation
 
@@ -246,7 +276,8 @@ only this DCA execution-fee balance, not the router's own fee accounting.
 
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
 to the owner. Only the owner may cancel. Only DCA keepers may execute groups.
-Admin or governance controls configuration and `UpgradeImpl`.
+Admin or governance controls configuration and `UpgradeImpl`. Admin, governance,
+and DCA keepers manage the pool whitelist.
 
 The shared halt controls apply to DCA operations as follows:
 
@@ -278,7 +309,7 @@ pointers that could mutate proxy state.
 
 - Order input is escrowed up front, but output remains in the DCA realm until a
   claim or cancellation pays it to the owner.
-- Pool existence at creation does not guarantee enough liquidity for a later
+- A whitelisted pool at creation does not guarantee enough liquidity for a later
   full-size round; DCA only uses a direct pool and cannot partially fill.
 - `amountOutMin` is a router-output floor before the DCA fee. Do not mistake
   `expectedOrderAmountOut` for the router-output quote or subtract the DCA fee
@@ -296,6 +327,7 @@ pointers that could mutate proxy state.
 - [Execution gap](../tests/scenario/dca/dca_timing_gap_allow_filetest.gno)
 - [Late rounds](../tests/scenario/dca/dca_timing_long_delay_filetest.gno)
 - [Pool selection](../tests/scenario/dca/dca_pool_selection_filetest.gno)
+- [Pool whitelist](../tests/scenario/dca/dca_pool_whitelist_filetest.gno)
 - [Stale keeper
   requests](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno)
 - [Execution fees](../tests/scenario/dca/dca_execution_fee_filetest.gno)

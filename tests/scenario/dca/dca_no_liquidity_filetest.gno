@@ -61,7 +61,7 @@ func rejectRoundWithEmptyPools(cur realm) {
 	h.Eq("", h.Field(quote, "selectedPool"))
 	h.Eq("0", h.Field(quote, "expectedAmountOut"))
 	h.Ok(strings.Count(quote, `"eligible":false`) == 2, quote)
-	h.Ok(strings.Contains(quote, "quote consumed 0 of 50000 input"), quote)
+	h.Ok(strings.Contains(quote, "no active liquidity at the current price"), quote)
 	printQuote(quote)
 
 	testing.SetRealm(h.KeeperRealm)
@@ -135,7 +135,7 @@ func printQuote(quote string) {
 //     escrow  : 150000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 0 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 0 of 50000 input","amountOut":"0"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 // [INFO] The round stays due with 150000 FOO in escrow
 //

@@ -30,7 +30,7 @@ func TestGetCandidatePools(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			poolPaths := []string{}
 
-			for _, candidate := range getCandidatePools(tt.inputToken, tt.outputToken) {
+			for _, candidate := range getCandidatePools(newTestWhitelist(testStackPoolPaths()...), tt.inputToken, tt.outputToken) {
 				uassert.False(t, candidate.isQuoted, "candidates start unquoted")
 				uassert.True(t, candidate.isEligible(), "candidates start eligible")
 				poolPaths = append(poolPaths, candidate.poolPath)
@@ -69,7 +69,7 @@ func TestSelectPool(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			selectedPool, candidates := selectPool(tt.inputToken, tt.outputToken, tt.amountIn, tt.quoteAll)
+			selectedPool, candidates := selectPool(newTestWhitelist(testStackPoolPaths()...), tt.inputToken, tt.outputToken, tt.amountIn, tt.quoteAll)
 
 			uassert.Equal(t, tt.expectedCandidates, len(candidates))
 
@@ -104,6 +104,40 @@ func TestSelectPool(cur realm, t *testing.T) {
 	}
 }
 
+func TestSelectPoolSkipsPoolsWithoutLiquidity(cur realm, t *testing.T) {
+	ensureStack(cur)
+	deepPool := ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
+	emptyPool := ensureEmptyPool(cur, testBarPath, testFooPath, testFee10000)
+	whitelistedPools := newTestWhitelist(append(testStackPoolPaths(), emptyPool)...)
+
+	for _, quoteAll := range []bool{false, true} {
+		selectedPool, candidates := selectPool(whitelistedPools, testFooPath, testBarPath, 10_000, quoteAll)
+
+		uassert.Equal(t, 3, len(candidates))
+		uassert.Equal(t, deepPool, selectedPool.poolPath)
+
+		for _, candidate := range candidates {
+			if candidate.poolPath != emptyPool {
+				continue
+			}
+
+			uassert.Equal(t, reasonNoActiveLiquidity, candidate.ineligibleReason)
+			uassert.False(t, candidate.isQuoted, "a pool without liquidity is not quoted")
+		}
+	}
+
+	// A lone pool without liquidity is still used directly: the router
+	// reverts the round, and no quote is spent on it.
+	selectedPool, candidates := selectPool(newTestWhitelist(emptyPool), testFooPath, testBarPath, 10_000, false)
+	uassert.Equal(t, 1, len(candidates))
+	uassert.Equal(t, emptyPool, selectedPool.poolPath)
+
+	// Quoted, the lone pool is ineligible.
+	selectedPool, candidates = selectPool(newTestWhitelist(emptyPool), testFooPath, testBarPath, 10_000, true)
+	uassert.True(t, selectedPool == nil, "a pool without liquidity cannot be selected from a quote")
+	uassert.Equal(t, reasonNoActiveLiquidity, candidates[0].ineligibleReason)
+}
+
 func TestSelectRoundPool(cur realm, t *testing.T) {
 	ensureStack(cur)
 	shallowPool := ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
@@ -126,7 +160,7 @@ func TestSelectRoundPool(cur realm, t *testing.T) {
 			groupID := pdca.MakeGroupID(testFooPath, tt.outputToken, intervalMinute, 0)
 			group := pdca.NewGroup(groupID, testFooPath, tt.outputToken, intervalMinute, 0, 1_000)
 
-			selectedPool, err := selectRoundPool(group, tt.amountIn)
+			selectedPool, err := selectRoundPool(newTestWhitelist(testStackPoolPaths()...), group, tt.amountIn)
 			if len(tt.expectedError) > 0 {
 				for _, part := range tt.expectedError {
 					uassert.ErrorContains(t, err, part)

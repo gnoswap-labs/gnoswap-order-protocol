@@ -131,7 +131,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	// the keeper then quotes again.
 	assertIsQuotedAmountIn(group, expectedAmountIn, amountOutMin)
 
-	selectedPool, err := selectRoundPool(group, orderAmount)
+	selectedPool, err := selectRoundPool(d.store.GetWhitelistedPools(), group, orderAmount)
 	if err != nil {
 		return groupRoundResult{}, err
 	}

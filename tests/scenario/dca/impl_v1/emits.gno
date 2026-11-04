@@ -221,3 +221,13 @@ func emitAllowedIntervalUpdated(prevAddr address, prevRealm string, interval int
 		"allowed", utils.FormatBool(allowed),
 	)
 }
+
+func emitWhitelistedPoolUpdated(prevAddr address, prevRealm string, poolPath string, whitelisted bool) {
+	chain.Emit(
+		"DCAWhitelistedPoolUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"poolPath", poolPath,
+		"whitelisted", utils.FormatBool(whitelisted),
+	)
+}

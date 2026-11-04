@@ -85,6 +85,8 @@ func TestDefaultTargetFunctionRoles(t *testing.T) {
 		expected manager.RoleId
 	}{
 		{name: "dca rounds are restricted to dca keepers", target: DCATarget, selector: SelectorExecuteGroup, expected: DCAKeeperRole},
+		{name: "dca whitelist additions are restricted to dca keepers", target: DCATarget, selector: SelectorAddWhitelistedPool, expected: DCAKeeperRole},
+		{name: "dca whitelist removals are restricted to dca keepers", target: DCATarget, selector: SelectorRemoveWhitelistedPool, expected: DCAKeeperRole},
 		{name: "unassigned selector", target: DCATarget, selector: "ClaimGroupOrders", expected: manager.AdminRole},
 		{name: "unknown target", target: testTarget, selector: SelectorExecuteGroup, expected: manager.AdminRole},
 	}
