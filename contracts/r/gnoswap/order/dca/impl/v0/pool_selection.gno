@@ -10,6 +10,7 @@ import (
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/pool"
+	"gno.land/r/gnoswap/router"
 )
 
 // Pool selection.
@@ -116,6 +117,19 @@ func selectPool(
 	}
 
 	return bestCandidate, candidates
+}
+
+// quoteReferenceAmountOut quotes selling amountIn at once, now, on the pair's
+// best whitelisted pool and net of the router fee: what a one-off swap of the
+// whole order would return. Order fills are measured against it. It is 0 when
+// no pool can absorb the whole amount.
+func quoteReferenceAmountOut(whitelistedPools *bptree.BPTree, inputToken string, outputToken string, amountIn int64) int64 {
+	selectedPool, _ := selectPool(whitelistedPools, inputToken, outputToken, amountIn, true)
+	if selectedPool == nil {
+		return 0
+	}
+
+	return deductRouterFee(selectedPool.quotedAmountOut, router.GetSwapFee())
 }
 
 // liquidityIneligibility returns why a pool cannot be quoted for lack of active

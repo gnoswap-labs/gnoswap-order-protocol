@@ -57,7 +57,11 @@ func (d *dcaOrderImpl) CreateOrder(
 		emitGroupCreated(caller, prev.PkgPath(), group)
 	}
 
-	emitOrderCreated(caller, prev.PkgPath(), order, group, depositAmount)
+	// The escrow transfer does not touch the pools, so this quotes the state
+	// the order was placed in.
+	referenceAmountOut := quoteReferenceAmountOut(d.store.GetWhitelistedPools(), inputToken, outputToken, depositAmount)
+
+	emitOrderCreated(caller, prev.PkgPath(), order, group, depositAmount, referenceAmountOut)
 
 	return order.ID()
 }

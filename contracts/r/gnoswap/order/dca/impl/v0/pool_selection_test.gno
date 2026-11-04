@@ -6,6 +6,8 @@ import (
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	uassert "gno.land/p/nt/uassert/v0"
+
+	"gno.land/r/gnoswap/router"
 )
 
 func TestGetCandidatePools(cur realm, t *testing.T) {
@@ -207,6 +209,49 @@ func TestQuoteExactIn(cur realm, t *testing.T) {
 			uassert.NoError(t, err)
 			// Earlier tests move the pool price, so only the sign is fixed.
 			uassert.True(t, amountOut > 0, "the swap buys output")
+		})
+	}
+}
+
+func TestQuoteReferenceAmountOut(cur realm, t *testing.T) {
+	ensureStack(cur)
+	shallowPool := ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
+	deepPool := ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
+
+	const amountIn = int64(10_000)
+
+	// The best one-off output: the deep pool's quote, net of the router fee.
+	deepAmountOut, err := quoteExactIn(testFooPath, testBarPath, testFee3000, amountIn)
+	uassert.NoError(t, err)
+
+	shallowAmountOut, err := quoteExactIn(testFooPath, testBarPath, testFee500, amountIn)
+	uassert.NoError(t, err)
+
+	bestAmountOut := deepAmountOut
+	if shallowAmountOut > bestAmountOut {
+		bestAmountOut = shallowAmountOut
+	}
+
+	routerFeeRate := router.GetSwapFee()
+
+	tests := []struct {
+		name        string
+		whitelisted []string
+		outputToken string
+		amountIn    int64
+		expected    int64
+	}{
+		{name: "best whitelisted pool, net of the router fee", whitelisted: []string{shallowPool, deepPool}, outputToken: testBarPath, amountIn: amountIn, expected: deductRouterFee(bestAmountOut, routerFeeRate)},
+		{name: "a single pool is still quoted", whitelisted: []string{deepPool}, outputToken: testBarPath, amountIn: amountIn, expected: deductRouterFee(deepAmountOut, routerFeeRate)},
+		{name: "no whitelisted pool", outputToken: testBarPath, amountIn: amountIn, expected: 0},
+		{name: "no pool of the pair", whitelisted: []string{shallowPool, deepPool}, outputToken: testBazPath, amountIn: amountIn, expected: 0},
+		{name: "no pool absorbs the whole amount", whitelisted: []string{shallowPool, deepPool}, outputToken: testBarPath, amountIn: 10_000_000_000_000, expected: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			actual := quoteReferenceAmountOut(newTestWhitelist(tt.whitelisted...), testFooPath, tt.outputToken, tt.amountIn)
+			uassert.Equal(t, tt.expected, actual)
 		})
 	}
 }

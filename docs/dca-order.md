@@ -116,6 +116,13 @@ executionCount`. That full input amount is transferred into proxy escrow at
 creation; there is no separate token-denominated creation fee. GNOT attached as
 native coin is not accepted.
 
+`DCAOrderCreated` also reports `referenceAmountOut`: the output of selling the
+whole deposit at once when the order is placed, quoted like a round (best
+whitelisted direct pool, net of the router fee, before the DCA execution fee).
+It is a baseline for comparing the order's fills with a one-off swap, and is
+`0` when no whitelisted pool can absorb the whole deposit. It does not affect
+execution.
+
 An order joins the group's next round and participates in the next
 `executionCount` rounds: its range is `(startRound, endRound]`, where
 `startRound` is the group's current executed-round count. A new or idle group is
