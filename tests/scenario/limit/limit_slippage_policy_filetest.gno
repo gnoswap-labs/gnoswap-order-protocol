@@ -50,7 +50,7 @@ func main(cur realm) {
 
 	expiresAt := time.Now().Unix() + 3600
 
-	expectSlippageAbort(cur, "[GNOSWAP-ORDER-LIMIT-006]", func() {
+	expectSlippageAbort(cur, "max 10.00% (1000 bps), got 1001 bps", func() {
 		lo.CreateOrder(cross(cur), input, output, 1000, 1100, 1001, expiresAt)
 	})
 	expectSlippageAbort(cur, "unauthorized", func() { lo.SetMaxSlippageBps(cross(cur), 2000) })
@@ -66,7 +66,7 @@ func main(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(owner))
 	balance, allowance := foo.BalanceOf(owner), foo.Allowance(owner, lo.Address())
 
-	expectSlippageAbort(cur, "[GNOSWAP-ORDER-LIMIT-006]", func() {
+	expectSlippageAbort(cur, "max 20.00% (2000 bps), got 2001 bps", func() {
 		lo.CreateOrder(cross(cur), input, output, 1000, 1100, 2001, expiresAt)
 	})
 	h.Eq(balance, foo.BalanceOf(owner))
@@ -83,7 +83,7 @@ func main(cur realm) {
 	h.Eq(int64(2000), lo.GetOrder(oldID).SlippageBps())
 
 	testing.SetRealm(testing.NewUserRealm(owner))
-	expectSlippageAbort(cur, "[GNOSWAP-ORDER-LIMIT-006]", func() {
+	expectSlippageAbort(cur, "max 0.00% (0 bps), got 1 bps", func() {
 		lo.CreateOrder(cross(cur), input, output, 1000, 1100, 1, expiresAt)
 	})
 	newID := lo.CreateOrder(cross(cur), input, output, 1000, 1100, 0, expiresAt)
@@ -108,6 +108,24 @@ func main(cur realm) {
 	boundaryID := lo.CreateOrder(cross(cur), input, output, 1000, 1100, 10000, expiresAt)
 	h.Eq(int64(10000), lo.GetOrder(boundaryID).SlippageBps())
 	h.Eq(int64(1000), lo.CancelOrder(cross(cur), boundaryID))
+
+	for _, diagnostic := range []struct {
+		cap     int64
+		message string
+	}{
+		{cap: 1, message: "max 0.01% (1 bps), got -1 bps"},
+		{cap: 2001, message: "max 20.01% (2001 bps), got -1 bps"},
+		{cap: 9999, message: "max 99.99% (9999 bps), got -1 bps"},
+		{cap: 10000, message: "max 100.00% (10000 bps), got -1 bps"},
+	} {
+		testing.SetRealm(testing.NewUserRealm(admin))
+		lo.SetMaxSlippageBps(cross(cur), diagnostic.cap)
+		testing.SetRealm(testing.NewUserRealm(owner))
+		expectSlippageAbort(cur, diagnostic.message, func() {
+			lo.CreateOrder(cross(cur), input, output, 1000, 1100, -1, expiresAt)
+		})
+	}
+
 	println("slippage cap controls new orders; existing orders retain executable terms across upgrades")
 }
 

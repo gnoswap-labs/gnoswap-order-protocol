@@ -123,6 +123,9 @@ only zero-slippage orders; 10,000 allows orders with a zero ratio-based minimum,
 but execution still requires positive Router-net output. Updates emit
 `LimitOrderConfigUpdated` with key `maxSlippageBps` and the previous/new values.
 Read the current cap through `GetConfig().MaxSlippageBps()`.
+Invalid order slippage retains error code `GNOSWAP-ORDER-LIMIT-006` and reports
+the current cap as a percentage and in basis points, plus the submitted basis
+points; for example, `max 20.01% (2001 bps), got 2002 bps`.
 
 Minimum-input, maximum-slippage, and deadline configuration is checked when
 creating an order; existing orders keep their terms and expiry. Lowering the
