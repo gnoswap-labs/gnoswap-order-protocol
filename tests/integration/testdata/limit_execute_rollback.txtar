@@ -96,31 +96,44 @@ stderr 'GNOSWAP-ORDER-LIMIT-010'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.UnchangedAfterRetry()"
 stdout '\(true bool\)'
 
-# Re-open the existing proxy route with a second order. Its 100-unit residual is
-# dust under the default raw-unit threshold and must be refunded in this fill.
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().DustThreshold()"
-stdout '\(100 int64\)'
+# Re-open the existing proxy route with a second order and capture its escrowed principal.
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "1000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"key":"orderId","value":"2"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func CaptureDust -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.DustUnchanged()"
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func CaptureResidual -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualUnchanged()"
 stdout '\(true bool\)'
 
-# The fill fully succeeds, including the 100-unit input refund and terminal
-# removal, before the consumer panics. The outer transaction must restore all
-# balances, the order and both indexes.
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteDustAndPanic -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stderr 'deliberate rollback after successful 100-input dust refund'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.DustUnchanged()"
+# A 900-input partial fill leaves a live 100-input residual before the consumer panics.
+# The outer transaction must roll back balances, the order, its fee and both indexes.
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteResidualAndPanic -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'deliberate rollback after successful 900-input partial fill'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualUnchanged()"
 stdout '\(true bool\)'
 
-# Retry emits a dust-refund event (not cancellation) before completion; the
-# completion's refundedInput distinguishes the 900 filled / 100 refunded split.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteDustChecked -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stdout '(?s)"type":"LimitOrderFilled".*"key":"orderId","value":"2".*"key":"amountIn","value":"900".*"key":"refundedInput","value":"[0-9]+".*"type":"LimitOrderDustRefunded".*"key":"orderId","value":"2".*"key":"tokenIn","value":"gno.land/r/onbloc/foo.FOO".*"key":"refundIn","value":"100".*"key":"refundedInput","value":"100".*"key":"filledInput","value":"900".*"key":"remainingInput","value":"0".*"type":"LimitOrderCompleted".*"key":"orderId","value":"2".*"key":"filledInput","value":"900".*"key":"refundedInput","value":"100"'
-! stdout '"type":"LimitOrderCancelled"'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.DustSettled()"
+# Retry commits the same partial fill and retains the 100-input residual and both indexes.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteResidualChecked -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stdout '"type":"LimitOrderFilled"'
+stdout '"key":"orderId","value":"2"'
+stdout '"key":"amountIn","value":"900"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualCommitted()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).FilledInput()"
+stdout '\(900 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).RemainingInput()"
+stdout '\(100 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).RefundedInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(1 int\)'
+
+# Only explicit owner cancellation returns the residual principal and removes the order.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(100 int64\)'
+stdout '(?s)"type":"LimitOrderCancelled".*"key":"orderId","value":"2".*"key":"refundIn","value":"100".*"key":"refundedInput","value":"100".*"key":"filledInput","value":"900".*"key":"remainingInput","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualCancelled()"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
 stdout '\(true bool\)'
@@ -131,7 +144,7 @@ stdout '\(0 int\)'
 
 ! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteOrder -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-010'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.DustSettled()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualCancelled()"
 stdout '\(true bool\)'
 
 -- observer/gnomod.toml --
@@ -167,18 +180,19 @@ var settledConfig plimit.Config
 var settledGlobal, settledOwnerIndex int
 var settlementReady bool
 
-var dustSavedOrder plimit.Order
-var dustSavedConfig plimit.Config
-var dustSavedLedger ledger
-var dustSavedGlobal, dustSavedOwnerIndex int
-var dustSnapshotReady bool
+var residualSavedOrder plimit.Order
+var residualSavedConfig plimit.Config
+var residualSavedLedger ledger
+var residualSavedGlobal, residualSavedOwnerIndex int
+var residualSnapshotReady bool
 
-var dustSettledOwner address
-var dustSettledID uint64
-var dustSettledLedger ledger
-var dustSettledConfig plimit.Config
-var dustSettledGlobal, dustSettledOwnerIndex int
-var dustSettlementReady bool
+var residualSettledOrder plimit.Order
+var residualSettledOwner address
+var residualSettledID uint64
+var residualSettledLedger ledger
+var residualSettledConfig plimit.Config
+var residualSettledGlobal, residualSettledOwnerIndex int
+var residualSettlementReady bool
 
 type ledger struct {
     ownerFoo, ownerBar int64
@@ -385,53 +399,51 @@ func UnchangedAfterRetry() bool {
     return sameSettledState()
 }
 
-func CaptureDust(cur realm, id uint64) {
+func CaptureResidual(cur realm, id uint64) {
     order := lo.GetOrder(id)
     if order == nil || id != 2 || order.FilledInput() != 0 || order.RemainingInput() != 1000 ||
-        lo.GetConfig().DustThreshold() != 100 || lo.GetPendingExecutionFeeAmount(barPath) != 0 {
-        panic("dust snapshot requires a new 1000-input order under the default threshold")
+        lo.GetPendingExecutionFeeAmount(barPath) != 0 {
+        panic("residual snapshot requires a new 1000-input order")
     }
-    dustSavedOrder = *order
-    dustSavedConfig = *lo.GetConfig()
-    dustSavedLedger = balances(order.Owner())
-    dustSavedGlobal = lo.GetOrders().Size()
-    dustSavedOwnerIndex = lo.GetOrdersByOwner().Size()
-    if dustSavedGlobal != 1 || dustSavedOwnerIndex != 1 ||
-        dustSavedLedger.escrowFoo != order.RemainingInput() ||
+    residualSavedOrder = *order
+    residualSavedConfig = *lo.GetConfig()
+    residualSavedLedger = balances(order.Owner())
+    residualSavedGlobal = lo.GetOrders().Size()
+    residualSavedOwnerIndex = lo.GetOrdersByOwner().Size()
+    if residualSavedGlobal != 1 || residualSavedOwnerIndex != 1 ||
+        residualSavedLedger.escrowFoo != order.RemainingInput() ||
         !lo.GetOrders().Has(plimit.OrderKey(id)) ||
         !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), id)) {
-        panic("dust snapshot must contain one fully escrowed live order")
+        panic("residual snapshot must contain one fully escrowed live order")
     }
-    dustSnapshotReady = true
+    residualSnapshotReady = true
 }
 
-func sameDustState() bool {
-    if !dustSnapshotReady { return false }
-    order := lo.GetOrder(dustSavedOrder.ID())
-    return order != nil && *order == dustSavedOrder && *lo.GetConfig() == dustSavedConfig &&
-        balances(dustSavedOrder.Owner()) == dustSavedLedger &&
-        lo.GetOrders().Size() == dustSavedGlobal && lo.GetOrdersByOwner().Size() == dustSavedOwnerIndex &&
-        lo.GetOrders().Has(plimit.OrderKey(dustSavedOrder.ID())) &&
-        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(dustSavedOrder.Owner(), dustSavedOrder.ID()))
+func sameResidualStartState() bool {
+    if !residualSnapshotReady { return false }
+    order := lo.GetOrder(residualSavedOrder.ID())
+    return order != nil && *order == residualSavedOrder && *lo.GetConfig() == residualSavedConfig &&
+        balances(residualSavedOrder.Owner()) == residualSavedLedger &&
+        lo.GetOrders().Size() == residualSavedGlobal &&
+        lo.GetOrdersByOwner().Size() == residualSavedOwnerIndex &&
+        lo.GetOrders().Has(plimit.OrderKey(residualSavedOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(residualSavedOrder.Owner(), residualSavedOrder.ID()))
 }
 
-func DustUnchanged() bool {
-    return sameDustState()
+func ResidualUnchanged() bool {
+    return sameResidualStartState()
 }
 
-func dustSettlementMatches(order plimit.Order, before, after ledger, amount, actualInput, output int64, globalBefore, ownerBefore int) bool {
+func partialResidualMatches(order plimit.Order, before, after ledger, amount, actualInput, output int64, globalBefore, ownerBefore int) bool {
     cumulativeExecutionFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
     incrementalExecutionFee := cumulativeExecutionFee-order.ExecutionFee()
-    refundIn := order.RemainingInput()-actualInput
     current := lo.GetOrder(order.ID())
-    return order.ID() == dustSavedOrder.ID() && amount == 900 && actualInput == amount &&
-        output > 0 && refundIn == 100 && incrementalExecutionFee >= 0 &&
-        lo.GetConfig().DustThreshold() == 100 && globalBefore == dustSavedGlobal &&
-        ownerBefore == dustSavedOwnerIndex && before.pendingExecutionFeeFoo == 0 &&
-        before.pendingExecutionFeeBar == 0 && after.ownerFoo-before.ownerFoo == refundIn &&
-        after.ownerBar-before.ownerBar == output-incrementalExecutionFee &&
-        after.escrowFoo == before.escrowFoo-actualInput-refundIn &&
-        after.escrowBar == before.escrowBar &&
+    return order.ID() == residualSavedOrder.ID() && amount == 900 && actualInput == amount &&
+        output > 0 && order.RemainingInput()-actualInput == 100 && incrementalExecutionFee >= 0 &&
+        globalBefore == residualSavedGlobal && ownerBefore == residualSavedOwnerIndex &&
+        before.pendingExecutionFeeFoo == 0 && before.pendingExecutionFeeBar == 0 &&
+        after.ownerFoo == before.ownerFoo && after.ownerBar-before.ownerBar == output-incrementalExecutionFee &&
+        after.escrowFoo == before.escrowFoo-actualInput && after.escrowBar == before.escrowBar &&
         after.pendingExecutionFeeFoo == 0 && after.pendingExecutionFeeBar == 0 &&
         after.protocolBalanceFoo == before.protocolBalanceFoo &&
         after.protocolBalanceBar-before.protocolBalanceBar == incrementalExecutionFee &&
@@ -440,58 +452,79 @@ func dustSettlementMatches(order plimit.Order, before, after ledger, amount, act
         after.ownerAllowanceFoo == before.ownerAllowanceFoo && after.ownerAllowanceBar == before.ownerAllowanceBar &&
         after.routerAllowanceFoo == 0 && after.routerAllowanceBar == 0 &&
         after.protocolAllowanceFoo == 0 && after.protocolAllowanceBar == 0 &&
-        current == nil && lo.GetOrders().Size() == globalBefore-1 &&
-        lo.GetOrdersByOwner().Size() == ownerBefore-1 &&
-        !lo.GetOrders().Has(plimit.OrderKey(order.ID())) &&
-        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
+        current != nil && current.FilledInput() == order.FilledInput()+actualInput &&
+        current.RefundedInput() == order.RefundedInput() &&
+        current.RemainingInput() == 100 &&
+        current.GrossOutput() == order.GrossOutput()+output &&
+        current.ExecutionFee() == cumulativeExecutionFee &&
+        *lo.GetConfig() == residualSavedConfig &&
+        lo.GetOrders().Size() == globalBefore && lo.GetOrdersByOwner().Size() == ownerBefore &&
+        lo.GetOrders().Has(plimit.OrderKey(order.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
 }
 
-func ExecuteDustAndPanic(cur realm, id uint64, amount int64, routeArr, quoteArr string) {
-    if !sameDustState() { panic("dust rollback must start at the captured order baseline") }
+func ExecuteResidualAndPanic(cur realm, id uint64, amount int64, routeArr, quoteArr string) {
+    if !sameResidualStartState() { panic("rollback must start at the captured residual-order baseline") }
     order := *lo.GetOrder(id)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
     actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
     after := balances(order.Owner())
-    if !dustSettlementMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
-        panic("dust settlement invariants must hold before deliberate rollback")
+    if !partialResidualMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
+        panic("partial residual invariants must hold before deliberate rollback")
     }
-    panic("deliberate rollback after successful 100-input dust refund")
+    panic("deliberate rollback after successful 900-input partial fill")
 }
 
-func ExecuteDustChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
-    if !sameDustState() { panic("dust retry must start at the captured order baseline") }
+func ExecuteResidualChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+    if !sameResidualStartState() { panic("retry must start at the captured residual-order baseline") }
     order := *lo.GetOrder(id)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
     actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
     after := balances(order.Owner())
-    if !dustSettlementMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
-        panic("dust retry must refund the threshold-sized remainder and settle fees exactly once")
+    if !partialResidualMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
+        panic("retry must retain exactly 100 input and settle fees exactly once")
     }
-    dustSettledOwner = order.Owner()
-    dustSettledID = id
-    dustSettledLedger = after
-    dustSettledConfig = *lo.GetConfig()
-    dustSettledGlobal = lo.GetOrders().Size()
-    dustSettledOwnerIndex = lo.GetOrdersByOwner().Size()
-    dustSettlementReady = true
+    residualSettledOrder = *lo.GetOrder(id)
+    residualSettledOwner = order.Owner()
+    residualSettledID = id
+    residualSettledLedger = after
+    residualSettledConfig = *lo.GetConfig()
+    residualSettledGlobal = lo.GetOrders().Size()
+    residualSettledOwnerIndex = lo.GetOrdersByOwner().Size()
+    residualSettlementReady = true
     return actualInput, output
 }
 
-func sameDustSettledState() bool {
-    if !dustSettlementReady { return false }
-    return lo.GetOrder(dustSettledID) == nil && *lo.GetConfig() == dustSettledConfig &&
-        balances(dustSettledOwner) == dustSettledLedger &&
-        lo.GetOrders().Size() == dustSettledGlobal && lo.GetOrdersByOwner().Size() == dustSettledOwnerIndex &&
-        !lo.GetOrders().Has(plimit.OrderKey(dustSettledID)) &&
-        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(dustSettledOwner, dustSettledID))
+func sameResidualSettledState() bool {
+    if !residualSettlementReady { return false }
+    current := lo.GetOrder(residualSettledID)
+    return current != nil && *current == residualSettledOrder && *lo.GetConfig() == residualSettledConfig &&
+        balances(residualSettledOwner) == residualSettledLedger &&
+        lo.GetOrders().Size() == residualSettledGlobal &&
+        lo.GetOrdersByOwner().Size() == residualSettledOwnerIndex &&
+        lo.GetOrders().Has(plimit.OrderKey(residualSettledID)) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(residualSettledOwner, residualSettledID))
 }
 
-func DustSettled() bool {
-    return sameDustSettledState()
+func ResidualCommitted() bool {
+    return sameResidualSettledState()
+}
+
+func ResidualCancelled() bool {
+    if !residualSettlementReady { return false }
+    expected := residualSettledLedger
+    expected.ownerFoo += residualSettledOrder.RemainingInput()
+    expected.escrowFoo -= residualSettledOrder.RemainingInput()
+    return lo.GetOrder(residualSettledID) == nil && *lo.GetConfig() == residualSettledConfig &&
+        balances(residualSettledOwner) == expected &&
+        lo.GetOrders().Size() == residualSettledGlobal-1 &&
+        lo.GetOrdersByOwner().Size() == residualSettledOwnerIndex-1 &&
+        !lo.GetOrders().Has(plimit.OrderKey(residualSettledID)) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(residualSettledOwner, residualSettledID))
 }
 
 func ExecuteOrder(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {

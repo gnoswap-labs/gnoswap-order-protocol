@@ -152,11 +152,10 @@ func feeSettlementSetProtocolFeeHalt(cur realm, halted bool) {
 	protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypeProtocolFee, halted)
 }
 
-func unitAssertLimitConfig(t *testing.T, config *plimit.Config, feeRate, minMaking, dust, minDuration, maxDuration, cleanupBatch int64) {
+func unitAssertLimitConfig(t *testing.T, config *plimit.Config, feeRate, minMaking, minDuration, maxDuration, cleanupBatch int64) {
 	t.Helper()
 	uassert.Equal(t, feeRate, config.ExecutionFeeRate())
 	uassert.Equal(t, minMaking, config.MinMakingAmount())
-	uassert.Equal(t, dust, config.DustThreshold())
 	uassert.Equal(t, minDuration, config.MinOrderDuration())
 	uassert.Equal(t, maxDuration, config.MaxOrderDuration())
 	uassert.Equal(t, cleanupBatch, config.MaxCleanupBatchSize())
@@ -270,7 +269,6 @@ func unitRestoreConfig(cur realm, config *plimit.Config) {
 	lo.SetExecutionFeeRate(cross(cur), config.ExecutionFeeRate())
 	lo.SetMaxSlippageBps(cross(cur), config.MaxSlippageBps())
 	lo.SetMinMakingAmount(cross(cur), config.MinMakingAmount())
-	lo.SetDustThreshold(cross(cur), config.DustThreshold())
 	lo.SetOrderDeadlines(cross(cur), config.MinOrderDuration(), config.MaxOrderDuration())
 	lo.SetMaxCleanupBatchSize(cross(cur), config.MaxCleanupBatchSize())
 }

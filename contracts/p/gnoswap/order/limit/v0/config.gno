@@ -1,12 +1,10 @@
 package limit
 
 // Config holds governance-controlled limit-order parameters.
-// Dust thresholds are global and apply to every subsequent fill.
 type Config struct {
 	executionFeeRate    int64 // snapshotted into each new order, bps of gross output
 	maxSlippageBps      int64 // maximum slippage accepted for new orders
 	minMakingAmount     int64 // minimum input amount accepted for new orders
-	dustThreshold       int64 // global raw input-unit remainder refund threshold
 	minOrderDuration    int64 // shortest allowed expiresAt - createdAt, in seconds
 	maxOrderDuration    int64 // longest allowed expiresAt - createdAt, in seconds
 	maxCleanupBatchSize int64 // most orders one CleanupExpiredOrders call examines
@@ -20,7 +18,6 @@ func NewConfig(
 	minOrderDuration int64,
 	maxOrderDuration int64,
 	maxCleanupBatchSize int64,
-	dustThreshold int64,
 ) *Config {
 	return &Config{
 		executionFeeRate:    executionFeeRate,
@@ -29,7 +26,6 @@ func NewConfig(
 		minOrderDuration:    minOrderDuration,
 		maxOrderDuration:    maxOrderDuration,
 		maxCleanupBatchSize: maxCleanupBatchSize,
-		dustThreshold:       dustThreshold,
 	}
 }
 
@@ -63,9 +59,6 @@ func (c *Config) SetMaxSlippageBps(maxSlippageBps int64) error {
 
 func (c *Config) MinMakingAmount() int64     { return c.minMakingAmount }
 func (c *Config) SetMinMakingAmount(v int64) { c.minMakingAmount = v }
-
-func (c *Config) DustThreshold() int64     { return c.dustThreshold }
-func (c *Config) SetDustThreshold(v int64) { c.dustThreshold = v }
 
 func (c *Config) MinOrderDuration() int64     { return c.minOrderDuration }
 func (c *Config) SetMinOrderDuration(v int64) { c.minOrderDuration = v }

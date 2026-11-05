@@ -233,7 +233,7 @@ func scenarioNextOrderID(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 1000 raw units, dust threshold 100 raw units
+//     amounts : minimum input 1000 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
@@ -267,7 +267,7 @@ func scenarioNextOrderID(cur realm) {
 // [SCENARIO] 3. The admin raises the minimum; the keeper fully settles the first order
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 2000 raw units, dust threshold 100 raw units
+//     amounts : minimum input 2000 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] ExecuteOrder #1 by keeper

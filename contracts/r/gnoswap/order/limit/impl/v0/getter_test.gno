@@ -85,14 +85,11 @@ func TestLimitTreeTraversalReturnsDetachedOrders(cur realm, t *testing.T) {
 func TestLimitGetConfigCannotChangePolicy(cur realm, t *testing.T) {
 	s := newInitializedLimitOrderStore(cur)
 	s.GetConfig().SetMinMakingAmount(321)
-	s.GetConfig().SetDustThreshold(37)
 	urequire.NoError(t, s.GetConfig().SetExecutionFeeRate(23))
 	implementation := NewLimitOrderImpl(s)
 	exposed := implementation.GetConfig()
 	exposed.SetMinMakingAmount(1)
-	exposed.SetDustThreshold(0)
 	urequire.NoError(t, exposed.SetExecutionFeeRate(1000))
 	uassert.Equal(t, int64(321), implementation.GetConfig().MinMakingAmount())
-	uassert.Equal(t, int64(37), implementation.GetConfig().DustThreshold())
 	uassert.Equal(t, int64(23), implementation.GetConfig().ExecutionFeeRate())
 }

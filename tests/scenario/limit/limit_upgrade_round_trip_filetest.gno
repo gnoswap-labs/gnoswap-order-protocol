@@ -110,7 +110,6 @@ func setupLimitUpgradeRoundTrip(cur realm) *roundTripState {
 	h.Fund(0, cur, roundTripBarPath, roundTripOwner, 10_000)
 	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), 50)
-	lo.SetDustThreshold(cross(cur), 100)
 	lo.SetOrderDeadlines(cross(cur), 10, 10800)
 	lo.SetMaxCleanupBatchSize(cross(cur), 10)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
@@ -126,7 +125,7 @@ func setupLimitUpgradeRoundTrip(cur realm) *roundTripState {
 	state.startEscrowBar = bar.BalanceOf(lo.Address())
 	state.startProtocolBar = bar.BalanceOf(roundTripProtocolFee)
 
-	assertRoundTripConfig(50, 100, 10, 10800, 10)
+	assertRoundTripConfig(50, 10, 10800, 10)
 	h.Eq(roundTripV0, lo.GetImplementationPackagePath())
 	h.Eq(0, implv1.InitializeCount())
 	h.Detail("v1 initializer runs", implv1.InitializeCount())
@@ -200,10 +199,9 @@ func continueOrdersOnV1(cur realm, state *roundTripState) {
 
 	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
 	lo.SetExecutionFeeRate(cross(cur), 80)
-	lo.SetDustThreshold(cross(cur), 50)
 	lo.SetOrderDeadlines(cross(cur), 1, 7200)
 	lo.SetMaxCleanupBatchSize(cross(cur), 2)
-	assertRoundTripConfig(80, 50, 1, 7200, 2)
+	assertRoundTripConfig(80, 1, 7200, 2)
 
 	testing.SetRealm(testing.NewUserRealm(roundTripOwner))
 
@@ -316,7 +314,7 @@ func continueOrdersAfterRollback(cur realm, state *roundTripState) {
 
 	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
 	lo.SetExecutionFeeRate(cross(cur), 20)
-	assertRoundTripConfig(20, 50, 1, 7200, 2)
+	assertRoundTripConfig(20, 1, 7200, 2)
 	testing.SetRealm(testing.NewUserRealm(roundTripOwner))
 
 	state.order5Expiry = time.Now().Unix() + 3600
@@ -546,7 +544,7 @@ func assertRoundTripSnapshot(snapshot roundTripSnapshot, state *roundTripState) 
 
 	assertRoundTripCustodyFromSnapshot(snapshot, state)
 	assertRoundTripConfig(
-		snapshot.config.ExecutionFeeRate(), snapshot.config.DustThreshold(),
+		snapshot.config.ExecutionFeeRate(),
 		snapshot.config.MinOrderDuration(), snapshot.config.MaxOrderDuration(),
 		snapshot.config.MaxCleanupBatchSize(),
 	)
@@ -595,10 +593,9 @@ func currentRoundTripLedger() roundTripLedger {
 	}
 }
 
-func assertRoundTripConfig(feeRate, dustThreshold, minDuration, maxDuration, cleanupBatch int64) {
+func assertRoundTripConfig(feeRate, minDuration, maxDuration, cleanupBatch int64) {
 	config := lo.GetConfig()
 	h.Eq(feeRate, config.ExecutionFeeRate())
-	h.Eq(dustThreshold, config.DustThreshold())
 	h.Eq(int64(100), config.MinMakingAmount())
 	h.Eq(minDuration, config.MinOrderDuration())
 	h.Eq(maxDuration, config.MaxOrderDuration())
@@ -626,7 +623,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     v1 initializer runs: 0
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 10-10800s
 //     cleanup : at most 10 orders examined per page
 // [SCENARIO] 1. V0 partially fills a long-lived order while ProtocolFee is halted

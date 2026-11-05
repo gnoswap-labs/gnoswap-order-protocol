@@ -211,7 +211,7 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 // Output:
 // [INFO] Limit configuration
 //     fees    : execution fee 30 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 600-86400s
 //     cleanup : at most 7 orders examined per page
 // [SCENARIO] 1. Alice creates an order using the current 30-bps fee policy
@@ -244,7 +244,7 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 //     indexes : 2 global, 2 owner entries
 // [INFO] Limit configuration
 //     fees    : execution fee 10 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 600-86400s
 //     cleanup : at most 7 orders examined per page
 // [EXPECT] reverted with "unauthorized: caller"

@@ -18,7 +18,6 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 	orderStore.GetPendingExecutionFees().Set(initTestTokenPath, int64(19))
 	urequire.NoError(t, orderStore.SetNextOrderID(0, cur, 8))
 	urequire.NoError(t, orderStore.GetConfig().SetExecutionFeeRate(17))
-	orderStore.GetConfig().SetDustThreshold(27)
 
 	urequire.NoError(t, initStoreData(0, cur, orderStore))
 
@@ -42,8 +41,8 @@ func TestInitStoreDataPreservesExistingOrderState(cur realm, t *testing.T) {
 	}
 
 	config := orderStore.GetConfig()
-	if orderStore.GetNextOrderID() != 8 || config.ExecutionFeeRate() != 17 || config.DustThreshold() != 27 {
-		t.Fatalf("next ID/config changed across initialization: got (%d, %d, %d), want (8, 17, 27)", orderStore.GetNextOrderID(), config.ExecutionFeeRate(), config.DustThreshold())
+	if orderStore.GetNextOrderID() != 8 || config.ExecutionFeeRate() != 17 {
+		t.Fatalf("next ID/config changed across initialization: got (%d, %d), want (8, 17)", orderStore.GetNextOrderID(), config.ExecutionFeeRate())
 	}
 }
 
@@ -56,7 +55,6 @@ func TestInitStoreDataUsesConfigDefaults(cur realm, t *testing.T) {
 	}{
 		{name: "execution fee rate", got: config.ExecutionFeeRate(), want: 15},
 		{name: "minimum making amount", got: config.MinMakingAmount(), want: 100},
-		{name: "dust threshold", got: config.DustThreshold(), want: 100},
 		{name: "minimum order duration", got: config.MinOrderDuration(), want: 300},
 		{name: "maximum cleanup batch size", got: config.MaxCleanupBatchSize(), want: 100},
 	}

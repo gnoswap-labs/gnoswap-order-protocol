@@ -656,7 +656,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 // [SCENARIO] 1. A Limit execute halt rejects new orders and keeper/admin fills but leaves owner cancellation available
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] CreateOrder by owner

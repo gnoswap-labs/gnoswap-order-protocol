@@ -138,7 +138,7 @@ func scenarioUnauthorizedAttempts(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-023]"
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
@@ -169,7 +169,7 @@ func scenarioUnauthorizedAttempts(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //

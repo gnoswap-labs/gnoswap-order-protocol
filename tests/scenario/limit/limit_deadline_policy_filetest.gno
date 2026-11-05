@@ -260,7 +260,7 @@ func checkNewDeadline(cur realm, state *deadlinePolicyState) {
 // [SCENARIO] 1. Initial deadline policy accepts the existing order's expiry
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 60-7776000s
 //     cleanup : at most 100 orders examined per page
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-008]"
@@ -280,7 +280,7 @@ func checkNewDeadline(cur realm, state *deadlinePolicyState) {
 // [SCENARIO] 2. Tightened deadlines apply to new orders without rewriting the existing expiry
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 1800-7200s
 //     cleanup : at most 100 orders examined per page
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-008]"

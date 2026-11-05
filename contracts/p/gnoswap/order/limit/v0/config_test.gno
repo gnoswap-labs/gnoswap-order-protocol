@@ -21,7 +21,7 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := NewConfig(15, 100, 1, 2, 3, 100)
+			config := NewConfig(15, 100, 1, 2, 3)
 
 			err := config.SetExecutionFeeRate(tt.executionFeeRate)
 			if tt.wantError != nil {
@@ -40,7 +40,7 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 }
 
 func TestConfigMaxSlippageBps(t *testing.T) {
-	config := NewConfig(15, 100, 1, 2, 3, 100)
+	config := NewConfig(15, 100, 1, 2, 3)
 	if got := config.MaxSlippageBps(); got != DefaultMaxSlippageBps {
 		t.Fatalf("MaxSlippageBps() = %d, want default %d", got, DefaultMaxSlippageBps)
 	}
@@ -60,7 +60,7 @@ func TestConfigMaxSlippageBps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := NewConfig(15, 100, 1, 2, 3, 100)
+			config := NewConfig(15, 100, 1, 2, 3)
 
 			err := config.SetMaxSlippageBps(tt.maxSlippageBps)
 			if tt.wantError != nil {
@@ -75,18 +75,5 @@ func TestConfigMaxSlippageBps(t *testing.T) {
 				t.Fatalf("MaxSlippageBps() = %d, want %d", got, tt.wantMaxSlippage)
 			}
 		})
-	}
-}
-
-func TestConfigDustThreshold(t *testing.T) {
-	config := NewConfig(15, 100, 1, 2, 3, 100)
-	if got := config.DustThreshold(); got != 100 {
-		t.Fatalf("DustThreshold() = %d, want 100", got)
-	}
-
-	config.SetDustThreshold(0)
-
-	if got := config.DustThreshold(); got != 0 {
-		t.Fatalf("DustThreshold() after SetDustThreshold(0) = %d, want 0", got)
 	}
 }

@@ -109,7 +109,7 @@ func PrintConfig() {
 
 	Info("Limit configuration")
 	Detail("fees", ufmt.Sprintf("execution fee %d bps", c.ExecutionFeeRate()))
-	Detail("amounts", ufmt.Sprintf("minimum input %d raw units, dust threshold %d raw units", c.MinMakingAmount(), c.DustThreshold()))
+	Detail("amounts", ufmt.Sprintf("minimum input %d raw units", c.MinMakingAmount()))
 	Detail("expiry", ufmt.Sprintf("duration %d-%ds", c.MinOrderDuration(), c.MaxOrderDuration()))
 	Detail("cleanup", ufmt.Sprintf("at most %d orders examined per page", c.MaxCleanupBatchSize()))
 }

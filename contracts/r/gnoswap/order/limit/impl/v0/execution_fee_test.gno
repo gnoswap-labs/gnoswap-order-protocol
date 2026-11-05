@@ -71,7 +71,6 @@ func TestExecuteOrderUsesSnapshottedCumulativeFeeAcrossFills(cur realm, t *testi
 
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	lo.SetExecutionFeeRate(cross(cur), feeRate)
-	lo.SetDustThreshold(cross(cur), 0)
 	orderID := unitCreate(cur, unitAlice, 1_000, 1, time.Now().Unix()+3600)
 
 	// Changing policy after creation must not change this order's rate.
@@ -156,7 +155,6 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	lo.SetExecutionFeeRate(cross(cur), feeRate)
-	lo.SetDustThreshold(cross(cur), 0)
 	firstOrderID := unitCreate(cur, unitAlice, 1_000, 1, time.Now().Unix()+3600)
 	secondOrderID := unitCreate(cur, unitBob, 1_000, 1, time.Now().Unix()+3600)
 

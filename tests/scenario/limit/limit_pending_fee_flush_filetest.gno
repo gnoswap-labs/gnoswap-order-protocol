@@ -172,7 +172,7 @@ func scenarioFlushPendingFee(cur realm) {
 // [SCENARIO] 1. Admin halts ProtocolFee collection and configures the execution fee
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
@@ -212,7 +212,7 @@ func scenarioFlushPendingFee(cur realm) {
 // [SCENARIO] 4. A later fill flushes the pending fee exactly once
 // [INFO] Limit configuration
 //     fees    : execution fee 0 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] CreateOrder by Alice

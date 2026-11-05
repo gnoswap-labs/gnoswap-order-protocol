@@ -300,7 +300,7 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 //     pre-fill Router quote: 9985 BAR
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //

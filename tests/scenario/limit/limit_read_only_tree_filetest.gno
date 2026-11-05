@@ -166,7 +166,7 @@ func verifyReadOnlyTreeState(ownerAddr address, orderID uint64) {
 // [INFO] global and owner query snapshots
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //     global query tree entries: 1

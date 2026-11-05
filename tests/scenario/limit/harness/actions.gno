@@ -29,7 +29,7 @@ func Create(_ int, rlm realm, tokenIn, tokenOut string, making, taking, slippage
 	return id
 }
 
-// Execute logs measured payouts and the cumulative fee, including automatic dust refunds.
+// Execute logs measured payouts and the cumulative fee.
 // Expected rejections call the contract directly, so inspection cannot mask their error.
 func Execute(_ int, rlm realm, id uint64, amountIn int64, routes, quotes string) (int64, int64) {
 	o := lo.GetOrder(id)
@@ -51,6 +51,7 @@ func Execute(_ int, rlm realm, id uint64, amountIn int64, routes, quotes string)
 	paid := common.BalanceOf(o.TokenOut(), o.Owner()) - ownerOut
 
 	Eq(output-fee, paid)
+	Eq(int64(0), refund)
 	Eq(o.RemainingInput(), input+refund+remaining)
 	Info(ufmt.Sprintf("ExecuteOrder #%d by %s", id, Name(rlm.Address())))
 	Detail("input", ufmt.Sprintf("requested %s, routes %s, quotes %s", Amount(amountIn, o.TokenIn()), routes, quotes))

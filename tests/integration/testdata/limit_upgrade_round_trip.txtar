@@ -60,7 +60,6 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitExecutionFeeRateChanged"'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetDustThreshold -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 1 -args 10800 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatchSize -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderConfigUpdated"'
@@ -95,7 +94,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeC
 stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Unchanged()"
 stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(50,100,1,10800,10)"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(50,1,10800,10)"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.StatusNow(2)"
 stdout '\("OPEN" string\)'
@@ -113,10 +112,9 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func Execu
 stdout '"type":"LimitOrderFilled"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 80 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitExecutionFeeRateChanged"'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetDustThreshold -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 1 -args 7200 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxCleanupBatchSize -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,50,1,7200,2)"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,1,7200,2)"
 stdout '\(true bool\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order3.gno
 stdout '"key":"orderId","value":"3"'
@@ -164,7 +162,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit/impl/v1.InitializeC
 stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Unchanged()"
 stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,50,1,7200,2)"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(80,1,7200,2)"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(4).ExecutionFeeRate()"
 stdout '\(80 int64\)'
@@ -182,7 +180,7 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func Execu
 stdout '"type":"LimitOrderFilled"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitExecutionFeeRateChanged"'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(20,50,1,7200,2)"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.ConfigMatches(20,1,7200,2)"
 stdout '\(true bool\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order5.gno
 stdout '"key":"orderId","value":"5"'
@@ -389,9 +387,9 @@ func StatusNow(id uint64) string {
     return order.Status(time.Now().Unix()).String()
 }
 
-func ConfigMatches(feeRate, dust, minDuration, maxDuration, cleanupBatch int64) bool {
+func ConfigMatches(feeRate, minDuration, maxDuration, cleanupBatch int64) bool {
     config := lo.GetConfig()
-    return config.ExecutionFeeRate() == feeRate && config.DustThreshold() == dust &&
+    return config.ExecutionFeeRate() == feeRate &&
         config.MinOrderDuration() == minDuration && config.MaxOrderDuration() == maxDuration &&
         config.MaxCleanupBatchSize() == cleanupBatch
 }

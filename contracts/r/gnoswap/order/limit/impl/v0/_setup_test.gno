@@ -113,10 +113,6 @@ func setTestMaxCleanupBatchSize(cur realm, implementation plimit.ILimitOrder, ma
 	implementation.SetMaxCleanupBatchSize(0, cur, maxCleanupBatchSize)
 }
 
-func setTestDustThreshold(cur realm, implementation plimit.ILimitOrder, dustThreshold int64) {
-	implementation.SetDustThreshold(0, cur, dustThreshold)
-}
-
 func cleanupTestOrders(cur realm, implementation plimit.ILimitOrder, startAfter uint64, maxOrders int) (int, uint64) {
 	return implementation.CleanupExpiredOrders(0, cur, startAfter, maxOrders)
 }

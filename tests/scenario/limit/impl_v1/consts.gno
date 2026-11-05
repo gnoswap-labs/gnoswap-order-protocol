@@ -3,7 +3,6 @@ package impl
 const (
 	defaultExecutionFeeRate    int64 = 15
 	defaultMinMakingAmount     int64 = 100
-	defaultDustThreshold       int64 = 100
 	defaultMinOrderDuration    int64 = 300
 	defaultMaxOrderDuration    int64 = 31 * 24 * 60 * 60
 	defaultMaxCleanupBatchSize int64 = 100
