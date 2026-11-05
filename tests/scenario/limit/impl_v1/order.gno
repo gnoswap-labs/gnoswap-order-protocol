@@ -17,11 +17,6 @@ func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string,
 
 	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt)
 	if err != nil {
-		if err == plimit.ErrInvalidSlippage {
-			max := l.store.GetConfig().MaxSlippageBps()
-			err = makeErrorWithDetails(errInvalidSlippage, ufmt.Sprintf("max %d.%d%d%% (%d bps), got %d bps", max/100, max%100/10, max%10, max, slippageBps))
-		}
-
 		panic(realmError(err).Error())
 	}
 
@@ -38,11 +33,14 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 		return nil, plimit.ErrAmountOverflow
 	}
 
-	if slippageBps > l.store.GetConfig().MaxSlippageBps() {
-		return nil, plimit.ErrInvalidSlippage
+	config := l.store.GetConfig()
+
+	max := config.MaxSlippageBps()
+	if slippageBps < 0 || slippageBps > max {
+		return nil, makeErrorWithDetails(errInvalidSlippage, ufmt.Sprintf("max %d.%d%d%% (%d bps), got %d bps", max/100, max%100/10, max%10, max, slippageBps))
 	}
 
-	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, l.store.GetConfig().ExecutionFeeRate(), now, expiresAt)
+	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, config.ExecutionFeeRate(), now, expiresAt)
 	if err != nil {
 		return nil, err
 	}
