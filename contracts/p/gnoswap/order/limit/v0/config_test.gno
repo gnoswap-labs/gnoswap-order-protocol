@@ -38,3 +38,42 @@ func TestConfigSetExecutionFeeRate(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigMaxSlippageBps(t *testing.T) {
+	config := NewConfig(15, 100, 1, 2, 3)
+	if got := config.MaxSlippageBps(); got != DefaultMaxSlippageBps {
+		t.Fatalf("MaxSlippageBps() = %d, want default %d", got, DefaultMaxSlippageBps)
+	}
+
+	tests := []struct {
+		name            string
+		maxSlippageBps  int64
+		wantMaxSlippage int64
+		wantError       error
+	}{
+		{name: "zero", maxSlippageBps: 0, wantMaxSlippage: 0},
+		{name: "typical", maxSlippageBps: 250, wantMaxSlippage: 250},
+		{name: "denominator", maxSlippageBps: BpsDenominator, wantMaxSlippage: BpsDenominator},
+		{name: "negative preserves previous maximum", maxSlippageBps: -1, wantMaxSlippage: DefaultMaxSlippageBps, wantError: ErrInvalidSlippage},
+		{name: "above denominator preserves previous maximum", maxSlippageBps: BpsDenominator + 1, wantMaxSlippage: DefaultMaxSlippageBps, wantError: ErrInvalidSlippage},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := NewConfig(15, 100, 1, 2, 3)
+
+			err := config.SetMaxSlippageBps(tt.maxSlippageBps)
+			if tt.wantError != nil {
+				if !errors.Is(err, tt.wantError) {
+					t.Fatalf("SetMaxSlippageBps(%d) error = %v, want %v", tt.maxSlippageBps, err, tt.wantError)
+				}
+			} else if err != nil {
+				t.Fatalf("SetMaxSlippageBps(%d) error = %v", tt.maxSlippageBps, err)
+			}
+
+			if got := config.MaxSlippageBps(); got != tt.wantMaxSlippage {
+				t.Fatalf("MaxSlippageBps() = %d, want %d", got, tt.wantMaxSlippage)
+			}
+		})
+	}
+}

@@ -97,6 +97,10 @@ func setTestExecutionFeeRate(cur realm, implementation plimit.ILimitOrder, execu
 	implementation.SetExecutionFeeRate(0, cur, executionFeeRate)
 }
 
+func setTestMaxSlippageBps(cur realm, implementation plimit.ILimitOrder, maxSlippageBps int64) {
+	implementation.SetMaxSlippageBps(0, cur, maxSlippageBps)
+}
+
 func setTestMinMakingAmount(cur realm, implementation plimit.ILimitOrder, minMakingAmount int64) {
 	implementation.SetMinMakingAmount(0, cur, minMakingAmount)
 }

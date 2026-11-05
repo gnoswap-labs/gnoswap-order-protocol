@@ -4,6 +4,7 @@ import (
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
+	ufmt "gno.land/p/nt/ufmt/v0"
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
@@ -32,7 +33,14 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 		return nil, plimit.ErrAmountOverflow
 	}
 
-	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, l.store.GetConfig().ExecutionFeeRate(), now, expiresAt)
+	config := l.store.GetConfig()
+
+	max := config.MaxSlippageBps()
+	if slippageBps < 0 || slippageBps > max {
+		return nil, makeErrorWithDetails(errInvalidSlippage, ufmt.Sprintf("max %d bps, got %d bps", max, slippageBps))
+	}
+
+	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, config.ExecutionFeeRate(), now, expiresAt)
 	if err != nil {
 		return nil, err
 	}

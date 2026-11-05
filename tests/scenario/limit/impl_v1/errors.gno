@@ -11,7 +11,7 @@ const (
 	errSameToken               = "[GNOSWAP-ORDER-LIMIT-003] token in and token out must be different"
 	errInvalidMakingAmount     = "[GNOSWAP-ORDER-LIMIT-004] invalid making amount (must be > 0)"
 	errInvalidTakingAmount     = "[GNOSWAP-ORDER-LIMIT-005] invalid taking amount (must be > 0)"
-	errInvalidSlippage         = "[GNOSWAP-ORDER-LIMIT-006] invalid slippage (max 1000 bps)"
+	errInvalidSlippage         = "[GNOSWAP-ORDER-LIMIT-006] invalid slippage"
 	errInvalidExpiresAt        = "[GNOSWAP-ORDER-LIMIT-007] invalid expiresAt (must be > 0)"
 	errDeadlineTooShort        = "[GNOSWAP-ORDER-LIMIT-008] deadline too short"
 	errDeadlineTooLong         = "[GNOSWAP-ORDER-LIMIT-009] deadline too long"

@@ -19,7 +19,7 @@ with the proxy. Shared record types and math live in the pure package
 | [`proxy.gno`](../contracts/r/gnoswap/order/limit/proxy.gno) | Public calls and operation-level behavior |
 | [`impl/v0/order.gno`](../contracts/r/gnoswap/order/limit/impl/v0/order.gno) | Order creation, owner cancellation, and expiry cleanup |
 | [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execute.gno) | Keeper fill, Router call, payout, and state updates |
-| [`impl/v0/config.gno`](../contracts/r/gnoswap/order/limit/impl/v0/config.gno) | Minimum-input, duration, and cleanup configuration |
+| [`impl/v0/config.gno`](../contracts/r/gnoswap/order/limit/impl/v0/config.gno) | Slippage, minimum-input, duration, and cleanup configuration |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execution_fee.gno) | Fee-rate updates and ProtocolFee forwarding/pending fees |
 | [`impl/v0/assert.gno`](../contracts/r/gnoswap/order/limit/impl/v0/assert.gno) | Caller, keeper, and halt checks |
 | [`impl/v0/init.gno`](../contracts/r/gnoswap/order/limit/impl/v0/init.gno) | Initializes missing persistent order indexes and configuration |
@@ -56,6 +56,7 @@ Admin/governance configuration entry points:
 
 ```go
 SetExecutionFeeRate(cur realm, executionFeeRate int64)
+SetMaxSlippageBps(cur realm, maxSlippageBps int64)
 SetMinMakingAmount(cur realm, minMakingAmount int64)
 SetOrderDeadlines(cur realm, minDuration, maxDuration int64)
 SetMaxCleanupBatchSize(cur realm, maxCleanupBatchSize int64)
@@ -101,16 +102,18 @@ Creation requires:
 - Both token paths are registered, nonempty, and different.
 - `makingAmount` and `takingAmount` are positive, and `makingAmount` is at
   least the configured minimum input amount.
-- `slippageBps` is in `[0, 1_000]` (0–10%).
+- `slippageBps` is in `[0, GetConfig().MaxSlippageBps()]`; the default cap is
+  1,000 bps (10%).
 - `expiresAt` is positive, later than the current time, and its duration from
   creation is within the configured minimum and maximum.
 
 The v0 defaults are a 100-raw-unit minimum input, 300–2,678,400 seconds
-(5 minutes–31 days) for order duration, a 15-bps execution fee, and a 100-order
-cleanup batch. These are initial defaults, not fixed protocol limits. The
-execution-fee rate is bounded to 0–1,000 bps; the cleanup batch setting is bounded
-to 1–500. `SetMinMakingAmount` requires a positive value, and `SetOrderDeadlines`
-requires a positive minimum with maximum at least the minimum.
+(5 minutes–31 days) for order duration, a 15-bps execution fee, a 1,000-bps
+maximum slippage, and a 100-order cleanup batch. These are initial defaults,
+not fixed protocol limits. The execution-fee rate is bounded to 0–1,000 bps;
+the cleanup batch setting is bounded to 1–500. `SetMinMakingAmount` requires
+a positive value, and `SetOrderDeadlines` a positive minimum with maximum at
+least the minimum.
 
 The 31-day maximum provides one day of timing headroom for the frontend's
 30-day option. The frontend calculates expiry using the browser clock; if
@@ -124,9 +127,21 @@ To apply the 31-day policy there, an authorized administrator must call
 `SetOrderDeadlines` with the current minimum duration and a maximum of
 `2678400` seconds.
 
-Minimum-input and deadline configuration is checked when creating an order;
-existing orders keep their terms and expiry. The fee rate is snapshotted per
-order, so later rate changes affect new orders only.
+`SetMaxSlippageBps` accepts 0–10,000 bps (0–100%), inclusive, and is available
+to admin or governance even while order operations are halted. Zero permits
+only zero-slippage orders; 10,000 allows orders with a zero ratio-based minimum,
+but execution still requires positive Router-net output. Updates emit
+`LimitOrderConfigUpdated` with key `maxSlippageBps` and the previous/new values.
+Read the current cap through `GetConfig().MaxSlippageBps()`.
+Invalid order slippage retains error code `GNOSWAP-ORDER-LIMIT-006` and reports
+the current cap and submitted slippage in basis points; for example,
+`max 2001 bps, got 2002 bps`.
+
+Minimum-input, maximum-slippage, and deadline configuration is checked when
+creating an order; existing orders keep their terms and expiry. Lowering the
+slippage cap does not change an existing order's slippage or minimum output.
+The fee rate is snapshotted per order, so later rate changes affect new orders
+only.
 
 ## Price Rule and Fill Accounting
 
@@ -261,6 +276,7 @@ indexes, configuration, order IDs, or pending execution-fee balances.
 
 - [Creation escrow and configuration](../tests/scenario/limit/limit_creation_escrow_filetest.gno)
 - [Slippage and owner-net minimum](../tests/scenario/limit/limit_slippage_forward_filetest.gno)
+- [Configurable slippage cap and preserved order terms](../tests/scenario/limit/limit_slippage_policy_filetest.gno)
 - [Fee snapshot](../tests/scenario/limit/limit_fee_snapshot_filetest.gno)
 - [Pending-fee retry](../tests/scenario/limit/limit_pending_fee_flush_filetest.gno)
 - [Small remainders, later fills, cancellation, and expiry cleanup](../tests/scenario/limit/limit_small_remainders_filetest.gno)

@@ -11,8 +11,8 @@ var (
 	// ErrInvalidTakingAmount is returned when takingAmount is not positive.
 	ErrInvalidTakingAmount = errors.New("invalid taking amount (must be > 0)")
 
-	// ErrInvalidSlippage is returned when slippageBps is not in [0, MaxSlippageBps].
-	ErrInvalidSlippage = errors.New("invalid slippage (max 1000 bps)")
+	// ErrInvalidSlippage is returned when slippageBps is outside [0, BpsDenominator].
+	ErrInvalidSlippage = errors.New("invalid slippage")
 
 	// ErrInvalidExpiresAt is returned when expiresAt is not positive.
 	ErrInvalidExpiresAt = errors.New("invalid expiresAt (must be > 0)")
