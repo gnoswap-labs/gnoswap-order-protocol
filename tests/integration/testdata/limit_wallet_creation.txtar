@@ -55,7 +55,8 @@ stderr 'GNOSWAP-ORDER-LIMIT-004'
 stderr 'GNOSWAP-ORDER-LIMIT-005'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1001 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-006'
-stderr 'max 10[.]00% \(1000 bps\), got 1001 bps'
+stderr 'max 1000 bps, got 1001 bps'
+! stderr 'MISSING'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args -1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-007'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -147,7 +148,8 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().MaxSlip
 stdout '\(0 int64\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-006'
-stderr 'max 0[.]00% \(0 bps\), got 1 bps'
+stderr 'max 0 bps, got 1 bps'
+! stderr 'MISSING'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).SlippageBps()"
 stdout '\(2000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"

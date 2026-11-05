@@ -71,7 +71,7 @@ func checkDefaultSlippagePolicy(cur realm, state *slippagePolicyState) {
 	h.Eq(int64(1000), lo.GetConfig().MaxSlippageBps())
 	h.Info("Initial slippage policy")
 	h.Detail("maximum slippage bps", lo.GetConfig().MaxSlippageBps())
-	h.Aborts(0, cur, "max 10.00% (1000 bps), got 1001 bps", func() {
+	h.Aborts(0, cur, "max 1000 bps, got 1001 bps", func() {
 		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 1001, state.expiresAt)
 	})
 	h.Aborts(0, cur, "unauthorized", func() { lo.SetMaxSlippageBps(cross(cur), 2000) })
@@ -94,7 +94,7 @@ func raiseSlippagePolicy(cur realm, state *slippagePolicyState) {
 	testing.SetRealm(testing.NewUserRealm(slippageOwner))
 	balance, allowance := foo.BalanceOf(slippageOwner), foo.Allowance(slippageOwner, lo.Address())
 
-	h.Aborts(0, cur, "max 20.00% (2000 bps), got 2001 bps", func() {
+	h.Aborts(0, cur, "max 2000 bps, got 2001 bps", func() {
 		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 2001, state.expiresAt)
 	})
 	h.Eq(balance, foo.BalanceOf(slippageOwner))
@@ -124,7 +124,7 @@ func lowerSlippagePolicyAndUpgrade(cur realm, state *slippagePolicyState) {
 	h.Detail("existing order slippage bps", lo.GetOrder(state.oldID).SlippageBps())
 
 	testing.SetRealm(testing.NewUserRealm(slippageOwner))
-	h.Aborts(0, cur, "max 0.00% (0 bps), got 1 bps", func() {
+	h.Aborts(0, cur, "max 0 bps, got 1 bps", func() {
 		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 1, state.expiresAt)
 	})
 	state.newID = lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 0, state.expiresAt)
@@ -165,7 +165,7 @@ func fillAtOriginalSlippage(cur realm, state *slippagePolicyState) {
 }
 
 func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
-	println("[SCENARIO] 5. A 100% cap accepts the boundary; diagnostics preserve fractional percentages")
+	println("[SCENARIO] 5. A 100% cap accepts the boundary; diagnostics report exact basis points")
 	testing.SetRealm(testing.NewUserRealm(slippageAdmin))
 	lo.SetMaxSlippageBps(cross(cur), 10000)
 	testing.SetRealm(testing.NewUserRealm(slippageOwner))
@@ -181,10 +181,10 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 		cap     int64
 		message string
 	}{
-		{cap: 1, message: "max 0.01% (1 bps), got -1 bps"},
-		{cap: 2001, message: "max 20.01% (2001 bps), got -1 bps"},
-		{cap: 9999, message: "max 99.99% (9999 bps), got -1 bps"},
-		{cap: 10000, message: "max 100.00% (10000 bps), got -1 bps"},
+		{cap: 1, message: "max 1 bps, got -1 bps"},
+		{cap: 2001, message: "max 2001 bps, got -1 bps"},
+		{cap: 9999, message: "max 9999 bps, got -1 bps"},
+		{cap: 10000, message: "max 10000 bps, got -1 bps"},
 	} {
 		testing.SetRealm(testing.NewUserRealm(slippageAdmin))
 		lo.SetMaxSlippageBps(cross(cur), diagnostic.cap)
@@ -202,7 +202,7 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 // [SCENARIO] 1. The default 10% cap rejects higher slippage and owner configuration changes
 // [INFO] Initial slippage policy
 //     maximum slippage bps: 1000
-// [EXPECT] reverted with "max 10.00% (1000 bps), got 1001 bps"
+// [EXPECT] reverted with "max 1000 bps, got 1001 bps"
 // [EXPECT] reverted with "unauthorized"
 //
 // [SCENARIO] 2. Admin raises the cap to 20%; invalid requests preserve policy and escrow
@@ -212,7 +212,7 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 //     rejected cap bps: 10001
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
-// [EXPECT] reverted with "max 20.00% (2000 bps), got 2001 bps"
+// [EXPECT] reverted with "max 2000 bps, got 2001 bps"
 // [INFO] Rejected creation preserves owner funds and approval
 //     owner input delta: 0
 //     allowance delta: 0
@@ -225,7 +225,7 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 //     implementation: gno.land/r/gnoswap/order/limit/impl/v1
 //     maximum slippage bps: 0
 //     existing order slippage bps: 2000
-// [EXPECT] reverted with "max 0.00% (0 bps), got 1 bps"
+// [EXPECT] reverted with "max 0 bps, got 1 bps"
 // [INFO] Only zero-slippage terms are accepted for the new order
 //     order ID: 2
 //     order slippage bps: 0
@@ -240,17 +240,17 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 //     owner receives fill output: true
 // [INFO] Owner cancels the unfilled zero-slippage order and recovers 1000 input units
 //
-// [SCENARIO] 5. A 100% cap accepts the boundary; diagnostics preserve fractional percentages
+// [SCENARIO] 5. A 100% cap accepts the boundary; diagnostics report exact basis points
 // [INFO] Owner creates an order at the 100% boundary
 //     order ID: 3
 //     order slippage bps: 10000
 //     maximum slippage bps: 1
-// [EXPECT] reverted with "max 0.01% (1 bps), got -1 bps"
+// [EXPECT] reverted with "max 1 bps, got -1 bps"
 //     maximum slippage bps: 2001
-// [EXPECT] reverted with "max 20.01% (2001 bps), got -1 bps"
+// [EXPECT] reverted with "max 2001 bps, got -1 bps"
 //     maximum slippage bps: 9999
-// [EXPECT] reverted with "max 99.99% (9999 bps), got -1 bps"
+// [EXPECT] reverted with "max 9999 bps, got -1 bps"
 //     maximum slippage bps: 10000
-// [EXPECT] reverted with "max 100.00% (10000 bps), got -1 bps"
+// [EXPECT] reverted with "max 10000 bps, got -1 bps"
 //
 // [SCENARIO] done

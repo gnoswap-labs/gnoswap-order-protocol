@@ -37,7 +37,7 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 
 	max := config.MaxSlippageBps()
 	if slippageBps < 0 || slippageBps > max {
-		return nil, makeErrorWithDetails(errInvalidSlippage, ufmt.Sprintf("max %d.%d%d%% (%d bps), got %d bps", max/100, max%100/10, max%10, max, slippageBps))
+		return nil, makeErrorWithDetails(errInvalidSlippage, ufmt.Sprintf("max %d bps, got %d bps", max, slippageBps))
 	}
 
 	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, config.ExecutionFeeRate(), now, expiresAt)
