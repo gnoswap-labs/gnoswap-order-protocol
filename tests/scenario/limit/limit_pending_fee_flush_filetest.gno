@@ -173,7 +173,7 @@ func scenarioFlushPendingFee(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] 2. Alice partially fills an order while fee collection is halted
@@ -213,7 +213,7 @@ func scenarioFlushPendingFee(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 0 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] CreateOrder by Alice
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR

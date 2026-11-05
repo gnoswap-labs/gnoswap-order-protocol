@@ -5,7 +5,7 @@ const (
 	defaultMinMakingAmount     int64 = 100
 	defaultDustThreshold       int64 = 100
 	defaultMinOrderDuration    int64 = 300
-	defaultMaxOrderDuration    int64 = 2592000
+	defaultMaxOrderDuration    int64 = 31 * 24 * 60 * 60
 	defaultMaxCleanupBatchSize int64 = 100
 
 	maxCleanupBatchSizeLimit int64 = 500
