@@ -182,18 +182,17 @@ remove pending execution fees. Query a token's held amount with
 After a partial fill, every positive input remainder stays escrowed and indexed,
 regardless of its size. There is no automatic refund or completion for small
 remainders. An authorized keeper can fill the remaining input while the order
-is unexpired. The owner can cancel before or after expiry; anyone can trigger
-expiry cleanup after the deadline.
+is unexpired. The owner can cancel before or after expiry; expired remainders
+are automatically refunded by the keeper through `CleanupExpiredOrders`.
 
 ## Cancellation and Expiry Cleanup
 
 The owner can cancel a pending order before or after expiry. Cancellation
 refunds its remaining input, removes both pending indexes, and returns the
 refunded amount. It does not undo completed fills or affect separately pending
-execution fees. An order expires when `now >= expiresAt`; expiry only prevents
-further fills. Reaching the deadline does not automatically refund input or
-remove the order. Its remaining input stays escrowed and its indexes remain
-until the owner calls `CancelOrder` or anyone calls `CleanupExpiredOrders`.
+execution fees. An order expires when `now >= expiresAt` and can no longer be
+filled. The keeper automatically calls `CleanupExpiredOrders` for expired
+orders to refund their remaining input and remove both pending indexes.
 
 `CleanupExpiredOrders` is public and sends input refunds to order owners, not to
 the cleanup caller. It scans pending order IDs in ascending order after
@@ -239,8 +238,8 @@ indexes, configuration, order IDs, or pending execution-fee balances.
   the owner must receive.
 - Do not assume Limit finds the best pool or saves a route at order creation;
   every fill uses the caller-supplied Router plan.
-- An expired order is not automatically removed. It remains escrowed until
-  owner cancellation or public cleanup.
+- The keeper handles expired-order refunds through cleanup. Owners can also
+  cancel expired orders, and anyone may call `CleanupExpiredOrders`.
 - Cleanup pages advance over live records too, and a page with zero expired
   orders may still require another cursor call.
 - Do not substitute the current global fee configuration for an existing
