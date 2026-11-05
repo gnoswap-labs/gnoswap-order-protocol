@@ -349,7 +349,7 @@ func runDustConfigUpdateCase(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [SCENARIO] 1. The default minimum and raw-unit dust threshold govern accepted order sizes and residuals
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-004]"
@@ -542,7 +542,7 @@ func runDustConfigUpdateCase(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
 //     amounts : minimum input 100 raw units, dust threshold 0 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, deposit 10000 FOO, minimum output 9000 BAR
@@ -569,7 +569,7 @@ func runDustConfigUpdateCase(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] threshold restored while the existing order remains open
 // [INFO] ExecuteOrder #8 by keeper

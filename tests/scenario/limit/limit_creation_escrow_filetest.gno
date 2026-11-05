@@ -59,7 +59,6 @@ func scenarioExecutionFeePolicy(cur realm) {
 	testing.SetRealm(adminRealm)
 	h.Eq(int64(15), lo.GetConfig().ExecutionFeeRate())
 	h.Eq(int64(300), lo.GetConfig().MinOrderDuration())
-	h.Eq(int64(2592000), lo.GetConfig().MaxOrderDuration())
 	lo.SetExecutionFeeRate(cross(cur), 0)
 	h.Eq(int64(0), lo.GetConfig().ExecutionFeeRate())
 	lo.SetExecutionFeeRate(cross(cur), 1000)
@@ -83,11 +82,12 @@ func scenarioCreateOrder(cur realm) {
 	foo.Approve(cross(cur), lo.Address(), maxApprove)
 	aliceFooBefore = foo.BalanceOf(aliceAddr)
 	inputEscrowBefore = foo.BalanceOf(lo.Address())
-	orderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+	orderID = h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+2_678_400)
 
 	h.Eq(uint64(1), orderID)
 	h.PrincipalEscrow(aliceFooBefore, foo.BalanceOf(aliceAddr), inputEscrowBefore, foo.BalanceOf(lo.Address()), 1000, 1000)
 	createdOrder := lo.GetOrder(orderID)
+	h.Eq(int64(2_678_400), createdOrder.ExpiresAt()-createdOrder.CreatedAt())
 	h.Eq(int64(1000), createdOrder.MakingAmount())
 	h.Eq(int64(900), createdOrder.TakingAmount())
 	h.Eq(int64(0), createdOrder.SlippageBps())
@@ -139,7 +139,7 @@ func scenarioUnauthorizedAttempts(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] 2. Alice creates a FOO-to-BAR order and escrows its full principal
@@ -147,7 +147,7 @@ func scenarioUnauthorizedAttempts(cur realm) {
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from Alice
 //     order   : #1 by Alice, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1237246290
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -161,7 +161,7 @@ func scenarioUnauthorizedAttempts(cur realm) {
 //     Owner input debit: 1000
 //     Order indexes: 1
 //     order   : #1 by Alice, FOO -> BAR, OPEN
-//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1237246290
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
@@ -170,7 +170,7 @@ func scenarioUnauthorizedAttempts(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units, dust threshold 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] done

@@ -58,7 +58,6 @@ func TestInitStoreDataUsesConfigDefaults(cur realm, t *testing.T) {
 		{name: "minimum making amount", got: config.MinMakingAmount(), want: 100},
 		{name: "dust threshold", got: config.DustThreshold(), want: 100},
 		{name: "minimum order duration", got: config.MinOrderDuration(), want: 300},
-		{name: "maximum order duration", got: config.MaxOrderDuration(), want: 2_592_000},
 		{name: "maximum cleanup batch size", got: config.MaxCleanupBatchSize(), want: 100},
 	}
 
