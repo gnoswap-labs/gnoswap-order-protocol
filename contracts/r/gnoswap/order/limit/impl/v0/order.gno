@@ -32,6 +32,10 @@ func (l *limitOrderImpl) createOrder(_ int, rlm realm, owner address, tokenIn, t
 		return nil, plimit.ErrAmountOverflow
 	}
 
+	if slippageBps > l.store.GetConfig().MaxSlippageBps() {
+		return nil, plimit.ErrInvalidSlippage
+	}
+
 	order, err := plimit.NewOrder(orderID, owner, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, l.store.GetConfig().ExecutionFeeRate(), now, expiresAt)
 	if err != nil {
 		return nil, err

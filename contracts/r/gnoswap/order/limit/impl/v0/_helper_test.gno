@@ -268,6 +268,7 @@ func unitAssertStoredOrderValueUnchanged(t *testing.T, orderStore plimit.ILimitO
 func unitRestoreConfig(cur realm, config *plimit.Config) {
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	lo.SetExecutionFeeRate(cross(cur), config.ExecutionFeeRate())
+	lo.SetMaxSlippageBps(cross(cur), config.MaxSlippageBps())
 	lo.SetMinMakingAmount(cross(cur), config.MinMakingAmount())
 	lo.SetDustThreshold(cross(cur), config.DustThreshold())
 	lo.SetOrderDeadlines(cross(cur), config.MinOrderDuration(), config.MaxOrderDuration())

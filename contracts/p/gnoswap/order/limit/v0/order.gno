@@ -70,7 +70,7 @@ func NewOrder(
 		return nil, ErrInvalidTakingAmount
 	}
 
-	if slippageBps < 0 || slippageBps > MaxSlippageBps {
+	if slippageBps < 0 || slippageBps > BpsDenominator {
 		return nil, ErrInvalidSlippage
 	}
 

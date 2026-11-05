@@ -161,6 +161,9 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 		{name: "dust threshold", apply: func(implementation *limitOrderImpl, rlm realm) {
 			setTestDustThreshold(cross(rlm), implementation, 18)
 		}},
+		{name: "maximum slippage", apply: func(implementation *limitOrderImpl, rlm realm) {
+			setTestMaxSlippageBps(cross(rlm), implementation, 18)
+		}},
 	}
 
 	for _, tt := range tests {
@@ -174,6 +177,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			setTestOrderDeadlines(cross(cur), implementation, 600, 86_400)
 			setTestMaxCleanupBatchSize(cross(cur), implementation, 17)
 			setTestDustThreshold(cross(cur), implementation, 17)
+			setTestMaxSlippageBps(cross(cur), implementation, 17)
 
 			testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("limit-config-user")))
 			uassert.AbortsContains(t, cur, "unauthorized", func() {
@@ -181,7 +185,7 @@ func TestConfigMutatorsRejectNonAdminWithoutChangingPolicy(cur realm, t *testing
 			})
 
 			config := orderStore.GetConfig()
-			if config.ExecutionFeeRate() != 17 || config.MinMakingAmount() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 || config.DustThreshold() != 17 {
+			if config.ExecutionFeeRate() != 17 || config.MaxSlippageBps() != 17 || config.MinMakingAmount() != 17 || config.MinOrderDuration() != 600 || config.MaxOrderDuration() != 86_400 || config.MaxCleanupBatchSize() != 17 || config.DustThreshold() != 17 {
 				t.Fatalf("non-admin config mutation changed policy")
 			}
 		})
@@ -216,6 +220,8 @@ func TestLimitAdminConfigSettersRemainAvailableDuringHalts(cur realm, t *testing
 			lo.SetDustThreshold(cross(cur), 101)
 			lo.SetOrderDeadlines(cross(cur), 301, 2_592_001)
 			lo.SetMaxCleanupBatchSize(cross(cur), 101)
+			lo.SetMaxSlippageBps(cross(cur), 2500)
+			uassert.Equal(t, int64(2500), lo.GetConfig().MaxSlippageBps())
 			unitAssertLimitConfig(t, lo.GetConfig(), 21, 101, 101, 301, 2_592_001, 101)
 
 			mutations := []struct {
@@ -227,6 +233,7 @@ func TestLimitAdminConfigSettersRemainAvailableDuringHalts(cur realm, t *testing
 				{name: "dust threshold", apply: func(cur realm) { lo.SetDustThreshold(cross(cur), 102) }},
 				{name: "deadlines", apply: func(cur realm) { lo.SetOrderDeadlines(cross(cur), 302, 2_592_002) }},
 				{name: "cleanup batch size", apply: func(cur realm) { lo.SetMaxCleanupBatchSize(cross(cur), 102) }},
+				{name: "maximum slippage", apply: func(cur realm) { lo.SetMaxSlippageBps(cross(cur), 2501) }},
 			}
 
 			testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("lim-cfg-user")))
@@ -236,6 +243,7 @@ func TestLimitAdminConfigSettersRemainAvailableDuringHalts(cur realm, t *testing
 			}
 
 			unitAssertLimitConfig(t, lo.GetConfig(), 21, 101, 101, 301, 2_592_001, 101)
+			uassert.Equal(t, int64(2500), lo.GetConfig().MaxSlippageBps())
 		})
 	}
 }
@@ -250,5 +258,7 @@ func TestLimitGovernanceCanUpdateEveryPublicSetting(cur realm, t *testing.T) {
 	lo.SetDustThreshold(cross(cur), 17)
 	lo.SetOrderDeadlines(cross(cur), 60, 86400)
 	lo.SetMaxCleanupBatchSize(cross(cur), 7)
+	lo.SetMaxSlippageBps(cross(cur), 3000)
+	uassert.Equal(t, int64(3000), lo.GetConfig().MaxSlippageBps())
 	unitAssertLimitConfig(t, lo.GetConfig(), 37, 333, 17, 60, 86400, 7)
 }
