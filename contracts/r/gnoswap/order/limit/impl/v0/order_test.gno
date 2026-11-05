@@ -52,21 +52,15 @@ func TestCreateOrderRejectsInvalidTokenTermsWithoutChangingStore(cur realm, t *t
 func TestLimitAdmissionDurationBoundaries(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
-	config := lo.GetConfig()
-	defer unitRestoreConfig(cur, config)
-
-	lo.SetMinMakingAmount(cross(cur), 1)
-	lo.SetOrderDeadlines(cross(cur), 10, 20)
-
-	minID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+10)
+	minID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+300)
 	minOrder := lo.GetOrder(minID)
 	urequire.NotNil(t, minOrder)
-	uassert.Equal(t, int64(10), minOrder.ExpiresAt()-minOrder.CreatedAt())
+	uassert.Equal(t, int64(300), minOrder.ExpiresAt()-minOrder.CreatedAt())
 
-	maxID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+20)
+	maxID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+2_678_400)
 	maxOrder := lo.GetOrder(maxID)
 	urequire.NotNil(t, maxOrder)
-	uassert.Equal(t, int64(20), maxOrder.ExpiresAt()-maxOrder.CreatedAt())
+	uassert.Equal(t, int64(2_678_400), maxOrder.ExpiresAt()-maxOrder.CreatedAt())
 	uassert.Equal(t, minID+1, maxID)
 
 	beforeBalances := unitReadAdmissionBalances(unitAlice)
@@ -75,7 +69,7 @@ func TestLimitAdmissionDurationBoundaries(cur realm, t *testing.T) {
 
 	testing.SetRealm(testing.NewUserRealm(unitAlice))
 	uassert.AbortsContains(t, cur, errDeadlineTooLong, func() {
-		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 100, 50, 0, time.Now().Unix()+21)
+		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 100, 50, 0, time.Now().Unix()+2_678_401)
 	})
 	unitAssertAdmissionBalancesUnchanged(t, beforeBalances, unitAlice)
 	uassert.Equal(t, beforeOrders, lo.GetOrders().Size())
@@ -86,7 +80,7 @@ func TestLimitAdmissionDurationBoundaries(cur realm, t *testing.T) {
 	uassert.True(t, !lo.GetOrders().Has(plimit.OrderKey(nextID)))
 	uassert.True(t, !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(unitAlice, nextID)))
 
-	thirdID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+10)
+	thirdID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+300)
 	uassert.Equal(t, nextID, thirdID)
 	uassert.True(t, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(unitAlice, thirdID)))
 	testing.SetRealm(testing.NewUserRealm(unitAlice))

@@ -657,7 +657,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR

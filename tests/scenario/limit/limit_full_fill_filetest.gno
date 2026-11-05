@@ -234,7 +234,7 @@ func scenarioNextOrderID(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 1000 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] 2. Alice's undersized order is rejected before valid orders are created
@@ -268,7 +268,7 @@ func scenarioNextOrderID(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 2000 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] ExecuteOrder #1 by keeper
 //     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100

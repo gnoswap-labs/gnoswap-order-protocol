@@ -427,7 +427,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
 //     amounts : minimum input 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [SCENARIO] 1. Keeper A partially fills the owner's order and forwards the measured fee
 // [INFO] CreateOrder by owner

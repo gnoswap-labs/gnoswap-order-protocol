@@ -105,12 +105,24 @@ Creation requires:
 - `expiresAt` is positive, later than the current time, and its duration from
   creation is within the configured minimum and maximum.
 
-The v0 defaults are a 100-raw-unit minimum input, 300–2,592,000 seconds
-(5 minutes–30 days) for order duration, a 15-bps execution fee, and a 100-order
+The v0 defaults are a 100-raw-unit minimum input, 300–2,678,400 seconds
+(5 minutes–31 days) for order duration, a 15-bps execution fee, and a 100-order
 cleanup batch. These are initial defaults, not fixed protocol limits. The
 execution-fee rate is bounded to 0–1,000 bps; the cleanup batch setting is bounded
 to 1–500. `SetMinMakingAmount` requires a positive value, and `SetOrderDeadlines`
 requires a positive minimum with maximum at least the minimum.
+
+The 31-day maximum provides one day of timing headroom for the frontend's
+30-day option. The frontend calculates expiry using the browser clock; if
+simulation uses an earlier block timestamp, the remaining duration can exceed
+30 days and fail validation against an exact 30-day maximum. The frontend
+option remains 30 days.
+
+Initialization preserves existing stored configuration. Upgrading the
+implementation alone does not change an existing deployment's maximum duration.
+To apply the 31-day policy there, an authorized administrator must call
+`SetOrderDeadlines` with the current minimum duration and a maximum of
+`2678400` seconds.
 
 Minimum-input and deadline configuration is checked when creating an order;
 existing orders keep their terms and expiry. The fee rate is snapshotted per

@@ -239,7 +239,7 @@ func assertPrefixState(lastExamined uint64) {
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units
-//     expiry  : duration 300-2592000s
+//     expiry  : duration 300-2678400s
 //     cleanup : at most 16 orders examined per page
 // [SCENARIO] 1. Three owners submit a future-expiring prefix and an expired suffix
 // [INFO] Seeded the cleanup scan with future and expired orders
