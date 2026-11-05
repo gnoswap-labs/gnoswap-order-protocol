@@ -19,7 +19,7 @@ with the proxy. Shared record types and math live in the pure package
 | [`proxy.gno`](../contracts/r/gnoswap/order/limit/proxy.gno) | Public calls and operation-level behavior |
 | [`impl/v0/order.gno`](../contracts/r/gnoswap/order/limit/impl/v0/order.gno) | Order creation, owner cancellation, and expiry cleanup |
 | [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execute.gno) | Keeper fill, Router call, payout, and state updates |
-| [`impl/v0/config.gno`](../contracts/r/gnoswap/order/limit/impl/v0/config.gno) | Amount, dust, duration, and cleanup configuration |
+| [`impl/v0/config.gno`](../contracts/r/gnoswap/order/limit/impl/v0/config.gno) | Minimum-input, duration, and cleanup configuration |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execution_fee.gno) | Fee-rate updates and ProtocolFee forwarding/pending fees |
 | [`impl/v0/assert.gno`](../contracts/r/gnoswap/order/limit/impl/v0/assert.gno) | Caller, keeper, and halt checks |
 | [`impl/v0/init.gno`](../contracts/r/gnoswap/order/limit/impl/v0/init.gno) | Initializes missing persistent order indexes and configuration |
@@ -57,7 +57,6 @@ Admin/governance configuration entry points:
 ```go
 SetExecutionFeeRate(cur realm, executionFeeRate int64)
 SetMinMakingAmount(cur realm, minMakingAmount int64)
-SetDustThreshold(cur realm, dustThreshold int64)
 SetOrderDeadlines(cur realm, minDuration, maxDuration int64)
 SetMaxCleanupBatchSize(cur realm, maxCleanupBatchSize int64)
 ```
@@ -107,17 +106,15 @@ Creation requires:
   creation is within the configured minimum and maximum.
 
 The v0 defaults are a 100-raw-unit minimum input, 300–2,592,000 seconds
-(5 minutes–30 days) for order duration, a 15-bps execution fee, a 100-unit dust
-threshold, and a 100-order cleanup batch. These are initial defaults, not fixed
-protocol limits. The execution-fee rate is bounded to 0–1,000 bps; the cleanup
-batch setting is bounded to 1–500. `SetMinMakingAmount` requires a positive
-value, `SetDustThreshold` a nonnegative value (0 disables dust refunds), and
-`SetOrderDeadlines` a positive minimum with maximum at least the minimum.
+(5 minutes–30 days) for order duration, a 15-bps execution fee, and a 100-order
+cleanup batch. These are initial defaults, not fixed protocol limits. The
+execution-fee rate is bounded to 0–1,000 bps; the cleanup batch setting is bounded
+to 1–500. `SetMinMakingAmount` requires a positive value, and `SetOrderDeadlines`
+requires a positive minimum with maximum at least the minimum.
 
 Minimum-input and deadline configuration is checked when creating an order;
 existing orders keep their terms and expiry. The fee rate is snapshotted per
-order, so later rate changes affect new orders only. Dust threshold changes are
-global and apply to later fills of existing as well as new orders.
+order, so later rate changes affect new orders only.
 
 ## Price Rule and Fill Accounting
 
@@ -182,18 +179,21 @@ even if that fill's own fee is zero. Cancellation and expiry cleanup do not
 remove pending execution fees. Query a token's held amount with
 `GetPendingExecutionFeeAmount(tokenPath)`.
 
-After a fill, if the remaining input is positive and no greater than the global
-`DustThreshold`, Limit refunds that remainder to the owner and settles the
-order. A zero threshold disables this behavior. Otherwise the remainder stays
-escrowed for another fill or later cancellation/cleanup.
+After a partial fill, every positive input remainder stays escrowed and indexed,
+regardless of its size. There is no automatic refund or completion for small
+remainders. An authorized keeper can fill the remaining input while the order
+is unexpired. The owner can cancel before or after expiry; anyone can trigger
+expiry cleanup after the deadline.
 
 ## Cancellation and Expiry Cleanup
 
 The owner can cancel a pending order before or after expiry. Cancellation
 refunds its remaining input, removes both pending indexes, and returns the
 refunded amount. It does not undo completed fills or affect separately pending
-execution fees. An order expires when `now >= expiresAt`; expired orders cannot
-be filled, but remain pending until the owner cancels or someone cleans them up.
+execution fees. An order expires when `now >= expiresAt`; expiry only prevents
+further fills. Reaching the deadline does not automatically refund input or
+remove the order. Its remaining input stays escrowed and its indexes remain
+until the owner calls `CancelOrder` or anyone calls `CleanupExpiredOrders`.
 
 `CleanupExpiredOrders` is public and sends input refunds to order owners, not to
 the cleanup caller. It scans pending order IDs in ascending order after
@@ -252,6 +252,7 @@ indexes, configuration, order IDs, or pending execution-fee balances.
 - [Slippage and owner-net minimum](../tests/scenario/limit/limit_slippage_forward_filetest.gno)
 - [Fee snapshot](../tests/scenario/limit/limit_fee_snapshot_filetest.gno)
 - [Pending-fee retry](../tests/scenario/limit/limit_pending_fee_flush_filetest.gno)
+- [Small remainders, later fills, cancellation, and expiry cleanup](../tests/scenario/limit/limit_small_remainders_filetest.gno)
 - [Expiry lifecycle](../tests/scenario/limit/limit_expiry_lifecycle_filetest.gno)
 - [Cleanup cursor and page bound](../tests/scenario/limit/limit_cleanup_cursor_filetest.gno), [scan cap across live records](../tests/scenario/limit/limit_cleanup_scan_limit_filetest.gno)
 - [Halt matrix](../tests/scenario/limit/limit_halt_matrix_filetest.gno)
