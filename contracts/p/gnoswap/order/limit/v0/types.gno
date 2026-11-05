@@ -62,9 +62,6 @@ type ILimitOrderAdmin interface {
 	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
 	// SetMinMakingAmount sets the minimum input amount accepted for new orders.
 	SetMinMakingAmount(_ int, rlm realm, minMakingAmount int64)
-	// SetDustThreshold sets the raw input-unit refund threshold after partial fills.
-	// Zero disables dust refunds; changes apply to later fills of all orders.
-	SetDustThreshold(_ int, rlm realm, dustThreshold int64)
 	// SetOrderDeadlines sets the allowed order duration range, in seconds.
 	SetOrderDeadlines(_ int, rlm realm, minDuration int64, maxDuration int64)
 	// SetMaxCleanupBatchSize caps the orders one CleanupExpiredOrders call examines.

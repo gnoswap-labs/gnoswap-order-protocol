@@ -8,7 +8,6 @@ import (
 	"gno.land/p/gnoswap/store/v1"
 	bptree "gno.land/p/nt/bptree/v0"
 	uassert "gno.land/p/nt/uassert/v0"
-	urequire "gno.land/p/nt/urequire/v0"
 )
 
 func newTestStore(cur realm) plimit.ILimitOrderStore {
@@ -25,7 +24,6 @@ func newTestConfig() *plimit.Config {
 		100,
 		300,
 		2592000,
-		100,
 		100,
 	)
 }
@@ -158,16 +156,5 @@ func TestStoreRejectsUnauthorizedRealm(cur realm, t *testing.T) {
 			uassert.ErrorContains(t, tt.set(foreign, cur), store.ErrWritePermissionDenied)
 			uassert.False(t, tt.has(foreign))
 		})
-	}
-}
-
-func TestStoreRetainsConfigDustThreshold(cur realm, t *testing.T) {
-	s := newTestStore(cur)
-	config := newTestConfig()
-	config.SetDustThreshold(37)
-	urequire.NoError(t, s.SetConfig(0, cur, config))
-
-	if got := s.GetConfig().DustThreshold(); got != 37 {
-		t.Fatalf("stored dust threshold = %d, want 37", got)
 	}
 }

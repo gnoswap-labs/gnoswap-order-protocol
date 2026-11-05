@@ -19,22 +19,6 @@ func (l *limitOrderImpl) SetMinMakingAmount(_ int, rlm realm, minMakingAmount in
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minMakingAmount", utils.FormatInt(old), utils.FormatInt(minMakingAmount))
 }
 
-// SetDustThreshold sets the global raw input-unit remainder refund threshold.
-// Zero disables dust refunds.
-func (l *limitOrderImpl) SetDustThreshold(_ int, rlm realm, dustThreshold int64) {
-	prev := l.assertIsAdminCall(0, rlm)
-
-	if dustThreshold < 0 {
-		panic(makeErrorWithDetails(errInvalidConfig, "dustThreshold must be non-negative").Error())
-	}
-
-	config := l.store.GetConfig()
-	old := config.DustThreshold()
-	config.SetDustThreshold(dustThreshold)
-
-	emitConfigUpdated(prev.Address(), prev.PkgPath(), "dustThreshold", utils.FormatInt(old), utils.FormatInt(dustThreshold))
-}
-
 // SetOrderDeadlines sets the positive duration range accepted for new orders.
 func (l *limitOrderImpl) SetOrderDeadlines(_ int, rlm realm, minDuration, maxDuration int64) {
 	prev := l.assertIsAdminCall(0, rlm)

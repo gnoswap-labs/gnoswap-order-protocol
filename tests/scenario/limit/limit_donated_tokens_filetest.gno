@@ -238,7 +238,7 @@ func donationAssertNoSpenderAllowances() {
 // Output:
 // [INFO] Limit configuration
 //     fees    : execution fee 50 bps
-//     amounts : minimum input 100 raw units, dust threshold 100 raw units
+//     amounts : minimum input 100 raw units
 //     expiry  : duration 300-2592000s
 //     cleanup : at most 100 orders examined per page
 // [SCENARIO] 1. Direct FOO/BAR donations enter custody outside order principal

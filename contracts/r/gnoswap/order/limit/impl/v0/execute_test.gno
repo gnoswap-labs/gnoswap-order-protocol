@@ -130,7 +130,6 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	lo.SetExecutionFeeRate(cross(cur), feeRate)
-	lo.SetDustThreshold(cross(cur), 0)
 
 	orderID := unitCreate(cur, unitAlice, 1_000, 1, time.Now().Unix()+3600)
 	order := lo.GetOrder(orderID)
@@ -217,7 +216,6 @@ func TestExecuteOrderRejectsOverflowBeforeRouterAndCanCancel(cur realm, t *testi
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	lo.SetExecutionFeeRate(cross(cur), plimit.MaxExecutionFeeRate)
 	lo.SetMinMakingAmount(cross(cur), 100)
-	lo.SetDustThreshold(cross(cur), 0)
 
 	orderID := unitCreate(cur, unitAlice, 100, math.MaxInt64, time.Now().Unix()+3600)
 	before := unitReadSettlement(orderID, unitAlice)
@@ -238,7 +236,7 @@ func TestExecuteOrderRejectsOverflowBeforeRouterAndCanCancel(cur realm, t *testi
 	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "cancellation removes the owner index")
 }
 
-func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.T) {
+func TestExecuteOrderKeepsPartialRemaindersEscrowedAndRecoverable(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
 	previousConfig := lo.GetConfig()
@@ -252,78 +250,95 @@ func TestExecuteOrderDustRefundBoundariesAndCurrentConfig(cur realm, t *testing.
 	const making int64 = 1_000
 
 	tests := []struct {
-		name              string
-		feeRate           int64
-		thresholdAtCreate int64
-		thresholdAtFill   int64
-		remainder         int64
-		refund            int64
+		name               string
+		remainder          int64
+		feeRate            int64
+		withdrawalHalt     bool
+		recoverByLaterFill bool
 	}{
-		{name: "one-unit remainder at threshold is refunded", thresholdAtCreate: 1, thresholdAtFill: 1, remainder: 1, refund: 1},
-		{name: "remainder exactly at threshold is refunded", thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 10, refund: 10},
-		{name: "remainder above threshold stays escrowed", thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 11},
-		{name: "zero threshold disables dust refund", thresholdAtCreate: 0, thresholdAtFill: 0, remainder: 1},
-		{name: "updated threshold applies to an existing order", thresholdAtCreate: 10, thresholdAtFill: 20, remainder: 15, refund: 15},
-		{name: "refunded remainder still pays the execution fee", feeRate: 1_000, thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 10, refund: 10},
-		{name: "escrowed remainder keeps the execution fee", feeRate: 1_000, thresholdAtCreate: 10, thresholdAtFill: 10, remainder: 11},
+		{name: "one-unit remainder", remainder: 1},
+		{name: "99-unit fee-bearing remainder recovered by later fill", remainder: 99, feeRate: 1_000, recoverByLaterFill: true},
+		{name: "100-unit fee-bearing remainder remains held during withdrawal halt", remainder: 100, feeRate: 1_000, withdrawalHalt: true},
+		{name: "101-unit remainder", remainder: 101},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			unitPrepare(cur)
+
+			var targetWasHalted, globalWasHalted bool
+			if tt.withdrawalHalt {
+				targetWasHalted, globalWasHalted = unitReadOrderHaltSwitch(cur, halt.TargetLimit, halt.OperationWithdraw)
+				defer unitRestoreOrderHaltSwitches(cur, halt.TargetLimit, halt.OperationWithdraw, targetWasHalted, globalWasHalted)
+			}
+
 			testing.SetRealm(testing.NewUserRealm(unitAdmin))
 			lo.SetExecutionFeeRate(cross(cur), tt.feeRate)
-			lo.SetDustThreshold(cross(cur), tt.thresholdAtCreate)
 			orderID := unitCreate(cur, unitAlice, making, 1, time.Now().Unix()+3600)
 			ownerInputAfterCreate := foo.BalanceOf(unitAlice)
 			ownerOutputBefore := bar.BalanceOf(unitAlice)
-
-			// Dust threshold is mutable policy, not an order snapshot.
-			testing.SetRealm(testing.NewUserRealm(unitAdmin))
-			lo.SetDustThreshold(cross(cur), tt.thresholdAtFill)
-			unitPrepare(cur)
-
 			inputEscrowBefore := foo.BalanceOf(lo.Address())
-			outputEscrowBefore := bar.BalanceOf(lo.Address())
-			pendingBefore := lo.GetPendingExecutionFeeAmount(unitBarPath)
+
+			unitPrepare(cur)
 			actualInput, routerOutput := unitExecute(cur, orderID, making-tt.remainder)
 			uassert.Equal(t, making-tt.remainder, actualInput)
-			uassert.True(t, routerOutput > 0, "the fill receives router output")
-			fee := routerOutput * tt.feeRate / plimit.BpsDenominator
-			uassert.True(t, (tt.feeRate > 0) == (fee > 0), "a positive fee rate charges a positive execution fee")
-			uassert.Equal(t, routerOutput-fee, bar.BalanceOf(unitAlice)-ownerOutputBefore)
-			uassert.Equal(t, -pendingBefore, bar.BalanceOf(lo.Address())-outputEscrowBefore)
-			uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_ROUTER.String())))
-			uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())))
-			uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
+			uassert.True(t, routerOutput > 0, "the partial fill receives router output")
 
-			if tt.refund > 0 {
-				uassert.True(t, lo.GetOrder(orderID) == nil, "dust completion removes the order")
-				uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "dust completion removes the owner index")
-				uassert.Equal(t, tt.refund, foo.BalanceOf(unitAlice)-ownerInputAfterCreate)
-				uassert.Equal(t, -making, foo.BalanceOf(lo.Address())-inputEscrowBefore)
-
-				return
+			firstFee := routerOutput * tt.feeRate / plimit.BpsDenominator
+			if tt.feeRate > 0 {
+				uassert.True(t, firstFee > 0, "the partial fill charges an execution fee")
 			}
 
-			order := lo.GetOrder(orderID)
-			uassert.True(t, order != nil, "a remainder above the threshold stays active")
-			uassert.Equal(t, tt.remainder, order.RemainingInput())
-			uassert.Equal(t, int64(0), order.RefundedInput())
-			uassert.Equal(t, fee, order.ExecutionFee())
-			uassert.True(t, order.Status(time.Now().Unix()) == plimit.OrderStatusPartiallyFilled)
+			uassert.Equal(t, routerOutput-firstFee, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 			uassert.Equal(t, ownerInputAfterCreate, foo.BalanceOf(unitAlice))
 			uassert.Equal(t, -(making - tt.remainder), foo.BalanceOf(lo.Address())-inputEscrowBefore)
+
+			order := lo.GetOrder(orderID)
+			uassert.True(t, order != nil, "the partial remainder keeps the order active")
+			uassert.Equal(t, making-tt.remainder, order.FilledInput())
+			uassert.Equal(t, tt.remainder, order.RemainingInput())
+			uassert.Equal(t, int64(0), order.RefundedInput())
+			uassert.Equal(t, firstFee, order.ExecutionFee())
+			uassert.True(t, order.Status(time.Now().Unix()) == plimit.OrderStatusPartiallyFilled)
 			uassert.Equal(t, orderID, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)).(uint64))
 
-			testing.SetRealm(testing.NewUserRealm(unitAlice))
+			if tt.withdrawalHalt {
+				unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationWithdraw, true)
 
-			refunded := lo.CancelOrder(cross(cur), orderID)
-			uassert.Equal(t, tt.remainder, refunded)
-			uassert.Equal(t, tt.remainder, foo.BalanceOf(unitAlice)-ownerInputAfterCreate)
-			uassert.Equal(t, -making, foo.BalanceOf(lo.Address())-inputEscrowBefore)
-			uassert.True(t, lo.GetOrder(orderID) == nil, "cancellation removes the active order")
-			uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "cancellation removes the owner index")
+				beforeRejectedCancel := unitReadSettlement(orderID, unitAlice)
+				testing.SetRealm(testing.NewUserRealm(unitAlice))
+				uassert.AbortsContains(t, cur, errHalted, func() {
+					lo.CancelOrder(cross(cur), orderID)
+				})
+				unitAssertSettlementUnchanged(t, beforeRejectedCancel, orderID, unitAlice)
+				unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationWithdraw, false)
+			}
+
+			if tt.recoverByLaterFill {
+				unitPrepare(cur)
+
+				ownerOutputBeforeRecovery := bar.BalanceOf(unitAlice)
+				inputEscrowBeforeRecovery := foo.BalanceOf(lo.Address())
+				recoveredInput, recoveredOutput := unitExecute(cur, orderID, tt.remainder)
+				uassert.Equal(t, tt.remainder, recoveredInput)
+				uassert.True(t, recoveredOutput > 0, "the later fill recovers the escrowed remainder")
+
+				totalFee := (routerOutput + recoveredOutput) * tt.feeRate / plimit.BpsDenominator
+				uassert.Equal(t, recoveredOutput-(totalFee-firstFee), bar.BalanceOf(unitAlice)-ownerOutputBeforeRecovery)
+				uassert.Equal(t, ownerInputAfterCreate, foo.BalanceOf(unitAlice))
+				uassert.Equal(t, -tt.remainder, foo.BalanceOf(lo.Address())-inputEscrowBeforeRecovery)
+				uassert.True(t, lo.GetOrder(orderID) == nil, "the later full fill removes the order")
+				uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "the later full fill removes the owner index")
+			} else {
+				testing.SetRealm(testing.NewUserRealm(unitAlice))
+
+				refunded := lo.CancelOrder(cross(cur), orderID)
+				uassert.Equal(t, tt.remainder, refunded)
+				uassert.Equal(t, tt.remainder, foo.BalanceOf(unitAlice)-ownerInputAfterCreate)
+				uassert.Equal(t, -making, foo.BalanceOf(lo.Address())-inputEscrowBefore)
+				uassert.True(t, lo.GetOrder(orderID) == nil, "cancellation removes the active order")
+				uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "cancellation removes the owner index")
+			}
 		})
 	}
 }
@@ -525,7 +540,6 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 
 			testing.SetRealm(testing.NewUserRealm(unitAdmin))
 			lo.SetExecutionFeeRate(cross(cur), feeRate)
-			lo.SetDustThreshold(cross(cur), 0)
 			orderID := unitCreate(cur, unitAlice, 1_000, 1, time.Now().Unix()+3600)
 			pendingBeforeFill := lo.GetPendingExecutionFeeAmount(unitBarPath)
 

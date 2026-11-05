@@ -428,7 +428,6 @@ func TestCleanupExpiredOrdersResumesAfterRemovedCursorAndRefundsRemainder(cur re
 
 			testing.SetRealm(testing.NewUserRealm(unitAdmin))
 			lo.SetExecutionFeeRate(cross(cur), 0)
-			lo.SetDustThreshold(cross(cur), 0)
 			lo.SetOrderDeadlines(cross(cur), 1, originalConfig.MaxOrderDuration())
 			lo.SetMaxCleanupBatchSize(cross(cur), 1)
 
@@ -783,7 +782,6 @@ func TestLimitExactExpiryStopsFillsButAllowsRefunds(cur realm, t *testing.T) {
 	defer unitRestoreConfig(cur, config)
 
 	lo.SetExecutionFeeRate(cross(cur), 0)
-	lo.SetDustThreshold(cross(cur), 0)
 	lo.SetOrderDeadlines(cross(cur), 1, 3600)
 
 	expiresAt := time.Now().Unix() + 10
@@ -834,7 +832,6 @@ func TestLimitAdmissionPolicyUpdatesLeaveExistingOrdersExecutable(cur realm, t *
 	defer unitRestoreConfig(cur, config)
 
 	lo.SetExecutionFeeRate(cross(cur), 0)
-	lo.SetDustThreshold(cross(cur), 0)
 	lo.SetMinMakingAmount(cross(cur), 100)
 	lo.SetOrderDeadlines(cross(cur), 10, 1000)
 
@@ -891,7 +888,6 @@ func TestHaltTransitionWithdrawsFundedOrdersAfterResume(cur realm, t *testing.T)
 
 				testing.SetRealm(testing.NewUserRealm(unitAdmin))
 				lo.SetExecutionFeeRate(cross(cur), 0)
-				lo.SetDustThreshold(cross(cur), 0)
 				orderID := unitCreate(cur, unitAlice, 600, 1, time.Now().Unix()+3600)
 				actualInput, output := unitExecute(cur, orderID, 200)
 				uassert.Equal(t, int64(200), actualInput)

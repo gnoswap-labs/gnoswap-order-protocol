@@ -35,7 +35,6 @@ func TestLimitMutatorsRejectAttachedNativeCoinsBeforeChangingState(cur realm, t 
 		{name: "cleanup", caller: unitBob, call: func(cur realm) { lo.CleanupExpiredOrders(cross(cur), 0, 10) }},
 		{name: "execution fee", caller: unitAdmin, call: func(cur realm) { lo.SetExecutionFeeRate(cross(cur), 37) }},
 		{name: "minimum making", caller: unitAdmin, call: func(cur realm) { lo.SetMinMakingAmount(cross(cur), 999) }},
-		{name: "dust", caller: unitAdmin, call: func(cur realm) { lo.SetDustThreshold(cross(cur), 999) }},
 		{name: "deadlines", caller: unitAdmin, call: func(cur realm) { lo.SetOrderDeadlines(cross(cur), 1, 999) }},
 		{name: "cleanup batch", caller: unitAdmin, call: func(cur realm) { lo.SetMaxCleanupBatchSize(cross(cur), 9) }},
 	}
@@ -48,7 +47,7 @@ func TestLimitMutatorsRejectAttachedNativeCoinsBeforeChangingState(cur realm, t 
 			uassert.AbortsContains(t, cur, "GNOSWAP-COMMON-002", func() { entry.call(cur) })
 			testing.SetOriginSend(nil)
 			unitAssertSettlementUnchanged(t, before, id, unitAlice)
-			unitAssertLimitConfig(t, lo.GetConfig(), config.ExecutionFeeRate(), config.MinMakingAmount(), config.DustThreshold(), config.MinOrderDuration(), config.MaxOrderDuration(), config.MaxCleanupBatchSize())
+			unitAssertLimitConfig(t, lo.GetConfig(), config.ExecutionFeeRate(), config.MinMakingAmount(), config.MinOrderDuration(), config.MaxOrderDuration(), config.MaxCleanupBatchSize())
 		})
 	}
 
@@ -114,7 +113,6 @@ func TestDCAOnlyHaltsDoNotBlockLimitOrderTransitions(cur realm, t *testing.T) {
 			feeSettlementSetProtocolFeeHalt(cur, false)
 			testing.SetRealm(testing.NewUserRealm(unitAdmin))
 			lo.SetExecutionFeeRate(cross(cur), 0)
-			lo.SetDustThreshold(cross(cur), 0)
 
 			unitSetOrderHalt(cur, halt.TargetDCA, operation, true)
 			uassert.True(t, halt.IsHalted(halt.TargetDCA, operation), "the DCA switch is on")
@@ -160,7 +158,6 @@ func TestLimitAndAllHaltsRemainEffectiveUntilBothResume(cur realm, t *testing.T)
 			feeSettlementSetProtocolFeeHalt(cur, false)
 			testing.SetRealm(testing.NewUserRealm(unitAdmin))
 			lo.SetExecutionFeeRate(cross(cur), 0)
-			lo.SetDustThreshold(cross(cur), 0)
 			orderID := unitCreate(cur, unitAlice, 300, 1, time.Now().Unix()+3600)
 
 			unitSetOrderHalt(cur, halt.TargetLimit, operation, true)

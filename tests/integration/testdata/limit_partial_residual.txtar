@@ -1,4 +1,4 @@
-# Two separately committed partial fills settle a cumulative 50-input dust refund exactly once.
+# Two separately committed partial fills preserve a 50-input residual until explicit owner cancellation.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -41,7 +41,7 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
-loadpkg gno.land/r/demo/limit_cumulative_dust $WORK/observer
+loadpkg gno.land/r/demo/limit_partial_residual $WORK/observer
 
 adduser user1
 gnoland start
@@ -64,17 +64,34 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 stdout '"type":"LimitOrderCreated"'
 
 # The 6000-input partial fill commits with 4000 remaining and no refund.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_cumulative_dust -func ExecuteFirst -args "1" -args "6000" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_partial_residual -func ExecuteFirst -args "1" -args "6000" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '(?s)"type":"LimitOrderFilled".*"key":"orderId","value":"1".*"key":"amountIn","value":"6000".*"key":"refundedInput","value":"0"'
-! stdout '"type":"LimitOrderDustRefunded"'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_cumulative_dust.FirstCommitted()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_partial_residual.FirstCommitted()"
 stdout '\(true bool\)'
 
-# The separately committed 3950-input fill refunds the cumulative 50-input dust remainder.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_cumulative_dust -func ExecuteDust -args "1" -args "3950" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stdout '(?s)"type":"LimitOrderFilled".*"key":"orderId","value":"1".*"key":"amountIn","value":"3950".*"key":"filledInput","value":"9950".*"key":"remainingInput","value":"0".*"key":"refundedInput","value":"50".*"type":"LimitOrderDustRefunded".*"key":"orderId","value":"1".*"key":"tokenIn","value":"gno.land/r/onbloc/foo.FOO".*"key":"refundIn","value":"50".*"key":"refundedInput","value":"50".*"key":"filledInput","value":"9950".*"key":"remainingInput","value":"0".*"type":"LimitOrderCompleted".*"key":"orderId","value":"1".*"key":"filledInput","value":"9950".*"key":"refundedInput","value":"50"'
-! stdout '"type":"LimitOrderCancelled"'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_cumulative_dust.DustSettled()"
+# A second committed partial fill leaves the positive 50-input remainder escrowed and indexed.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_partial_residual -func ExecuteResidual -args "1" -args "3950" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stdout '(?s)"type":"LimitOrderFilled".*"key":"orderId","value":"1".*"key":"amountIn","value":"3950".*"key":"filledInput","value":"9950".*"key":"remainingInput","value":"50".*"key":"refundedInput","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_partial_residual.ResidualCommitted()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) != nil"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(9950 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
+stdout '\(50 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RefundedInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrders().Size()"
+stdout '\(1 int\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
+stdout '\(1 int\)'
+
+# Only an explicit owner cancellation returns the remaining 50 principal and removes both indexes.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(50 int64\)'
+stdout '(?s)"type":"LimitOrderCancelled".*"key":"orderId","value":"1".*"key":"refundIn","value":"50".*"key":"refundedInput","value":"50".*"key":"filledInput","value":"9950".*"key":"remainingInput","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_partial_residual.CancellationSettled()"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
 stdout '\(true bool\)'
@@ -86,11 +103,11 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr
 stdout '\(50 int64\)'
 
 -- observer/gnomod.toml --
-module = "gno.land/r/demo/limit_cumulative_dust"
+module = "gno.land/r/demo/limit_partial_residual"
 gno = "0.9"
 
 -- observer/observer.gno --
-package limit_cumulative_dust
+package limit_partial_residual
 
 import (
     "chain"
@@ -110,10 +127,9 @@ var firstLedger ledger
 var savedConfig plimit.Config
 var firstGlobal, firstOwner int
 var firstReady bool
-var settledOwner address
-var settledLedger ledger
-var settledID uint64
-var settlementReady bool
+var residualOrder plimit.Order
+var residualLedger ledger
+var residualReady bool
 
 type ledger struct {
     ownerFoo, ownerBar int64
@@ -128,7 +144,7 @@ type ledger struct {
 }
 
 func Address() address {
-    return chain.PackageAddress("gno.land/r/demo/limit_cumulative_dust")
+    return chain.PackageAddress("gno.land/r/demo/limit_partial_residual")
 }
 
 func protocolFees(tokenPath string) int64 {
@@ -159,12 +175,11 @@ func feeFor(output, rate int64) int64 {
 
 func ExecuteFirst(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
     orderPtr := lo.GetOrder(id)
-    if id != 1 || amount != 6000 || orderPtr == nil ||
-        lo.GetConfig().DustThreshold() != 100 || orderPtr.MakingAmount() != 10000 ||
+    if id != 1 || amount != 6000 || orderPtr == nil || orderPtr.MakingAmount() != 10000 ||
         orderPtr.FilledInput() != 0 || orderPtr.RefundedInput() != 0 ||
         orderPtr.RemainingInput() != 10000 || lo.GetOrders().Size() != 1 ||
         lo.GetOrdersByOwner().Size() != 1 || lo.GetPendingExecutionFeeAmount(barPath) != 0 {
-        panic("first fill requires a new 10000-input order under the default dust threshold")
+        panic("first fill requires a new 10000-input order")
     }
     order := *orderPtr
     before := balances(order.Owner())
@@ -215,11 +230,11 @@ func FirstCommitted() bool {
     return sameFirstState()
 }
 
-func ExecuteDust(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteResidual(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
     if !sameFirstState() || id != firstOrder.ID() || amount != 3950 ||
         firstOrder.FilledInput() != 6000 || firstOrder.RefundedInput() != 0 ||
-        firstOrder.RemainingInput() != 4000 || lo.GetConfig().DustThreshold() != 100 {
-        panic("dust fill must start at the separately committed 6000-input partial state")
+        firstOrder.RemainingInput() != 4000 {
+        panic("residual fill must start at the separately committed 6000-input partial state")
     }
     before := balances(firstOrder.Owner())
     globalBefore := lo.GetOrders().Size()
@@ -229,53 +244,76 @@ func ExecuteDust(cur realm, id uint64, amount int64, routeArr, quoteArr string) 
     cumulativeOutput := firstOrder.GrossOutput() + output
     cumulativeFee := feeFor(cumulativeOutput, firstOrder.ExecutionFeeRate())
     incrementalFee := cumulativeFee - firstOrder.ExecutionFee()
-    refundIn := firstOrder.RemainingInput() - actualInput
+    remaining := firstOrder.RemainingInput() - actualInput
     cumulativeFilled := firstOrder.FilledInput() + actualInput
     current := lo.GetOrder(id)
-    if actualInput != 3950 || output <= 0 || refundIn != 50 || cumulativeFilled != 9950 ||
+    if actualInput != 3950 || output <= 0 || remaining != 50 || cumulativeFilled != 9950 ||
         cumulativeFee < firstOrder.ExecutionFee() || incrementalFee < 0 ||
-        after.ownerFoo-before.ownerFoo != 50 ||
+        after.ownerFoo != before.ownerFoo ||
         after.ownerBar-before.ownerBar != output-incrementalFee ||
-        after.escrowFoo != before.escrowFoo-actualInput-refundIn || after.escrowBar != before.escrowBar ||
+        after.escrowFoo != before.escrowFoo-actualInput || after.escrowBar != before.escrowBar ||
         after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
-        after.protocolBalanceFoo != before.protocolBalanceFoo || after.protocolBalanceBar-before.protocolBalanceBar != incrementalFee ||
+        after.protocolBalanceFoo != before.protocolBalanceFoo ||
+        after.protocolBalanceBar-before.protocolBalanceBar != incrementalFee ||
         after.pendingFeeFoo != 0 || after.pendingFeeBar != 0 ||
-        after.collectedFoo != before.collectedFoo || after.collectedBar-before.collectedBar != incrementalFee ||
-        after.ownerAllowanceFoo != initialLedger.ownerAllowanceFoo || after.ownerAllowanceBar != initialLedger.ownerAllowanceBar ||
+        after.collectedFoo != before.collectedFoo ||
+        after.collectedBar-before.collectedBar != incrementalFee ||
+        after.ownerAllowanceFoo != initialLedger.ownerAllowanceFoo ||
+        after.ownerAllowanceBar != initialLedger.ownerAllowanceBar ||
         after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||
-        current != nil || globalBefore != firstGlobal || ownerBefore != firstOwner ||
-        lo.GetOrders().Size() != globalBefore-1 || lo.GetOrdersByOwner().Size() != ownerBefore-1 ||
-        lo.GetOrders().Has(plimit.OrderKey(id)) ||
-        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(firstOrder.Owner(), id)) ||
-        *lo.GetConfig() != savedConfig || lo.GetConfig().DustThreshold() != 100 ||
-        after.ownerFoo != initialLedger.ownerFoo+50 ||
+        current == nil || current.FilledInput() != 9950 || current.RefundedInput() != 0 ||
+        current.RemainingInput() != 50 || current.GrossOutput() != cumulativeOutput ||
+        current.ExecutionFee() != cumulativeFee ||
+        globalBefore != firstGlobal || ownerBefore != firstOwner ||
+        lo.GetOrders().Size() != globalBefore || lo.GetOrdersByOwner().Size() != ownerBefore ||
+        !lo.GetOrders().Has(plimit.OrderKey(id)) ||
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(firstOrder.Owner(), id)) ||
+        *lo.GetConfig() != savedConfig ||
+        after.ownerFoo != initialLedger.ownerFoo ||
         after.ownerBar != initialLedger.ownerBar+cumulativeOutput-cumulativeFee ||
-        after.escrowFoo != initialLedger.escrowFoo-10000 || after.escrowBar != initialLedger.escrowBar ||
+        after.escrowFoo != initialLedger.escrowFoo-9950 ||
+        after.escrowBar != initialLedger.escrowBar ||
         after.protocolBalanceBar != initialLedger.protocolBalanceBar+cumulativeFee ||
         after.collectedBar != initialLedger.collectedBar+cumulativeFee {
-        panic("cumulative dust fill must refund exactly 50 input and settle cumulative output fees")
+        panic("partial fill must retain exactly 50 input and settle cumulative output fees")
     }
-    settledOwner = firstOrder.Owner()
-    settledID = id
-    settledLedger = after
-    settlementReady = true
+    residualOrder = *current
+    residualLedger = after
+    residualReady = true
     return actualInput, output
 }
 
-func DustSettled() bool {
-    if !settlementReady { return false }
-    return lo.GetOrder(settledID) == nil && balances(settledOwner) == settledLedger &&
-        lo.GetOrders().Size() == 0 && lo.GetOrdersByOwner().Size() == 0 &&
-        !lo.GetOrders().Has(plimit.OrderKey(settledID)) &&
-        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(settledOwner, settledID))
+func sameResidualState() bool {
+    if !residualReady { return false }
+    current := lo.GetOrder(residualOrder.ID())
+    return current != nil && *current == residualOrder && *lo.GetConfig() == savedConfig &&
+        balances(residualOrder.Owner()) == residualLedger &&
+        lo.GetOrders().Size() == firstGlobal && lo.GetOrdersByOwner().Size() == firstOwner &&
+        lo.GetOrders().Has(plimit.OrderKey(residualOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(residualOrder.Owner(), residualOrder.ID()))
 }
 
+func ResidualCommitted() bool {
+    return sameResidualState()
+}
+
+func CancellationSettled() bool {
+    if !residualReady { return false }
+    expected := residualLedger
+    expected.ownerFoo += residualOrder.RemainingInput()
+    expected.escrowFoo -= residualOrder.RemainingInput()
+    return lo.GetOrder(residualOrder.ID()) == nil && balances(residualOrder.Owner()) == expected &&
+        *lo.GetConfig() == savedConfig &&
+        lo.GetOrders().Size() == firstGlobal-1 && lo.GetOrdersByOwner().Size() == firstOwner-1 &&
+        !lo.GetOrders().Has(plimit.OrderKey(residualOrder.ID())) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(residualOrder.Owner(), residualOrder.ID()))
+}
 -- grant_observer.gno --
 package main
 
 import (
-    observer "gno.land/r/demo/limit_cumulative_dust"
+    observer "gno.land/r/demo/limit_partial_residual"
     "gno.land/r/gnoswap/order/keeper"
 )
 

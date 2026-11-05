@@ -36,7 +36,6 @@ func seedUpgradeBoundaryState(cur realm, t *testing.T, orderStore plimit.ILimitO
 
 	config := newTestConfig()
 	urequire.NoError(t, config.SetExecutionFeeRate(17))
-	config.SetDustThreshold(23)
 
 	testing.SetRealm(testing.NewCodeRealm(proxyPath))
 	urequire.NoError(t, orderStore.SetOrders(0, cur, orders))
@@ -84,7 +83,7 @@ func assertUpgradeBoundaryState(t *testing.T, orderStore plimit.ILimitOrderStore
 		t.Fatalf("config was not retained")
 	}
 
-	if orderStore.GetNextOrderID() != 9 || config.ExecutionFeeRate() != 17 || config.DustThreshold() != 23 {
-		t.Fatalf("next ID/config not retained: got (%d, %d, %d), want (9, 17, 23)", orderStore.GetNextOrderID(), config.ExecutionFeeRate(), config.DustThreshold())
+	if orderStore.GetNextOrderID() != 9 || config.ExecutionFeeRate() != 17 {
+		t.Fatalf("next ID/config not retained: got (%d, %d), want (9, 17)", orderStore.GetNextOrderID(), config.ExecutionFeeRate())
 	}
 }
