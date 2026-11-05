@@ -18,7 +18,7 @@ func TestNewOrderRejectsInvalidDomainTerms(t *testing.T) {
 		{name: "nonpositive making amount", makingAmount: 0, takingAmount: 1, expectedError: ErrInvalidMakingAmount},
 		{name: "nonpositive taking amount", makingAmount: 1, takingAmount: 0, expectedError: ErrInvalidTakingAmount},
 		{name: "negative slippage", makingAmount: 1, takingAmount: 1, slippageBps: -1, expectedError: ErrInvalidSlippage},
-		{name: "excessive slippage", makingAmount: 1, takingAmount: 1, slippageBps: MaxSlippageBps + 1, expectedError: ErrInvalidSlippage},
+		{name: "excessive slippage", makingAmount: 1, takingAmount: 1, slippageBps: BpsDenominator + 1, expectedError: ErrInvalidSlippage},
 		{name: "negative execution fee rate", makingAmount: 1, takingAmount: 1, executionFeeRate: -1, expectedError: ErrInvalidExecutionFeeRate},
 		{name: "execution fee rate above maximum", makingAmount: 1, takingAmount: 1, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidExecutionFeeRate},
 		{name: "execution fee rate reaches denominator", makingAmount: 1, takingAmount: 1, executionFeeRate: BpsDenominator, expectedError: ErrInvalidExecutionFeeRate},
@@ -35,6 +35,39 @@ func TestNewOrderRejectsInvalidDomainTerms(t *testing.T) {
 				t.Fatalf("NewOrder() returned an order with invalid terms")
 			}
 		})
+	}
+}
+
+func TestNewOrderAcceptsMaximumIntrinsicSlippage(t *testing.T) {
+	order, err := NewOrder(1, address("g1owner"), "in", "out", 100, 100, BpsDenominator, 0, 100, 200)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+
+	if order.SlippageBps() != BpsDenominator {
+		t.Fatalf("SlippageBps() = %d, want %d", order.SlippageBps(), BpsDenominator)
+	}
+
+	minimum, err := order.MinimumUserOutput(50)
+	if err != nil {
+		t.Fatalf("MinimumUserOutput(50) error = %v", err)
+	}
+
+	if minimum != 0 {
+		t.Fatalf("MinimumUserOutput(50) = %d, want 0", minimum)
+	}
+
+	before := order.Clone()
+	err = order.ApplyFill(50, 0, 101)
+	assertModelError(t, err, ErrInsufficientOutput)
+	assertOrderAccounting(t, order, before)
+
+	if err := order.ApplyFill(50, 1, 101); err != nil {
+		t.Fatalf("ApplyFill(50, 1) error = %v", err)
+	}
+
+	if order.FilledInput() != 50 || order.GrossOutput() != 1 {
+		t.Fatalf("accounting = (filled %d, gross %d), want (50, 1)", order.FilledInput(), order.GrossOutput())
 	}
 }
 
@@ -90,7 +123,7 @@ func TestOwnerNetRatioAndSlippageBoundaries(t *testing.T) {
 		belowMinimum int64
 	}{
 		{name: "exact ratio", minimum: 50, belowMinimum: 49},
-		{name: "maximum tolerated slippage", slippageBps: MaxSlippageBps, minimum: 45, belowMinimum: 44},
+		{name: "10% slippage (1000 bps)", slippageBps: 1_000, minimum: 45, belowMinimum: 44},
 	}
 
 	for _, tt := range tests {

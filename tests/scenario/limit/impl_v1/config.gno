@@ -66,3 +66,17 @@ func (l *limitOrderImpl) SetMaxCleanupBatchSize(_ int, rlm realm, maxCleanupBatc
 
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxCleanupBatchSize", utils.FormatInt(old), utils.FormatInt(maxCleanupBatchSize))
 }
+
+// SetMaxSlippageBps sets the slippage cap for new orders.
+func (l *limitOrderImpl) SetMaxSlippageBps(_ int, rlm realm, maxSlippageBps int64) {
+	prev := l.assertIsAdminCall(0, rlm)
+
+	config := l.store.GetConfig()
+
+	old := config.MaxSlippageBps()
+	if err := config.SetMaxSlippageBps(maxSlippageBps); err != nil {
+		panic(makeErrorWithDetails(errInvalidConfig, "maxSlippageBps must be in [0, 10000]").Error())
+	}
+
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxSlippageBps", utils.FormatInt(old), utils.FormatInt(maxSlippageBps))
+}

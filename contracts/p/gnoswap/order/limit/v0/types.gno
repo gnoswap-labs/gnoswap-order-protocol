@@ -60,6 +60,8 @@ type ILimitOrderAdmin interface {
 	// SetExecutionFeeRate sets the execution fee rate snapshotted into new orders,
 	// in basis points of gross output.
 	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
+	// SetMaxSlippageBps sets the slippage cap for new orders, in [0, 10000] bps.
+	SetMaxSlippageBps(_ int, rlm realm, maxSlippageBps int64)
 	// SetMinMakingAmount sets the minimum input amount accepted for new orders.
 	SetMinMakingAmount(_ int, rlm realm, minMakingAmount int64)
 	// SetDustThreshold sets the raw input-unit refund threshold after partial fills.

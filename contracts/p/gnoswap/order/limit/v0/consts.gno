@@ -3,8 +3,8 @@ package limit
 // BpsDenominator is 100% in basis points.
 const BpsDenominator int64 = 10_000
 
-// MaxSlippageBps is the largest slippage an order may allow (10%).
-const MaxSlippageBps int64 = 1_000
+// DefaultMaxSlippageBps is the default maximum slippage for new orders (10%).
+const DefaultMaxSlippageBps int64 = 1_000
 
 // MaxExecutionFeeRate is the largest execution fee rate, in basis points (10%).
 const MaxExecutionFeeRate int64 = 1_000

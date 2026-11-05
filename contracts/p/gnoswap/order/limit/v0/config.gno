@@ -4,6 +4,7 @@ package limit
 // Dust thresholds are global and apply to every subsequent fill.
 type Config struct {
 	executionFeeRate    int64 // snapshotted into each new order, bps of gross output
+	maxSlippageBps      int64 // maximum slippage accepted for new orders
 	minMakingAmount     int64 // minimum input amount accepted for new orders
 	dustThreshold       int64 // global raw input-unit remainder refund threshold
 	minOrderDuration    int64 // shortest allowed expiresAt - createdAt, in seconds
@@ -23,6 +24,7 @@ func NewConfig(
 ) *Config {
 	return &Config{
 		executionFeeRate:    executionFeeRate,
+		maxSlippageBps:      DefaultMaxSlippageBps,
 		minMakingAmount:     minMakingAmount,
 		minOrderDuration:    minOrderDuration,
 		maxOrderDuration:    maxOrderDuration,
@@ -41,6 +43,20 @@ func (c *Config) SetExecutionFeeRate(executionFeeRate int64) error {
 	}
 
 	c.executionFeeRate = executionFeeRate
+
+	return nil
+}
+
+func (c *Config) MaxSlippageBps() int64 { return c.maxSlippageBps }
+
+// SetMaxSlippageBps sets the maximum slippage accepted for new orders.
+// It returns ErrInvalidSlippage outside [0, BpsDenominator].
+func (c *Config) SetMaxSlippageBps(maxSlippageBps int64) error {
+	if maxSlippageBps < 0 || maxSlippageBps > BpsDenominator {
+		return ErrInvalidSlippage
+	}
+
+	c.maxSlippageBps = maxSlippageBps
 
 	return nil
 }

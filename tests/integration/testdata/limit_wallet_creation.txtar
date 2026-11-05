@@ -55,6 +55,8 @@ stderr 'GNOSWAP-ORDER-LIMIT-004'
 stderr 'GNOSWAP-ORDER-LIMIT-005'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1001 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-006'
+stderr 'max 1000 bps, got 1001 bps'
+! stderr 'MISSING'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args -1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-007'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -106,16 +108,21 @@ stdout '\(0 int64\)'
 # Restoring allowance reuses ID 1; nonzero slippage and finite expiry are preserved.
 # Widen the policy to accept a deterministic finite deadline in a direct wallet call.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 300 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageBps -args 2000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"LimitOrderConfigUpdated"'
+stdout '"key":"key","value":"maxSlippageBps"'
+stdout '"key":"prevValue","value":"1000"'
+stdout '"key":"newValue","value":"2000"'
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 2000 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"1"'
-stdout '"key":"slippageBps","value":"100"'
+stdout '"key":"slippageBps","value":"2000"'
 stdout '"key":"expiresAt","value":"9223372036854775807"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Owner() == \"$user1_user_addr\""
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).SlippageBps()"
-stdout '\(100 int64\)'
+stdout '\(2000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).ExpiresAt()"
 stdout '\(9223372036854775807 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Status(0).String()"
@@ -130,6 +137,23 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(100 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(9900 int64\)'
+
+# A lower cap rejects new terms without changing existing orders or consuming IDs.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageBps -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'unauthorized'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageBps -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageBps -args 10001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-021'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().MaxSlippageBps()"
+stdout '\(0 int64\)'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stderr 'GNOSWAP-ORDER-LIMIT-006'
+stderr 'max 0 bps, got 1 bps'
+! stderr 'MISSING'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).SlippageBps()"
+stdout '\(2000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
+stdout '\(true bool\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(100 int64\)'
 stdout '"type":"LimitOrderCancelled"'

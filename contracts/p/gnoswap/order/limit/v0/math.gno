@@ -39,7 +39,7 @@ func CumulativeExecutionFee(grossOutput int64, executionFeeRate int64) (int64, e
 // the owner-net output a fill of fillInput must deliver, rounded up so the
 // order's slippage-adjusted ratio is never undercut.
 // Callers validate makingAmount > 0, takingAmount > 0, 0 <= fillInput <= makingAmount
-// and 0 <= slippageBps <= MaxSlippageBps.
+// and 0 <= slippageBps <= BpsDenominator.
 func proportionalMinimumOutput(makingAmount, takingAmount, slippageBps, fillInput int64) (int64, error) {
 	numerator := u256.Zero().Mul(u256.NewUint(uint64(takingAmount)), u256.NewUint(uint64(fillInput)))
 	numerator.Mul(numerator, u256.NewUint(uint64(BpsDenominator-slippageBps)))

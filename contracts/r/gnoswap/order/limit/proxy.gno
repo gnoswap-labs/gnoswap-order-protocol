@@ -81,3 +81,9 @@ func SetOrderDeadlines(cur realm, minDuration int64, maxDuration int64) {
 func SetMaxCleanupBatchSize(cur realm, maxCleanupBatchSize int64) {
 	getImplementation().SetMaxCleanupBatchSize(0, cur, maxCleanupBatchSize)
 }
+
+// SetMaxSlippageBps sets the slippage cap for new orders in [0, 10000] bps.
+// Existing orders keep their slippage. Admin or governance only.
+func SetMaxSlippageBps(cur realm, maxSlippageBps int64) {
+	getImplementation().SetMaxSlippageBps(0, cur, maxSlippageBps)
+}
