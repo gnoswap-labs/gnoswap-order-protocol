@@ -51,26 +51,16 @@ func NewGroup(id string, inputToken string, outputToken string, interval int64, 
 
 // Clone returns a deep copy of the group, including its round marks,
 // so callers can read it without aliasing stored state.
+// Its cost grows with the number of round marks; getters use
+// CloneWithoutRoundMarks instead.
 func (g *Group) Clone() *Group {
-	roundMarks := bptree.NewBPTreeN(roundMarkBPTreeFanout)
+	clone := g.CloneWithoutRoundMarks()
 	g.roundMarks.Iterate("", "", func(key string, value any) bool {
-		roundMarks.Set(key, value.(*RoundMark).Clone())
+		clone.roundMarks.Set(key, value.(*RoundMark).Clone())
 		return false
 	})
 
-	return &Group{
-		id:                             g.id,
-		inputToken:                     g.inputToken,
-		outputToken:                    g.outputToken,
-		interval:                       g.interval,
-		slotOffset:                     g.slotOffset,
-		round:                          g.round,
-		orderAmount:                    g.orderAmount,
-		accumulatedOutputPerAmountX128: g.accumulatedOutputPerAmountX128.Clone(),
-		nextExecutionTimestamp:         g.nextExecutionTimestamp,
-		activeOrderCount:               g.activeOrderCount,
-		roundMarks:                     roundMarks,
-	}
+	return clone
 }
 
 // CloneWithoutRoundMarks returns a copy of the group's fields with an empty

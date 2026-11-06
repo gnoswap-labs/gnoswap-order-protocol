@@ -86,8 +86,7 @@ func MustOrder(order *pdca.Order, err error) *pdca.Order {
 
 // OrderExists reports whether an order is still stored.
 func OrderExists(orderID uint64) bool {
-	_, err := dca.GetOrder(orderID)
-	return err == nil
+	return dca.ExistsOrder(orderID)
 }
 
 // ExecutionLogs returns an order's unreleased execution logs.

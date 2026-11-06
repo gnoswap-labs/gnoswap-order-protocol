@@ -124,7 +124,14 @@ helpers. Writes through a view panic, and views of orders, groups, and round
 marks return a copy of every entry they yield. Group copies from `GetGroup`,
 `GetGroups`, and `GetExecutableGroups` leave out the round marks, so reading a
 group costs the same however many marks its orders created; read the marks
-through `GetGroupRoundMarks`. Callers page a view through
+through `GetGroupRoundMarks`.
+
+A `vm/qeval` query prints a tree only as a pointer, so off-chain callers collect
+the page they need inside the expression, e.g. group IDs:
+
+```go
+func() []string { out := []string{}; GetGroups().IterateByOffset(0, 50, func(key string, _ any) bool { out = append(out, key); return false }); return out }()
+``` Callers page a view through
 `Iterate`, `IterateByOffset`, or their reverse forms; for an owner's or group's
 entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 

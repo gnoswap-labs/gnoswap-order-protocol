@@ -34,7 +34,7 @@ func (s StoreKey) String() string {
 //	executing            true while ExecuteGroup is inside its router swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
-//	executionLogs        ExecutionLogKey -> *ExecutionLog, unreleased logs of active orders
+//	executionLogs        ExecutionLogKey -> lastRound uint64, unreleased logs of active orders
 //	whitelistedPools     poolPath -> true, pools rounds may trade on
 const (
 	StoreKeyOrders               StoreKey = "orders"
