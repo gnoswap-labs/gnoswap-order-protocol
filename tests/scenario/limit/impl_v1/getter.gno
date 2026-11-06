@@ -6,9 +6,7 @@ import (
 )
 
 func (l *limitOrderImpl) GetConfig() *plimit.Config {
-	config := *l.store.GetConfig()
-
-	return &config
+	return l.store.GetConfig().Clone()
 }
 
 func (l *limitOrderImpl) GetNextOrderID() uint64 {
