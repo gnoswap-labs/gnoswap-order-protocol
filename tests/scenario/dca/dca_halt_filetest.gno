@@ -113,7 +113,7 @@ func haltExecute(cur realm) {
 	ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "halted group not executable")
 	info("GetExecutableGroups lists no group and the quote reports executable false")
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "operation halted", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	aborts(cur, "operation halted", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	testing.SetRealm(aliceRealm)
 	aborts(cur, "operation(execute)", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 2) })
 	testing.SetRealm(keeperRealm)
@@ -238,7 +238,7 @@ func createOrder(cur realm, amountPerExecution int64, executionCount int64) uint
 
 // executeGroup runs the group's next round as the keeper and prints it.
 func executeGroup(cur realm) (int64, int64) {
-	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	group, _ := dca.GetGroup(groupID)
 
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")

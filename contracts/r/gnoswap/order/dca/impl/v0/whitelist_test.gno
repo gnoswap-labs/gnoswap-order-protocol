@@ -293,7 +293,7 @@ func TestExecuteGroupTradesOnWhitelistedPools(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectedPool, quoteField(d.GetExecutionQuote(keeperGroupID), "selectedPool"))
 
 			execute := func() {
-				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0) })
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0, 0) })
 			}
 
 			if tt.expectedError != "" {

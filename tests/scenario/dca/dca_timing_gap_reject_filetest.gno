@@ -80,7 +80,7 @@ func skipSlotInsideGap(cur realm) {
 		h.Ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "not executable before the slot")
 
 		msg := ufmt.Sprintf("[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(%s) next execution at %d, now %d", groupID, t0+240, at)
-		h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+		h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 		h.CheckAll()
 		h.Info(ufmt.Sprintf("At t0+%d (%ds after round 3) the group is not executable: ExecuteGroup rejected with 010", at-t0, at-(t0+155)))
 	}
@@ -111,7 +111,7 @@ func skipSlotWithFullIntervalGap(cur realm) {
 	h.Execute(0, cur, groupID)
 	h.Eq(t0+420, g.Next) // t0+360 is only 55s away
 	h.SkipTo(t0 + 360)
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	h.SkipTo(t0 + 420)
 	h.Execute(0, cur, groupID)

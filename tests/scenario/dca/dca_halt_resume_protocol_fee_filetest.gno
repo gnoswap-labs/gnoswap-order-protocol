@@ -168,7 +168,7 @@ func stopRoundsDuringTheExecuteHalt(cur realm) {
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Info("ExecuteGroup " + h.Label(minuteGroup) + " by keeper")
-	h.Aborts("[GNOSWAP-ORDER-DCA-031]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-031]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
 
 	h.Eq(pfBefore, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
 	h.Eq(escrowFoo, h.Escrow(h.FooPath))
@@ -199,7 +199,7 @@ func runTheStalledRoundAfterTheResume(cur realm) {
 	printCollected(collected, r.RouterFee, r.ExecutionFee)
 
 	h.Info("ExecuteGroup " + h.Label(minuteGroup) + " by keeper (same round again)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
 	h.Eq(collected, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr)-pfBefore)
 
 	// Round 4 was alice's last: her final claim completes the order.
@@ -270,7 +270,7 @@ func keepTheFeePendingAfterTheResume(cur realm) {
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Info("ExecuteGroup " + h.Label(minuteGroup) + " by keeper (idle group)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
 
 	h.Eq(pfBefore, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
 	h.Eq(finalRound.ExecutionFee, dca.GetPendingExecutionFeeAmount(h.BarPath))

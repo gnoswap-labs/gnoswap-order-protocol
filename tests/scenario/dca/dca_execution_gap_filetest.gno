@@ -128,7 +128,7 @@ func keepGapAfterLateRound(cur realm) {
 	eq(t0+300, mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp())
 	testing.SkipHeights(2)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
-		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	testing.SkipHeights(12)
 	executeGroup(cur) // round 5 at t0+300
@@ -165,7 +165,7 @@ func setZeroGap(cur realm) {
 // executeGroup runs the group's next round as the keeper and prints it,
 // with the time relative to t0, the first round.
 func executeGroup(cur realm) (int64, int64) {
-	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	group := mustGroup(dca.GetGroup(groupID))
 	now := time.Now().Unix()
 

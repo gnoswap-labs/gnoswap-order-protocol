@@ -65,7 +65,7 @@ func rejectRoundWithEmptyPools(cur realm) {
 	printQuote(quote)
 
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Eq(int64(150_000), h.Escrow(h.FooPath))
 	h.Eq(int64(0), h.BalanceOf(h.BarPath, h.KeeperAddr))
 	h.Eq(groupID, h.DueIDs(dca.GetExecutableGroups("", 10))) // still due
@@ -87,7 +87,7 @@ func rejectRoundWithThinPools(cur realm) {
 	h.Ok(strings.Count(quote, "of 50000 input") == 2, quote) // both pools consume part only
 	printQuote(quote)
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	println()
 }

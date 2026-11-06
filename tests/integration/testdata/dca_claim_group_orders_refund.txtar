@@ -121,7 +121,7 @@ exec sleep 61
 # for transactions: two blocks carry the clock past the sleep.
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 3000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout OK!
 
 ## Claiming completes and deletes all ten orders: the keeper is refunded more than it paid

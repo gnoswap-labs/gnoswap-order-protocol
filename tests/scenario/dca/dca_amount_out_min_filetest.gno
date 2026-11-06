@@ -58,7 +58,7 @@ func setup(cur realm) {
 func tryExecute(cur realm, expectedAmountIn int64, amountOutMin int64, code string) {
 	h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 	h.Detail("input", ufmt.Sprintf("expectedAmountIn %d, amountOutMin %d", expectedAmountIn, amountOutMin))
-	h.Aborts(code, func() { dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin) })
+	h.Aborts(code, func() { dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin, 0) })
 }
 
 // printQuote prints a GetExecutionQuote result.

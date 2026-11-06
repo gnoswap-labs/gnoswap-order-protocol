@@ -67,7 +67,7 @@ func TestExecuteGroupKeeperRoles(cur realm, t *testing.T) {
 
 			escrowBefore := foo.BalanceOf(testImplAddr)
 			execute := func() {
-				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0) })
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0, 0) })
 			}
 
 			if tt.expectedError != "" {
@@ -107,7 +107,7 @@ func TestExecuteGroupKeeperCheckOrder(cur realm, t *testing.T) {
 
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
 				callAs(cur, testMalloryAddr, func(_ int, rlm realm) {
-					d.ExecuteGroup(0, rlm, tt.groupID, tt.expectedAmountIn, 0)
+					d.ExecuteGroup(0, rlm, tt.groupID, tt.expectedAmountIn, 0, 0)
 				})
 			})
 
@@ -155,7 +155,7 @@ func TestExecuteGroupKeeperMembershipChanges(cur realm, t *testing.T) {
 		skipToDue(d, keeperGroupID)
 
 		execute := func() {
-			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0) })
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0, 0) })
 		}
 
 		if step.expectedError != "" {

@@ -125,7 +125,7 @@ func rejected(cur realm, callers ...runtime.Realm) {
 
 		h.Info("ExecuteGroup FOO>BAR:60:0 by " + h.Name(caller.Address()))
 		h.Aborts("[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper", func() {
-			dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+			dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 		})
 		h.Eq(foo, h.BalanceOf(h.FooPath, caller.Address()))
 		h.Eq(bar, h.BalanceOf(h.BarPath, caller.Address()))

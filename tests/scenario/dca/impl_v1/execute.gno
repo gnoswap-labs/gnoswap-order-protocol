@@ -22,17 +22,33 @@ import (
 // Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
 // (DCAKeeperRole at deployment): the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
-func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
+// minOrderAmountOut, raised to minOrderAmountOutFloor, is the least output
+// every order of the round must be credited.
+func (d *dcaOrderImpl) ExecuteGroup(
+	_ int,
+	rlm realm,
+	groupID string,
+	expectedAmountIn int64,
+	amountOutMin int64,
+	minOrderAmountOut int64,
+) (int64, int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
 	assertIsNotHalted(halt.OperationExecute)
 	d.assertIsNotExecuting()
 
-	if amountOutMin < 0 || expectedAmountIn < 0 {
+	if amountOutMin < 0 || expectedAmountIn < 0 || minOrderAmountOut < 0 {
 		panic(makeErrorWithDetails(
 			errInvalidAmount,
-			ufmt.Sprintf("expectedAmountIn(%d) amountOutMin(%d)", expectedAmountIn, amountOutMin),
+			ufmt.Sprintf(
+				"expectedAmountIn(%d) amountOutMin(%d) minOrderAmountOut(%d)",
+				expectedAmountIn, amountOutMin, minOrderAmountOut,
+			),
 		).Error())
+	}
+
+	if minOrderAmountOut < minOrderAmountOutFloor {
+		minOrderAmountOut = minOrderAmountOutFloor
 	}
 
 	prev := rlm.Previous()
@@ -45,7 +61,7 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 
 	currentTimestamp := time.Now().Unix()
 
-	result, err := d.executeGroupRound(0, rlm, group, expectedAmountIn, amountOutMin, currentTimestamp)
+	result, err := d.executeGroupRound(0, rlm, group, expectedAmountIn, amountOutMin, minOrderAmountOut, currentTimestamp)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -97,8 +113,8 @@ type groupRoundResult struct {
 // same net accumulator, a rate change applies only to later rounds,
 // and the fee costs one transfer per round instead of one per order.
 //
-// Every order of the round must be credited at least one unit of output.
-// A round that cannot pay its smallest order that much is treated as
+// Every order of the round must be credited at least minOrderAmountOut of
+// output. A round that cannot pay its smallest order that much is treated as
 // lacking liquidity: it reverts, like a failed swap, so it can be retried.
 //
 // Checks-effects-interactions:
@@ -112,6 +128,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	group *pdca.Group,
 	expectedAmountIn,
 	amountOutMin,
+	minOrderAmountOut,
 	currentTimestamp int64,
 ) (groupRoundResult, error) {
 	config := d.store.GetConfig()
@@ -204,7 +221,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	if err := assertIsSufficientOrderOutput(group, minAmountPerExecution, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
+	if err := assertIsSufficientOrderOutput(group, minAmountPerExecution, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
 		return groupRoundResult{}, err
 	}
 
@@ -241,27 +258,29 @@ func (d *dcaOrderImpl) executeGroupRound(
 }
 
 // assertIsSufficientOrderOutput checks that the round credits an order of
-// minAmountPerExecution, the smallest of the round, at least one unit of
-// output, computed as its payout is: an order's payout only grows with
-// amountPerExecution, so every order of the round then receives one.
+// minAmountPerExecution, the smallest of the round, at least
+// minOrderAmountOut of output, computed as its payout is: an order's payout
+// only grows with amountPerExecution, so every order of the round then
+// receives that much.
 func assertIsSufficientOrderOutput(
 	group *pdca.Group,
 	minAmountPerExecution int64,
+	minOrderAmountOut int64,
 	outputPerAmountX128 *u256.Uint,
 	executedAmountOut int64,
 	orderAmount int64,
 ) error {
-	minOrderAmountOut, err := pdca.CalculateOwedAmount(minAmountPerExecution, outputPerAmountX128, u256.Zero())
+	smallestOrderAmountOut, err := pdca.CalculateOwedAmount(minAmountPerExecution, outputPerAmountX128, u256.Zero())
 	if err != nil {
 		return makeErrorWithDetails(errInvalidState, err.Error())
 	}
 
-	if minOrderAmountOut.IsZero() {
+	if smallestOrderAmountOut.Lt(u256.NewUint(uint64(minOrderAmountOut))) {
 		return makeErrorWithDetails(
 			errInsufficientOrderOutput,
 			ufmt.Sprintf(
-				"groupId(%s) amountPerExecution(%d) receives 0 of executedAmountOut(%d) for orderAmount(%d)",
-				group.ID(), minAmountPerExecution, executedAmountOut, orderAmount,
+				"groupId(%s) amountPerExecution(%d) receives %s, below minOrderAmountOut(%d), of executedAmountOut(%d) for orderAmount(%d)",
+				group.ID(), minAmountPerExecution, smallestOrderAmountOut.ToString(), minOrderAmountOut, executedAmountOut, orderAmount,
 			),
 		)
 	}

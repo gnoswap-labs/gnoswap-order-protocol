@@ -178,7 +178,7 @@ func reopenRoundsAfterRevoke(cur realm) {
 
 // executeGroup runs the round as caller and checks it sold alice's 1000 FOO.
 func executeGroup(cur realm, caller string) {
-	executedAmountIn, executedAmountOut := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	executedAmountIn, executedAmountOut := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	eq(int64(1000), executedAmountIn)
 	info("ExecuteGroup FOO>BAR:60:0 by " + caller)
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
@@ -189,7 +189,7 @@ func executeGroup(cur realm, caller string) {
 func tryExecuteGroup(cur realm, caller string) {
 	info("ExecuteGroup FOO>BAR:60:0 by " + caller)
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 }
 
 // skipToSlot skips blocks (5s each) until the group's next round is due:

@@ -54,10 +54,10 @@ func proxyCalls() []proxyCall {
 			name:     "ExecuteGroup",
 			crossing: true,
 			call: func(cur realm) string {
-				in, out := ExecuteGroup(cross(cur), "g", 1000, 990)
+				in, out := ExecuteGroup(cross(cur), "g", 1000, 990, 3)
 				return ufmt.Sprintf("%d,%d", in, out)
 			},
-			expectedCall:   "ExecuteGroup(g,1000,990)",
+			expectedCall:   "ExecuteGroup(g,1000,990,3)",
 			expectedResult: "15,16",
 		},
 		{

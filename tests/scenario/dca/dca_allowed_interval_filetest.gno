@@ -173,7 +173,7 @@ func readdMinuteInterval(cur realm) {
 func executeGroup(cur realm, groupID string) {
 	testing.SetRealm(keeperRealm)
 
-	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	group, _ := dca.GetGroup(groupID)
 
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")

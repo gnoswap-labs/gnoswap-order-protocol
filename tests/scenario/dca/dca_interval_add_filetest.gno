@@ -117,7 +117,7 @@ func runBothCadences(cur realm) {
 				h.Info(ufmt.Sprintf("At %d the %ds group ran round %d with %d FOO", next, g.Interval, g.Round, in))
 			} else if g.OrderAmount() > 0 {
 				h.Info(ufmt.Sprintf("ExecuteGroup %s by keeper at %d (not due)", h.Label(g.ID), next))
-				h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), g.ID, 0, 0) })
+				h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), g.ID, 0, 0, 0) })
 			}
 		}
 	}

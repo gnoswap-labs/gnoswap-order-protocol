@@ -57,12 +57,19 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	tests := []struct {
-		name             string
-		setup            func(cur realm, d *dcaOrderImpl) string // returns the group ID
-		expectedAmountIn int64
-		amountOutMin     int64
-		expectedError    string
+		name              string
+		setup             func(cur realm, d *dcaOrderImpl) string // returns the group ID
+		expectedAmountIn  int64
+		amountOutMin      int64
+		minOrderAmountOut int64
+		expectedError     string
 	}{
+		{
+			name:              "negative minOrderAmountOut",
+			setup:             func(_ realm, _ *dcaOrderImpl) string { return testGroupID },
+			minOrderAmountOut: -1,
+			expectedError:     errInvalidAmount,
+		},
 		{
 			name:          "negative amountOutMin",
 			setup:         func(_ realm, _ *dcaOrderImpl) string { return testGroupID },
@@ -158,7 +165,7 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-					d.ExecuteGroup(0, rlm, groupID, tt.expectedAmountIn, tt.amountOutMin)
+					d.ExecuteGroup(0, rlm, groupID, tt.expectedAmountIn, tt.amountOutMin, tt.minOrderAmountOut)
 				})
 			})
 			markClock()
@@ -214,7 +221,7 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
 			})
 			markClock()
 
@@ -299,7 +306,7 @@ func TestExecuteGroupChecksQuotedAmountIn(cur realm, t *testing.T) {
 
 			execute := func() {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-					d.ExecuteGroup(0, rlm, testGroupID, expectedAmountIn, amountOutMin)
+					d.ExecuteGroup(0, rlm, testGroupID, expectedAmountIn, amountOutMin, 0)
 				})
 			}
 
@@ -355,7 +362,7 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			executedAmountOut := int64(0)
 
 			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-				_, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+				_, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
 			})
 			markClock()
 
@@ -403,7 +410,7 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 	skipToDue(d, testGroupID)
 
 	uassert.AbortsContains(t, cur, errOverflow, func() {
-		callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0) })
 	})
 	markClock()
 }
@@ -445,7 +452,7 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, tt.executor, func(_ int, rlm realm) {
-				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
 			})
 			markClock()
 
@@ -500,7 +507,7 @@ func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
 			testing.SkipHeights((scheduled-time.Now().Unix())/5 + tt.lateBlocks)
 			uassert.Equal(t, scheduled+5*tt.lateBlocks, time.Now().Unix())
 
-			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, groupID, 0, 0) })
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, groupID, 0, 0, 0) })
 			markClock()
 
 			now := time.Now().Unix()
@@ -518,17 +525,21 @@ func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
 func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
 	ensureStack(cur)
 
-	// The test pools trade near 1:1, so after fees an order of one unit
-	// is credited less than one unit of output.
+	// The test pools trade near 1:1, so after fees an order of n units
+	// is credited n-1 units of output.
 	tests := []struct {
 		name                string
 		amountsPerExecution []int64 // orders of three rounds each
+		minOrderAmountOut   int64
 		cancelSmallest      bool
 		expectedError       string
 	}{
 		{name: "every order receives output", amountsPerExecution: []int64{1000, 2}},
 		{name: "the smallest order receives nothing", amountsPerExecution: []int64{1000, 1}, expectedError: errInsufficientOrderOutput},
 		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, cancelSmallest: true},
+		{name: "zero is raised to one unit", amountsPerExecution: []int64{1000, 1}, minOrderAmountOut: 0, expectedError: errInsufficientOrderOutput},
+		{name: "the smallest order receives the minimum", amountsPerExecution: []int64{1000, 4}, minOrderAmountOut: 3},
+		{name: "the smallest order receives less than the minimum", amountsPerExecution: []int64{1000, 2}, minOrderAmountOut: 2, expectedError: errInsufficientOrderOutput},
 	}
 
 	for _, tt := range tests {
@@ -548,19 +559,20 @@ func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, func() {
-					callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+					callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, tt.minOrderAmountOut) })
 				})
 				markClock()
 
 				return
 			}
 
-			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, tt.minOrderAmountOut) })
 			markClock()
 
 			for _, orderID := range orderIDs {
 				if d.store.GetOrders().Has(pdca.OrderKey(orderID)) {
-					uassert.True(t, d.GetClaimableAmount(orderID) >= 1, "every order is credited output")
+					uassert.True(t, d.GetClaimableAmount(orderID) >= tt.minOrderAmountOut, "every order is credited the minimum")
+					uassert.True(t, d.GetClaimableAmount(orderID) >= minOrderAmountOutFloor, "every order is credited output")
 				}
 			}
 		})

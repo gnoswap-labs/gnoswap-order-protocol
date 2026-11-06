@@ -136,7 +136,7 @@ func executeFirstRound(cur realm) {
 
 	var in1 int64
 
-	in1, out1 = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in1, out1 = dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	eq(int64(1000), in1)
 	ok(out1 > 0, "round 1 must produce output")
 	eq(int64(2_000), foo.BalanceOf(dca.Address()))
@@ -151,7 +151,7 @@ func rejectEarlyExecution(cur realm) {
 	println("[SCENARIO] 3. Executing again before the interval reverts")
 	info("ExecuteGroup FOO>BAR:60:0 by keeper (before the next slot)")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
-		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	println()
 }
@@ -189,12 +189,12 @@ func runRemainingRounds(cur realm) {
 
 	var in2, in3 int64
 
-	in2, out2 = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in2, out2 = dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in2, out2)
 
 	testing.SkipHeights(minute / 5)
 
-	in3, out3 = dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in3, out3 = dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	eq(int64(0), foo.BalanceOf(dca.Address()))
 	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in3, out3)
 
@@ -210,7 +210,7 @@ func rejectIdleGroup(cur realm) {
 	testing.SkipHeights(minute / 5)
 	info("ExecuteGroup FOO>BAR:60:0 by keeper (no active order amount)")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
-		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	println()
 }
@@ -279,7 +279,7 @@ func restartIdleGroupAtNextSlot(cur realm) {
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	testing.SetRealm(keeperRealm)
 
-	in4, out4 := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in4, out4 := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	eq(int64(1000), in4)
 	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
 	printRound("ExecuteGroup FOO>BAR:60:0 by keeper", in4, out4)

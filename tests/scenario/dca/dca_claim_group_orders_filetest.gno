@@ -266,7 +266,7 @@ func checkPaidWithinReceived() {
 func executeGroup(cur realm) int64 {
 	testing.SetRealm(keeperRealm)
 
-	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	in, out := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	info("ExecuteGroup " + label(groupID) + " by keeper")
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
 	detail("result", ufmt.Sprintf("sold %d FOO, orders receive %d BAR", in, out))

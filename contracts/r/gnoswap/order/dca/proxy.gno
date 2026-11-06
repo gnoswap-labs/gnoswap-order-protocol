@@ -74,14 +74,17 @@ func Claim(cur realm, orderID uint64) int64 {
 //   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
 //     The round reverts if the orderAmount differs;
 //     0 is accepted only with amountOutMin 0.
+//   - minOrderAmountOut: the least output every order of the round must be
+//     credited, in the output token's smallest unit; 0 means 1.
+//     The round reverts when its smallest order would receive less.
 //
 // Pool selection: among the pair's whitelisted pools (one per fee tier),
 // the pool with the best quote for the full round is used.
 // The round reverts when no whitelisted pool can fill it.
 //
 // Reverts while the execute operation is halted.
-func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
-	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin)
+func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64, minOrderAmountOut int64) (int64, int64) {
+	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin, minOrderAmountOut)
 }
 
 // ClaimGroupOrders pays accrued output to the owners of a group's active

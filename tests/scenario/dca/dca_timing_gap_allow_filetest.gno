@@ -64,7 +64,7 @@ func runThirtySecondsLate(cur realm) {
 	h.Info("Round 2 ran at t0+90 (30s late); the next round is at t0+120")
 	h.SkipTo(t0 + 115)
 	h.Info("ExecuteGroup FOO>BAR:60:0 by keeper at t0+115 (before the slot)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	h.SkipTo(t0 + 120) // 30s after round 2
 	h.Execute(0, cur, groupID)

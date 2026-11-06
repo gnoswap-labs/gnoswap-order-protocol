@@ -99,7 +99,7 @@ func main(cur realm) {
 	ok(!strings.Contains(quote, deepPool), quote)
 
 	testing.SetRealm(keeperRealm)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 
 	println("[SCENARIO] 4. A keeper whitelists the deep pool, and the next round picks it by quote")
 	dca.AddWhitelistedPool(cross(cur), deepPool)
@@ -107,7 +107,7 @@ func main(cur realm) {
 	eq(deepPool+","+shallowPool, strings.Join(dca.GetWhitelistedPools(0, 10), ","))
 	skipToSlot(groupID)
 	eq(deepPool, field(dca.GetExecutionQuote(groupID), "selectedPool"))
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 
 	println("[SCENARIO] 5. Removing every pool of the pair blocks new orders and reverts rounds")
 	dca.RemoveWhitelistedPool(cross(cur), deepPool)
@@ -116,7 +116,7 @@ func main(cur realm) {
 	eq(0, len(dca.GetWhitelistedPools(0, 10)))
 
 	skipToSlot(groupID)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 
 	testing.SetRealm(aliceRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-001]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 1) })
@@ -133,7 +133,7 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 
 	testing.SetRealm(keeperRealm)
-	dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 
 	group, err := dca.GetGroup(groupID)
 	if err != nil {

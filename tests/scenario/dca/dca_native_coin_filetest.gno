@@ -60,7 +60,7 @@ func rejectAttachedUgnot(cur realm) {
 	h.Aborts(msg, func() { dca.CancelOrder(cross(cur), order.ID) })
 	testing.SetRealm(h.KeeperRealm)
 	h.Info("ExecuteGroup FOO>BAR:60:0 by keeper")
-	h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Info("ClaimGroupOrders FOO>BAR:60:0 by keeper: startAfterID 0, maxCount 10")
 	h.Aborts(msg, func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
 	testing.SetRealm(h.AdminRealm)

@@ -123,7 +123,7 @@ func haltEntryPoints() []haltEntryPoint {
 			stoppedByExecute: true,
 			prepare:          func(cur realm, d *dcaOrderImpl, orderID uint64) { skipToDue(d, haltGroupID) },
 			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
-				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, haltGroupID, 0, 0) })
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, haltGroupID, 0, 0, 0) })
 				markClock()
 			},
 		},
@@ -248,7 +248,7 @@ func TestOrderHaltCheckedFirst(cur realm, t *testing.T) {
 			name:      "ExecuteGroup under an execute halt before argument checks",
 			operation: halt.OperationExecute,
 			call: func(cur realm, d *dcaOrderImpl) {
-				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, "missing", -1, -1) })
+				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, "missing", -1, -1, 0) })
 			},
 		},
 	}

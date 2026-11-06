@@ -85,7 +85,7 @@ func rejectRoundPayingNothingToAnOrder(cur realm) {
 	printQuote(r.JSON)
 
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-034] insufficient output per order", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-034] insufficient output per order", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Info(ufmt.Sprintf("The %s FOO round cannot pay its 1 FOO order", h.Field(r.JSON, "amountIn")))
 	println()
 }

@@ -17,7 +17,7 @@ func TestEntryPointsRejectReentry(cur realm, t *testing.T) {
 		}},
 		{name: "CancelOrder", call: func(d *dcaOrderImpl, rlm realm) { d.CancelOrder(0, rlm, 1) }},
 		{name: "Claim", call: func(d *dcaOrderImpl, rlm realm) { d.Claim(0, rlm, 1) }},
-		{name: "ExecuteGroup", call: func(d *dcaOrderImpl, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) }},
+		{name: "ExecuteGroup", call: func(d *dcaOrderImpl, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0) }},
 		{name: "ClaimGroupOrders", call: func(d *dcaOrderImpl, rlm realm) { d.ClaimGroupOrders(0, rlm, testGroupID, 0, 10) }},
 		{name: "SetExecutionFeeRate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "SetSlotStep", call: func(d *dcaOrderImpl, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, intervalHour) }},
