@@ -262,6 +262,19 @@ func GetOrdersByGroup() *rotree.ReadOnlyTree {
 	return getImplementation().GetOrdersByGroup()
 }
 
+// GetOrderAmountsByGroup returns the read-only group index of orders by
+// amountPerExecution, which a round reads for its smallest order.
+// Iterate the [pdca.GroupOrderPrefix(groupID), pdca.PrefixEnd(prefix))
+// range for one group's orders by ascending amountPerExecution, then ID.
+// A finished order's entry stays until the order is paid out
+// or a later round of its group removes it.
+//
+// Returns:
+//   - *rotree.ReadOnlyTree: pdca.GroupOrderAmountKey(groupID, amountPerExecution, orderID) -> uint64 endRound
+func GetOrderAmountsByGroup() *rotree.ReadOnlyTree {
+	return getImplementation().GetOrderAmountsByGroup()
+}
+
 // GetOrderIDsByGroup returns up to count active order IDs of a group,
 // ascending and greater than startAfterID. Page as GetOrderIDsByOwner.
 //

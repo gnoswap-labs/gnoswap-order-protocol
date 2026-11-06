@@ -148,6 +148,12 @@ func (d *dcaOrderImpl) GetOrdersByGroup() *rotree.ReadOnlyTree {
 	return rotree.Wrap(d.store.GetOrdersByGroup(), nil)
 }
 
+// GetOrderAmountsByGroup returns the read-only
+// GroupOrderAmountKey -> endRound index.
+func (d *dcaOrderImpl) GetOrderAmountsByGroup() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetOrderAmountsByGroup(), nil)
+}
+
 // GetScheduledGroups returns the read-only ScheduleKey -> groupID index.
 func (d *dcaOrderImpl) GetScheduledGroups() *rotree.ReadOnlyTree {
 	return rotree.Wrap(d.store.GetScheduledGroups(), nil)

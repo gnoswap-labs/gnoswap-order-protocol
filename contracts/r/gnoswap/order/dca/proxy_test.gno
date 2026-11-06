@@ -289,6 +289,12 @@ func proxyCalls() []proxyCall {
 			expectedResult: "6",
 		},
 		{
+			name:           "GetOrderAmountsByGroup",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetOrderAmountsByGroup().Size()) },
+			expectedCall:   "GetOrderAmountsByGroup()",
+			expectedResult: "10",
+		},
+		{
 			name:           "GetScheduledGroups",
 			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetScheduledGroups().Size()) },
 			expectedCall:   "GetScheduledGroups()",

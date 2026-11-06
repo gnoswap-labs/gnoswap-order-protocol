@@ -201,6 +201,11 @@ func (m *mockDCAOrder) GetOrdersByGroup() *rotree.ReadOnlyTree {
 	return mockTree(6)
 }
 
+func (m *mockDCAOrder) GetOrderAmountsByGroup() *rotree.ReadOnlyTree {
+	m.record("GetOrderAmountsByGroup()")
+	return mockTree(10)
+}
+
 func (m *mockDCAOrder) GetScheduledGroups() *rotree.ReadOnlyTree {
 	m.record("GetScheduledGroups()")
 	return mockTree(7)

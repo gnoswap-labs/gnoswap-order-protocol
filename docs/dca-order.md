@@ -105,6 +105,7 @@ GetGroup(groupID string) (*pdca.Group, error)
 GetGroups() *rotree.ReadOnlyTree
 GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree
 GetOrdersByGroup() *rotree.ReadOnlyTree
+GetOrderAmountsByGroup() *rotree.ReadOnlyTree
 GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
 GetScheduledGroups() *rotree.ReadOnlyTree
 GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error)
@@ -143,6 +144,7 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetGroups` | group ID | `*pdca.Group` |
 | `GetGroupRoundMarks` | `RoundKey(round)` | `*pdca.RoundMark` (`nil` tree for a missing group) |
 | `GetOrdersByGroup` | `GroupOrderKey(groupID, orderID)` | `uint64` order ID |
+| `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, amountPerExecution, orderID)` | `uint64` end round |
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
 | `GetWhitelistedPools` | pool path | `true` |
 | `GetPendingExecutionFees` | token path | `int64` amount |

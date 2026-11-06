@@ -124,6 +124,7 @@ type IDCAOrderGetter interface {
 	GetGroups() *rotree.ReadOnlyTree
 	GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree
 	GetOrdersByGroup() *rotree.ReadOnlyTree
+	GetOrderAmountsByGroup() *rotree.ReadOnlyTree
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
 	GetScheduledGroups() *rotree.ReadOnlyTree
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)

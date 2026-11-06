@@ -29,6 +29,7 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		{name: "orders by owner", actual: func(d *dcaOrderImpl) any { return d.GetOrdersByOwner().Size() }, expected: 0},
 		{name: "groups", actual: func(d *dcaOrderImpl) any { return d.GetGroups().Size() }, expected: 0},
 		{name: "orders by group", actual: func(d *dcaOrderImpl) any { return d.GetOrdersByGroup().Size() }, expected: 0},
+		{name: "order amounts by group", actual: func(d *dcaOrderImpl) any { return d.GetOrderAmountsByGroup().Size() }, expected: 0},
 		{name: "scheduled groups", actual: func(d *dcaOrderImpl) any { return d.GetScheduledGroups().Size() }, expected: 0},
 		{name: "execution logs", actual: func(d *dcaOrderImpl) any { return d.GetExecutionLogs().Size() }, expected: 0},
 		{name: "pending execution fees", actual: func(d *dcaOrderImpl) any { return d.GetPendingExecutionFees().Size() }, expected: 0},
@@ -343,6 +344,9 @@ func TestReadOnlyTreesTrackStore(cur realm, t *testing.T) {
 		{name: "owner index", actual: func() any { return d.GetOrdersByOwner().Get(pdca.OwnerOrderKey(testAliceAddr, orderID)) }, expected: orderID},
 		{name: "group", actual: func() any { return d.GetGroups().Get(testGroupID).(*pdca.Group).OrderAmount() }, expected: int64(1000)},
 		{name: "group index", actual: func() any { return d.GetOrdersByGroup().Get(pdca.GroupOrderKey(testGroupID, orderID)) }, expected: orderID},
+		{name: "group amount index", actual: func() any {
+			return d.GetOrderAmountsByGroup().Get(pdca.GroupOrderAmountKey(testGroupID, 1000, orderID))
+		}, expected: uint64(4)},
 		{name: "schedule", actual: func() any {
 			return d.GetScheduledGroups().Get(pdca.ScheduleKey(group.NextExecutionTimestamp(), testGroupID))
 		}, expected: testGroupID},
