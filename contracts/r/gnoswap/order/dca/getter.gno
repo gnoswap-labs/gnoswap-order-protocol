@@ -75,6 +75,8 @@ func GetPendingExecutionFeeAmount(tokenPath string) int64 {
 // now: its input, the selected pool, the expected router output, the
 // execution fee taken from that output, the output left for the orders, and
 // every candidate pool's quote or ineligibility reason.
+// minAmountPerExecution is the smallest order of the round:
+// the round reverts unless that order is credited at least one unit of output.
 // "" if the group does not exist.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.

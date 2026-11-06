@@ -1,0 +1,146 @@
+# DCA order: a round that would credit one of its orders less than one unit
+# of output reverts with DCA-034 on a node, and the whole transaction rolls
+# back. Filetests keep the writes made before an abort, so
+# dca_min_order_output_filetest.gno ends at the revert and this test checks
+# what follows it:
+#
+#  1. near 1:1, user1's 1000 FOO order and 1 FOO order share a round; after
+#     fees the 1 FOO order would receive 0 BAR, so ExecuteGroup reverts
+#  2. the round, schedule, escrow, and order amount index are unchanged: the
+#     group is still due and the quote still reports the 1 FOO order
+#  3. once the 1 FOO order is cancelled, the round runs and pays the rest
+#
+# test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin, the
+# foo/bar token owner, and the keeper (granted the DCA keeper role, since
+# rounds are keeper-only from deployment). user1 owns the orders.
+#
+# Addresses used as approval spenders:
+#   pool      g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v
+#   order/dca g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3
+
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/r/onbloc/baz
+
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+
+adduser user1
+
+gnoland start
+
+## Fund user1 with gas
+gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+## Fund user1 with gas
+gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+## BAR/FOO 0.05% pool at 1:1 with liquidity, and the keeper role for test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func AddWhitelistedPool -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleGranted"'
+
+## user1 creates a 3-round order of 1000 FOO and a 3-round order of 1 FOO
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 3003 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 3003 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 uint64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(2 uint64\)'
+
+## Wait for the first minute slot (two blocks carry the clock past the sleep)
+exec sleep 61
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+## The quote reports the 1 FOO order as the round's smallest
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
+stdout 'amountIn\\":\\"1001'
+stdout 'minAmountPerExecution\\":\\"1\\"'
+
+## 1. The round would credit the 1 FOO order 0 BAR: DCA-034 in a delivered tx.
+## -simulate=skip delivers the failing tx in a block (nonzero height and a
+## hash), so the checks below cover a failed DeliverTx, not a simulation.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-034\] insufficient output per order'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
+
+## 2. Nothing changed: the group is still due, the full input is
+## escrowed, nothing is claimable, and the quote still sees the 1 FOO order
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
+stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(3003 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
+stdout 'minAmountPerExecution\\":\\"1\\"'
+
+## 3. user1 cancels the 1 FOO order: all three rounds are refunded,
+## and the round runs for the 1000 FOO order alone
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(3 int64\)'
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
+stdout 'minAmountPerExecution\\":\\"1000\\"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 900 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(1000 int64\)'
+stdout 'OK!'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(2000 int64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(99[0-9] int64\)'

@@ -154,4 +154,8 @@ type IDCAOrderStore interface {
 	HasWhitelistedPools() bool
 	GetWhitelistedPools() *bptree.BPTree
 	SetWhitelistedPools(_ int, rlm realm, whitelistedPools *bptree.BPTree) error
+
+	HasOrderAmountsByGroup() bool
+	GetOrderAmountsByGroup() *bptree.BPTree
+	SetOrderAmountsByGroup(_ int, rlm realm, orderAmountsByGroup *bptree.BPTree) error
 }

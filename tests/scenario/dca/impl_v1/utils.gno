@@ -59,6 +59,41 @@ func releaseRoundMark(group *pdca.Group, round uint64) error {
 	return nil
 }
 
+// getMinAmountPerExecution returns the smallest amountPerExecution of the
+// group's orders that sell in round, or false when none does.
+// The amount index keeps finished orders until they are paid out;
+// with prune, the entries of orders whose last round is before round
+// are removed on the way, as no later round sells them.
+func (d *dcaOrderImpl) getMinAmountPerExecution(group *pdca.Group, round uint64, prune bool) (int64, bool) {
+	orderAmountsByGroup := d.store.GetOrderAmountsByGroup()
+	prefix := pdca.GroupOrderPrefix(group.ID())
+
+	minAmountPerExecution := int64(0)
+	found := false
+	finishedKeys := []string{}
+
+	orderAmountsByGroup.Iterate(prefix, pdca.PrefixEnd(prefix), func(key string, value any) bool {
+		if value.(uint64) < round {
+			if prune {
+				finishedKeys = append(finishedKeys, key)
+			}
+
+			return false
+		}
+
+		minAmountPerExecution = pdca.GroupOrderAmountKeyAmount(group.ID(), key)
+		found = true
+
+		return true
+	})
+
+	for _, key := range finishedKeys {
+		orderAmountsByGroup.Remove(key)
+	}
+
+	return minAmountPerExecution, found
+}
+
 func getScheduleKey(group *pdca.Group) string {
 	return pdca.ScheduleKey(group.NextExecutionTimestamp(), group.ID())
 }

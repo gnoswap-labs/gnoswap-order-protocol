@@ -26,6 +26,9 @@
 // keeper's amountOutMin, quoted for the round's input. The execution gap keeps
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
+// A round reverts unless it credits each of its orders at least one unit of
+// output; the smallest order of the round, found in the order amount index,
+// bounds them all.
 // Keeper roles: gno.land/r/gnoswap/order/keeper can restrict executions to
 // accounts holding a keeper role.
 //

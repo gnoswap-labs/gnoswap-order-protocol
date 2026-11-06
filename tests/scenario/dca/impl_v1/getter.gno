@@ -213,9 +213,13 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
 	expectedExecutionFeeAmount := int64(0)
+	minAmountPerExecution := int64(0)
 	candidateNodes := []*json.Node{}
 
 	if amountIn > 0 {
+		// The round fails when it credits this order nothing.
+		minAmountPerExecution, _ = d.getMinAmountPerExecution(group, group.Round()+1, false)
+
 		routerFeeRate := router.GetSwapFee()
 
 		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), group.InputToken(), group.OutputToken(), amountIn, true)
@@ -249,6 +253,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"inputToken":                 json.StringNode("", group.InputToken()),
 		"outputToken":                json.StringNode("", group.OutputToken()),
 		"amountIn":                   intNode(amountIn),
+		"minAmountPerExecution":      intNode(minAmountPerExecution),
 		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
 		"selectedPool":               json.StringNode("", selectedPoolPath),
 		"expectedAmountOut":          intNode(expectedAmountOut),

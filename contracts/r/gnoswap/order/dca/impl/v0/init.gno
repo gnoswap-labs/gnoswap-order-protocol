@@ -70,6 +70,12 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
+	if !s.HasOrderAmountsByGroup() {
+		if err := s.SetOrderAmountsByGroup(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
+			return err
+		}
+	}
+
 	if !s.HasNextOrderID() {
 		if err := s.SetNextOrderID(0, rlm, 1); err != nil {
 			return err

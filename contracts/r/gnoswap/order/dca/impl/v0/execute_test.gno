@@ -142,6 +142,13 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 			amountOutMin:     1_000_000,
 			expectedError:    "slippage",
 		},
+		{
+			name: "group without an indexed order",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				return seedGroup(d, testFooPath, testBarPath, 1000, time.Now().Unix())
+			},
+			expectedError: "no indexed order",
+		},
 	}
 
 	for _, tt := range tests {
@@ -506,4 +513,93 @@ func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
 			uassert.True(t, next-now >= gap, "the next round is at least the gap away")
 		})
 	}
+}
+
+func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	// The test pools trade near 1:1, so after fees an order of one unit
+	// is credited less than one unit of output.
+	tests := []struct {
+		name                string
+		amountsPerExecution []int64 // orders of three rounds each
+		cancelSmallest      bool
+		expectedError       string
+	}{
+		{name: "every order receives output", amountsPerExecution: []int64{1000, 2}},
+		{name: "the smallest order receives nothing", amountsPerExecution: []int64{1000, 1}, expectedError: errInsufficientOrderOutput},
+		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, cancelSmallest: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			orderIDs := []uint64{}
+			for _, amountPerExecution := range tt.amountsPerExecution {
+				orderIDs = append(orderIDs, createFundedOrder(cur, d, testAliceAddr, amountPerExecution, 3))
+			}
+
+			if tt.cancelSmallest {
+				callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, orderIDs[len(orderIDs)-1]) })
+			}
+
+			skipToDue(d, testGroupID)
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, func() {
+					callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+				})
+				markClock()
+
+				return
+			}
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+			markClock()
+
+			for _, orderID := range orderIDs {
+				if d.store.GetOrders().Has(pdca.OrderKey(orderID)) {
+					uassert.True(t, d.GetClaimableAmount(orderID) >= 1, "every order is credited output")
+				}
+			}
+		})
+	}
+}
+
+func TestExecuteGroupPrunesFinishedOrderAmounts(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+
+	finishedOrderID := createFundedOrder(cur, d, testAliceAddr, 2, 1)
+	createFundedOrder(cur, d, testBobAddr, 1000, 3)
+
+	executeDue(cur, d, testGroupID)
+	uassert.Equal(t, 2, d.store.GetOrderAmountsByGroup().Size())
+
+	// The finished order is still unpaid, but no longer sells.
+	executeDue(cur, d, testGroupID)
+	uassert.Equal(t, 1, d.store.GetOrderAmountsByGroup().Size())
+
+	callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.Claim(0, rlm, finishedOrderID) })
+	uassert.False(t, d.store.GetOrders().Has(pdca.OrderKey(finishedOrderID)), "the finished order completes")
+	uassert.Equal(t, 1, d.store.GetOrderAmountsByGroup().Size())
+}
+
+func TestGetExecutionQuoteReportsMinAmountPerExecution(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+
+	uassert.Equal(t, int64(0), quoteInt(d.GetExecutionQuote(seedGroup(d, testFooPath, testBarPath, 0, time.Now().Unix())), "minAmountPerExecution"))
+
+	createFundedOrder(cur, d, testAliceAddr, 1000, 3)
+	createFundedOrder(cur, d, testBobAddr, 500, 1)
+	uassert.Equal(t, int64(500), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
+
+	executeDue(cur, d, testGroupID)
+
+	// The finished order stays indexed until a round prunes it,
+	// but the quote skips it without writing.
+	uassert.Equal(t, int64(1000), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
+	uassert.Equal(t, 2, d.store.GetOrderAmountsByGroup().Size())
 }

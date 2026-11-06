@@ -97,6 +97,10 @@ type groupRoundResult struct {
 // same net accumulator, a rate change applies only to later rounds,
 // and the fee costs one transfer per round instead of one per order.
 //
+// Every order of the round must be credited at least one unit of output.
+// A round that cannot pay its smallest order that much is treated as
+// lacking liquidity: it reverts, like a failed swap, so it can be retried.
+//
 // Checks-effects-interactions:
 // the round, schedule, and next orderAmount are written before the router
 // call, and an execution lock blocks re-entry while the swap and the
@@ -138,6 +142,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	// Effects independent of the swap result.
 	round := gnsmath.SafeAddUint64(group.Round(), 1)
+
 	group.SetRound(round)
 
 	// Orders ending at this round stop selling from the next round.
@@ -166,6 +171,16 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
+	// Payouts grow with amountPerExecution,
+	// so the smallest order of the round bounds every order's output.
+	minAmountPerExecution, found := d.getMinAmountPerExecution(group, round, true)
+	if !found {
+		return groupRoundResult{}, makeErrorWithDetails(
+			errInvalidState,
+			ufmt.Sprintf("groupId(%s) has no indexed order for round %d", group.ID(), round),
+		)
+	}
+
 	if err := d.store.SetExecuting(0, rlm, true); err != nil {
 		return groupRoundResult{}, err
 	}
@@ -186,6 +201,10 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(executedAmountOut, orderAmount)
 	if err != nil {
+		return groupRoundResult{}, err
+	}
+
+	if err := assertIsSufficientOrderOutput(group, minAmountPerExecution, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
 		return groupRoundResult{}, err
 	}
 
@@ -219,6 +238,35 @@ func (d *dcaOrderImpl) executeGroupRound(
 		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
 		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
 	}, nil
+}
+
+// assertIsSufficientOrderOutput checks that the round credits an order of
+// minAmountPerExecution, the smallest of the round, at least one unit of
+// output, computed as its payout is: an order's payout only grows with
+// amountPerExecution, so every order of the round then receives one.
+func assertIsSufficientOrderOutput(
+	group *pdca.Group,
+	minAmountPerExecution int64,
+	outputPerAmountX128 *u256.Uint,
+	executedAmountOut int64,
+	orderAmount int64,
+) error {
+	minOrderAmountOut, err := pdca.CalculateOwedAmount(minAmountPerExecution, outputPerAmountX128, u256.Zero())
+	if err != nil {
+		return makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	if minOrderAmountOut.IsZero() {
+		return makeErrorWithDetails(
+			errInsufficientOrderOutput,
+			ufmt.Sprintf(
+				"groupId(%s) amountPerExecution(%d) receives 0 of executedAmountOut(%d) for orderAmount(%d)",
+				group.ID(), minAmountPerExecution, executedAmountOut, orderAmount,
+			),
+		)
+	}
+
+	return nil
 }
 
 // swapExactIn sells amountIn through the single-hop route on the pair's pool

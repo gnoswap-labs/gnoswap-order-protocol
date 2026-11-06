@@ -116,12 +116,25 @@ func completeBobByKeeperPage(cur realm) {
 }
 
 func storeLogsForLateJoiner(cur realm) {
-	println("[SCENARIO] 4. Carol joins after round 2: logs for rounds 3-5 and 6")
+	println("[SCENARIO] 4. Carol joins after round 2: logs for rounds 3-5 and 6, an empty claim changes nothing")
 
 	testing.SetRealm(carol)
 
-	carolOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 1, 4) // earns less than a unit per round
-	expectLogs(carolOrder.ID, 1, 3, 5, 6, 6)
+	// The smallest order a round may sell: every round pays it at least one unit.
+	carolOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 2, 4)
+	expectLogs(carolOrder.ID, 2, 3, 5, 6, 6)
+
+	// Carol has nothing to claim before her first round: no payout, no release, debt kept.
+	h.Eq(int64(0), dca.GetClaimableAmount(carolOrder.ID))
+	h.Info(ufmt.Sprintf("GetClaimableAmount order #%d: 0 BAR", carolOrder.ID))
+
+	debt := h.MustOrder(dca.GetOrder(carolOrder.ID)).DebtX128().ToString()
+
+	testing.SetRealm(erin) // anyone
+	h.Eq(int64(0), h.Claim(0, cur, carolOrder))
+	expectLogs(carolOrder.ID, 2, 3, 5, 6, 6)
+	h.Eq(debt, h.MustOrder(dca.GetOrder(carolOrder.ID)).DebtX128().ToString())
+	h.Info(ufmt.Sprintf("Order #%d kept its debt: the empty claim changed nothing", carolOrder.ID))
 
 	println()
 }
@@ -138,18 +151,6 @@ func releaseAliceFirstLog(cur realm) {
 	h.Eq(int64(0), h.Claim(0, cur, aliceOrder)) // a second claim releases nothing more
 	expectLogs(aliceOrder.ID, 1000, 4, 6, 7, 7)
 
-	// Carol has nothing to claim yet: no payout, no release, debt kept.
-	h.Eq(int64(0), dca.GetClaimableAmount(carolOrder.ID))
-	h.Info(ufmt.Sprintf("GetClaimableAmount order #%d: 0 BAR", carolOrder.ID))
-
-	debt := h.MustOrder(dca.GetOrder(carolOrder.ID)).DebtX128().ToString()
-
-	testing.SetRealm(erin) // anyone
-	h.Eq(int64(0), h.Claim(0, cur, carolOrder))
-	expectLogs(carolOrder.ID, 1, 3, 5, 6, 6)
-	h.Eq(debt, h.MustOrder(dca.GetOrder(carolOrder.ID)).DebtX128().ToString())
-	h.Info(ufmt.Sprintf("Order #%d kept its debt: the empty claim changed nothing", carolOrder.ID))
-
 	println()
 }
 
@@ -164,7 +165,7 @@ func releaseCarolLogByKeeperPage(cur realm) {
 	}
 
 	h.ClaimGroupAll(0, cur, groupID, 0, 10)
-	expectLogs(carolOrder.ID, 1, 6, 6)
+	expectLogs(carolOrder.ID, 2, 6, 6)
 	expectLogs(aliceOrder.ID, 1000, 4, 6, 7, 7)
 
 	println()
@@ -312,69 +313,69 @@ func gone(orderID uint64) {
 // [INFO] Order #2 is deleted with its logs
 // [INFO] GetExecutionLogs order #1: rounds 1-3, 4-6, 7-7, 1000 FOO per round
 //
-// [SCENARIO] 4. Carol joins after round 2: logs for rounds 3-5 and 6
+// [SCENARIO] 4. Carol joins after round 2: logs for rounds 3-5 and 6, an empty claim changes nothing
 // [INFO] CreateOrder by carol
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1 FOO per round, 4 rounds
-//     order   : #4 in FOO>BAR:60:0, rounds 3-6, deposit 4 FOO, next round at 1234568040
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2 FOO per round, 4 rounds
+//     order   : #4 in FOO>BAR:60:0, rounds 3-6, deposit 8 FOO, next round at 1234568040
 //     logs    : rounds 3-5, 6
-//     escrow  : 5004 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetExecutionLogs order #4: rounds 3-5, 6-6, 1 FOO per round
-//
-// [SCENARIO] 5. Round 3 completes alice's first log: her claim releases it
-// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1001, amountOutMin 998
-//     round   : 3, sold 1001 FOO, swap out 998 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 997 BAR, next round at 1234568100
-//     escrow  : 4003 FOO, 1001 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Claim order #1 by alice
-//     paid    : 996 BAR to alice, 2987 BAR claimed in total, active
-//     logs    : rounds 4-6, 7
-//     escrow  : 4003 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
-// [INFO] Claim order #1 by alice
-//     paid    : 0 BAR to alice, 2987 BAR claimed in total, active
-//     logs    : rounds 4-6, 7
-//     escrow  : 4003 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
+//     escrow  : 5008 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetExecutionLogs order #4: rounds 3-5, 6-6, 2 FOO per round
 // [INFO] GetClaimableAmount order #4: 0 BAR
 // [INFO] Claim order #4 by erin
 //     paid    : 0 BAR to carol, 0 BAR claimed in total, active
 //     logs    : rounds 3-5, 6
-//     escrow  : 4003 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetExecutionLogs order #4: rounds 3-5, 6-6, 1 FOO per round
+//     escrow  : 5008 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetExecutionLogs order #4: rounds 3-5, 6-6, 2 FOO per round
 // [INFO] Order #4 kept its debt: the empty claim changed nothing
+//
+// [SCENARIO] 5. Round 3 completes alice's first log: her claim releases it
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1002, amountOutMin 999
+//     round   : 3, sold 1002 FOO, swap out 999 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 998 BAR, next round at 1234568100
+//     escrow  : 4006 FOO, 1002 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #1 by alice
+//     paid    : 996 BAR to alice, 2987 BAR claimed in total, active
+//     logs    : rounds 4-6, 7
+//     escrow  : 4006 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
+// [INFO] Claim order #1 by alice
+//     paid    : 0 BAR to alice, 2987 BAR claimed in total, active
+//     logs    : rounds 4-6, 7
+//     escrow  : 4006 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
 //
 // [SCENARIO] 6. Rounds 4-5: the keeper page releases carol's 3-5 log, not alice's 4-6
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1001, amountOutMin 998
-//     round   : 4, sold 1001 FOO, swap out 998 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 997 BAR, next round at 1234568160
-//     escrow  : 3002 FOO, 1002 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1002, amountOutMin 999
+//     round   : 4, sold 1002 FOO, swap out 999 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 998 BAR, next round at 1234568160
+//     escrow  : 3004 FOO, 1004 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1001, amountOutMin 998
-//     round   : 5, sold 1001 FOO, swap out 998 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 997 BAR, next round at 1234568220
-//     escrow  : 2001 FOO, 1999 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1002, amountOutMin 999
+//     round   : 5, sold 1002 FOO, swap out 999 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 998 BAR, next round at 1234568220
+//     escrow  : 2002 FOO, 2002 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
 //     order #1: 1992 BAR to alice, 4979 BAR claimed in total, active, logs rounds 4-6, 7
-//     order #4: 2 BAR to carol, 2 BAR claimed in total, active, logs rounds 6
-//     escrow  : 2001 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetExecutionLogs order #4: rounds 6-6, 1 FOO per round
+//     order #4: 5 BAR to carol, 5 BAR claimed in total, active, logs rounds 6
+//     escrow  : 2002 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetExecutionLogs order #4: rounds 6-6, 2 FOO per round
 // [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
 //
 // [SCENARIO] 7. Round 6 ends carol (completed, logs gone) and releases alice's 4-6
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1001, amountOutMin 998
-//     round   : 6, sold 1001 FOO, swap out 998 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 997 BAR, next round at 1234568280
-//     escrow  : 1000 FOO, 1002 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1002, amountOutMin 999
+//     round   : 6, sold 1002 FOO, swap out 999 BAR, router fee 1 BAR, execution fee 1 BAR
+//     orders  : receive 998 BAR, next round at 1234568280
+//     escrow  : 1000 FOO, 1003 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
 //     order #1: 996 BAR to alice, 5975 BAR claimed in total, active, logs rounds 7
-//     order #4: 0 BAR to carol, 2 BAR claimed in total, completed
+//     order #4: 1 BAR to carol, 6 BAR claimed in total, completed
 //     escrow  : 1000 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Order #4 is deleted with its logs
 // [INFO] GetExecutionLogs order #1: rounds 7-7, 1000 FOO per round
