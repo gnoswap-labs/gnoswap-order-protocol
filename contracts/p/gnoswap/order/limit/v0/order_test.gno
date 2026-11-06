@@ -575,3 +575,39 @@ func assertOrderAccounting(t *testing.T, order, before *Order) {
 		t.Fatalf("accounting changed: got (filled %d, refunded %d, remaining %d, gross %d, execution fee %d), want (filled %d, refunded %d, remaining %d, gross %d, execution fee %d)", order.FilledInput(), order.RefundedInput(), order.RemainingInput(), order.GrossOutput(), order.ExecutionFee(), before.FilledInput(), before.RefundedInput(), before.RemainingInput(), before.GrossOutput(), before.ExecutionFee())
 	}
 }
+
+func TestOrderCloneCopiesEveryField(t *testing.T) {
+	order, err := NewOrder(7, address("g1owner"), "in", "out", 1_000_000, 500_000, 25, 15, 100, 200)
+	if err != nil {
+		t.Fatalf("NewOrder: %v", err)
+	}
+
+	// Every field ends up nonzero, so leaving any of them out of Clone is visible.
+	if err := order.ApplyFill(400_000, 300_000, 150); err != nil {
+		t.Fatalf("ApplyFill: %v", err)
+	}
+
+	order.RefundInput()
+
+	if order.ExecutionFee() == 0 {
+		t.Fatal("test order has no execution fee")
+	}
+
+	clone := order.Clone()
+
+	// Struct equality compares every field, so a field left out of Clone fails here.
+	if *clone != *order {
+		t.Fatalf("clone %+v differs from order %+v", *clone, *order)
+	}
+
+	if err := clone.ApplyFill(1, 1, 150); err == nil {
+		t.Fatal("ApplyFill on the refunded clone succeeded")
+	}
+
+	clone.filledInput = 0
+	clone.refundedInput = 0
+
+	if order.FilledInput() != 400_000 || order.RefundedInput() != 600_000 {
+		t.Fatalf("changing the clone changed the order: filled %d, refunded %d", order.FilledInput(), order.RefundedInput())
+	}
+}

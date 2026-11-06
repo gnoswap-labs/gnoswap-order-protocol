@@ -72,12 +72,17 @@ type ILimitOrderAdmin interface {
 
 // ILimitOrderGetter exposes detached pending orders and read-only indexes.
 type ILimitOrderGetter interface {
+	GetConfig() *Config
+	GetNextOrderID() uint64
+
+	ExistsOrder(orderID uint64) bool
 	// GetOrder returns a detached copy while pending, or nil after settlement.
 	GetOrder(orderID uint64) *Order
-	GetConfig() *Config
 	GetOrders() *rotree.ReadOnlyTree
 	GetOrdersByOwner() *rotree.ReadOnlyTree
+
 	GetPendingExecutionFeeAmount(tokenPath string) int64
+	GetPendingExecutionFees() *rotree.ReadOnlyTree
 }
 
 // ILimitOrderStore is the persistent storage shared by all versions.

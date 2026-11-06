@@ -6,6 +6,8 @@ import (
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	"gno.land/p/gnoswap/store/v1"
 	"gno.land/p/gnoswap/version_manager/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
+	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 )
 
@@ -154,9 +156,59 @@ func (m *mockDCAOrder) GetClaimableAmount(orderID uint64) int64 {
 	return 19
 }
 
-func (m *mockDCAOrder) GetGroupIDs(offset int, count int) []string {
-	m.record("GetGroupIDs(%d,%d)", offset, count)
-	return []string{"a", "b"}
+func (m *mockDCAOrder) GetNextOrderID() uint64 {
+	m.record("GetNextOrderID()")
+	return 21
+}
+
+func (m *mockDCAOrder) ExistsOrder(orderID uint64) bool {
+	m.record("ExistsOrder(%d)", orderID)
+	return true
+}
+
+func (m *mockDCAOrder) GetOrders() *rotree.ReadOnlyTree {
+	m.record("GetOrders()")
+	return mockTree(1)
+}
+
+func (m *mockDCAOrder) GetOrdersByOwner() *rotree.ReadOnlyTree {
+	m.record("GetOrdersByOwner()")
+	return mockTree(2)
+}
+
+func (m *mockDCAOrder) GetExecutionLogs() *rotree.ReadOnlyTree {
+	m.record("GetExecutionLogs()")
+	return mockTree(3)
+}
+
+func (m *mockDCAOrder) ExistsGroup(groupID string) bool {
+	m.record("ExistsGroup(%s)", groupID)
+	return true
+}
+
+func (m *mockDCAOrder) GetGroups() *rotree.ReadOnlyTree {
+	m.record("GetGroups()")
+	return mockTree(4)
+}
+
+func (m *mockDCAOrder) GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree {
+	m.record("GetGroupRoundMarks(%s)", groupID)
+	return mockTree(5)
+}
+
+func (m *mockDCAOrder) GetOrdersByGroup() *rotree.ReadOnlyTree {
+	m.record("GetOrdersByGroup()")
+	return mockTree(6)
+}
+
+func (m *mockDCAOrder) GetScheduledGroups() *rotree.ReadOnlyTree {
+	m.record("GetScheduledGroups()")
+	return mockTree(7)
+}
+
+func (m *mockDCAOrder) GetPendingExecutionFees() *rotree.ReadOnlyTree {
+	m.record("GetPendingExecutionFees()")
+	return mockTree(8)
 }
 
 func (m *mockDCAOrder) GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
@@ -174,8 +226,8 @@ func (m *mockDCAOrder) GetOrderIDsByGroup(groupID string, startAfterID uint64, c
 	return []uint64{3}
 }
 
-func (m *mockDCAOrder) GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
-	m.record("GetExecutionLogs(%d,%d)", orderID, count)
+func (m *mockDCAOrder) GetOrderExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
+	m.record("GetOrderExecutionLogs(%d,%d)", orderID, count)
 	return []*pdca.ExecutionLog{}, nil
 }
 
@@ -194,7 +246,18 @@ func (m *mockDCAOrder) IsWhitelistedPool(poolPath string) bool {
 	return true
 }
 
-func (m *mockDCAOrder) GetWhitelistedPools(offset int, count int) []string {
-	m.record("GetWhitelistedPools(%d,%d)", offset, count)
-	return []string{"p1", "p2"}
+func (m *mockDCAOrder) GetWhitelistedPools() *rotree.ReadOnlyTree {
+	m.record("GetWhitelistedPools()")
+	return mockTree(9)
+}
+
+// mockTree returns a read-only view of a tree with size entries,
+// so proxy tests can tell the forwarded trees apart by Size.
+func mockTree(size int) *rotree.ReadOnlyTree {
+	tree := bptree.NewBPTreeN(16)
+	for i := 0; i < size; i++ {
+		tree.Set(ufmt.Sprintf("%02d", i), i)
+	}
+
+	return rotree.Wrap(tree, nil)
 }

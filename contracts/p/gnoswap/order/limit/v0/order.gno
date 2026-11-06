@@ -124,11 +124,28 @@ func (o *Order) RefundedInput() int64 { return o.refundedInput }
 func (o *Order) GrossOutput() int64   { return o.grossOutput }
 func (o *Order) ExecutionFee() int64  { return o.executionFee }
 
-// Clone returns a detached copy. Every field is a value, so the copy shares
-// no mutable state with o.
+// Clone returns a detached copy that shares no mutable state with o.
+// Fields are copied one by one, so a field added later must be added here.
 func (o *Order) Clone() *Order {
-	clone := *o
-	return &clone
+	return &Order{
+		id:       o.id,
+		owner:    o.owner,
+		tokenIn:  o.tokenIn,
+		tokenOut: o.tokenOut,
+
+		makingAmount:     o.makingAmount,
+		takingAmount:     o.takingAmount,
+		slippageBps:      o.slippageBps,
+		executionFeeRate: o.executionFeeRate,
+
+		createdAt: o.createdAt,
+		expiresAt: o.expiresAt,
+
+		filledInput:   o.filledInput,
+		refundedInput: o.refundedInput,
+		grossOutput:   o.grossOutput,
+		executionFee:  o.executionFee,
+	}
 }
 
 // RemainingInput returns escrowed input not yet filled or refunded.

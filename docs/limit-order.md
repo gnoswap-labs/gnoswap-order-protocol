@@ -67,15 +67,40 @@ SetMaxCleanupBatchSize(cur realm, maxCleanupBatchSize int64)
 ```go
 Address() address
 GetImplementationPackagePath() string
+
+// Configuration
 GetConfig() *plimit.Config
+GetExecutionFeeRate() int64
+GetMaxSlippageBps() int64
+GetMinMakingAmount() int64
+GetOrderDeadlines() (minDuration int64, maxDuration int64)
+GetMaxCleanupBatchSize() int64
+
+// Orders
+GetNextOrderID() uint64
+ExistsOrder(orderID uint64) bool
 GetOrder(orderID uint64) *plimit.Order
 GetOrders() *rotree.ReadOnlyTree
 GetOrdersByOwner() *rotree.ReadOnlyTree
+
+// Execution fees
 GetPendingExecutionFeeAmount(tokenPath string) int64
+GetPendingExecutionFees() *rotree.ReadOnlyTree
 ```
 
-Settled orders are absent from the pending-order indexes and `GetOrder` returns
-`nil`.
+Settled orders are absent from the pending-order indexes, `ExistsOrder` returns
+`false`, and `GetOrder` returns `nil`.
+
+Read-only trees are live views of the store, keyed with the `plimit` key helpers.
+Writes through a view panic, and `GetOrders` returns a copy of every order it
+yields. For one owner's orders, iterate `GetOrdersByOwner` from
+`OwnerOrderPrefix(owner)` to `PrefixEnd(prefix)`.
+
+| Getter | Key | Value |
+| --- | --- | --- |
+| `GetOrders` | `OrderKey(orderID)` | `*plimit.Order` |
+| `GetOrdersByOwner` | `OwnerOrderKey(owner, orderID)` | `uint64` order ID |
+| `GetPendingExecutionFees` | token path | `int64` amount |
 
 ### Implementation Management
 

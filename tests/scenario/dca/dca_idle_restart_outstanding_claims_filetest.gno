@@ -180,7 +180,7 @@ func claimB(cur realm, f *fixture, otherOpen bool) {
 // checkLogsDeleted checks that a finished order's logs went with it:
 // they cannot be read once the order is deleted.
 func checkLogsDeleted(orderID uint64) {
-	_, err := dca.GetExecutionLogs(orderID, 10)
+	_, err := dca.GetOrderExecutionLogs(orderID, 10)
 	h.Ok(err != nil && strings.Contains(err.Error(), "[GNOSWAP-ORDER-DCA-006]"), "logs deleted with the order")
 }
 
