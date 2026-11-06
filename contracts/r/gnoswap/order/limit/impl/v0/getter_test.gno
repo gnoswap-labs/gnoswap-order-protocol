@@ -93,3 +93,35 @@ func TestLimitGetConfigCannotChangePolicy(cur realm, t *testing.T) {
 	uassert.Equal(t, int64(321), implementation.GetConfig().MinMakingAmount())
 	uassert.Equal(t, int64(23), implementation.GetConfig().ExecutionFeeRate())
 }
+
+func TestLimitStoreGetters(cur realm, t *testing.T) {
+	s := newInitializedLimitOrderStore(cur)
+	stored, err := plimit.NewOrder(4, unitAlice, unitFooPath, unitBarPath, 1000, 500, 0, 15, 100, 200)
+	urequire.NoError(t, err)
+	s.GetOrders().Set(plimit.OrderKey(4), stored)
+	s.GetPendingExecutionFees().Set(unitBarPath, int64(7))
+	urequire.NoError(t, s.SetNextOrderID(0, cur, 5))
+	implementation := NewLimitOrderImpl(s)
+
+	tests := []struct {
+		name     string
+		actual   func() any
+		expected any
+	}{
+		{name: "next order id", actual: func() any { return implementation.GetNextOrderID() }, expected: uint64(5)},
+		{name: "pending order exists", actual: func() any { return implementation.ExistsOrder(4) }, expected: true},
+		{name: "absent order", actual: func() any { return implementation.ExistsOrder(99) }, expected: false},
+		{name: "pending execution fees size", actual: func() any { return implementation.GetPendingExecutionFees().Size() }, expected: 1},
+		{name: "pending execution fee entry", actual: func() any { return implementation.GetPendingExecutionFees().Get(unitBarPath) }, expected: int64(7)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual())
+		})
+	}
+
+	uassert.PanicsWithMessage(t, cur, "Set operation not supported on ReadOnlyTree", func() {
+		implementation.GetPendingExecutionFees().Set(unitBarPath, int64(0))
+	})
+}

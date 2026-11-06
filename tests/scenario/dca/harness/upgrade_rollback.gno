@@ -34,7 +34,7 @@ func Snapshot() string {
 		group := MustGroup(dca.GetGroup(gid))
 		s += ufmt.Sprintf("group %s round %d amount %d acc %s next %d active %d marks %d\n", gid, group.Round(),
 			group.OrderAmount(), group.AccumulatedOutputPerAmountX128().ToString(), group.NextExecutionTimestamp(),
-			group.ActiveOrderCount(), group.RoundMarkCount())
+			group.ActiveOrderCount(), dca.GetGroupRoundMarks(gid).Size())
 
 		for _, id := range dca.GetOrderIDsByGroup(gid, 0, 100) {
 			o := MustOrder(dca.GetOrder(id))

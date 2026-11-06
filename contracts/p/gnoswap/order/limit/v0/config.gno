@@ -29,6 +29,19 @@ func NewConfig(
 	}
 }
 
+// Clone returns a copy of the config that shares no state with c.
+// Callers outside the storing realm read the config through it.
+func (c *Config) Clone() *Config {
+	return &Config{
+		executionFeeRate:    c.executionFeeRate,
+		maxSlippageBps:      c.maxSlippageBps,
+		minMakingAmount:     c.minMakingAmount,
+		minOrderDuration:    c.minOrderDuration,
+		maxOrderDuration:    c.maxOrderDuration,
+		maxCleanupBatchSize: c.maxCleanupBatchSize,
+	}
+}
+
 func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
 
 // SetExecutionFeeRate sets the execution fee rate in basis points.

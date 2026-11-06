@@ -3,6 +3,8 @@ package limit
 import (
 	"errors"
 	"testing"
+
+	uassert "gno.land/p/nt/uassert/v0"
 )
 
 func TestConfigSetExecutionFeeRate(t *testing.T) {
@@ -76,4 +78,45 @@ func TestConfigMaxSlippageBps(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConfigClone(t *testing.T) {
+	config := NewConfig(15, 100, 60, 3600, 50)
+	uassert.NoError(t, config.SetMaxSlippageBps(300))
+
+	clone := config.Clone()
+
+	tests := []struct {
+		name     string
+		actual   int64
+		expected int64
+	}{
+		{name: "execution fee rate", actual: clone.ExecutionFeeRate(), expected: 15},
+		{name: "max slippage bps", actual: clone.MaxSlippageBps(), expected: 300},
+		{name: "min making amount", actual: clone.MinMakingAmount(), expected: 100},
+		{name: "min order duration", actual: clone.MinOrderDuration(), expected: 60},
+		{name: "max order duration", actual: clone.MaxOrderDuration(), expected: 3600},
+		{name: "max cleanup batch size", actual: clone.MaxCleanupBatchSize(), expected: 50},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual)
+		})
+	}
+
+	// Changing the copy leaves the original untouched.
+	uassert.NoError(t, clone.SetExecutionFeeRate(30))
+	uassert.NoError(t, clone.SetMaxSlippageBps(10))
+	clone.SetMinMakingAmount(1)
+	clone.SetMinOrderDuration(1)
+	clone.SetMaxOrderDuration(2)
+	clone.SetMaxCleanupBatchSize(1)
+
+	uassert.Equal(t, int64(15), config.ExecutionFeeRate())
+	uassert.Equal(t, int64(300), config.MaxSlippageBps())
+	uassert.Equal(t, int64(100), config.MinMakingAmount())
+	uassert.Equal(t, int64(60), config.MinOrderDuration())
+	uassert.Equal(t, int64(3600), config.MaxOrderDuration())
+	uassert.Equal(t, int64(50), config.MaxCleanupBatchSize())
 }

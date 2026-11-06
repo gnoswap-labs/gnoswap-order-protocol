@@ -96,6 +96,14 @@ func GetTargets() []string {
 	return out
 }
 
+// GetOperations returns the operations that can be halted.
+func GetOperations() []string {
+	out := make([]string, len(operations))
+	copy(out, operations)
+
+	return out
+}
+
 // GetHaltedJSON returns, as JSON, whether each operation is halted for
 // target, including the TargetAll switches.
 func GetHaltedJSON(target string) string {

@@ -54,6 +54,16 @@ func TestDefaultTargets(t *testing.T) {
 	}
 }
 
+func TestGetOperations(t *testing.T) {
+	got := GetOperations()
+	uassert.Equal(t, OperationExecute+","+OperationWithdraw, strings.Join(got, ","))
+
+	// The result is a copy.
+	got[0] = "mutated"
+
+	uassert.Equal(t, OperationExecute, GetOperations()[0])
+}
+
 func TestAddTarget(cur realm, t *testing.T) {
 	tests := []struct {
 		name          string

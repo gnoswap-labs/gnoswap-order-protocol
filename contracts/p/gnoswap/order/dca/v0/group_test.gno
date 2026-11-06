@@ -359,3 +359,48 @@ func TestGroupClone(t *testing.T) {
 		})
 	}
 }
+
+func TestGroupCloneWithoutRoundMarks(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(clone *Group)
+	}{
+		{name: "scalar fields", mutate: func(clone *Group) { clone.SetRound(9); clone.SetOrderAmount(9) }},
+		{name: "accumulator", mutate: func(clone *Group) { clone.SetAccumulatedOutputPerAmountX128(u256.NewUint(9)) }},
+		{name: "round mark set", mutate: func(clone *Group) { clone.GetOrCreateRoundMark(3).SetOrderAmount(9) }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group := newTestGroup()
+			group.SetRound(2)
+			group.SetOrderAmount(100)
+			group.SetActiveOrderCount(1)
+			group.SetNextExecutionTimestamp(600)
+			group.SetAccumulatedOutputPerAmountX128(u256.NewUint(7))
+			group.GetOrCreateRoundMark(3).SetOrderAmount(100)
+
+			clone := group.CloneWithoutRoundMarks()
+			uassert.Equal(t, group.ID(), clone.ID())
+			uassert.Equal(t, group.InputToken(), clone.InputToken())
+			uassert.Equal(t, group.OutputToken(), clone.OutputToken())
+			uassert.Equal(t, group.Interval(), clone.Interval())
+			uassert.Equal(t, group.SlotOffset(), clone.SlotOffset())
+			uassert.Equal(t, uint64(2), clone.Round())
+			uassert.Equal(t, int64(100), clone.OrderAmount())
+			uassert.Equal(t, int64(1), clone.ActiveOrderCount())
+			uassert.Equal(t, int64(600), clone.NextExecutionTimestamp())
+			uassert.Equal(t, "7", clone.AccumulatedOutputPerAmountX128().ToString())
+			uassert.Equal(t, 0, clone.RoundMarkCount())
+			uassert.True(t, clone.GetRoundMark(3) == nil)
+
+			tt.mutate(clone)
+
+			uassert.Equal(t, uint64(2), group.Round())
+			uassert.Equal(t, int64(100), group.OrderAmount())
+			uassert.Equal(t, "7", group.AccumulatedOutputPerAmountX128().ToString())
+			uassert.Equal(t, int64(100), group.GetRoundMark(3).OrderAmount())
+			uassert.Equal(t, 1, group.RoundMarkCount())
+		})
+	}
+}

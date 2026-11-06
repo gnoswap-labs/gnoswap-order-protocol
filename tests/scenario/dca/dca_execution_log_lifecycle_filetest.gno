@@ -69,14 +69,14 @@ func storeLogsOnCreate(cur realm) {
 	daveOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 300, 1)
 	expectLogs(daveOrder.ID, 300, 1, 1)
 
-	logs, err := dca.GetExecutionLogs(aliceOrder.ID, 2)
+	logs, err := dca.GetOrderExecutionLogs(aliceOrder.ID, 2)
 	h.Ok(err == nil && len(logs) == 2 && logs[1].FirstRound() == 4 && logs[1].RoundCount() == 3, "count pages the logs")
 	h.Info(ufmt.Sprintf("GetExecutionLogs order #%d, count 2: %d logs, the second covers rounds %d-%d", aliceOrder.ID, len(logs), logs[1].FirstRound(), logs[1].LastRound()))
-	logs, err = dca.GetExecutionLogs(aliceOrder.ID, 0)
+	logs, err = dca.GetOrderExecutionLogs(aliceOrder.ID, 0)
 	h.Ok(err == nil && len(logs) == 0, "count 0 returns none")
 	h.Info(ufmt.Sprintf("GetExecutionLogs order #%d, count 0: %d logs", aliceOrder.ID, len(logs)))
 
-	_, err = dca.GetExecutionLogs(999, 10)
+	_, err = dca.GetOrderExecutionLogs(999, 10)
 	h.Ok(err != nil, "unknown order")
 	h.Info("GetExecutionLogs order #999, count 10: error, " + err.Error())
 
@@ -246,7 +246,7 @@ func expectLogs(orderID uint64, amountIn int64, rounds ...uint64) {
 func gone(orderID uint64) {
 	h.Ok(!h.OrderExists(orderID), "finished order deleted")
 
-	_, err := dca.GetExecutionLogs(orderID, 10)
+	_, err := dca.GetOrderExecutionLogs(orderID, 10)
 	h.Ok(err != nil, "a finished order has no logs")
 	h.Info(ufmt.Sprintf("Order #%d is deleted with its logs", orderID))
 }

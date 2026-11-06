@@ -91,7 +91,7 @@ func createNinetySecondGroup(cur realm) {
 	h.Eq(int64(1000), group90.OrderAmount())
 	h.Eq(int64(90), group90.Interval())
 	h.Eq(int64(0), group90.NextExecutionTimestamp()%90)
-	h.Info("GetGroupIDs: FOO>BAR:60:0, FOO>BAR:90:0")
+	h.Info("GetGroups: FOO>BAR:60:0, FOO>BAR:90:0")
 	h.Detail("90s", ufmt.Sprintf("orderAmount %d FOO, first round at %d", group90.OrderAmount(), group90.NextExecutionTimestamp()))
 	h.Detail("60s", ufmt.Sprintf("first round at %d", h.MustGroup(dca.GetGroup(minuteID)).NextExecutionTimestamp()))
 	println()
@@ -174,7 +174,7 @@ func payBothOrders(cur realm) {
 //     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 6000 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 9000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetGroupIDs: FOO>BAR:60:0, FOO>BAR:90:0
+// [INFO] GetGroups: FOO>BAR:60:0, FOO>BAR:90:0
 //     90s     : orderAmount 1000 FOO, first round at 1234567890
 //     60s     : first round at 1234567920
 //

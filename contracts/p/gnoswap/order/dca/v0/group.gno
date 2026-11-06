@@ -2,6 +2,7 @@ package dca
 
 import (
 	u256 "gno.land/p/gnoswap/uint256/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	bptree "gno.land/p/nt/bptree/v0"
 )
 
@@ -50,13 +51,22 @@ func NewGroup(id string, inputToken string, outputToken string, interval int64, 
 
 // Clone returns a deep copy of the group, including its round marks,
 // so callers can read it without aliasing stored state.
+// Its cost grows with the number of round marks; getters use
+// CloneWithoutRoundMarks instead.
 func (g *Group) Clone() *Group {
-	roundMarks := bptree.NewBPTreeN(roundMarkBPTreeFanout)
+	clone := g.CloneWithoutRoundMarks()
 	g.roundMarks.Iterate("", "", func(key string, value any) bool {
-		roundMarks.Set(key, value.(*RoundMark).Clone())
+		clone.roundMarks.Set(key, value.(*RoundMark).Clone())
 		return false
 	})
 
+	return clone
+}
+
+// CloneWithoutRoundMarks returns a copy of the group's fields with an empty
+// round mark tree, at a cost independent of the number of round marks.
+// Like Clone, it shares no state with g; read the marks through RoundMarks.
+func (g *Group) CloneWithoutRoundMarks() *Group {
 	return &Group{
 		id:                             g.id,
 		inputToken:                     g.inputToken,
@@ -68,7 +78,7 @@ func (g *Group) Clone() *Group {
 		accumulatedOutputPerAmountX128: g.accumulatedOutputPerAmountX128.Clone(),
 		nextExecutionTimestamp:         g.nextExecutionTimestamp,
 		activeOrderCount:               g.activeOrderCount,
-		roundMarks:                     roundMarks,
+		roundMarks:                     bptree.NewBPTreeN(roundMarkBPTreeFanout),
 	}
 }
 
@@ -107,6 +117,12 @@ func (g *Group) GetRoundMark(round uint64) *RoundMark {
 	}
 
 	return value.(*RoundMark)
+}
+
+// RoundMarks returns a read-only view of the round marks keyed by RoundKey.
+// Each mark read from the view is a copy, so the view cannot reach stored state.
+func (g *Group) RoundMarks() *rotree.ReadOnlyTree {
+	return rotree.Wrap(g.roundMarks, cloneRoundMarkEntry)
 }
 
 // GetOrCreateRoundMark returns the mark of a round, creating it if missing.
@@ -149,6 +165,15 @@ func (m *RoundMark) Clone() *RoundMark {
 		orderCount:                     m.orderCount,
 		accumulatedOutputPerAmountX128: m.accumulatedOutputPerAmountX128.Clone(),
 	}
+}
+
+func cloneRoundMarkEntry(value any) any {
+	mark, ok := value.(*RoundMark)
+	if !ok {
+		return nil
+	}
+
+	return mark.Clone()
 }
 
 func (m *RoundMark) OrderAmount() int64     { return m.orderAmount }

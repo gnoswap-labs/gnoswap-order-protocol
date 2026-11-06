@@ -7,6 +7,7 @@ import (
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/utils/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	"gno.land/p/onbloc/json/v0"
 
 	"gno.land/r/gnoswap/order/halt"
@@ -17,10 +18,24 @@ import (
 // A stored pointer must never leave the realm: methods of pdca types run
 // with the storing realm's authority, so a caller holding the pointer
 // could mutate state through its setters.
+// Store trees are wrapped in read-only views for the same reason:
+// views of trees holding pointers copy every entry they return.
+// Group copies leave out the round marks, so their cost does not grow with
+// the marks any order creator can add; GetGroupRoundMarks reads them.
 
 // GetConfig returns a copy of the configuration.
 func (d *dcaOrderImpl) GetConfig() *pdca.Config {
 	return d.store.GetConfig().Clone()
+}
+
+// GetNextOrderID returns the ID the next created order receives.
+func (d *dcaOrderImpl) GetNextOrderID() uint64 {
+	return d.store.GetNextOrderID()
+}
+
+// ExistsOrder reports whether orderID is an active order.
+func (d *dcaOrderImpl) ExistsOrder(orderID uint64) bool {
+	return d.store.GetOrders().Has(pdca.OrderKey(orderID))
 }
 
 // GetOrder returns a copy of an active order.
@@ -31,6 +46,16 @@ func (d *dcaOrderImpl) GetOrder(orderID uint64) (*pdca.Order, error) {
 	}
 
 	return order.Clone(), nil
+}
+
+// GetOrders returns a read-only view of active orders keyed by OrderKey.
+func (d *dcaOrderImpl) GetOrders() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetOrders(), cloneOrderEntry)
+}
+
+// GetOrdersByOwner returns the read-only OwnerOrderKey -> orderID index.
+func (d *dcaOrderImpl) GetOrdersByOwner() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetOrdersByOwner(), nil)
 }
 
 // GetClaimableAmount returns what the next Claim of an active order pays.
@@ -87,29 +112,45 @@ func (d *dcaOrderImpl) GetOrderIDsByGroup(groupID string, startAfterID uint64, c
 	return orderIDs
 }
 
-// GetGroup returns a copy of a group.
+// ExistsGroup reports whether groupID is a stored group.
+func (d *dcaOrderImpl) ExistsGroup(groupID string) bool {
+	return d.store.GetGroups().Has(groupID)
+}
+
+// GetGroup returns a copy of a group without its round marks.
 func (d *dcaOrderImpl) GetGroup(groupID string) (*pdca.Group, error) {
 	group, err := d.getGroup(groupID)
 	if err != nil {
 		return nil, err
 	}
 
-	return group.Clone(), nil
+	return group.CloneWithoutRoundMarks(), nil
 }
 
-// GetGroupIDs pages group IDs in key order.
-func (d *dcaOrderImpl) GetGroupIDs(offset int, count int) []string {
-	if offset < 0 || count <= 0 {
-		return []string{}
+// GetGroups returns a read-only view of groups keyed by group ID.
+func (d *dcaOrderImpl) GetGroups() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetGroups(), cloneGroupEntry)
+}
+
+// GetGroupRoundMarks returns a read-only view of a group's round marks
+// keyed by RoundKey, or nil if the group does not exist.
+func (d *dcaOrderImpl) GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree {
+	group, err := d.getGroup(groupID)
+	if err != nil {
+		return nil
 	}
 
-	groupIDs := []string{}
-	d.store.GetGroups().IterateByOffset(offset, count, func(key string, _ any) bool {
-		groupIDs = append(groupIDs, key)
-		return false
-	})
+	return group.RoundMarks()
+}
 
-	return groupIDs
+// GetOrdersByGroup returns the read-only GroupOrderKey -> orderID index.
+func (d *dcaOrderImpl) GetOrdersByGroup() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetOrdersByGroup(), nil)
+}
+
+// GetScheduledGroups returns the read-only ScheduleKey -> groupID index.
+func (d *dcaOrderImpl) GetScheduledGroups() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetScheduledGroups(), nil)
 }
 
 // IsWhitelistedPool reports whether rounds may trade on poolPath.
@@ -117,19 +158,9 @@ func (d *dcaOrderImpl) IsWhitelistedPool(poolPath string) bool {
 	return d.store.GetWhitelistedPools().Has(poolPath)
 }
 
-// GetWhitelistedPools returns whitelisted pool paths in key order.
-func (d *dcaOrderImpl) GetWhitelistedPools(offset int, count int) []string {
-	if offset < 0 || count <= 0 {
-		return []string{}
-	}
-
-	poolPaths := []string{}
-	d.store.GetWhitelistedPools().IterateByOffset(offset, count, func(key string, _ any) bool {
-		poolPaths = append(poolPaths, key)
-		return false
-	})
-
-	return poolPaths
+// GetWhitelistedPools returns the read-only poolPath -> true whitelist.
+func (d *dcaOrderImpl) GetWhitelistedPools() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetWhitelistedPools(), nil)
 }
 
 // GetExecutableGroups lists copies of due groups after the cursor entry.
@@ -181,9 +212,9 @@ func (d *dcaOrderImpl) GetExecutableGroups(cursor string, count int) ([]*pdca.Gr
 	return groups, nil
 }
 
-// GetExecutionLogs returns copies of up to count of an order's unreleased
+// GetOrderExecutionLogs returns copies of up to count of an order's unreleased
 // execution logs, oldest first.
-func (d *dcaOrderImpl) GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
+func (d *dcaOrderImpl) GetOrderExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error) {
 	order, err := d.getOrder(orderID)
 	if err != nil {
 		return nil, err
@@ -192,10 +223,22 @@ func (d *dcaOrderImpl) GetExecutionLogs(orderID uint64, count int) ([]*pdca.Exec
 	return pdca.ExecutionLogs(d.store.GetExecutionLogs(), order, count), nil
 }
 
+// GetExecutionLogs returns the read-only ExecutionLogKey -> lastRound index
+// of unreleased execution logs.
+func (d *dcaOrderImpl) GetExecutionLogs() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetExecutionLogs(), nil)
+}
+
 // GetPendingExecutionFeeAmount returns the execution fee of tokenPath
 // held by this realm until the protocol fee realm accepts it.
 func (d *dcaOrderImpl) GetPendingExecutionFeeAmount(tokenPath string) int64 {
 	return getPendingExecutionFeeAmount(d.store.GetPendingExecutionFees(), tokenPath)
+}
+
+// GetPendingExecutionFees returns the read-only tokenPath -> amount index
+// of execution fees held until the protocol fee realm accepts them.
+func (d *dcaOrderImpl) GetPendingExecutionFees() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetPendingExecutionFees(), nil)
 }
 
 // GetExecutionQuote reports how the group's next round would trade now.
@@ -308,4 +351,22 @@ func marshal(fields map[string]*json.Node) string {
 
 func intNode(v int64) *json.Node {
 	return json.StringNode("", utils.FormatInt(v))
+}
+
+func cloneOrderEntry(value any) any {
+	order, ok := value.(*pdca.Order)
+	if !ok {
+		return nil
+	}
+
+	return order.Clone()
+}
+
+func cloneGroupEntry(value any) any {
+	group, ok := value.(*pdca.Group)
+	if !ok {
+		return nil
+	}
+
+	return group.CloneWithoutRoundMarks()
 }

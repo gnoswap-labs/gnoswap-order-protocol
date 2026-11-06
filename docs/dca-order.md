@@ -33,7 +33,8 @@ active.
 
 Write signatures include the leading `cur realm`; Gno callers pass `cross(cur)`.
 Getters are read-only and have no realm parameter. Types qualified with `pdca`
-come from `gno.land/p/gnoswap/order/dca/v0`.
+come from `gno.land/p/gnoswap/order/dca/v0`; `rotree` is the read-only B+tree type
+used by index queries.
 
 ### Order Operations
 
@@ -75,20 +76,76 @@ RemoveWhitelistedPool(cur realm, poolPath string)
 ```go
 Address() address
 GetImplementationPackagePath() string
+
+// Configuration
 GetConfig() *pdca.Config
+GetExecutionFeeRate() int64
+GetMinAmountPerExecution() int64
+GetMaxExecutionCount() int64
+GetAllowedIntervals() []int64
+IsAllowedInterval(interval int64) bool
+GetSlotStep(interval int64) int64
+GetMinExecutionGapRate() int64
+GetMaxClaimBatchSize() int64
+
+// Orders
+GetNextOrderID() uint64
+ExistsOrder(orderID uint64) bool
 GetOrder(orderID uint64) (*pdca.Order, error)
-GetClaimableAmount(orderID uint64) int64
+GetOrders() *rotree.ReadOnlyTree
+GetOrdersByOwner() *rotree.ReadOnlyTree
 GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64
-GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
+GetClaimableAmount(orderID uint64) int64
+GetOrderExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error)
+GetExecutionLogs() *rotree.ReadOnlyTree
+
+// Groups
+ExistsGroup(groupID string) bool
 GetGroup(groupID string) (*pdca.Group, error)
-GetGroupIDs(offset, count int) []string
+GetGroups() *rotree.ReadOnlyTree
+GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree
+GetOrdersByGroup() *rotree.ReadOnlyTree
+GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
+GetScheduledGroups() *rotree.ReadOnlyTree
 GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error)
 GetExecutionQuote(groupID string) string
-GetExecutionLogs(orderID uint64, count int) ([]*pdca.ExecutionLog, error)
-GetPendingExecutionFeeAmount(tokenPath string) int64
+
+// Pool whitelist
 IsWhitelistedPool(poolPath string) bool
-GetWhitelistedPools(offset, count int) []string
+GetWhitelistedPools() *rotree.ReadOnlyTree
+
+// Execution fees
+GetPendingExecutionFeeAmount(tokenPath string) int64
+GetPendingExecutionFees() *rotree.ReadOnlyTree
 ```
+
+Read-only trees are live views of the store, keyed as below with the `pdca` key
+helpers. Writes through a view panic, and views of orders, groups, and round
+marks return a copy of every entry they yield. Group copies from `GetGroup`,
+`GetGroups`, and `GetExecutableGroups` leave out the round marks, so reading a
+group costs the same however many marks its orders created; read the marks
+through `GetGroupRoundMarks`.
+
+A `vm/qeval` query prints a tree only as a pointer, so off-chain callers collect
+the page they need inside the expression, e.g. group IDs:
+
+```go
+func() []string { out := []string{}; GetGroups().IterateByOffset(0, 50, func(key string, _ any) bool { out = append(out, key); return false }); return out }()
+``` Callers page a view through
+`Iterate`, `IterateByOffset`, or their reverse forms; for an owner's or group's
+entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
+
+| Getter | Key | Value |
+| --- | --- | --- |
+| `GetOrders` | `OrderKey(orderID)` | `*pdca.Order` |
+| `GetOrdersByOwner` | `OwnerOrderKey(owner, orderID)` | `uint64` order ID |
+| `GetExecutionLogs` | `ExecutionLogKey(orderID, firstRound)` | `uint64` last round |
+| `GetGroups` | group ID | `*pdca.Group` |
+| `GetGroupRoundMarks` | `RoundKey(round)` | `*pdca.RoundMark` (`nil` tree for a missing group) |
+| `GetOrdersByGroup` | `GroupOrderKey(groupID, orderID)` | `uint64` order ID |
+| `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
+| `GetWhitelistedPools` | pool path | `true` |
+| `GetPendingExecutionFees` | token path | `int64` amount |
 
 ### Implementation Management
 
@@ -253,7 +310,7 @@ deployment. Changes emit `DCAWhitelistedPoolUpdated`.
 Removing a pool does not touch existing orders. Their rounds keep trading on the
 pair's other whitelisted pools and revert while the pair has none, until a pool
 is whitelisted again. `GetExecutableGroups` does not check the whitelist, so it
-can list such a group. `GetWhitelistedPools` lists paths in key order.
+can list such a group. `GetWhitelistedPools` exposes the paths in key order.
 
 ## Net Accounting, Claims, and Cancellation
 

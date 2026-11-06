@@ -86,13 +86,12 @@ func MustOrder(order *pdca.Order, err error) *pdca.Order {
 
 // OrderExists reports whether an order is still stored.
 func OrderExists(orderID uint64) bool {
-	_, err := dca.GetOrder(orderID)
-	return err == nil
+	return dca.ExistsOrder(orderID)
 }
 
 // ExecutionLogs returns an order's unreleased execution logs.
 func ExecutionLogs(orderID uint64) []*pdca.ExecutionLog {
-	logs, err := dca.GetExecutionLogs(orderID, 1_000_000)
+	logs, err := dca.GetOrderExecutionLogs(orderID, 1_000_000)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -116,7 +115,13 @@ func DueIDs(groups []*pdca.Group, err error) string {
 
 // GroupIDs returns the first count group IDs.
 func GroupIDs(count int) string {
-	return strings.Join(dca.GetGroupIDs(0, count), ",")
+	groupIDs := []string{}
+	dca.GetGroups().IterateByOffset(0, count, func(key string, _ any) bool {
+		groupIDs = append(groupIDs, key)
+		return false
+	})
+
+	return strings.Join(groupIDs, ",")
 }
 
 func JoinInt64s(values []int64) string {

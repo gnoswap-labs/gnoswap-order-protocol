@@ -1,6 +1,7 @@
 package dca
 
 import (
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	bptree "gno.land/p/nt/bptree/v0"
 )
 
@@ -103,20 +104,36 @@ type IDCAOrderAdmin interface {
 
 // IDCAOrderGetter covers read-only queries.
 // Returned orders, groups, and configs are copies of the stored state.
+// Store trees are exposed as read-only views keyed as in the store layout;
+// entries that are pointers are copied on every read.
 type IDCAOrderGetter interface {
-	GetOrder(orderID uint64) (*Order, error)
-	GetGroup(groupID string) (*Group, error)
 	GetConfig() *Config
-	GetClaimableAmount(orderID uint64) int64
-	GetGroupIDs(offset int, count int) []string
-	GetExecutableGroups(cursor string, count int) ([]*Group, error)
+	GetNextOrderID() uint64
+
+	ExistsOrder(orderID uint64) bool
+	GetOrder(orderID uint64) (*Order, error)
+	GetOrders() *rotree.ReadOnlyTree
+	GetOrdersByOwner() *rotree.ReadOnlyTree
 	GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64
+	GetClaimableAmount(orderID uint64) int64
+	GetOrderExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
+	GetExecutionLogs() *rotree.ReadOnlyTree
+
+	ExistsGroup(groupID string) bool
+	GetGroup(groupID string) (*Group, error)
+	GetGroups() *rotree.ReadOnlyTree
+	GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree
+	GetOrdersByGroup() *rotree.ReadOnlyTree
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
-	GetExecutionLogs(orderID uint64, count int) ([]*ExecutionLog, error)
-	GetPendingExecutionFeeAmount(tokenPath string) int64
+	GetScheduledGroups() *rotree.ReadOnlyTree
+	GetExecutableGroups(cursor string, count int) ([]*Group, error)
 	GetExecutionQuote(groupID string) string
+
 	IsWhitelistedPool(poolPath string) bool
-	GetWhitelistedPools(offset int, count int) []string
+	GetWhitelistedPools() *rotree.ReadOnlyTree
+
+	GetPendingExecutionFeeAmount(tokenPath string) int64
+	GetPendingExecutionFees() *rotree.ReadOnlyTree
 }
 
 // IDCAOrderStore is the persistent storage shared by all versions.

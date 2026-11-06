@@ -114,7 +114,7 @@ func validateInputs(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 86400, 1000, 3) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, -3600, 1000, 3) })
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
-	eq(0, len(dca.GetGroupIDs(0, 10)))
+	eq(0, dca.GetGroups().Size())
 	info("No group was created by the rejected orders")
 	println()
 }

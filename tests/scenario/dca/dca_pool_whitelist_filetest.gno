@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -70,7 +71,7 @@ func main(cur realm) {
 	foo.Approve(cross(cur), dca.Address(), 100_000)
 
 	println("[SCENARIO] 1. The whitelist starts empty, so no order can be created")
-	eq(0, len(dca.GetWhitelistedPools(0, 10)))
+	eq(0, dca.GetWhitelistedPools().Size())
 	aborts(cur, "[GNOSWAP-ORDER-DCA-001]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 5) })
 
 	println("[SCENARIO] 2. Whitelist changes are restricted to admin and DCA keepers from deployment")
@@ -104,7 +105,7 @@ func main(cur realm) {
 	println("[SCENARIO] 4. A keeper whitelists the deep pool, and the next round picks it by quote")
 	dca.AddWhitelistedPool(cross(cur), deepPool)
 	// Pool paths are listed in key order: ":3000" sorts before ":500".
-	eq(deepPool+","+shallowPool, strings.Join(dca.GetWhitelistedPools(0, 10), ","))
+	eq(deepPool+","+shallowPool, treeKeys(dca.GetWhitelistedPools()))
 	skipToSlot(groupID)
 	eq(deepPool, field(dca.GetExecutionQuote(groupID), "selectedPool"))
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
@@ -113,7 +114,7 @@ func main(cur realm) {
 	dca.RemoveWhitelistedPool(cross(cur), deepPool)
 	dca.RemoveWhitelistedPool(cross(cur), shallowPool)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-033]", func() { dca.RemoveWhitelistedPool(cross(cur), shallowPool) })
-	eq(0, len(dca.GetWhitelistedPools(0, 10)))
+	eq(0, dca.GetWhitelistedPools().Size())
 
 	skipToSlot(groupID)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
@@ -224,6 +225,17 @@ func aborts(cur realm, substr string, fn func()) {
 	if !uassert.AbortsContains(t, cur, substr, fn) {
 		panic("expected abort containing " + substr)
 	}
+}
+
+// treeKeys joins the keys of a read-only tree in key order.
+func treeKeys(tree *rotree.ReadOnlyTree) string {
+	keys := []string{}
+	tree.Iterate("", "", func(key string, _ any) bool {
+		keys = append(keys, key)
+		return false
+	})
+
+	return strings.Join(keys, ",")
 }
 
 // Output:

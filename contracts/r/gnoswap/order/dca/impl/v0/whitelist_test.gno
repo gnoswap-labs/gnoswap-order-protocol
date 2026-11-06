@@ -173,13 +173,17 @@ func TestGetWhitelistedPools(cur realm, t *testing.T) {
 		{name: "first page", offset: 0, count: 2, expected: "a,b"},
 		{name: "second page", offset: 2, count: 2, expected: "c"},
 		{name: "past the end", offset: 3, count: 2, expected: ""},
-		{name: "zero count", offset: 0, count: 0, expected: ""},
-		{name: "negative offset", offset: -1, count: 2, expected: ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			uassert.Equal(t, tt.expected, strings.Join(d.GetWhitelistedPools(tt.offset, tt.count), ","))
+			poolPaths := []string{}
+			d.GetWhitelistedPools().IterateByOffset(tt.offset, tt.count, func(key string, _ any) bool {
+				poolPaths = append(poolPaths, key)
+				return false
+			})
+
+			uassert.Equal(t, tt.expected, strings.Join(poolPaths, ","))
 		})
 	}
 }

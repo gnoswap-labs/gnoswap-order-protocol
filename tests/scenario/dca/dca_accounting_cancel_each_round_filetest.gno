@@ -58,7 +58,7 @@ func cancelBeforeAnyRound(cur realm) {
 	h.Eq(int64(0), claimed)
 	// The owner gets back the whole deposit.
 	h.Eq(orders[0].Ape*6, h.BalanceOf(h.FooPath, orders[0].Owner))
-	_, err := dca.GetExecutionLogs(orders[0].ID, 10)
+	_, err := dca.GetOrderExecutionLogs(orders[0].ID, 10)
 	h.Ok(err != nil, "a cancelled order's logs are gone with it")
 	h.Info(ufmt.Sprintf("Order #%d got its whole deposit back: %d FOO; its execution logs are gone", orders[0].ID, refund))
 	println()
