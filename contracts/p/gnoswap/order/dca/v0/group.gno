@@ -73,6 +73,25 @@ func (g *Group) Clone() *Group {
 	}
 }
 
+// CloneWithoutRoundMarks returns a copy of the group's fields with an empty
+// round mark tree, at a cost independent of the number of round marks.
+// Like Clone, it shares no state with g; read the marks through RoundMarks.
+func (g *Group) CloneWithoutRoundMarks() *Group {
+	return &Group{
+		id:                             g.id,
+		inputToken:                     g.inputToken,
+		outputToken:                    g.outputToken,
+		interval:                       g.interval,
+		slotOffset:                     g.slotOffset,
+		round:                          g.round,
+		orderAmount:                    g.orderAmount,
+		accumulatedOutputPerAmountX128: g.accumulatedOutputPerAmountX128.Clone(),
+		nextExecutionTimestamp:         g.nextExecutionTimestamp,
+		activeOrderCount:               g.activeOrderCount,
+		roundMarks:                     bptree.NewBPTreeN(roundMarkBPTreeFanout),
+	}
+}
+
 func (g *Group) ID() string          { return g.id }
 func (g *Group) InputToken() string  { return g.inputToken }
 func (g *Group) OutputToken() string { return g.outputToken }

@@ -125,7 +125,8 @@ func TestGettersReturnCopies(cur realm, t *testing.T) {
 			group, err := d.GetGroup(testGroupID)
 			uassert.NoError(t, err)
 			group.SetOrderAmount(9)
-			group.GetRoundMark(2).SetOrderAmount(9)
+			group.SetAccumulatedOutputPerAmountX128(u256.NewUint(9))
+			group.GetOrCreateRoundMark(2).SetOrderAmount(9)
 		}},
 		{name: "orders tree", mutate: func(d *dcaOrderImpl) {
 			d.GetOrders().Get(pdca.OrderKey(orderID)).(*pdca.Order).SetDebtX128(u256.NewUint(9))
@@ -133,7 +134,8 @@ func TestGettersReturnCopies(cur realm, t *testing.T) {
 		{name: "groups tree", mutate: func(d *dcaOrderImpl) {
 			group := d.GetGroups().Get(testGroupID).(*pdca.Group)
 			group.SetOrderAmount(9)
-			group.GetRoundMark(2).SetOrderAmount(9)
+			group.SetAccumulatedOutputPerAmountX128(u256.NewUint(9))
+			group.GetOrCreateRoundMark(2).SetOrderAmount(9)
 		}},
 		{name: "group round marks", mutate: func(d *dcaOrderImpl) {
 			d.GetGroupRoundMarks(testGroupID).Get(pdca.RoundKey(2)).(*pdca.RoundMark).SetOrderAmount(9)
@@ -144,6 +146,7 @@ func TestGettersReturnCopies(cur realm, t *testing.T) {
 			uassert.NoError(t, err)
 			uassert.Equal(t, 1, len(groups))
 			groups[0].SetOrderAmount(9)
+			groups[0].SetAccumulatedOutputPerAmountX128(u256.NewUint(9))
 		}},
 	}
 
@@ -153,7 +156,46 @@ func TestGettersReturnCopies(cur realm, t *testing.T) {
 
 			uassert.Equal(t, "0", mustOrder(d, orderID).DebtX128().ToString())
 			uassert.Equal(t, int64(1000), mustGroup(d, testGroupID).OrderAmount())
+			uassert.Equal(t, "0", mustGroup(d, testGroupID).AccumulatedOutputPerAmountX128().ToString())
 			uassert.Equal(t, int64(1000), mustGroup(d, testGroupID).GetRoundMark(2).OrderAmount())
+			uassert.Equal(t, 1, mustGroup(d, testGroupID).RoundMarkCount())
+		})
+	}
+}
+
+func TestGroupCopiesLeaveOutRoundMarks(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+	createFundedOrder(cur, d, testAliceAddr, 1000, 2)
+	createFundedOrder(cur, d, testBobAddr, 1000, 3)
+	skipToDue(d, testGroupID)
+
+	tests := []struct {
+		name  string
+		group func() *pdca.Group
+	}{
+		{name: "GetGroup", group: func() *pdca.Group {
+			group, err := d.GetGroup(testGroupID)
+			uassert.NoError(t, err)
+
+			return group
+		}},
+		{name: "GetGroups", group: func() *pdca.Group { return d.GetGroups().Get(testGroupID).(*pdca.Group) }},
+		{name: "GetExecutableGroups", group: func() *pdca.Group {
+			groups, err := d.GetExecutableGroups("", 10)
+			uassert.NoError(t, err)
+
+			return groups[0]
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group := tt.group()
+			uassert.Equal(t, int64(2000), group.OrderAmount())
+			uassert.Equal(t, int64(2), group.ActiveOrderCount())
+			uassert.Equal(t, 0, group.RoundMarkCount())
+			uassert.Equal(t, 2, d.GetGroupRoundMarks(testGroupID).Size())
 		})
 	}
 }

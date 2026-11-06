@@ -217,13 +217,14 @@ func ExistsGroup(groupID string) bool {
 	return getImplementation().ExistsGroup(groupID)
 }
 
-// GetGroup returns a copy of a group.
+// GetGroup returns a copy of a group without its round marks.
+// The copy's round mark tree is empty; read the marks through GetGroupRoundMarks.
 //
 // Parameters:
 //   - groupID: group to look up
 //
 // Returns:
-//   - *pdca.Group: copy of the group, including its round marks
+//   - *pdca.Group: copy of the group's fields
 //   - error: non-nil when the group does not exist
 func GetGroup(groupID string) (*pdca.Group, error) {
 	return getImplementation().GetGroup(groupID)
@@ -233,7 +234,7 @@ func GetGroup(groupID string) (*pdca.Group, error) {
 //
 // Returns:
 //   - *rotree.ReadOnlyTree: groupID -> *pdca.Group; each group read from
-//     the view is a copy
+//     the view is a copy without its round marks, as GetGroup returns
 func GetGroups() *rotree.ReadOnlyTree {
 	return getImplementation().GetGroups()
 }
@@ -299,7 +300,8 @@ func GetScheduledGroups() *rotree.ReadOnlyTree {
 //   - count: maximum number of groups returned
 //
 // Returns:
-//   - []*pdca.Group: copies of due groups; empty while execution is halted
+//   - []*pdca.Group: copies of due groups without their round marks;
+//     empty while execution is halted
 //   - error: non-nil when cursor is malformed
 func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 	return getImplementation().GetExecutableGroups(cursor, count)

@@ -121,7 +121,10 @@ GetPendingExecutionFees() *rotree.ReadOnlyTree
 
 Read-only trees are live views of the store, keyed as below with the `pdca` key
 helpers. Writes through a view panic, and views of orders, groups, and round
-marks return a copy of every entry they yield. Callers page a view through
+marks return a copy of every entry they yield. Group copies from `GetGroup`,
+`GetGroups`, and `GetExecutableGroups` leave out the round marks, so reading a
+group costs the same however many marks its orders created; read the marks
+through `GetGroupRoundMarks`. Callers page a view through
 `Iterate`, `IterateByOffset`, or their reverse forms; for an owner's or group's
 entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 

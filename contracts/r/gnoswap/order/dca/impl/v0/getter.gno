@@ -20,6 +20,8 @@ import (
 // could mutate state through its setters.
 // Store trees are wrapped in read-only views for the same reason:
 // views of trees holding pointers copy every entry they return.
+// Group copies leave out the round marks, so their cost does not grow with
+// the marks any order creator can add; GetGroupRoundMarks reads them.
 
 // GetConfig returns a copy of the configuration.
 func (d *dcaOrderImpl) GetConfig() *pdca.Config {
@@ -115,14 +117,14 @@ func (d *dcaOrderImpl) ExistsGroup(groupID string) bool {
 	return d.store.GetGroups().Has(groupID)
 }
 
-// GetGroup returns a copy of a group.
+// GetGroup returns a copy of a group without its round marks.
 func (d *dcaOrderImpl) GetGroup(groupID string) (*pdca.Group, error) {
 	group, err := d.getGroup(groupID)
 	if err != nil {
 		return nil, err
 	}
 
-	return group.Clone(), nil
+	return group.CloneWithoutRoundMarks(), nil
 }
 
 // GetGroups returns a read-only view of groups keyed by group ID.
@@ -361,5 +363,5 @@ func cloneGroupEntry(value any) any {
 		return nil
 	}
 
-	return group.Clone()
+	return group.CloneWithoutRoundMarks()
 }
