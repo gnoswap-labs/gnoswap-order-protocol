@@ -221,7 +221,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	if err := assertIsSufficientOrderOutput(group, minAmountPerExecution, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
+	if err := validateOrderOutput(group, minAmountPerExecution, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
 		return groupRoundResult{}, err
 	}
 
