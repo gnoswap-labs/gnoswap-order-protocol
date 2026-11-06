@@ -8,6 +8,7 @@ import (
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/utils/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/router"
@@ -20,8 +21,17 @@ func TestEmptyGetters(cur realm, t *testing.T) {
 		expected any
 	}{
 		{name: "claimable amount", actual: func(d *dcaOrderImpl) any { return d.GetClaimableAmount(1) }, expected: int64(0)},
-		{name: "group ids", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(0, 10)) }, expected: 0},
-		{name: "group ids with negative offset", actual: func(d *dcaOrderImpl) any { return len(d.GetGroupIDs(-1, 10)) }, expected: 0},
+		{name: "next order id", actual: func(d *dcaOrderImpl) any { return d.GetNextOrderID() }, expected: uint64(1)},
+		{name: "exists order", actual: func(d *dcaOrderImpl) any { return d.ExistsOrder(1) }, expected: false},
+		{name: "exists group", actual: func(d *dcaOrderImpl) any { return d.ExistsGroup("missing") }, expected: false},
+		{name: "group round marks", actual: func(d *dcaOrderImpl) any { return d.GetGroupRoundMarks("missing") == nil }, expected: true},
+		{name: "orders", actual: func(d *dcaOrderImpl) any { return d.GetOrders().Size() }, expected: 0},
+		{name: "orders by owner", actual: func(d *dcaOrderImpl) any { return d.GetOrdersByOwner().Size() }, expected: 0},
+		{name: "groups", actual: func(d *dcaOrderImpl) any { return d.GetGroups().Size() }, expected: 0},
+		{name: "orders by group", actual: func(d *dcaOrderImpl) any { return d.GetOrdersByGroup().Size() }, expected: 0},
+		{name: "scheduled groups", actual: func(d *dcaOrderImpl) any { return d.GetScheduledGroups().Size() }, expected: 0},
+		{name: "execution logs", actual: func(d *dcaOrderImpl) any { return d.GetExecutionLogs().Size() }, expected: 0},
+		{name: "pending execution fees", actual: func(d *dcaOrderImpl) any { return d.GetPendingExecutionFees().Size() }, expected: 0},
 		{name: "executable groups", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 10); return len(values) }, expected: 0},
 		{name: "executable groups with zero count", actual: func(d *dcaOrderImpl) any { values, _ := d.GetExecutableGroups("", 0); return len(values) }, expected: 0},
 		{name: "order ids by owner", actual: func(d *dcaOrderImpl) any {
@@ -57,7 +67,7 @@ func TestMissingGetters(cur realm, t *testing.T) {
 		},
 		{
 			name:          "execution logs of a missing order",
-			call:          func(d *dcaOrderImpl) error { _, err := d.GetExecutionLogs(1, 10); return err },
+			call:          func(d *dcaOrderImpl) error { _, err := d.GetOrderExecutionLogs(1, 10); return err },
 			expectedError: errOrderNotFound,
 		},
 	}
@@ -116,6 +126,17 @@ func TestGettersReturnCopies(cur realm, t *testing.T) {
 			uassert.NoError(t, err)
 			group.SetOrderAmount(9)
 			group.GetRoundMark(2).SetOrderAmount(9)
+		}},
+		{name: "orders tree", mutate: func(d *dcaOrderImpl) {
+			d.GetOrders().Get(pdca.OrderKey(orderID)).(*pdca.Order).SetDebtX128(u256.NewUint(9))
+		}},
+		{name: "groups tree", mutate: func(d *dcaOrderImpl) {
+			group := d.GetGroups().Get(testGroupID).(*pdca.Group)
+			group.SetOrderAmount(9)
+			group.GetRoundMark(2).SetOrderAmount(9)
+		}},
+		{name: "group round marks", mutate: func(d *dcaOrderImpl) {
+			d.GetGroupRoundMarks(testGroupID).Get(pdca.RoundKey(2)).(*pdca.RoundMark).SetOrderAmount(9)
 		}},
 		{name: "executable groups", mutate: func(d *dcaOrderImpl) {
 			skipToDue(d, testGroupID)
@@ -231,7 +252,7 @@ func TestGetOrderIDsByOwner(cur realm, t *testing.T) {
 	}
 }
 
-func TestGetGroupIDs(cur realm, t *testing.T) {
+func TestGetGroups(cur realm, t *testing.T) {
 	tests := []struct {
 		name     string
 		offset   int
@@ -242,8 +263,6 @@ func TestGetGroupIDs(cur realm, t *testing.T) {
 		{name: "second page", offset: 2, count: 2, expected: "c"},
 		{name: "all", offset: 0, count: 10, expected: "a,b,c"},
 		{name: "offset past the end", offset: 5, count: 2, expected: ""},
-		{name: "negative offset", offset: -1, count: 2, expected: ""},
-		{name: "zero count", offset: 0, count: 0, expected: ""},
 	}
 
 	for _, tt := range tests {
@@ -253,8 +272,73 @@ func TestGetGroupIDs(cur realm, t *testing.T) {
 				d.store.GetGroups().Set(groupID, newTestGroup())
 			}
 
-			groupIDs := d.GetGroupIDs(tt.offset, tt.count)
+			groupIDs := []string{}
+			d.GetGroups().IterateByOffset(tt.offset, tt.count, func(key string, _ any) bool {
+				groupIDs = append(groupIDs, key)
+				return false
+			})
+
 			uassert.Equal(t, tt.expected, strings.Join(groupIDs, ","))
+		})
+	}
+}
+
+func TestReadOnlyTreesTrackStore(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+	orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 4)
+	group := mustGroup(d, testGroupID)
+
+	tests := []struct {
+		name     string
+		actual   func() any
+		expected any
+	}{
+		{name: "next order id", actual: func() any { return d.GetNextOrderID() }, expected: orderID + 1},
+		{name: "exists order", actual: func() any { return d.ExistsOrder(orderID) }, expected: true},
+		{name: "exists group", actual: func() any { return d.ExistsGroup(testGroupID) }, expected: true},
+		{name: "order", actual: func() any { return d.GetOrders().Get(pdca.OrderKey(orderID)).(*pdca.Order).ID() }, expected: orderID},
+		{name: "owner index", actual: func() any { return d.GetOrdersByOwner().Get(pdca.OwnerOrderKey(testAliceAddr, orderID)) }, expected: orderID},
+		{name: "group", actual: func() any { return d.GetGroups().Get(testGroupID).(*pdca.Group).OrderAmount() }, expected: int64(1000)},
+		{name: "group index", actual: func() any { return d.GetOrdersByGroup().Get(pdca.GroupOrderKey(testGroupID, orderID)) }, expected: orderID},
+		{name: "schedule", actual: func() any {
+			return d.GetScheduledGroups().Get(pdca.ScheduleKey(group.NextExecutionTimestamp(), testGroupID))
+		}, expected: testGroupID},
+		{name: "round mark", actual: func() any {
+			return d.GetGroupRoundMarks(testGroupID).Get(pdca.RoundKey(4)).(*pdca.RoundMark).OrderCount()
+		}, expected: int64(1)},
+		{name: "execution logs", actual: func() any { return d.GetExecutionLogs().Size() }, expected: 2},
+		{name: "first execution log", actual: func() any { return d.GetExecutionLogs().Get(pdca.ExecutionLogKey(orderID, 1)) }, expected: uint64(3)},
+		{name: "whitelisted pools", actual: func() any { return d.GetWhitelistedPools().Size() > 0 }, expected: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uassert.Equal(t, tt.expected, tt.actual())
+		})
+	}
+}
+
+func TestReadOnlyTreesRejectWrites(cur realm, t *testing.T) {
+	d := newTestDCAOrder(cur)
+	d.store.GetGroups().Set(testGroupID, newTestGroup())
+
+	trees := map[string]func() *rotree.ReadOnlyTree{
+		"orders":                 d.GetOrders,
+		"orders by owner":        d.GetOrdersByOwner,
+		"groups":                 d.GetGroups,
+		"group round marks":      func() *rotree.ReadOnlyTree { return d.GetGroupRoundMarks(testGroupID) },
+		"orders by group":        d.GetOrdersByGroup,
+		"scheduled groups":       d.GetScheduledGroups,
+		"execution logs":         d.GetExecutionLogs,
+		"whitelisted pools":      d.GetWhitelistedPools,
+		"pending execution fees": d.GetPendingExecutionFees,
+	}
+
+	for name, tree := range trees {
+		t.Run(name, func(cur realm, t *testing.T) {
+			uassert.PanicsWithMessage(t, cur, "Set operation not supported on ReadOnlyTree", func() { tree().Set("k", 1) })
+			uassert.PanicsWithMessage(t, cur, "Remove operation not supported on ReadOnlyTree", func() { tree().Remove("k") })
 		})
 	}
 }
@@ -337,7 +421,7 @@ func TestGetExecutableGroupsMissingGroup(cur realm, t *testing.T) {
 	uassert.Equal(t, 0, len(groups))
 }
 
-func TestGetExecutionLogs(cur realm, t *testing.T) {
+func TestGetOrderExecutionLogs(cur realm, t *testing.T) {
 	// An order of 7 rounds has the logs 1-3, 4-6, and 7-7.
 	tests := []struct {
 		name           string
@@ -356,7 +440,7 @@ func TestGetExecutionLogs(cur realm, t *testing.T) {
 			d.store.GetOrders().Set(pdca.OrderKey(order.ID()), order)
 			pdca.AllocateExecutionLogs(d.store.GetExecutionLogs(), order)
 
-			logs, err := d.GetExecutionLogs(order.ID(), tt.count)
+			logs, err := d.GetOrderExecutionLogs(order.ID(), tt.count)
 			uassert.NoError(t, err)
 			uassert.Equal(t, len(tt.expectedRounds), len(logs))
 

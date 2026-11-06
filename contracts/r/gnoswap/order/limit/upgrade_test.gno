@@ -291,3 +291,9 @@ func (*stubLimitOrder) GetOrders() *rotree.ReadOnlyTree { return nil }
 func (*stubLimitOrder) GetOrdersByOwner() *rotree.ReadOnlyTree { return nil }
 
 func (*stubLimitOrder) GetPendingExecutionFeeAmount(tokenPath string) int64 { return 0 }
+
+func (*stubLimitOrder) GetNextOrderID() uint64 { return 0 }
+
+func (*stubLimitOrder) ExistsOrder(orderID uint64) bool { return false }
+
+func (*stubLimitOrder) GetPendingExecutionFees() *rotree.ReadOnlyTree { return nil }

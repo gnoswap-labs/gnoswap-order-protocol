@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -143,7 +144,7 @@ func createOneGroupPerSlot(cur realm) {
 	testing.SetRealm(carolRealm)
 	createOrder(cur, "carol", day, 9*hour, 500, 2)
 
-	groupIDs := strings.Join(dca.GetGroupIDs(0, 10), ",")
+	groupIDs := treeKeys(dca.GetGroups())
 	eq(morningID+","+eveningID, groupIDs)
 	morning = mustGroup(dca.GetGroup(morningID))
 	evening = mustGroup(dca.GetGroup(eveningID))
@@ -152,7 +153,7 @@ func createOneGroupPerSlot(cur realm) {
 	eq(int64(1500), morning.OrderAmount()) // alice and carol
 	eq(int64(2000), evening.OrderAmount()) // bob
 
-	info("GetGroupIDs")
+	info("GetGroups")
 	detail("morning", ufmt.Sprintf("FOO>BAR:86400:32400 (09:00 UTC), orderAmount %d FOO", morning.OrderAmount()))
 	detail("evening", ufmt.Sprintf("FOO>BAR:86400:75600 (21:00 UTC), orderAmount %d FOO", evening.OrderAmount()))
 	println()
@@ -454,6 +455,17 @@ func setupPoolAndLiquidity(cur realm) {
 	detail("input", "ticks -10000 to 10000, 10000000 BAR and 10000000 FOO desired")
 }
 
+// treeKeys joins the keys of a read-only tree in key order.
+func treeKeys(tree *rotree.ReadOnlyTree) string {
+	keys := []string{}
+	tree.Iterate("", "", func(key string, _ any) bool {
+		keys = append(keys, key)
+		return false
+	})
+
+	return strings.Join(keys, ",")
+}
+
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper by admin
 // [INFO] CreatePool BAR/FOO fee 500 at tick 0 by admin
@@ -488,7 +500,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] CreateOrder by carol
 //     input   : FOO -> BAR, interval 86400s, slot offset 32400s, 500 FOO per round, 2 rounds
 //     order   : #3 in FOO>BAR:86400:32400, group orderAmount 1500 FOO, next round at 1234602000
-// [INFO] GetGroupIDs
+// [INFO] GetGroups
 //     morning : FOO>BAR:86400:32400 (09:00 UTC), orderAmount 1500 FOO
 //     evening : FOO>BAR:86400:75600 (21:00 UTC), orderAmount 2000 FOO
 //

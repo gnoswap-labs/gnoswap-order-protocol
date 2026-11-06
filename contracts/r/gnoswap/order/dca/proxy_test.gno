@@ -1,7 +1,6 @@
 package dca
 
 import (
-	"strings"
 	"testing"
 
 	testutils "gno.land/p/nt/testutils/v0"
@@ -160,6 +159,78 @@ func proxyCalls() []proxyCall {
 			expectedResult: "3",
 		},
 		{
+			name:           "GetNextOrderID",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetNextOrderID()) },
+			expectedCall:   "GetNextOrderID()",
+			expectedResult: "21",
+		},
+		{
+			name:           "ExistsOrder",
+			call:           func(cur realm) string { return ufmt.Sprintf("%v", ExistsOrder(9)) },
+			expectedCall:   "ExistsOrder(9)",
+			expectedResult: "true",
+		},
+		{
+			name:           "GetOrders",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetOrders().Size()) },
+			expectedCall:   "GetOrders()",
+			expectedResult: "1",
+		},
+		{
+			name:           "GetOrdersByOwner",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetOrdersByOwner().Size()) },
+			expectedCall:   "GetOrdersByOwner()",
+			expectedResult: "2",
+		},
+		{
+			name:           "GetExecutionFeeRate",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetExecutionFeeRate()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "0",
+		},
+		{
+			name:           "GetMinAmountPerExecution",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMinAmountPerExecution()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "3",
+		},
+		{
+			name:           "GetMaxExecutionCount",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMaxExecutionCount()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "30",
+		},
+		{
+			name:           "GetAllowedIntervals",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetAllowedIntervals()[0]) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "60",
+		},
+		{
+			name:           "IsAllowedInterval",
+			call:           func(cur realm) string { return ufmt.Sprintf("%v", IsAllowedInterval(60)) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "true",
+		},
+		{
+			name:           "GetSlotStep",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetSlotStep(60)) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "60",
+		},
+		{
+			name:           "GetMinExecutionGapRate",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMinExecutionGapRate()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "0",
+		},
+		{
+			name:           "GetMaxClaimBatchSize",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMaxClaimBatchSize()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "0",
+		},
+		{
 			name: "GetOrder",
 			call: func(cur realm) string {
 				order, err := GetOrder(9)
@@ -200,12 +271,34 @@ func proxyCalls() []proxyCall {
 			expectedResult: "true,group g",
 		},
 		{
-			name: "GetGroupIDs",
-			call: func(cur realm) string {
-				return strings.Join(GetGroupIDs(1, 2), "|")
-			},
-			expectedCall:   "GetGroupIDs(1,2)",
-			expectedResult: "a|b",
+			name:           "GetGroups",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetGroups().Size()) },
+			expectedCall:   "GetGroups()",
+			expectedResult: "4",
+		},
+		{
+			name:           "GetGroupRoundMarks",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetGroupRoundMarks("g").Size()) },
+			expectedCall:   "GetGroupRoundMarks(g)",
+			expectedResult: "5",
+		},
+		{
+			name:           "GetOrdersByGroup",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetOrdersByGroup().Size()) },
+			expectedCall:   "GetOrdersByGroup()",
+			expectedResult: "6",
+		},
+		{
+			name:           "GetScheduledGroups",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetScheduledGroups().Size()) },
+			expectedCall:   "GetScheduledGroups()",
+			expectedResult: "7",
+		},
+		{
+			name:           "ExistsGroup",
+			call:           func(cur realm) string { return ufmt.Sprintf("%v", ExistsGroup("g")) },
+			expectedCall:   "ExistsGroup(g)",
+			expectedResult: "true",
 		},
 		{
 			name: "GetExecutableGroups",
@@ -217,13 +310,25 @@ func proxyCalls() []proxyCall {
 			expectedResult: "0,<nil>",
 		},
 		{
-			name: "GetExecutionLogs",
+			name: "GetOrderExecutionLogs",
 			call: func(cur realm) string {
-				logs, err := GetExecutionLogs(9, 5)
+				logs, err := GetOrderExecutionLogs(9, 5)
 				return ufmt.Sprintf("%d,%v", len(logs), err)
 			},
-			expectedCall:   "GetExecutionLogs(9,5)",
+			expectedCall:   "GetOrderExecutionLogs(9,5)",
 			expectedResult: "0,<nil>",
+		},
+		{
+			name:           "GetExecutionLogs",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetExecutionLogs().Size()) },
+			expectedCall:   "GetExecutionLogs()",
+			expectedResult: "3",
+		},
+		{
+			name:           "GetPendingExecutionFees",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetPendingExecutionFees().Size()) },
+			expectedCall:   "GetPendingExecutionFees()",
+			expectedResult: "8",
 		},
 		{
 			name:           "GetPendingExecutionFeeAmount",
@@ -245,9 +350,9 @@ func proxyCalls() []proxyCall {
 		},
 		{
 			name:           "GetWhitelistedPools",
-			call:           func(cur realm) string { return strings.Join(GetWhitelistedPools(1, 2), "|") },
-			expectedCall:   "GetWhitelistedPools(1,2)",
-			expectedResult: "p1|p2",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetWhitelistedPools().Size()) },
+			expectedCall:   "GetWhitelistedPools()",
+			expectedResult: "9",
 		},
 	}
 }

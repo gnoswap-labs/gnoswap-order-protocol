@@ -2,6 +2,7 @@ package dca
 
 import (
 	u256 "gno.land/p/gnoswap/uint256/v1"
+	rotree "gno.land/p/nt/bptree/rotree/v0"
 	bptree "gno.land/p/nt/bptree/v0"
 )
 
@@ -109,6 +110,12 @@ func (g *Group) GetRoundMark(round uint64) *RoundMark {
 	return value.(*RoundMark)
 }
 
+// RoundMarks returns a read-only view of the round marks keyed by RoundKey.
+// Each mark read from the view is a copy, so the view cannot reach stored state.
+func (g *Group) RoundMarks() *rotree.ReadOnlyTree {
+	return rotree.Wrap(g.roundMarks, cloneRoundMarkEntry)
+}
+
 // GetOrCreateRoundMark returns the mark of a round, creating it if missing.
 func (g *Group) GetOrCreateRoundMark(round uint64) *RoundMark {
 	mark := g.GetRoundMark(round)
@@ -149,6 +156,15 @@ func (m *RoundMark) Clone() *RoundMark {
 		orderCount:                     m.orderCount,
 		accumulatedOutputPerAmountX128: m.accumulatedOutputPerAmountX128.Clone(),
 	}
+}
+
+func cloneRoundMarkEntry(value any) any {
+	mark, ok := value.(*RoundMark)
+	if !ok {
+		return nil
+	}
+
+	return mark.Clone()
 }
 
 func (m *RoundMark) OrderAmount() int64     { return m.orderAmount }

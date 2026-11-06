@@ -171,7 +171,7 @@ func claimForTheOwner(cur realm) {
 	eq(int64(0), dca.GetClaimableAmount(orderID))
 	// Rounds 2 and 3 have not run, so the claim keeps the log of rounds 1-3.
 	eq(int64(1), logCount(orderID))
-	logs, err := dca.GetExecutionLogs(orderID, 10)
+	logs, err := dca.GetOrderExecutionLogs(orderID, 10)
 	ok(err == nil && len(logs) == 1, "the log of rounds 1-3 must remain")
 	eq(uint64(1), logs[0].FirstRound())
 	eq(uint64(3), logs[0].LastRound())
