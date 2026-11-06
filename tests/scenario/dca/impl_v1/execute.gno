@@ -22,17 +22,33 @@ import (
 // Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
 // (DCAKeeperRole at deployment): the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
-func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
+// minOrderAmountOut, raised to minOrderAmountOutFloor, is the least output
+// every order of the round must be credited.
+func (d *dcaOrderImpl) ExecuteGroup(
+	_ int,
+	rlm realm,
+	groupID string,
+	expectedAmountIn int64,
+	amountOutMin int64,
+	minOrderAmountOut int64,
+) (int64, int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
 	assertIsNotHalted(halt.OperationExecute)
 	d.assertIsNotExecuting()
 
-	if amountOutMin < 0 || expectedAmountIn < 0 {
+	if amountOutMin < 0 || expectedAmountIn < 0 || minOrderAmountOut < 0 {
 		panic(makeErrorWithDetails(
 			errInvalidAmount,
-			ufmt.Sprintf("expectedAmountIn(%d) amountOutMin(%d)", expectedAmountIn, amountOutMin),
+			ufmt.Sprintf(
+				"expectedAmountIn(%d) amountOutMin(%d) minOrderAmountOut(%d)",
+				expectedAmountIn, amountOutMin, minOrderAmountOut,
+			),
 		).Error())
+	}
+
+	if minOrderAmountOut < minOrderAmountOutFloor {
+		minOrderAmountOut = minOrderAmountOutFloor
 	}
 
 	prev := rlm.Previous()
@@ -45,7 +61,7 @@ func (d *dcaOrderImpl) ExecuteGroup(_ int, rlm realm, groupID string, expectedAm
 
 	currentTimestamp := time.Now().Unix()
 
-	result, err := d.executeGroupRound(0, rlm, group, expectedAmountIn, amountOutMin, currentTimestamp)
+	result, err := d.executeGroupRound(0, rlm, group, expectedAmountIn, amountOutMin, minOrderAmountOut, currentTimestamp)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -97,6 +113,10 @@ type groupRoundResult struct {
 // same net accumulator, a rate change applies only to later rounds,
 // and the fee costs one transfer per round instead of one per order.
 //
+// Every order of the round must be credited at least minOrderAmountOut of
+// output. A round that cannot pay its smallest order that much is treated as
+// lacking liquidity: it reverts, like a failed swap, so it can be retried.
+//
 // Checks-effects-interactions:
 // the round, schedule, and next orderAmount are written before the router
 // call, and an execution lock blocks re-entry while the swap and the
@@ -108,6 +128,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	group *pdca.Group,
 	expectedAmountIn,
 	amountOutMin,
+	minOrderAmountOut,
 	currentTimestamp int64,
 ) (groupRoundResult, error) {
 	config := d.store.GetConfig()
@@ -138,6 +159,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	// Effects independent of the swap result.
 	round := gnsmath.SafeAddUint64(group.Round(), 1)
+
 	group.SetRound(round)
 
 	// Orders ending at this round stop selling from the next round.
@@ -166,6 +188,16 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
+	// Payouts grow with amountPerExecution,
+	// so the smallest order of the round bounds every order's output.
+	minAmountPerExecution, found := d.getMinAmountPerExecution(group, round, true)
+	if !found {
+		return groupRoundResult{}, makeErrorWithDetails(
+			errInvalidState,
+			ufmt.Sprintf("groupId(%s) has no indexed order for round %d", group.ID(), round),
+		)
+	}
+
 	if err := d.store.SetExecuting(0, rlm, true); err != nil {
 		return groupRoundResult{}, err
 	}
@@ -186,6 +218,10 @@ func (d *dcaOrderImpl) executeGroupRound(
 
 	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(executedAmountOut, orderAmount)
 	if err != nil {
+		return groupRoundResult{}, err
+	}
+
+	if err := validateOrderOutput(group, minAmountPerExecution, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
 		return groupRoundResult{}, err
 	}
 

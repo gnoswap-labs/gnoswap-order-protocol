@@ -262,6 +262,19 @@ func GetOrdersByGroup() *rotree.ReadOnlyTree {
 	return getImplementation().GetOrdersByGroup()
 }
 
+// GetOrderAmountsByGroup returns the read-only group index of orders by
+// amountPerExecution, which a round reads for its smallest order.
+// Iterate the [pdca.GroupOrderPrefix(groupID), pdca.PrefixEnd(prefix))
+// range for one group's orders by ascending amountPerExecution, then ID.
+// A finished order's entry stays until the order is paid out
+// or a later round of its group removes it.
+//
+// Returns:
+//   - *rotree.ReadOnlyTree: pdca.GroupOrderAmountKey(groupID, amountPerExecution, orderID) -> uint64 endRound
+func GetOrderAmountsByGroup() *rotree.ReadOnlyTree {
+	return getImplementation().GetOrderAmountsByGroup()
+}
+
 // GetOrderIDsByGroup returns up to count active order IDs of a group,
 // ascending and greater than startAfterID. Page as GetOrderIDsByOwner.
 //
@@ -311,6 +324,9 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 // now: its input, the selected pool, the expected router output, the
 // execution fee taken from that output, the output left for the orders, and
 // every candidate pool's quote or ineligibility reason.
+// minAmountPerExecution is the smallest order of the round:
+// the round reverts unless that order is credited at least
+// max(1, minOrderAmountOut) of output.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 //

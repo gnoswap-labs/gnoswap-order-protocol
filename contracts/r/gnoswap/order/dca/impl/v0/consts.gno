@@ -14,6 +14,10 @@ const (
 	// maxClaimBatchSizeLimit bounds the configurable ClaimGroupOrders batch.
 	maxClaimBatchSizeLimit int64 = 500
 
+	// minOrderAmountOutFloor is the least output a round credits each of
+	// its orders, whatever minOrderAmountOut ExecuteGroup is given.
+	minOrderAmountOutFloor int64 = 1
+
 	defaultMinAmountPerExecution int64 = 1
 	defaultMaxExecutionCount     int64 = 1_000
 	defaultMaxClaimBatchSize     int64 = 50

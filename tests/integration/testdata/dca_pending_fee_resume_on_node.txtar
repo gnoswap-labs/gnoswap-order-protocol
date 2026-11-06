@@ -106,7 +106,7 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 ## GnoSwap halts protocol fee collection; the final round runs and holds its fees
 gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args protocol_fee -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 99409 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 99409 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
 stdout '\(99260 int64\)'
 stdout '"type":"DCAGroupExecuted"'
@@ -126,7 +126,7 @@ stdout '\(149 int64\)'
 ## Lifting the halt alone forwards nothing; the idle group cannot run
 gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args protocol_fee -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stderr 'GNOSWAP-ORDER-DCA-010'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
@@ -140,7 +140,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"g
 stdout 'expectedAmountOut\\":\\"98633\\"'
 stdout 'expectedExecutionFeeAmount\\":\\"147\\"'
 stdout 'expectedOrderAmountOut\\":\\"98486\\"'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 100000 -args 98633 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 100000 -args 98633 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
 stdout '\(98486 int64\)'
 

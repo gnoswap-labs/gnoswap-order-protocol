@@ -124,7 +124,7 @@ func executeOnQuotedPool(cur realm) {
 
 	expected, _ := strconv.ParseInt(field(quote, "expectedAmountOut"), 10, 64)
 	expectedOrderOut, _ := strconv.ParseInt(field(quote, "expectedOrderAmountOut"), 10, 64)
-	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected)
+	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected, 0)
 	eq(int64(10_000), in1)
 	// Only the deep pool quoted this output (the shallow pool quotes less).
 	eq(expectedOrderOut, out1) // the router output, with no execution fee at rate 0

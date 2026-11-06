@@ -46,6 +46,8 @@ func TestKeysSortNumerically(t *testing.T) {
 		{name: "schedule keys by group at the same time", lower: ScheduleKey(60, "a"), higher: ScheduleKey(60, "b")},
 		{name: "schedule keys at the largest time", lower: ScheduleKey(math.MaxInt64-1, "z"), higher: ScheduleKey(math.MaxInt64, "a")},
 		{name: "group order keys", lower: GroupOrderKey(groupID, 9), higher: GroupOrderKey(groupID, 10)},
+		{name: "group order amount keys by amount", lower: GroupOrderAmountKey(groupID, 255, 9), higher: GroupOrderAmountKey(groupID, 256, 1)},
+		{name: "group order amount keys by id at the same amount", lower: GroupOrderAmountKey(groupID, 100, 9), higher: GroupOrderAmountKey(groupID, 100, 10)},
 		{name: "execution log keys by round", lower: ExecutionLogKey(1, 255), higher: ExecutionLogKey(1, 256)},
 		{name: "execution log keys by order first", lower: ExecutionLogKey(9, 1_000), higher: ExecutionLogKey(10, 1)},
 		{name: "execution log keys at the round limit", lower: ExecutionLogKey(1, ^uint64(0)), higher: ExecutionLogKey(2, 0)},
@@ -73,6 +75,12 @@ func TestOrderKeyPrefixRange(t *testing.T) {
 		{name: "owner key of the max id", prefix: OwnerOrderPrefix(owner), key: OwnerOrderKey(owner, ^uint64(0)), expectedInRange: true},
 		{name: "group key of the first id", prefix: GroupOrderPrefix(groupID), key: GroupOrderKey(groupID, 1), expectedInRange: true},
 		{name: "group key of the max id", prefix: GroupOrderPrefix(groupID), key: GroupOrderKey(groupID, ^uint64(0)), expectedInRange: true},
+		{
+			name:            "group amount key of the max amount and id",
+			prefix:          GroupOrderPrefix(groupID),
+			key:             GroupOrderAmountKey(groupID, math.MaxInt64, ^uint64(0)),
+			expectedInRange: true,
+		},
 		{name: "execution log of the order", prefix: ExecutionLogPrefix(7), key: ExecutionLogKey(7, 1), expectedInRange: true},
 		{name: "execution log of the max round", prefix: ExecutionLogPrefix(7), key: ExecutionLogKey(7, ^uint64(0)), expectedInRange: true},
 		{name: "execution log of the next order", prefix: ExecutionLogPrefix(7), key: ExecutionLogKey(8, 0), expectedInRange: false},
@@ -91,6 +99,27 @@ func TestOrderKeyPrefixRange(t *testing.T) {
 			end := PrefixEnd(tt.prefix)
 
 			uassert.Equal(t, tt.expectedInRange, tt.key >= tt.prefix && tt.key < end)
+		})
+	}
+}
+
+func TestGroupOrderAmountKeyAmount(t *testing.T) {
+	groupID := MakeGroupID("a.A", "b.B", testMinute, 0)
+
+	tests := []struct {
+		name               string
+		amountPerExecution int64
+	}{
+		{name: "one unit", amountPerExecution: 1},
+		{name: "across a byte boundary", amountPerExecution: 0x100},
+		{name: "the largest amount", amountPerExecution: math.MaxInt64},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := GroupOrderAmountKey(groupID, tt.amountPerExecution, 7)
+
+			uassert.Equal(t, tt.amountPerExecution, GroupOrderAmountKeyAmount(groupID, key))
 		})
 	}
 }

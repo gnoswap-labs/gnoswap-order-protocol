@@ -98,7 +98,7 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
 ! stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stderr 'GNOSWAP-ORDER-DCA-031'
 stderr 'operation\(execute\)'
 
@@ -120,7 +120,7 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0n
 stdout '\(4000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(2000 int64\)'
 stdout '\(1994 int64\)'
 stdout '"type":"DCAGroupExecuted"'
@@ -139,7 +139,7 @@ stdout '\(2000 int64\)'
 ## Resume: withdrawals work again and the round already ran
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args all -args withdraw -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stderr 'GNOSWAP-ORDER-DCA-010'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(2000 int64\)'

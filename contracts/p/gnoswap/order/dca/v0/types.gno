@@ -51,7 +51,16 @@ type IDCAOrderExecutor interface {
 	// If the group orderAmount differs from expectedAmountIn,
 	// the round reverts so the keeper can quote again.
 	// Passing 0 for both runs the round without a floor.
-	ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (executedAmountIn int64, executedAmountOut int64)
+	// Every order of the round must be credited at least
+	// max(1, minOrderAmountOut) of output, or the round reverts.
+	ExecuteGroup(
+		_ int,
+		rlm realm,
+		groupID string,
+		expectedAmountIn int64,
+		amountOutMin int64,
+		minOrderAmountOut int64,
+	) (executedAmountIn int64, executedAmountOut int64)
 
 	// ClaimGroupOrders pays accrued output to the owners of up to
 	// maxOrderCount orders of a group, after startAfterOrderID in ID order.
@@ -115,6 +124,7 @@ type IDCAOrderGetter interface {
 	GetGroups() *rotree.ReadOnlyTree
 	GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree
 	GetOrdersByGroup() *rotree.ReadOnlyTree
+	GetOrderAmountsByGroup() *rotree.ReadOnlyTree
 	GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
 	GetScheduledGroups() *rotree.ReadOnlyTree
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
@@ -171,4 +181,8 @@ type IDCAOrderStore interface {
 	HasWhitelistedPools() bool
 	GetWhitelistedPools() *bptree.BPTree
 	SetWhitelistedPools(_ int, rlm realm, whitelistedPools *bptree.BPTree) error
+
+	HasOrderAmountsByGroup() bool
+	GetOrderAmountsByGroup() *bptree.BPTree
+	SetOrderAmountsByGroup(_ int, rlm realm, orderAmountsByGroup *bptree.BPTree) error
 }

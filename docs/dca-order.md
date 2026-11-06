@@ -40,7 +40,7 @@ used by index queries.
 
 ```go
 CreateOrder(cur realm, inputToken, outputToken string, interval, slotOffset, amountPerExecution, executionCount int64) uint64
-ExecuteGroup(cur realm, groupID string, expectedAmountIn, amountOutMin int64) (int64, int64)
+ExecuteGroup(cur realm, groupID string, expectedAmountIn, amountOutMin, minOrderAmountOut int64) (int64, int64)
 Claim(cur realm, orderID uint64) int64
 CancelOrder(cur realm, orderID uint64) (int64, int64)
 ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64)
@@ -105,6 +105,7 @@ GetGroup(groupID string) (*pdca.Group, error)
 GetGroups() *rotree.ReadOnlyTree
 GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree
 GetOrdersByGroup() *rotree.ReadOnlyTree
+GetOrderAmountsByGroup() *rotree.ReadOnlyTree
 GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
 GetScheduledGroups() *rotree.ReadOnlyTree
 GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error)
@@ -143,6 +144,7 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetGroups` | group ID | `*pdca.Group` |
 | `GetGroupRoundMarks` | `RoundKey(round)` | `*pdca.RoundMark` (`nil` tree for a missing group) |
 | `GetOrdersByGroup` | `GroupOrderKey(groupID, orderID)` | `uint64` order ID |
+| `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, amountPerExecution, orderID)` | `uint64` end round |
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
 | `GetWhitelistedPools` | pool path | `true` |
 | `GetPendingExecutionFees` | token path | `int64` amount |
@@ -267,6 +269,35 @@ The router is called with no price limit, so the round must spend its full input
 rather than partially fill. The keeper receives no input or output token;
 `ExecuteGroup` returns the actual input traded and output credited to orders.
 
+## Minimum Output per Order
+
+Every order a round sells must be credited at least `max(1,
+minOrderAmountOut)` of output, in the output token's smallest unit, by that
+round. The keeper passes `minOrderAmountOut` to `ExecuteGroup`; `0` keeps the
+floor of one unit, and a negative value reverts with DCA-004. A round that
+would credit an order less is treated as lacking liquidity: `ExecuteGroup`
+reverts with `[GNOSWAP-ORDER-DCA-034] insufficient output per order`, the round
+stays due, and a keeper may retry it once the pools can pay more or the order
+leaves. The check runs in the same transaction as the swap, against the
+round's actual orders and execution fee, so it holds even when orders join or
+leave, or the fee rate changes, after the keeper's quote.
+
+An order's payout grows with its `amountPerExecution`, so the check uses the
+round's smallest order and the payout formula itself:
+`floor(minAmountPerExecution * outputPerAmountX128 / 2^128) >= max(1, minOrderAmountOut)`, where
+`outputPerAmountX128` is the round's accumulator increment after the DCA fee.
+The proxy store indexes each group's orders by `amountPerExecution` in
+`orderAmountsByGroup`. `CreateOrder` adds the entry, and cancellation or
+completion removes it; a round removes the entries of finished but unclaimed
+orders it passes, as they no longer sell.
+
+`GetExecutionQuote` reports that smallest order as `minAmountPerExecution`
+(`0` when the group has no input). It is the same order the round checks, so a
+keeper can skip a round whose `expectedOrderAmountOut` cannot pay it its minimum.
+One small order holds back the whole group's rounds, larger orders included,
+until it is cancelled or the price moves; `MinAmountPerExecution` is a single
+raw-unit floor for every token and does not prevent this.
+
 ## Pool Whitelist
 
 The proxy store keeps the pools rounds may trade on in `whitelistedPools`. It
@@ -380,6 +411,9 @@ pointers that could mutate proxy state.
   twice.
 - A stale keeper quote is rejected when aggregate input changes; re-quote after
   any order joins or leaves the group.
+- A round reverts with DCA-034 while it would credit any of its orders less than
+  `max(1, minOrderAmountOut)` output units. A tiny `amountPerExecution` in a group whose output token is
+  worth more per raw unit than the input holds back every order of the group.
 - The execution-log storage deposit is not part of the input-token amount. Its
   refund follows the transaction that frees the log, which may be a keeper's
   group claim.
@@ -395,6 +429,8 @@ pointers that could mutate proxy state.
 - [Stale keeper
   requests](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno)
 - [Execution fees](../tests/scenario/dca/dca_execution_fee_filetest.gno)
+- [Minimum output per order](../tests/scenario/dca/dca_min_order_output_filetest.gno)
+  and its [node revert](../tests/integration/testdata/dca_min_order_output_on_node.txtar)
 - [Execution-log
   lifecycle](../tests/scenario/dca/dca_execution_log_lifecycle_filetest.gno)
 - [Group-claim

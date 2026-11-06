@@ -176,7 +176,7 @@ func cancelAfterTwoRounds(cur realm) {
 	// so the keeper quotes the 3000 round again.
 	// (A failing floor is not exercised here: filetest revive keeps the
 	// partial state of a call that aborts mid-swap, which a chain reverts.)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, 2000, 1940) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, 2000, 1940, 0) })
 
 	var in1 int64
 
@@ -218,7 +218,7 @@ func runBobsRounds(cur realm) {
 		in, _ := executeGroup(cur, 0, 0)
 		eq(int64(2000), in)
 		// A second executor learns the round already ran.
-		aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1) })
+		aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1, 0) })
 	}
 
 	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
@@ -246,7 +246,7 @@ func cancelCompletedOrder(cur realm) {
 
 // executeGroup runs the group's next round as the keeper and prints it.
 func executeGroup(cur realm, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
-	in, out := dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin)
+	in, out := dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin, 0)
 	group := mustGroup(dca.GetGroup(groupID))
 
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")

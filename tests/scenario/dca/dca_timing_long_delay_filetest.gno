@@ -69,7 +69,7 @@ func skipTo(seconds int64) {
 func expectNotDue(cur realm) {
 	h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 	h.Detail("input", "expectedAmountIn 0, amountOutMin 0")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 }
 
 func runTwoAndAHalfIntervalsLate(cur realm) {

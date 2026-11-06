@@ -169,7 +169,7 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	escrowIn := Escrow(in)
 	escrowOut := Escrow(out)
 
-	executedIn, executedOut := dca.ExecuteGroup(cross(rlm), groupID, expectedAmountIn, amountOutMin)
+	executedIn, executedOut := dca.ExecuteGroup(cross(rlm), groupID, expectedAmountIn, amountOutMin, 0)
 
 	Eq(r.AmountIn, executedIn)
 	Eq(r.OrderOut, executedOut)

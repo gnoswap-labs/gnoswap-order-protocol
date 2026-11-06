@@ -23,6 +23,7 @@ type mockDCAOrderStore struct {
 	pendingExecutionFees *bptree.BPTree
 	executionLogs        *bptree.BPTree
 	whitelistedPools     *bptree.BPTree
+	orderAmountsByGroup  *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
@@ -121,6 +122,16 @@ func (s *mockDCAOrderStore) GetWhitelistedPools() *bptree.BPTree {
 
 func (s *mockDCAOrderStore) SetWhitelistedPools(_ int, _ realm, v *bptree.BPTree) error {
 	s.whitelistedPools = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasOrderAmountsByGroup() bool { return s.orderAmountsByGroup != nil }
+func (s *mockDCAOrderStore) GetOrderAmountsByGroup() *bptree.BPTree {
+	return s.orderAmountsByGroup
+}
+
+func (s *mockDCAOrderStore) SetOrderAmountsByGroup(_ int, _ realm, v *bptree.BPTree) error {
+	s.orderAmountsByGroup = v
 	return nil
 }
 

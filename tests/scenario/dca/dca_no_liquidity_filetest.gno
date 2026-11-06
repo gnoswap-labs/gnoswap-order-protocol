@@ -65,7 +65,7 @@ func rejectRoundWithEmptyPools(cur realm) {
 	printQuote(quote)
 
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Eq(int64(150_000), h.Escrow(h.FooPath))
 	h.Eq(int64(0), h.BalanceOf(h.BarPath, h.KeeperAddr))
 	h.Eq(groupID, h.DueIDs(dca.GetExecutableGroups("", 10))) // still due
@@ -87,7 +87,7 @@ func rejectRoundWithThinPools(cur realm) {
 	h.Ok(strings.Count(quote, "of 50000 input") == 2, quote) // both pools consume part only
 	printQuote(quote)
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	println()
 }
@@ -135,7 +135,7 @@ func printQuote(quote string) {
 //     escrow  : 150000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026] no eligible pool"
 // [INFO] The round stays due with 150000 FOO in escrow
 //
@@ -145,7 +145,7 @@ func printQuote(quote string) {
 //     fee 3000: liquidity 1000 in ticks [-120, 120]
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026]"
 //
 // [SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts
@@ -153,7 +153,7 @@ func printQuote(quote string) {
 //     fee 3000: liquidity 10000000 in ticks [-12000, 12000]
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000", expected output 49664 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49664","executionFeeRate":"30","expectedExecutionFeeAmount":"148","expectedOrderAmountOut":"49516","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49664"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49664","executionFeeRate":"30","expectedExecutionFeeAmount":"148","expectedOrderAmountOut":"49516","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49664"}]}
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 50000, amountOutMin 49664
 //     round   : 1, sold 50000 FOO, swap out 49664 BAR, router fee 74 BAR, execution fee 148 BAR

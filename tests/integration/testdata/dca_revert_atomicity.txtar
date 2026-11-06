@@ -117,7 +117,7 @@ stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0'
 
 ## Rounds are keeper-only from deployment: user1 is rejected, test1 is granted
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-DCA-025'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"RoleGranted"'
@@ -125,13 +125,13 @@ stdout '"type":"RoleGranted"'
 ## 1. A floor above the real output fails inside the router swap.
 ## -simulate=skip delivers the failing tx in a block (nonzero height and a
 ## hash), so the checks below cover a failed DeliverTx, not a simulation.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 999999 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 999999 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ROUTER-001\] slippage check failed'
 stdout 'HEIGHT:\s+[1-9][0-9]*'
 stdout 'TX HASH:\s+\S+'
 
 ## 2. The single empty BAZ/FOO pool is used without a quote and the router fails
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ROUTER-020'
 stdout 'HEIGHT:\s+[1-9][0-9]*'
 stdout 'TX HASH:\s+\S+'
@@ -149,7 +149,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)
 stdout '\(0 int64\)'
 
 ## The round still runs with a valid floor, and claims work
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 900 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 900 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(1000 int64\)'
 stdout 'OK!'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"

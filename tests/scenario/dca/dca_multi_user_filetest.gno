@@ -182,7 +182,7 @@ func runLateKeeperRounds(cur realm) {
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
-		dca.ExecuteGroup(cross(cur), groupID, 0, 0)
+		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	testing.SkipHeights(6) // reach the next aligned slot
 
@@ -300,7 +300,7 @@ func createOrder(cur realm, owner string, interval int64, amountPerExecution int
 // executeGroup runs a group's round as the keeper without a floor and
 // prints the result.
 func executeGroup(cur realm, gid string) (int64, int64) {
-	in, out := dca.ExecuteGroup(cross(cur), gid, 0, 0)
+	in, out := dca.ExecuteGroup(cross(cur), gid, 0, 0, 0)
 	group := mustGroup(dca.GetGroup(gid))
 
 	info("ExecuteGroup " + label(gid) + " by keeper")

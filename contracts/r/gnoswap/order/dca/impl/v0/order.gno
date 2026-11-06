@@ -138,6 +138,7 @@ func (d *dcaOrderImpl) createOrder(
 	d.store.GetOrders().Set(pdca.OrderKey(orderID), order)
 	d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(owner, orderID), orderID)
 	d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(groupID, orderID), orderID)
+	d.store.GetOrderAmountsByGroup().Set(pdca.GroupOrderAmountKey(groupID, amountPerExecution, orderID), order.EndRound())
 
 	// Pull funds last; a failure reverts every write above.
 	common.SafeGRC20TransferFrom(0, rlm, inputToken, owner, rlm.Address(), depositAmount)
@@ -342,6 +343,7 @@ func (d *dcaOrderImpl) releaseExecutionLogs(prevAddr address, prevRealm string, 
 // finalizeOrder releases a completed or cancelled order from its group
 // and deletes all of its stored data: the order record, its owner and
 // group index entries, and its end-round mark once no order references it.
+// A finished order's amount index entry may already be pruned by a round.
 //
 // Freeing the storage refunds its deposit to the transaction signer,
 // which pays keepers that finalize orders through ClaimGroupOrders.
@@ -356,6 +358,7 @@ func (d *dcaOrderImpl) finalizeOrder(order *pdca.Order, group *pdca.Group) error
 	d.store.GetOrders().Remove(pdca.OrderKey(order.ID()))
 	d.store.GetOrdersByOwner().Remove(pdca.OwnerOrderKey(order.Owner(), order.ID()))
 	d.store.GetOrdersByGroup().Remove(pdca.GroupOrderKey(group.ID(), order.ID()))
+	d.store.GetOrderAmountsByGroup().Remove(pdca.GroupOrderAmountKey(group.ID(), order.AmountPerExecution(), order.ID()))
 
 	return nil
 }

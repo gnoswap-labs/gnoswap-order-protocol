@@ -44,6 +44,21 @@ func GroupOrderKey(groupID string, orderID uint64) string {
 	return GroupOrderPrefix(groupID) + utils.EncodeUint64(orderID)
 }
 
+// GroupOrderAmountKey sorts a group's orders by amountPerExecution, then ID,
+// under GroupOrderPrefix.
+// amountPerExecution is positive, so its first byte is below 0x80
+// and PrefixEnd still bounds the group's keys.
+func GroupOrderAmountKey(groupID string, amountPerExecution int64, orderID uint64) string {
+	return GroupOrderPrefix(groupID) + utils.EncodeUint64(uint64(amountPerExecution)) + utils.EncodeUint64(orderID)
+}
+
+// GroupOrderAmountKeyAmount extracts amountPerExecution from a
+// GroupOrderAmountKey of groupID.
+func GroupOrderAmountKeyAmount(groupID string, key string) int64 {
+	start := len(GroupOrderPrefix(groupID))
+	return int64(utils.DecodeUint64(key[start : start+8]))
+}
+
 // ExecutionLogPrefix is the common prefix of an order's execution log keys.
 func ExecutionLogPrefix(orderID uint64) string {
 	return utils.EncodeUint64(orderID)

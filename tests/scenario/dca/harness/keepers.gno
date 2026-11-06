@@ -69,7 +69,7 @@ func RejectStaleRound(_ int, rlm realm, groupID string, expectedAmountIn int64, 
 	Detail("group", "round "+utoa(before.Round)+", orderAmount "+Amount(before.OrderAmount, before.inputToken)+
 		", next round at "+itoa(before.NextExecutionTimestamp)+", now "+itoa(Now()))
 	Aborts(substr, func() {
-		dca.ExecuteGroup(cross(rlm), groupID, expectedAmountIn, amountOutMin)
+		dca.ExecuteGroup(cross(rlm), groupID, expectedAmountIn, amountOutMin, 0)
 	})
 	EqRoundState(before, groupID)
 	Detail("state", "unchanged: round "+utoa(before.Round)+", escrow "+Amount(before.EscrowIn, before.inputToken)+

@@ -258,7 +258,7 @@ func executeDue(cur realm, d *dcaOrderImpl, groupID string) (int64, int64) {
 	executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 	callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-		executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, groupID, 0, 0)
+		executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, groupID, 0, 0, 0)
 	})
 	markClock()
 

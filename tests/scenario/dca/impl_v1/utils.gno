@@ -59,6 +59,41 @@ func releaseRoundMark(group *pdca.Group, round uint64) error {
 	return nil
 }
 
+// getMinAmountPerExecution returns the smallest amountPerExecution of the
+// group's orders that sell in round, or false when none does.
+// The amount index keeps finished orders until they are paid out;
+// with prune, the entries of orders whose last round is before round
+// are removed on the way, as no later round sells them.
+func (d *dcaOrderImpl) getMinAmountPerExecution(group *pdca.Group, round uint64, prune bool) (int64, bool) {
+	orderAmountsByGroup := d.store.GetOrderAmountsByGroup()
+	prefix := pdca.GroupOrderPrefix(group.ID())
+
+	minAmountPerExecution := int64(0)
+	found := false
+	finishedKeys := []string{}
+
+	orderAmountsByGroup.Iterate(prefix, pdca.PrefixEnd(prefix), func(key string, value any) bool {
+		if value.(uint64) < round {
+			if prune {
+				finishedKeys = append(finishedKeys, key)
+			}
+
+			return false
+		}
+
+		minAmountPerExecution = pdca.GroupOrderAmountKeyAmount(group.ID(), key)
+		found = true
+
+		return true
+	})
+
+	for _, key := range finishedKeys {
+		orderAmountsByGroup.Remove(key)
+	}
+
+	return minAmountPerExecution, found
+}
+
 func getScheduleKey(group *pdca.Group) string {
 	return pdca.ScheduleKey(group.NextExecutionTimestamp(), group.ID())
 }
@@ -117,4 +152,35 @@ func (d *dcaOrderImpl) getOrderWithGroup(orderID uint64) (*pdca.Order, *pdca.Gro
 	}
 
 	return order, group, nil
+}
+
+// validateOrderOutput checks that the round credits an order of
+// minAmountPerExecution, the smallest of the round, at least
+// minOrderAmountOut of output, computed as its payout is: an order's payout
+// only grows with amountPerExecution, so every order of the round then
+// receives that much.
+func validateOrderOutput(
+	group *pdca.Group,
+	minAmountPerExecution int64,
+	minOrderAmountOut int64,
+	outputPerAmountX128 *u256.Uint,
+	executedAmountOut int64,
+	orderAmount int64,
+) error {
+	smallestOrderAmountOut, err := pdca.CalculateOwedAmount(minAmountPerExecution, outputPerAmountX128, u256.Zero())
+	if err != nil {
+		return makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	if smallestOrderAmountOut.Lt(u256.NewUint(uint64(minOrderAmountOut))) {
+		return makeErrorWithDetails(
+			errInsufficientOrderOutput,
+			ufmt.Sprintf(
+				"groupId(%s) amountPerExecution(%d) receives %s, below minOrderAmountOut(%d), of executedAmountOut(%d) for orderAmount(%d)",
+				group.ID(), minAmountPerExecution, smallestOrderAmountOut.ToString(), minOrderAmountOut, executedAmountOut, orderAmount,
+			),
+		)
+	}
+
+	return nil
 }

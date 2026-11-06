@@ -230,7 +230,7 @@ func resetRate(cur realm) {
 
 // executeGroup runs the group's next round as the keeper and prints it.
 func executeGroup(cur realm, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
-	in, out := dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin)
+	in, out := dca.ExecuteGroup(cross(cur), groupID, expectedAmountIn, amountOutMin, 0)
 	group, _ := dca.GetGroup(groupID)
 
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")

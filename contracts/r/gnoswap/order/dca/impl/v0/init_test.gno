@@ -24,6 +24,7 @@ func TestInitStoreDataCreatesState(cur realm, t *testing.T) {
 		{name: "config", has: func(s *mockDCAOrderStore) bool { return s.HasConfig() }},
 		{name: "pending protocol fees", has: func(s *mockDCAOrderStore) bool { return s.HasPendingExecutionFees() }},
 		{name: "execution logs", has: func(s *mockDCAOrderStore) bool { return s.HasExecutionLogs() }},
+		{name: "order amounts by group", has: func(s *mockDCAOrderStore) bool { return s.HasOrderAmountsByGroup() }},
 	}
 
 	for _, tt := range tests {
@@ -151,6 +152,14 @@ func (s *failingStore) SetExecutionLogs(_ int, rlm realm, v *bptree.BPTree) erro
 	return s.mockDCAOrderStore.SetExecutionLogs(0, rlm, v)
 }
 
+func (s *failingStore) SetOrderAmountsByGroup(_ int, rlm realm, v *bptree.BPTree) error {
+	if err := s.fail("orderAmountsByGroup"); err != nil {
+		return err
+	}
+
+	return s.mockDCAOrderStore.SetOrderAmountsByGroup(0, rlm, v)
+}
+
 func (s *failingStore) SetNextOrderID(_ int, rlm realm, id uint64) error {
 	if err := s.fail("nextOrderID"); err != nil {
 		return err
@@ -179,6 +188,7 @@ func TestInitStoreDataFailures(cur realm, t *testing.T) {
 		{name: "orders by group", failOn: "ordersByGroup"},
 		{name: "pending protocol fees", failOn: "pendingExecutionFees"},
 		{name: "execution logs", failOn: "executionLogs"},
+		{name: "order amounts by group", failOn: "orderAmountsByGroup"},
 		{name: "next order id", failOn: "nextOrderID"},
 		{name: "config", failOn: "config"},
 	}

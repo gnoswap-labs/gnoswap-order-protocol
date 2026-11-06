@@ -34,6 +34,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "pending protocol fees", has: func(s pdca.IDCAOrderStore) bool { return s.HasPendingExecutionFees() }},
 		{name: "execution logs", has: func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() }},
 		{name: "whitelisted pools", has: func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() }},
+		{name: "order amounts by group", has: func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() }},
 	}
 
 	for _, tt := range tests {
@@ -97,6 +98,12 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetWhitelistedPools(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetWhitelistedPools() },
+		},
+		{
+			name: "order amounts by group",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetOrderAmountsByGroup(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetOrderAmountsByGroup() },
 		},
 	}
 
@@ -230,6 +237,11 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetWhitelistedPools(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() },
 		},
+		{
+			name: "order amounts by group",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetOrderAmountsByGroup(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() },
+		},
 	}
 
 	for _, tt := range tests {
@@ -265,6 +277,7 @@ func TestStoreKeys(t *testing.T) {
 		{key: StoreKeyPendingExecutionFees, expected: "pendingExecutionFees"},
 		{key: StoreKeyExecutionLogs, expected: "executionLogs"},
 		{key: StoreKeyWhitelistedPools, expected: "whitelistedPools"},
+		{key: StoreKeyOrderAmountsByGroup, expected: "orderAmountsByGroup"},
 	}
 
 	for _, tt := range tests {
@@ -346,6 +359,13 @@ func storeTreeGetters() []struct {
 			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetWhitelistedPools() },
 			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
 				return s.SetWhitelistedPools(0, rlm, tree)
+			},
+		},
+		{
+			key: StoreKeyOrderAmountsByGroup,
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetOrderAmountsByGroup() },
+			set: func(s pdca.IDCAOrderStore, rlm realm, tree *bptree.BPTree) error {
+				return s.SetOrderAmountsByGroup(0, rlm, tree)
 			},
 		},
 	}

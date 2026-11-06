@@ -90,8 +90,8 @@ func (m *mockDCAOrder) Claim(_ int, rlm realm, orderID uint64) int64 {
 	return 14
 }
 
-func (m *mockDCAOrder) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
-	m.record("ExecuteGroup(%s,%d,%d)", groupID, expectedAmountIn, amountOutMin)
+func (m *mockDCAOrder) ExecuteGroup(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64, minOrderAmountOut int64) (int64, int64) {
+	m.record("ExecuteGroup(%s,%d,%d,%d)", groupID, expectedAmountIn, amountOutMin, minOrderAmountOut)
 	return 15, 16
 }
 
@@ -199,6 +199,11 @@ func (m *mockDCAOrder) GetGroupRoundMarks(groupID string) *rotree.ReadOnlyTree {
 func (m *mockDCAOrder) GetOrdersByGroup() *rotree.ReadOnlyTree {
 	m.record("GetOrdersByGroup()")
 	return mockTree(6)
+}
+
+func (m *mockDCAOrder) GetOrderAmountsByGroup() *rotree.ReadOnlyTree {
+	m.record("GetOrderAmountsByGroup()")
+	return mockTree(10)
 }
 
 func (m *mockDCAOrder) GetScheduledGroups() *rotree.ReadOnlyTree {

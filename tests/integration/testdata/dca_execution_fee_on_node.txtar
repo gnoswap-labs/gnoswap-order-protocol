@@ -115,7 +115,7 @@ stdout 'expectedExecutionFeeAmount\\":\\"497\\"'
 stdout 'expectedOrderAmountOut\\":\\"98912\\"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
 stdout '\(98912 int64\)'
 stdout '"type":"DCAGroupExecuted"'

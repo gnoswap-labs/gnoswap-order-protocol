@@ -28,6 +28,7 @@ const (
 	errHalted                  = "[GNOSWAP-ORDER-DCA-031] operation halted"
 	errAmountInMismatch        = "[GNOSWAP-ORDER-DCA-032] round input does not match the quote"
 	errInvalidWhitelistedPool  = "[GNOSWAP-ORDER-DCA-033] invalid whitelisted pool"
+	errInsufficientOrderOutput = "[GNOSWAP-ORDER-DCA-034] insufficient output per order"
 )
 
 func makeErrorWithDetails(message string, details string) error {

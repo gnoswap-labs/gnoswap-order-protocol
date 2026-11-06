@@ -147,7 +147,7 @@ func runHaltCase(cur realm, n int, c haltCase) {
 		h.Eq(before+1, h.ModelGroup(groupID).Round)
 		h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 		h.Detail("input", "expectedAmountIn 0, amountOutMin 0")
-		h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+		h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	}
 
 	println()
@@ -212,7 +212,7 @@ func attemptBlocked(cur realm, op string, msg string) {
 		testing.SetRealm(h.KeeperRealm)
 		h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 		h.Detail("input", "expectedAmountIn 0, amountOutMin 0")
-		h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0) })
+		h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	case "claim":
 		testing.SetRealm(owners[o.ID])
 		h.Info(ufmt.Sprintf("Claim order #%d by %s", o.ID, h.Name(o.Owner)))

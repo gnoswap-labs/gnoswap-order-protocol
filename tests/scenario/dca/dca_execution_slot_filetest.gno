@@ -181,7 +181,7 @@ func runTheMorningSlot(cur realm) {
 	info("GetExecutableGroups at 09:00: FOO>BAR:86400:32400")
 	testing.SetRealm(keeperRealm)
 
-	in1, out1 := dca.ExecuteGroup(cross(cur), morningID, 0, 0)
+	in1, out1 := dca.ExecuteGroup(cross(cur), morningID, 0, 0, 0)
 	eq(int64(1500), in1)
 	eq(morning.NextExecutionTimestamp()+day, mustGroup(dca.GetGroup(morningID)).NextExecutionTimestamp())
 	printRound("FOO>BAR:86400:32400", morningID, in1, out1)
@@ -194,7 +194,7 @@ func runTheEveningSlot(cur realm) {
 	eq(eveningID, dueIDs(dca.GetExecutableGroups("", 10)))
 	info("GetExecutableGroups at 21:00: FOO>BAR:86400:75600")
 
-	in2, out2 := dca.ExecuteGroup(cross(cur), eveningID, 0, 0)
+	in2, out2 := dca.ExecuteGroup(cross(cur), eveningID, 0, 0, 0)
 	eq(int64(2000), in2)
 	printRound("FOO>BAR:86400:75600", eveningID, in2, out2)
 	println()
@@ -205,7 +205,7 @@ func keepTheSlotWhenTheKeeperIsLate(cur realm) {
 	skipTo(morning.NextExecutionTimestamp() + day + 2*hour) // 11:00 the next day
 	info(ufmt.Sprintf("Time is 11:00 UTC the next day (%d)", time.Now().Unix()))
 
-	in3, out3 := dca.ExecuteGroup(cross(cur), morningID, 0, 0)
+	in3, out3 := dca.ExecuteGroup(cross(cur), morningID, 0, 0, 0)
 	eq(int64(1500), in3)
 	eq(int64(0), mustGroup(dca.GetGroup(morningID)).OrderAmount()) // both orders finished
 	printRound("FOO>BAR:86400:32400", morningID, in3, out3)
@@ -301,7 +301,7 @@ func closeSlotsWithACoarserStep(cur realm) {
 	skipTo(evening.NextExecutionTimestamp())
 	testing.SetRealm(keeperRealm)
 
-	in4, out4 := dca.ExecuteGroup(cross(cur), eveningID, 0, 0)
+	in4, out4 := dca.ExecuteGroup(cross(cur), eveningID, 0, 0, 0)
 	eq(int64(2000), in4)
 	printRound("FOO>BAR:86400:75600", eveningID, in4, out4)
 	println()

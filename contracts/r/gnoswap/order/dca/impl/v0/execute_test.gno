@@ -57,12 +57,19 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	tests := []struct {
-		name             string
-		setup            func(cur realm, d *dcaOrderImpl) string // returns the group ID
-		expectedAmountIn int64
-		amountOutMin     int64
-		expectedError    string
+		name              string
+		setup             func(cur realm, d *dcaOrderImpl) string // returns the group ID
+		expectedAmountIn  int64
+		amountOutMin      int64
+		minOrderAmountOut int64
+		expectedError     string
 	}{
+		{
+			name:              "negative minOrderAmountOut",
+			setup:             func(_ realm, _ *dcaOrderImpl) string { return testGroupID },
+			minOrderAmountOut: -1,
+			expectedError:     errInvalidAmount,
+		},
 		{
 			name:          "negative amountOutMin",
 			setup:         func(_ realm, _ *dcaOrderImpl) string { return testGroupID },
@@ -142,6 +149,13 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 			amountOutMin:     1_000_000,
 			expectedError:    "slippage",
 		},
+		{
+			name: "group without an indexed order",
+			setup: func(_ realm, d *dcaOrderImpl) string {
+				return seedGroup(d, testFooPath, testBarPath, 1000, time.Now().Unix())
+			},
+			expectedError: "no indexed order",
+		},
 	}
 
 	for _, tt := range tests {
@@ -151,7 +165,7 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-					d.ExecuteGroup(0, rlm, groupID, tt.expectedAmountIn, tt.amountOutMin)
+					d.ExecuteGroup(0, rlm, groupID, tt.expectedAmountIn, tt.amountOutMin, tt.minOrderAmountOut)
 				})
 			})
 			markClock()
@@ -207,7 +221,7 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
 			})
 			markClock()
 
@@ -292,7 +306,7 @@ func TestExecuteGroupChecksQuotedAmountIn(cur realm, t *testing.T) {
 
 			execute := func() {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-					d.ExecuteGroup(0, rlm, testGroupID, expectedAmountIn, amountOutMin)
+					d.ExecuteGroup(0, rlm, testGroupID, expectedAmountIn, amountOutMin, 0)
 				})
 			}
 
@@ -348,7 +362,7 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			executedAmountOut := int64(0)
 
 			callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
-				_, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+				_, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
 			})
 			markClock()
 
@@ -396,7 +410,7 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 	skipToDue(d, testGroupID)
 
 	uassert.AbortsContains(t, cur, errOverflow, func() {
-		callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0) })
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0) })
 	})
 	markClock()
 }
@@ -438,7 +452,7 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, tt.executor, func(_ int, rlm realm) {
-				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0)
+				executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
 			})
 			markClock()
 
@@ -493,7 +507,7 @@ func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
 			testing.SkipHeights((scheduled-time.Now().Unix())/5 + tt.lateBlocks)
 			uassert.Equal(t, scheduled+5*tt.lateBlocks, time.Now().Unix())
 
-			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, groupID, 0, 0) })
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, groupID, 0, 0, 0) })
 			markClock()
 
 			now := time.Now().Unix()
@@ -506,4 +520,98 @@ func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
 			uassert.True(t, next-now >= gap, "the next round is at least the gap away")
 		})
 	}
+}
+
+func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	// The test pools trade near 1:1, so after fees an order of n units
+	// is credited n-1 units of output.
+	tests := []struct {
+		name                string
+		amountsPerExecution []int64 // orders of three rounds each
+		minOrderAmountOut   int64
+		cancelSmallest      bool
+		expectedError       string
+	}{
+		{name: "every order receives output", amountsPerExecution: []int64{1000, 2}},
+		{name: "the smallest order receives nothing", amountsPerExecution: []int64{1000, 1}, expectedError: errInsufficientOrderOutput},
+		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, cancelSmallest: true},
+		{name: "zero is raised to one unit", amountsPerExecution: []int64{1000, 1}, minOrderAmountOut: 0, expectedError: errInsufficientOrderOutput},
+		{name: "the smallest order receives the minimum", amountsPerExecution: []int64{1000, 4}, minOrderAmountOut: 3},
+		{name: "the smallest order receives less than the minimum", amountsPerExecution: []int64{1000, 2}, minOrderAmountOut: 2, expectedError: errInsufficientOrderOutput},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+
+			orderIDs := []uint64{}
+			for _, amountPerExecution := range tt.amountsPerExecution {
+				orderIDs = append(orderIDs, createFundedOrder(cur, d, testAliceAddr, amountPerExecution, 3))
+			}
+
+			if tt.cancelSmallest {
+				callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, orderIDs[len(orderIDs)-1]) })
+			}
+
+			skipToDue(d, testGroupID)
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, func() {
+					callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, tt.minOrderAmountOut) })
+				})
+				markClock()
+
+				return
+			}
+
+			callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, testGroupID, 0, 0, tt.minOrderAmountOut) })
+			markClock()
+
+			for _, orderID := range orderIDs {
+				if d.store.GetOrders().Has(pdca.OrderKey(orderID)) {
+					uassert.True(t, d.GetClaimableAmount(orderID) >= tt.minOrderAmountOut, "every order is credited the minimum")
+					uassert.True(t, d.GetClaimableAmount(orderID) >= minOrderAmountOutFloor, "every order is credited output")
+				}
+			}
+		})
+	}
+}
+
+func TestExecuteGroupPrunesFinishedOrderAmounts(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+
+	finishedOrderID := createFundedOrder(cur, d, testAliceAddr, 2, 1)
+	createFundedOrder(cur, d, testBobAddr, 1000, 3)
+
+	executeDue(cur, d, testGroupID)
+	uassert.Equal(t, 2, d.store.GetOrderAmountsByGroup().Size())
+
+	// The finished order is still unpaid, but no longer sells.
+	executeDue(cur, d, testGroupID)
+	uassert.Equal(t, 1, d.store.GetOrderAmountsByGroup().Size())
+
+	callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.Claim(0, rlm, finishedOrderID) })
+	uassert.False(t, d.store.GetOrders().Has(pdca.OrderKey(finishedOrderID)), "the finished order completes")
+	uassert.Equal(t, 1, d.store.GetOrderAmountsByGroup().Size())
+}
+
+func TestGetExecutionQuoteReportsMinAmountPerExecution(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+
+	uassert.Equal(t, int64(0), quoteInt(d.GetExecutionQuote(seedGroup(d, testFooPath, testBarPath, 0, time.Now().Unix())), "minAmountPerExecution"))
+
+	createFundedOrder(cur, d, testAliceAddr, 1000, 3)
+	createFundedOrder(cur, d, testBobAddr, 500, 1)
+	uassert.Equal(t, int64(500), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
+
+	executeDue(cur, d, testGroupID)
+
+	// The finished order stays indexed until a round prunes it,
+	// but the quote skips it without writing.
+	uassert.Equal(t, int64(1000), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
+	uassert.Equal(t, 2, d.store.GetOrderAmountsByGroup().Size())
 }
