@@ -4,6 +4,7 @@ import (
 	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
@@ -158,4 +159,35 @@ func assertIsQuotedAmountIn(group *pdca.Group, expectedAmountIn int64, amountOut
 			ufmt.Sprintf("groupId(%s) expectedAmountIn(%d) orderAmount(%d)", group.ID(), expectedAmountIn, group.OrderAmount()),
 		).Error())
 	}
+}
+
+// assertIsSufficientOrderOutput checks that the round credits an order of
+// minAmountPerExecution, the smallest of the round, at least
+// minOrderAmountOut of output, computed as its payout is: an order's payout
+// only grows with amountPerExecution, so every order of the round then
+// receives that much.
+func assertIsSufficientOrderOutput(
+	group *pdca.Group,
+	minAmountPerExecution int64,
+	minOrderAmountOut int64,
+	outputPerAmountX128 *u256.Uint,
+	executedAmountOut int64,
+	orderAmount int64,
+) error {
+	smallestOrderAmountOut, err := pdca.CalculateOwedAmount(minAmountPerExecution, outputPerAmountX128, u256.Zero())
+	if err != nil {
+		return makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	if smallestOrderAmountOut.Lt(u256.NewUint(uint64(minOrderAmountOut))) {
+		return makeErrorWithDetails(
+			errInsufficientOrderOutput,
+			ufmt.Sprintf(
+				"groupId(%s) amountPerExecution(%d) receives %s, below minOrderAmountOut(%d), of executedAmountOut(%d) for orderAmount(%d)",
+				group.ID(), minAmountPerExecution, smallestOrderAmountOut.ToString(), minOrderAmountOut, executedAmountOut, orderAmount,
+			),
+		)
+	}
+
+	return nil
 }
