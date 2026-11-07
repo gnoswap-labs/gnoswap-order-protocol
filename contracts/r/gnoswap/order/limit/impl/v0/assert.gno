@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"gno.land/p/gnoswap/order/access/manager/v0"
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 	"gno.land/r/gnoswap/access/v1"
@@ -31,8 +32,8 @@ func assertIsOrderOwner(order *plimit.Order, caller address) {
 
 // Authorization belongs to the proxy target and its immediate caller, not to
 // the implementation or the transaction's origin signer.
-func assertIsAuthorizedKeeper(target string, caller address) {
-	if !keeper.IsAuthorized(target, keeper.SelectorExecuteOrder, caller) {
+func assertIsAuthorizedKeeper(target string, selector manager.Selector, caller address) {
+	if !keeper.IsAuthorized(target, selector, caller) {
 		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s)", caller.String())).Error())
 	}
 }

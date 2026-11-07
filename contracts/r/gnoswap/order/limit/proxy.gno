@@ -39,6 +39,18 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
 	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn, routeArr, quoteArr)
 }
 
+// ExecuteOrderSingle fills up to maxAmountIn through one pool in route.
+// A nonzero sqrtPriceLimitX96 stops at that pool price and may leave input
+// unspent in escrow. Zero requires the Router to consume maxAmountIn in full.
+// The order's minimum owner-net output is enforced on the actual input.
+// Returns actual input and Router-net output before the order's execution fee;
+// the owner is paid immediately after that fee is deducted.
+// The immediate caller must be authorized for ExecuteOrderSingle by the shared
+// keeper policy. Reverts while execution is halted for limit orders.
+func ExecuteOrderSingle(cur realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
+	return getImplementation().ExecuteOrderSingle(0, cur, orderID, maxAmountIn, route, sqrtPriceLimitX96)
+}
+
 // CleanupExpiredOrders refunds pending orders after their deadline.
 // Anyone may call it.
 //

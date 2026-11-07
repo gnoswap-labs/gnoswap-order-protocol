@@ -24,6 +24,7 @@ const (
 	SelectorRemoveWhitelistedPool manager.Selector = "RemoveWhitelistedPool"
 	LimitTarget                                    = "gno.land/r/gnoswap/order/limit"
 	SelectorExecuteOrder          manager.Selector = "ExecuteOrder"
+	SelectorExecuteOrderSingle    manager.Selector = "ExecuteOrderSingle"
 )
 
 // maxLabelLength bounds a role label.

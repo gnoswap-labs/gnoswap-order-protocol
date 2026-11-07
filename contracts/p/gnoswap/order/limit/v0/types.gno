@@ -47,6 +47,12 @@ type ILimitOrderExecutor interface {
 	// Shared keeper policy gates callers.
 	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
 
+	// ExecuteOrderSingle swaps at most maxAmountIn through one caller-supplied
+	// pool. A nonzero sqrtPriceLimitX96 permits partial consumption; each fill
+	// must still satisfy the order's owner-net minimum on its actual input.
+	// Returns actual input and Router-net output before the order fee.
+	ExecuteOrderSingle(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (actualInput int64, routerNetOutput int64)
+
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatchSize)
 	// orders after startAfterOrderID in ID order and refunds expired ones.
 	// It returns the number expired and the last examined ID while more
