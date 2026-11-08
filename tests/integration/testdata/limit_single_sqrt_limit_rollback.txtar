@@ -75,6 +75,8 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -ar
 stdout '(?s)LimitOrderCancelled'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.ResidualRefunded()"
 stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.PartialCommitted()"
+stdout '\(false bool\)'
 
 # A distinct order has a valid route and price limit, but its 10:1 owner-net minimum is impossible; the order slippage error proves Router minOut=0 allowed the swap to reach ApplyFill.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
@@ -151,6 +153,7 @@ const poolPath = "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"
 type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
+    poolFoo, poolBar int64
     routerFoo, routerBar int64
     protocolFoo, protocolBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
@@ -164,16 +167,21 @@ var savedLedger ledger
 var savedGlobal, savedOwner int
 var snapshotReady bool
 var partialReady bool
+var partialOrder plimit.Order
+var partialLedger ledger
+var partialGlobal, partialOwner int
 
 func balances(owner address) ledger {
     proxy := lo.Address()
     router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    poolAddress := chain.PackageAddress("gno.land/r/gnoswap/pool")
     sqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
     if err != nil { panic(err.Error()) }
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
+        poolFoo: foo.BalanceOf(poolAddress), poolBar: bar.BalanceOf(poolAddress),
         routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
@@ -204,6 +212,7 @@ func ExecuteFiniteLimit(cur realm, id uint64, cap int64, route, sqrtPriceLimit s
         current.GrossOutput() != beforeOrder.GrossOutput()+routerOutput || current.ExecutionFee() != cumulativeFee ||
         after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != routerOutput-fee ||
         before.escrowFoo-after.escrowFoo != actualInput || after.escrowBar != before.escrowBar ||
+        after.poolFoo-before.poolFoo != actualInput || before.poolBar-after.poolBar != routerOutput ||
         after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolFoo != before.protocolFoo || after.protocolBar-before.protocolBar != fee ||
         after.pendingExecutionFeeFoo != before.pendingExecutionFeeFoo || after.pendingExecutionFeeBar != before.pendingExecutionFeeBar ||
@@ -215,19 +224,30 @@ func ExecuteFiniteLimit(cur realm, id uint64, cap int64, route, sqrtPriceLimit s
         !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(beforeOrder.Owner(), id)) {
         panic("finite sqrt limit must partially fill and settle only the cumulative order fee")
     }
+    partialOrder = *current
+    partialLedger = after
+    partialGlobal = globalBefore
+    partialOwner = ownerBefore
     partialReady = true
     return actualInput, routerOutput
 }
 
-func PartialCommitted() bool { return partialReady }
+func PartialCommitted() bool {
+    if !partialReady { return false }
+    current := lo.GetOrder(partialOrder.ID())
+    return current != nil && *current == partialOrder &&
+        balances(partialOrder.Owner()) == partialLedger &&
+        lo.GetOrders().Size() == partialGlobal && lo.GetOrdersByOwner().Size() == partialOwner &&
+        lo.GetOrders().Has(plimit.OrderKey(partialOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(partialOrder.Owner(), partialOrder.ID()))
+}
 
 func ResidualRefunded() bool {
     if !snapshotReady || savedOrder.RemainingInput() <= 0 { return false }
-    after := balances(savedOrder.Owner())
-    return after.ownerFoo-savedLedger.ownerFoo == savedOrder.RemainingInput() &&
-        savedLedger.escrowFoo-after.escrowFoo == savedOrder.RemainingInput() &&
-        after.ownerBar == savedLedger.ownerBar && after.escrowBar == savedLedger.escrowBar &&
-        after.poolSqrtPrice == savedLedger.poolSqrtPrice &&
+    expected := savedLedger
+    expected.ownerFoo += savedOrder.RemainingInput()
+    expected.escrowFoo -= savedOrder.RemainingInput()
+    return balances(savedOrder.Owner()) == expected &&
         lo.GetOrder(savedOrder.ID()) == nil &&
         lo.GetOrders().Size() == savedGlobal-1 && lo.GetOrdersByOwner().Size() == savedOwner-1 &&
         !lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
