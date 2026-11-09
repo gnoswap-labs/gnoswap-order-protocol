@@ -10,7 +10,7 @@
 // created, executed, claimed, and cancelled with exact amounts; switching
 // back to v0 works the same way and does not rerun v1's initializer.
 // v1 also releases the execution logs of orders created under v0.
-// UpgradeImpl during a round (021) is covered by the proxy unit tests
+// UpgradeImpl during a round (ErrUpgradeWhileExecuting) is covered by the proxy unit tests
 // (contracts/r/gnoswap/order/dca/upgrade_test.gno).
 
 package main

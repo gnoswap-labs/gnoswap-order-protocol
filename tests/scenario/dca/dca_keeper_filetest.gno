@@ -184,7 +184,7 @@ func executeGroup(cur realm, caller string) {
 	detail("result", ufmt.Sprintf("sold %d FOO, orders receive %d BAR", executedAmountIn, executedAmountOut))
 }
 
-// tryExecuteGroup expects ExecuteGroup by caller to revert with 025.
+// tryExecuteGroup expects ExecuteGroup by caller to revert with 016.
 func tryExecuteGroup(cur realm, caller string) {
 	info("ExecuteGroup FOO>BAR:60:0 by " + caller)
 	detail("input", "expectedAmountIn 0, amountOutMin 0")

@@ -82,7 +82,7 @@ func skipSlotInsideGap(cur realm) {
 		msg := ufmt.Sprintf("[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(%s) next execution at %d, now %d", groupID, t0+240, at)
 		h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 		h.CheckAll()
-		h.Info(ufmt.Sprintf("At t0+%d (%ds after round 3) the group is not executable: ExecuteGroup rejected with 010", at-t0, at-(t0+155)))
+		h.Info(ufmt.Sprintf("At t0+%d (%ds after round 3) the group is not executable: ExecuteGroup rejected with 009", at-t0, at-(t0+155)))
 	}
 
 	println()
@@ -161,11 +161,11 @@ func keepAllRounds(cur realm) {
 //     orders  : receive 997 BAR, next round at 1234568160
 //     escrow  : 7000 FOO, 2991 BAR, pending execution fee 0 FOO / 0 BAR
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
-// [INFO] At t0+180 (25s after round 3) the group is not executable: ExecuteGroup rejected with 010
+// [INFO] At t0+180 (25s after round 3) the group is not executable: ExecuteGroup rejected with 009
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
-// [INFO] At t0+185 (30s after round 3) the group is not executable: ExecuteGroup rejected with 010
+// [INFO] At t0+185 (30s after round 3) the group is not executable: ExecuteGroup rejected with 009
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
-// [INFO] At t0+235 (80s after round 3) the group is not executable: ExecuteGroup rejected with 010
+// [INFO] At t0+235 (80s after round 3) the group is not executable: ExecuteGroup rejected with 009
 //
 // [SCENARIO] 3. At the next slot the round executes
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper

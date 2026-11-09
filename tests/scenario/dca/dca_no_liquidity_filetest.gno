@@ -75,7 +75,7 @@ func rejectRoundWithEmptyPools(cur realm) {
 }
 
 func rejectRoundWithThinPools(cur realm) {
-	println("[SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes")
+	println("[SCENARIO] 2. Thin liquidity in both pools: still 017, nothing changes")
 	testing.SetRealm(h.AdminRealm)
 	h.Mint(0, cur, h.Fee500, "1000", -100, 100)
 	h.Mint(0, cur, h.Fee3000, "1000", -120, 120)
@@ -139,7 +139,7 @@ func printQuote(quote string) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017] no eligible pool"
 // [INFO] The round stays due with 150000 FOO in escrow
 //
-// [SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes
+// [SCENARIO] 2. Thin liquidity in both pools: still 017, nothing changes
 // [INFO] Mint by admin
 //     fee 500 : liquidity 1000 in ticks [-100, 100]
 //     fee 3000: liquidity 1000 in ticks [-120, 120]

@@ -6,7 +6,7 @@
 // (larger round) or a cancel (smaller round) the keeper quotes again.
 // The check runs before any write, so the group and escrow are unchanged.
 // Passing 0 for both runs the round without a floor; a floor without
-// expectedAmountIn reverts with 032. Negative inputs are rejected with
+// expectedAmountIn reverts with 022. Negative inputs are rejected with
 // [GNOSWAP-ORDER-DCA-004] and change nothing.
 // A floor above the real output reverts after the pool swap; a chain reverts
 // that transaction (checked with state queries in

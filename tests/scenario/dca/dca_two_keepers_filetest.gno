@@ -5,9 +5,9 @@
 // the round; keeper2's swap for the same group, sent right after in the same
 // block with its own quote, reverts with [GNOSWAP-ORDER-DCA-009]: the round
 // is no longer due, and the schedule is checked before the quoted input, so
-// an unchanged orderAmount never reaches the 032 check. The rejection moves
+// an unchanged orderAmount never reaches the 022 check. The rejection moves
 // nothing, so the round runs exactly once. At the next slot keeper2 runs the
-// round; once keeper1 is revoked it fails with 025 while keeper2 still works.
+// round; once keeper1 is revoked it fails with 016 while keeper2 still works.
 
 package main
 
@@ -124,7 +124,7 @@ func keeper2RunsTheNextRound(cur realm) {
 }
 
 func revokedKeeper1IsRejected(cur realm) {
-	println("[SCENARIO] 5. keeper1 revoked: it fails with 025 while keeper2 still runs round 3")
+	println("[SCENARIO] 5. keeper1 revoked: it fails with 016 while keeper2 still runs round 3")
 	testing.SetRealm(h.AdminRealm)
 	h.RevokeKeeper(0, cur, keeper1.Address())
 
@@ -191,7 +191,7 @@ func revokedKeeper1IsRejected(cur realm) {
 //     orders  : receive 3491 BAR, next round at 1234568040
 //     escrow  : 7000 FOO, 6983 BAR, pending execution fee 0 FOO / 0 BAR
 //
-// [SCENARIO] 5. keeper1 revoked: it fails with 025 while keeper2 still runs round 3
+// [SCENARIO] 5. keeper1 revoked: it fails with 016 while keeper2 still runs round 3
 // [INFO] RevokeRole DCAKeeperRole from keeper1 by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper1
 //     input   : expectedAmountIn 3500, amountOutMin 3495

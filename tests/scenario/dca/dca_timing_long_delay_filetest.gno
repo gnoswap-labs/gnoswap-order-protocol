@@ -65,7 +65,7 @@ func skipTo(seconds int64) {
 	h.Info(ufmt.Sprintf("Clock at %d, %d s after the first round", h.Now(), h.Now()-firstRoundTimestamp))
 }
 
-// expectNotDue calls ExecuteGroup again, as the keeper, and expects 010.
+// expectNotDue calls ExecuteGroup again, as the keeper, and expects 009.
 func expectNotDue(cur realm) {
 	h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 	h.Detail("input", "expectedAmountIn 0, amountOutMin 0")

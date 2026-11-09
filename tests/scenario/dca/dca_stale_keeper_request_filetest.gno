@@ -62,7 +62,7 @@ func setup(cur realm) {
 }
 
 func rejectARequestQuotedBeforeAnAddedOrder(cur realm) {
-	println("[SCENARIO] 1. keeperA quotes round 1, bob adds an order, keeperA's stale request reverts with 032")
+	println("[SCENARIO] 1. keeperA quotes round 1, bob adds an order, keeperA's stale request reverts with 022")
 	h.SkipToNext(groupID)
 
 	q := h.Quote(groupID)
@@ -83,7 +83,7 @@ func rejectARequestQuotedBeforeAnAddedOrder(cur realm) {
 }
 
 func runTheRoundWithAFreshQuote(cur realm) {
-	println("[SCENARIO] 2. keeperB quotes again and runs round 1; keeperA's retry reverts with 010")
+	println("[SCENARIO] 2. keeperB quotes again and runs round 1; keeperA's retry reverts with 009")
 	testing.SetRealm(keeperB)
 
 	q := h.Quote(groupID)
@@ -103,7 +103,7 @@ func runTheRoundWithAFreshQuote(cur realm) {
 }
 
 func rejectARequestQuotedBeforeACancel(cur realm) {
-	println("[SCENARIO] 3. keeperA quotes round 2, carol cancels, keeperA's stale request reverts with 032")
+	println("[SCENARIO] 3. keeperA quotes round 2, carol cancels, keeperA's stale request reverts with 022")
 	h.SkipToNext(groupID)
 
 	q := h.Quote(groupID)
@@ -126,7 +126,7 @@ func rejectARequestQuotedBeforeACancel(cur realm) {
 }
 
 func runTheNextRoundWithAFreshQuote(cur realm) {
-	println("[SCENARIO] 4. keeperB quotes again and runs round 2 without carol; keeperA's retry reverts with 010")
+	println("[SCENARIO] 4. keeperB quotes again and runs round 2 without carol; keeperA's retry reverts with 009")
 	testing.SetRealm(keeperB)
 
 	q := h.Quote(groupID)
@@ -181,7 +181,7 @@ func settleEveryOrder(cur realm) {
 //     logs    : rounds 1-3
 //     escrow  : 5100 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 //
-// [SCENARIO] 1. keeperA quotes round 1, bob adds an order, keeperA's stale request reverts with 032
+// [SCENARIO] 1. keeperA quotes round 1, bob adds an order, keeperA's stale request reverts with 022
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperA
 //     result  : amountIn 1700 FOO, expected swap out 1698 BAR
 // [INFO] CreateOrder by bob
@@ -195,7 +195,7 @@ func settleEveryOrder(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 //     state   : unchanged: round 0, escrow 6100 FOO / 0 BAR, protocol_fee 0 BAR, pending execution fee 0 BAR
 //
-// [SCENARIO] 2. keeperB quotes again and runs round 1; keeperA's retry reverts with 010
+// [SCENARIO] 2. keeperB quotes again and runs round 1; keeperA's retry reverts with 009
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperB
 //     result  : amountIn 2200 FOO, expected swap out 2197 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
@@ -209,7 +209,7 @@ func settleEveryOrder(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //     state   : unchanged: round 1, escrow 3900 FOO / 2194 BAR, protocol_fee 3 BAR, pending execution fee 0 BAR
 //
-// [SCENARIO] 3. keeperA quotes round 2, carol cancels, keeperA's stale request reverts with 032
+// [SCENARIO] 3. keeperA quotes round 2, carol cancels, keeperA's stale request reverts with 022
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperA
 //     result  : amountIn 2200 FOO, expected swap out 2197 BAR
 // [INFO] CancelOrder order #2 by carol
@@ -222,7 +222,7 @@ func settleEveryOrder(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 //     state   : unchanged: round 1, escrow 2500 FOO / 1496 BAR, protocol_fee 3 BAR, pending execution fee 0 BAR
 //
-// [SCENARIO] 4. keeperB quotes again and runs round 2 without carol; keeperA's retry reverts with 010
+// [SCENARIO] 4. keeperB quotes again and runs round 2 without carol; keeperA's retry reverts with 009
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperB
 //     result  : amountIn 1500 FOO, expected swap out 1498 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
