@@ -416,7 +416,7 @@ pointers that could mutate proxy state.
   twice.
 - A stale keeper quote is rejected when aggregate input changes; re-quote after
   any order joins or leaves the group.
-- A round reverts with DCA-034 while it would credit any of its orders less than
+- A round reverts with DCA-024 while it would credit any of its orders less than
   `max(1, minOrderAmountOut)` output units. A tiny `amountPerExecution` in a group whose output token is
   worth more per raw unit than the input holds back every order of the group.
 - The execution-log storage deposit is not part of the input-token amount. Its

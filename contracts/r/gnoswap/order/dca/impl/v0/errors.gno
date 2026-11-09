@@ -32,19 +32,6 @@ const (
 	errInsufficientSwapOutput  = "[GNOSWAP-ORDER-DCA-025] swap output below amountOutMin"
 )
 
-// Pool ineligibility reasons are reported per candidate without an error code;
-// a round with no eligible pool fails with errNoEligiblePool listing them.
-const (
-	// reasonNoActiveLiquidity is the reason of a pool without active liquidity
-	// at its current price.
-	reasonNoActiveLiquidity = "no active liquidity at the current price"
-
-	// reasonQuotePartialFill is a format string: the consumed and quoted input.
-	reasonQuotePartialFill = "quote consumed %d of %d input"
-
-	reasonQuoteNoOutput = "quote returned no output"
-)
-
 func makeErrorWithDetails(message string, details string) error {
 	return ufmt.Errorf("%s || %s", message, details)
 }
