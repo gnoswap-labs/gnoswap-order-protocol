@@ -59,7 +59,16 @@ func (d *dcaOrderImpl) CreateOrder(
 
 	// The escrow transfer does not touch the pools, so this quotes the state
 	// the order was placed in.
-	referenceAmountOut := quoteReferenceAmountOut(d.store.GetWhitelistedPools(), inputToken, outputToken, depositAmount)
+	// The execution fee is deducted up front, like a round's, so the reference
+	// is comparable with the order's fills.
+	referenceSwapAmountOut := quoteReferenceAmountOut(d.store.GetWhitelistedPools(), inputToken, outputToken, depositAmount)
+
+	referenceExecutionFeeAmount, err := pdca.CalculateExecutionFeeAmount(referenceSwapAmountOut, config.ExecutionFeeRate())
+	if err != nil {
+		panic(err.Error())
+	}
+
+	referenceAmountOut := gnsmath.SafeSubInt64(referenceSwapAmountOut, referenceExecutionFeeAmount)
 
 	emitOrderCreated(caller, prev.PkgPath(), order, group, depositAmount, referenceAmountOut)
 

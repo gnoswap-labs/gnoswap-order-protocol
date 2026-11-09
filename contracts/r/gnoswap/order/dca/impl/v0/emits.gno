@@ -28,8 +28,9 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 }
 
 // emitOrderCreated reports a new order. referenceAmountOut is the output of
-// selling the whole deposit at once when the order was placed (see
-// quoteReferenceAmountOut), 0 when no pool could absorb it.
+// selling the whole deposit at once when the order was placed, net of the
+// execution fee at the rate then in effect (see quoteReferenceAmountOut),
+// 0 when no pool could absorb it.
 func emitOrderCreated(
 	prevAddr address,
 	prevRealm string,
