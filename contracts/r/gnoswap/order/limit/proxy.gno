@@ -28,22 +28,11 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 	return getImplementation().CancelOrder(0, cur, orderID)
 }
 
-// ExecuteOrder partially or fully fills a pending, unexpired order with exactly amountIn.
-// The immediate caller must be authorized by the shared keeper policy.
-// Output is paid to the owner immediately, net of the order's execution fee.
-// It returns the input consumed and the Router-net output.
-// Reverts while execution is halted for limit orders.
-// routeArr and quoteArr are passed to the Router unchanged, supporting
-// multi-hop paths and input splits. No route is selected, stored, or substituted.
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
-	return getImplementation().ExecuteOrder(0, cur, orderID, amountIn, routeArr, quoteArr)
-}
-
 // ExecuteOrderSingle fills up to maxAmountIn through one pool in route.
 // A nonzero sqrtPriceLimitX96 stops at that pool price and may leave input
-// unspent in escrow. Zero requires the Router to consume maxAmountIn in full.
+// unspent in escrow. Zero requires maxAmountIn to be consumed in full.
 // The order's minimum owner-net output is enforced on the actual input.
-// Returns actual input and Router-net output before the order's execution fee;
+// Returns actual input and pool output before the order's execution fee;
 // the owner is paid immediately after that fee is deducted.
 // The immediate caller must be authorized for ExecuteOrderSingle by the shared
 // keeper policy. Reverts while execution is halted for limit orders.

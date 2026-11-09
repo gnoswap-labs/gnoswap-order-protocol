@@ -1,4 +1,4 @@
-# Single-hop finite-price fills enforce the owner-net minimum on actual input, including nonzero router and order fees.
+# Single-hop finite-price fills enforce the owner-net minimum on actual pool output, including the order fee but not the configured Router fee.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -59,9 +59,9 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_us
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 509824 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
-# At tick 100 this pool consumes 127456 and produces 126756 before router fees.
-# Router fee floor(126756*25/10000)=316; order fee floor(126440*50/10000)=632.
-# Owner receives 125808. Making 254912 is twice the fill: taking 251616 requires exactly 125808, while 251618 requires 125809.
+# At tick 100 this pool consumes 127456 and produces 126756 before the order fee.
+# Router fee is set to 25 bps to prove direct order fills do not charge it; the order fee is floor(126756*50/10000)=633.
+# Owner receives 126123. Making 254912 is twice the fill: taking 252246 requires exactly 126123, while 252248 requires 126124.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_plus_one.gno
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"1"'
@@ -81,22 +81,21 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_single_net_minimum -func Captu
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrderSingle -args 2 -args 200000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"2"'
-stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
-stdout '"key":"quoteArr","value":"100"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"amountIn","value":"127456"'
-stdout '"key":"routerNetOutput","value":"126440"'
-stdout '"key":"userOutput","value":"125808"'
-stdout '"key":"executionFee","value":"632"'
+stdout '"key":"poolOutput","value":"126756"'
+stdout '"key":"userOutput","value":"126123"'
+stdout '"key":"executionFee","value":"633"'
 stdout '"key":"filledInput","value":"127456"'
 stdout '"key":"remainingInput","value":"127456"'
 stdout '"key":"refundedInput","value":"0"'
-stdout '"key":"grossOutput","value":"126440"'
-stdout '"key":"cumulativeExecutionFee","value":"632"'
-stdout '"type":"SwapRouteFee"'
-stdout '"key":"amount","value":"316"'
+stdout '"key":"grossOutput","value":"126756"'
+stdout '"key":"cumulativeExecutionFee","value":"633"'
+! stdout '"type":"ExactInSwap"'
+! stdout '"type":"SwapRouteFee"'
 stdout '"type":"LimitExecutionFeeCollected"'
-stdout '"key":"executionFeeAmount","value":"632"'
-stdout '"key":"forwardedAmount","value":"632"'
+stdout '"key":"executionFeeAmount","value":"633"'
+stdout '"key":"forwardedAmount","value":"633"'
 stdout '"key":"pendingAmount","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_single_net_minimum.Committed()"
 stdout '\(true bool\)'
@@ -116,7 +115,7 @@ import (
 func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
-        254912, 251618, 0, time.Now().Unix()+3600,
+        254912, 252248, 0, time.Now().Unix()+3600,
     )
 }
 
@@ -131,7 +130,7 @@ import (
 func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
-        254912, 251616, 0, time.Now().Unix()+3600,
+        254912, 252246, 0, time.Now().Unix()+3600,
     )
 }
 
@@ -224,17 +223,17 @@ func Committed() bool {
     after := balances(savedOrder.Owner())
     return current.ID() == 2 && current.Owner() == savedOrder.Owner() &&
         current.TokenIn() == fooPath && current.TokenOut() == barPath &&
-        current.MakingAmount() == 254912 && current.TakingAmount() == 251616 &&
+        current.MakingAmount() == 254912 && current.TakingAmount() == 252246 &&
         current.SlippageBps() == 0 && current.ExecutionFeeRate() == 50 &&
         current.FilledInput() == 127456 && current.RemainingInput() == 127456 &&
-        current.RefundedInput() == 0 && current.GrossOutput() == 126440 && current.ExecutionFee() == 632 &&
+        current.RefundedInput() == 0 && current.GrossOutput() == 126756 && current.ExecutionFee() == 633 &&
         rejected.FilledInput() == 0 && rejected.RemainingInput() == 254912 &&
         rejected.GrossOutput() == 0 && rejected.ExecutionFee() == 0 &&
-        after.ownerFoo == savedLedger.ownerFoo && after.ownerBar-savedLedger.ownerBar == 125808 &&
+        after.ownerFoo == savedLedger.ownerFoo && after.ownerBar-savedLedger.ownerBar == 126123 &&
         savedLedger.escrowFoo-after.escrowFoo == 127456 && after.escrowBar == savedLedger.escrowBar &&
         after.poolFoo-savedLedger.poolFoo == 127456 && savedLedger.poolBar-after.poolBar == 126756 &&
         after.routerFoo == savedLedger.routerFoo && after.routerBar == savedLedger.routerBar &&
-        after.protocolFoo == savedLedger.protocolFoo && after.protocolBar-savedLedger.protocolBar == 948 &&
+        after.protocolFoo == savedLedger.protocolFoo && after.protocolBar-savedLedger.protocolBar == 633 &&
         after.pendingExecutionFeeFoo == savedLedger.pendingExecutionFeeFoo &&
         after.pendingExecutionFeeBar == savedLedger.pendingExecutionFeeBar &&
         after.routerPendingFeeFoo == savedLedger.routerPendingFeeFoo &&

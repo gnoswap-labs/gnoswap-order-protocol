@@ -123,7 +123,7 @@ func scenarioFirstKeeperFill(cur realm) {
 
 	testing.SetRealm(keeperARealm)
 
-	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "100")
+	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "0")
 	firstOutput = output
 
 	h.Eq(int64(400), firstInput)
@@ -171,7 +171,7 @@ func scenarioRejectStaleQuantity(cur realm) {
 	pendingFeeBeforeStale := lo.GetPendingExecutionFeeAmount(barPath)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 1000, routeArr, "100")
+		lo.ExecuteOrderSingle(cross(cur), orderID, 1000, routeArr, "0")
 	})
 
 	staleOrder := lo.GetOrder(orderID)
@@ -207,7 +207,7 @@ func scenarioKeeperBValidRetry(cur realm) {
 	println("[SCENARIO] 3. Keeper B retries with the current quantity")
 	testing.SetRealm(keeperBRealm)
 
-	secondInput, secondOutput := h.Execute(0, cur, orderID, 200, routeArr, "100")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 200, routeArr, "0")
 	h.Eq(int64(200), secondInput)
 
 	cumulativeGross = firstOutput + secondOutput
@@ -270,7 +270,7 @@ func scenarioRejectCancelledOrderExecution(cur realm) {
 	println("[SCENARIO] 5. A cancelled order cannot execute again or pay twice")
 	testing.SetRealm(keeperBRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "100")
+		lo.ExecuteOrderSingle(cross(cur), orderID, 400, routeArr, "0")
 	})
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(ownerFooStart-600, foo.BalanceOf(ownerAddr))
@@ -399,7 +399,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 
 	testing.SetRealm(keeperARealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), cleanupOrderID, 700, routeArr, "100")
+		lo.ExecuteOrderSingle(cross(cur), cleanupOrderID, 700, routeArr, "0")
 	})
 	h.Eq(true, lo.GetOrder(cleanupOrderID) == nil)
 	h.Eq(ownerBeforeCleanup, foo.BalanceOf(ownerAddr))
@@ -440,11 +440,11 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #1 by keeper A
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper A
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -466,11 +466,11 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Keeper B retries with the current quantity
-// [INFO] ExecuteOrder #1 by keeper B
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper B
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
-//     total   : filled 600 FOO, gross 596 BAR, execution fee 2 BAR, remaining 400 FOO
+//     total   : filled 600 FOO, pool output 596 BAR, execution fee 2 BAR, remaining 400 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 600 FOO, refunded 0 FOO, remaining 400 FOO

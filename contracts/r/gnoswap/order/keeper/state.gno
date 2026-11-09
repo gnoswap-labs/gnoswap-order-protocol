@@ -36,10 +36,8 @@ func resetState() {
 		emitTargetFunctionRoleUpdated(DCATarget, selector, DCAKeeperRole)
 	}
 
-	for _, selector := range []manager.Selector{SelectorExecuteOrder, SelectorExecuteOrderSingle} {
-		accessState.SetTargetFunctionRole(LimitTarget, selector, LimitKeeperRole)
-		emitTargetFunctionRoleUpdated(LimitTarget, selector, LimitKeeperRole)
-	}
+	accessState.SetTargetFunctionRole(LimitTarget, SelectorExecuteOrderSingle, LimitKeeperRole)
+	emitTargetFunctionRoleUpdated(LimitTarget, SelectorExecuteOrderSingle, LimitKeeperRole)
 }
 
 func registerRole(role manager.RoleId, label string) {

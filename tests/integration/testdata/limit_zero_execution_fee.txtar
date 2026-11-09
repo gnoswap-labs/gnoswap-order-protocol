@@ -1,4 +1,4 @@
-# A zero-fee, zero-pending full fill transfers all Router output to the owner and leaves no live state.
+# A zero-fee, zero-pending full fill transfers all pool output to the owner and leaves no live state.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -70,7 +70,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecution
 stdout '\(0 int64\)'
 
 # The consumer verifies exact output transfer, terminal deletion and cleared temporary allowances.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"executionFee","value":"0"'
@@ -115,7 +115,7 @@ func Address() address {
     return chain.PackageAddress("gno.land/r/demo/limit_zero_fee")
 }
 
-func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
     if order.ExecutionFeeRate() != 0 || lo.GetPendingExecutionFeeAmount(order.TokenOut()) != 0 {
@@ -124,14 +124,14 @@ func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr strin
     savedOwner = order.Owner()
     savedOwnerFoo, savedOwnerBar = foo.BalanceOf(savedOwner), bar.BalanceOf(savedOwner)
     savedProxyFoo, savedProxyBar = foo.BalanceOf(lo.Address()), bar.BalanceOf(lo.Address())
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, sqrtPriceLimitX96)
     savedOutput = output
     if actualInput != amount || foo.BalanceOf(savedOwner) != savedOwnerFoo ||
         bar.BalanceOf(savedOwner)-savedOwnerBar != output ||
         foo.BalanceOf(lo.Address()) != savedProxyFoo-amount ||
         bar.BalanceOf(lo.Address()) != savedProxyBar ||
         lo.GetPendingExecutionFeeAmount(order.TokenOut()) != 0 {
-        panic("zero-fee fill must pay all actual Router output to the owner")
+        panic("zero-fee fill must pay all actual pool output to the owner")
     }
     if lo.GetOrder(id) != nil || lo.GetOrders().Size() != 0 || lo.GetOrdersByOwner().Size() != 0 {
         panic("full fill must remove terminal record and both indexes")
@@ -140,7 +140,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr strin
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     if foo.Allowance(lo.Address(), router) != 0 || bar.Allowance(lo.Address(), router) != 0 ||
         foo.Allowance(lo.Address(), protocol) != 0 || bar.Allowance(lo.Address(), protocol) != 0 {
-        panic("zero-fee fill must clear Router and ProtocolFee allowances")
+        panic("Router allowances must remain zero and ProtocolFee allowances must be cleared")
     }
     completed = true
     return actualInput, output

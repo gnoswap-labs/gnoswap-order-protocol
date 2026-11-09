@@ -12,6 +12,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
+	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
@@ -110,7 +111,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "100")
+		lo.ExecuteOrderSingle(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -123,7 +124,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "100")
+		lo.ExecuteOrderSingle(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -223,7 +224,7 @@ func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputB
 func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefore int64) (int64, int64) {
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
-	keeperInput, keeperOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "100")
+	keeperInput, keeperOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "0")
 	h.Eq(int64(200), keeperInput)
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(800), lo.GetOrder(orderID).RemainingInput())
@@ -236,7 +237,7 @@ func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefo
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 
-	adminInput, adminOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "100")
+	adminInput, adminOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "0")
 	h.Eq(int64(200), adminInput)
 
 	gross := keeperOutput + adminOutput
@@ -344,7 +345,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "100")
+		lo.ExecuteOrderSingle(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
@@ -356,7 +357,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "100")
+		lo.ExecuteOrderSingle(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
@@ -489,14 +490,15 @@ func recoverGlobalWithdrawalHalt(cur realm, expiringID, withdrawAllowedID uint64
 }
 
 func exerciseDCAIsolation(cur realm) {
-	println("[SCENARIO] 4. DCA-specific execute and withdrawal halts do not affect Limit orders")
+	println("[SCENARIO] 4. Router and DCA halts do not stop Limit fills; Pool halt rejects them")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationExecute, true)
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationWithdraw, true)
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
-
+	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeRouter, true)
+	h.Eq(true, protocolHalt.IsHaltedRouter())
 	testing.SetRealm(testing.NewUserRealm(alice))
 	inputBefore := foo.BalanceOf(alice)
 	outputBefore := bar.BalanceOf(alice)
@@ -512,7 +514,7 @@ func exerciseDCAIsolation(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	in, out := h.Execute(0, cur, orderID, 1000, fooPath+":"+barPath+":500", "100")
+	in, out := h.Execute(0, cur, orderID, 1000, fooPath+":"+barPath+":500", "0")
 	fee := h.FeeFor(out, feeRate)
 	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
 
@@ -534,9 +536,45 @@ func exerciseDCAIsolation(cur realm) {
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
-	h.Info("Limit full fill remained available during DCA halts")
+	h.Info("Limit full fill remained available during Router and DCA halts")
+	h.Detail("Router halted", protocolHalt.IsHaltedRouter())
 	h.Detail("DCA execute halted", halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Detail("DCA withdrawal halted", halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
+
+	testing.SetRealm(testing.NewUserRealm(admin))
+	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypePool, true)
+	h.Eq(true, protocolHalt.IsHaltedPool())
+	testing.SetRealm(testing.NewUserRealm(alice))
+	poolHaltOwnerInputBefore := foo.BalanceOf(alice)
+	poolHaltOwnerOutputBefore := bar.BalanceOf(alice)
+	poolHaltInputEscrowBefore := foo.BalanceOf(lo.Address())
+	poolHaltOrderID := h.Create(0, cur, fooPath, barPath, 1000, 900, 0, time.Now().Unix()+3600)
+
+	testing.SetRealm(testing.NewUserRealm(keeperAddr))
+	h.Aborts(0, cur, "halted: pool", func() {
+		lo.ExecuteOrderSingle(cross(cur), poolHaltOrderID, 1000, fooPath+":"+barPath+":500", "0")
+	})
+	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(poolHaltOrderID).Status(time.Now().Unix()))
+	h.Eq(int64(0), lo.GetOrder(poolHaltOrderID).FilledInput())
+	h.Eq(int64(1000), lo.GetOrder(poolHaltOrderID).RemainingInput())
+	h.Eq(poolHaltOwnerInputBefore-1000, foo.BalanceOf(alice))
+	h.Eq(poolHaltOwnerOutputBefore, bar.BalanceOf(alice))
+	h.Eq(poolHaltInputEscrowBefore+1000, foo.BalanceOf(lo.Address()))
+	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
+	h.Info("Pool halt blocked the single-pool Limit fill")
+	h.Detail("Pool halted", protocolHalt.IsHaltedPool())
+
+	testing.SetRealm(testing.NewUserRealm(alice))
+	h.Eq(int64(1000), lo.CancelOrder(cross(cur), poolHaltOrderID))
+	h.Eq(poolHaltOwnerInputBefore, foo.BalanceOf(alice))
+	h.Eq(poolHaltInputEscrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(true, lo.GetOrder(poolHaltOrderID) == nil)
+
+	testing.SetRealm(testing.NewUserRealm(admin))
+	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypePool, false)
+	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeRouter, false)
+	h.Eq(false, protocolHalt.IsHaltedPool())
+	h.Eq(false, protocolHalt.IsHaltedRouter())
 
 	cancelDuringDCAHalts(cur, routerAddr)
 	cleanupDuringDCAHalts(cur, routerAddr)
@@ -721,11 +759,11 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 1100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
+// [INFO] ExecuteOrderSingle #2 by keeper
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 0 BAR
 //     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 0 BAR, remaining 800 FOO
+//     total   : filled 200 FOO, pool output 198 BAR, execution fee 0 BAR, remaining 800 FOO
 //     order   : #2 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
@@ -733,11 +771,11 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 900 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #2 by admin
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
+// [INFO] ExecuteOrderSingle #2 by admin
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 0 BAR
 //     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 396 BAR, execution fee 0 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 396 BAR, execution fee 0 BAR, remaining 600 FOO
 //     order   : #2 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -848,7 +886,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     escrow  : 0 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
-// [SCENARIO] 4. DCA-specific execute and withdrawal halts do not affect Limit orders
+// [SCENARIO] 4. Router and DCA halts do not stop Limit fills; Pool halt rejects them
 // [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from owner
@@ -859,32 +897,46 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #7 by keeper
-//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 1000 FOO, gross 998 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #7 by keeper
+//     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 1 BAR
 //     owner   : paid 997 BAR to owner, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 998 BAR, execution fee 1 BAR, remaining 0 FOO
+//     total   : filled 1000 FOO, pool output 998 BAR, execution fee 1 BAR, remaining 0 FOO
 //     order   : #7 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] Limit full fill remained available during DCA halts
+// [INFO] Limit full fill remained available during Router and DCA halts
+//     Router halted: true
 //     DCA execute halted: true
 //     DCA withdrawal halted: true
 // [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
+//     debited : 1000 FOO from owner
+//     order   : #8 by owner, FOO -> BAR, OPEN
+//     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571795
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 1000 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+// [EXPECT] reverted with "halted: pool"
+// [INFO] Pool halt blocked the single-pool Limit fill
+//     Pool halted: true
+// [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
 //     debited : 100 FOO from owner
-//     order   : #8 by owner, FOO -> BAR, OPEN
+//     order   : #9 by owner, FOO -> BAR, OPEN
 //     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571795
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] CancelOrder #8 by owner
+// [INFO] CancelOrder #9 by owner
 //     refund  : 100 FOO
 //     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
-//     order   : #8 removed
+//     order   : #9 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
@@ -892,7 +944,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 // [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 200 FOO, minimum output 180 BAR
 //     debited : 200 FOO from owner
-//     order   : #9 by owner, FOO -> BAR, OPEN
+//     order   : #10 by owner, FOO -> BAR, OPEN
 //     terms   : 200 FOO for 180 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568495
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 200 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR

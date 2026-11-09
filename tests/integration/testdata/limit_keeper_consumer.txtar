@@ -72,10 +72,10 @@ stdout '\("OPEN" string\)'
 
 # Neither the protocol admin nor an authorized keeper origin bypasses the
 # independent requirement that the caller realm itself be authorized.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrderSingle -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-026'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrderSingle -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-026'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
 stdout '\(0 int64\)'
@@ -83,13 +83,12 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(1000 int64\)'
 
 # Grant the real consumer realm; a non-keeper signer can now execute through
-# that authorized realm. Verify Router output, fee events, and remaining escrow.
-gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_relay.gno
-gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+# that authorized realm. Verify pool output, fee events, and remaining escrow.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args g1mp8leljmzzjgq7u0c7wjuusxv76t9h4tth4jve -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrderSingle -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
-stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
-stdout '"key":"quoteArr","value":"100"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
@@ -151,14 +150,14 @@ func balances(owner address) ledger {
     }
 }
 
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteOrderSingle(cur realm, orderID uint64, amountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(orderID)
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled, beforeRefunded := order.RemainingInput(), order.FilledInput(), order.RefundedInput()
     beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     before := balances(owner)
-    actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrderSingle(cross(cur), orderID, amountIn, route, sqrtPriceLimitX96)
     after := balances(owner)
     cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
     incrementalExecutionFee := cumulativeExecutionFee-beforeExecutionFee
@@ -169,7 +168,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     if after.ownerFoo != before.ownerFoo ||
         after.ownerBar-before.ownerBar != output-incrementalExecutionFee ||
         after.proxyBar-before.proxyBar != -before.pendingExecutionFee {
-        panic("owner payout and proxy output custody must exactly account for Router output")
+        panic("owner payout and proxy output custody must exactly account for pool output")
     }
     if after.protocolBar-before.protocolBar != collectedFee ||
         after.protocolFeeAccumulator-before.protocolFeeAccumulator != collectedFee ||

@@ -42,16 +42,11 @@ type ILimitOrderManager interface {
 
 // ILimitOrderExecutor covers keeper-authorized execution and public cleanup.
 type ILimitOrderExecutor interface {
-	// ExecuteOrder fills amountIn using caller-supplied Router routes and input
-	// allocation percentages. It pays the owner and collects the execution fee.
-	// Shared keeper policy gates callers.
-	ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (actualInput int64, routerNetOutput int64)
-
 	// ExecuteOrderSingle swaps at most maxAmountIn through one caller-supplied
 	// pool. A nonzero sqrtPriceLimitX96 permits partial consumption; each fill
 	// must still satisfy the order's owner-net minimum on its actual input.
-	// Returns actual input and Router-net output before the order fee.
-	ExecuteOrderSingle(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (actualInput int64, routerNetOutput int64)
+	// Returns actual input and pool output before the order fee.
+	ExecuteOrderSingle(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (actualInput int64, poolOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatchSize)
 	// orders after startAfterOrderID in ID order and refunds expired ones.

@@ -161,7 +161,7 @@ func fillFactoryForwardOrder(cur realm) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Keeper partially fills the order and forwards the execution fee")
 
-	actualInput, routerOutput := h.Execute(0, cur, forwardOrderID, 400, forwardRoute, "100")
+	actualInput, routerOutput := h.Execute(0, cur, forwardOrderID, 400, forwardRoute, "0")
 	h.Eq(int64(400), actualInput)
 
 	fee := h.FeeFor(routerOutput, lo.GetOrder(forwardOrderID).ExecutionFeeRate())
@@ -256,11 +256,11 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 //     pending : 0 LOALPHA / 0 LOBETA execution fees
 //
 // [SCENARIO] 2. Keeper partially fills the order and forwards the execution fee
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 LOALPHA, routes gno.land/r/demo/main.LOALPHA:gno.land/r/demo/main.LOBETA:500, quotes 100
-//     fill    : sold 400 LOALPHA, gross 398 LOBETA, execution fee 1 LOBETA
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 400 LOALPHA, route gno.land/r/demo/main.LOALPHA:gno.land/r/demo/main.LOBETA:500, sqrt price limit 0
+//     fill    : sold 400 LOALPHA, pool output 398 LOBETA, execution fee 1 LOBETA
 //     owner   : paid 397 LOBETA to owner, input refund 0 LOALPHA
-//     total   : filled 400 LOALPHA, gross 398 LOBETA, execution fee 1 LOBETA, remaining 600 LOALPHA
+//     total   : filled 400 LOALPHA, pool output 398 LOBETA, execution fee 1 LOBETA, remaining 600 LOALPHA
 //     order   : #1 by owner, LOALPHA -> LOBETA, PARTIALLY_FILLED
 //     terms   : 1000 LOALPHA for 900 LOBETA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
 //     settled : filled 400 LOALPHA, refunded 0 LOALPHA, remaining 600 LOALPHA

@@ -78,7 +78,7 @@ stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.PartialCommitted()"
 stdout '\(false bool\)'
 
-# A distinct order has a valid route and price limit, but its 10:1 owner-net minimum is impossible; the order slippage error proves Router minOut=0 allowed the swap to reach ApplyFill.
+# A distinct order has a valid route and price limit, but its 10:1 owner-net minimum is impossible; the post-swap order minimum rejection rolls back the direct pool settlement.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"2"'
@@ -199,20 +199,20 @@ func ExecuteFiniteLimit(cur realm, id uint64, cap int64, route, sqrtPriceLimit s
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
 
-    actualInput, routerOutput := lo.ExecuteOrderSingle(cross(cur), id, cap, route, sqrtPriceLimit)
+    actualInput, poolOutput := lo.ExecuteOrderSingle(cross(cur), id, cap, route, sqrtPriceLimit)
     after := balances(beforeOrder.Owner())
     current := lo.GetOrder(id)
-    cumulativeFee := (beforeOrder.GrossOutput()+routerOutput)*beforeOrder.ExecutionFeeRate()/10000
+    cumulativeFee := (beforeOrder.GrossOutput()+poolOutput)*beforeOrder.ExecutionFeeRate()/10000
     fee := cumulativeFee-beforeOrder.ExecutionFee()
     if current == nil || actualInput <= 0 || actualInput >= cap || actualInput > beforeOrder.RemainingInput() ||
-        routerOutput <= 0 || beforeOrder.ExecutionFeeRate() <= 0 || fee <= 0 ||
+        poolOutput <= 0 || beforeOrder.ExecutionFeeRate() <= 0 || fee <= 0 ||
         current.FilledInput() != beforeOrder.FilledInput()+actualInput ||
         current.RemainingInput() != beforeOrder.RemainingInput()-actualInput || current.RemainingInput() <= 0 ||
         current.RefundedInput() != beforeOrder.RefundedInput() ||
-        current.GrossOutput() != beforeOrder.GrossOutput()+routerOutput || current.ExecutionFee() != cumulativeFee ||
-        after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != routerOutput-fee ||
+        current.GrossOutput() != beforeOrder.GrossOutput()+poolOutput || current.ExecutionFee() != cumulativeFee ||
+        after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != poolOutput-fee ||
         before.escrowFoo-after.escrowFoo != actualInput || after.escrowBar != before.escrowBar ||
-        after.poolFoo-before.poolFoo != actualInput || before.poolBar-after.poolBar != routerOutput ||
+        after.poolFoo-before.poolFoo != actualInput || before.poolBar-after.poolBar != poolOutput ||
         after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolFoo != before.protocolFoo || after.protocolBar-before.protocolBar != fee ||
         after.pendingExecutionFeeFoo != before.pendingExecutionFeeFoo || after.pendingExecutionFeeBar != before.pendingExecutionFeeBar ||
@@ -229,7 +229,7 @@ func ExecuteFiniteLimit(cur realm, id uint64, cap int64, route, sqrtPriceLimit s
     partialGlobal = globalBefore
     partialOwner = ownerBefore
     partialReady = true
-    return actualInput, routerOutput
+    return actualInput, poolOutput
 }
 
 func PartialCommitted() bool {

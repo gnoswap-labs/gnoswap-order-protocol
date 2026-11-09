@@ -188,20 +188,20 @@ func TestRejectedFillsPreservePriorAccounting(t *testing.T) {
 	tests := []struct {
 		name          string
 		fillInput     int64
-		routerOutput  int64
+		poolOutput    int64
 		expectedError error
 	}{
-		{name: "zero input", fillInput: 0, routerOutput: 1, expectedError: ErrInvalidFillAmount},
-		{name: "negative input", fillInput: -1, routerOutput: 1, expectedError: ErrInvalidFillAmount},
-		{name: "input exceeds remaining principal", fillInput: 16, routerOutput: 1, expectedError: ErrInvalidFillAmount},
-		{name: "zero output", fillInput: 1, routerOutput: 0, expectedError: ErrInsufficientOutput},
-		{name: "negative output", fillInput: 1, routerOutput: -1, expectedError: ErrInsufficientOutput},
+		{name: "zero input", fillInput: 0, poolOutput: 1, expectedError: ErrInvalidFillAmount},
+		{name: "negative input", fillInput: -1, poolOutput: 1, expectedError: ErrInvalidFillAmount},
+		{name: "input exceeds remaining principal", fillInput: 16, poolOutput: 1, expectedError: ErrInvalidFillAmount},
+		{name: "zero output", fillInput: 1, poolOutput: 0, expectedError: ErrInsufficientOutput},
+		{name: "negative output", fillInput: 1, poolOutput: -1, expectedError: ErrInsufficientOutput},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			before := order.Clone()
-			err := order.ApplyFill(tt.fillInput, tt.routerOutput, 102)
+			err := order.ApplyFill(tt.fillInput, tt.poolOutput, 102)
 			assertModelError(t, err, tt.expectedError)
 			assertOrderAccounting(t, order, before)
 		})

@@ -142,7 +142,7 @@ func prepareCancellationOrders(cur realm, state *crossVersionCancellationState) 
 	state.partialID = h.Create(0, cur, cancelFooPath, cancelBarPath, 1000, 900, 0, time.Now().Unix()+3600)
 
 	testing.SetRealm(testing.NewUserRealm(cancelKeeper))
-	h.Execute(0, cur, state.partialID, 400, cancelFooPath+":"+cancelBarPath+":500", "100")
+	h.Execute(0, cur, state.partialID, 400, cancelFooPath+":"+cancelBarPath+":500", "0")
 	state.openOrder = *lo.GetOrder(state.openID)
 	state.partialOrder = *lo.GetOrder(state.partialID)
 	h.Eq(int64(0), state.openOrder.FilledInput())
@@ -240,11 +240,11 @@ func cancellationBalances() cancellationLedger {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 2000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #2 by keeper
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #2 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -299,11 +299,11 @@ func cancellationBalances() cancellationLedger {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 2000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #4 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #4 by keeper
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #4 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO

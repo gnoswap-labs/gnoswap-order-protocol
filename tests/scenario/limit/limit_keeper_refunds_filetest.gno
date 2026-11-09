@@ -103,9 +103,9 @@ func fillBeforeClosure(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 
-	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "100")
-	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "100")
-	in3, out3 := h.Execute(0, cur, orderID, 100, routePath, "100")
+	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "0")
+	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "0")
+	in3, out3 := h.Execute(0, cur, orderID, 100, routePath, "0")
 
 	h.Eq(int64(200), in1)
 	h.Eq(int64(200), in2)
@@ -131,7 +131,7 @@ func cancelDuringClosure(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "100")
+		lo.ExecuteOrderSingle(cross(cur), orderID, 100, routePath, "0")
 	})
 	h.Eq(int64(500), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(500), lo.GetOrder(orderID).RemainingInput())
@@ -209,11 +209,11 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. Keeper fills 500 input before the execution target closes
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 0 BAR
 //     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 0 BAR, remaining 800 FOO
+//     total   : filled 200 FOO, pool output 198 BAR, execution fee 0 BAR, remaining 800 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
@@ -221,11 +221,11 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 0 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 0 BAR
 //     owner   : paid 198 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 396 BAR, execution fee 0 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 396 BAR, execution fee 0 BAR, remaining 600 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -233,11 +233,11 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 600 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 100 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 100 FOO, gross 98 BAR, execution fee 0 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 100 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 100 FOO, pool output 98 BAR, execution fee 0 BAR
 //     owner   : paid 98 BAR to owner, input refund 0 FOO
-//     total   : filled 500 FOO, gross 494 BAR, execution fee 0 BAR, remaining 500 FOO
+//     total   : filled 500 FOO, pool output 494 BAR, execution fee 0 BAR, remaining 500 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 500 FOO, refunded 0 FOO, remaining 500 FOO

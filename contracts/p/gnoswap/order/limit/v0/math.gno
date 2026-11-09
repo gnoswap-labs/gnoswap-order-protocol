@@ -15,7 +15,7 @@ var (
 // never relies on truncating uint256 overflow.
 
 // CumulativeExecutionFee returns floor(grossOutput * executionFeeRate / BpsDenominator):
-// the total execution fee owed on an order's cumulative Router-net output.
+// the total execution fee owed on an order's cumulative pool output.
 // The execution fee of one fill is the increase of this value, so splitting a fill
 // never lowers the total execution fee.
 func CumulativeExecutionFee(grossOutput int64, executionFeeRate int64) (int64, error) {

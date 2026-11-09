@@ -73,6 +73,7 @@ func setup(cur realm) {
 	h.Fund(0, cur, barPath, ownerAddr, 5_000_000_000)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	router.SetSwapFee(cross(cur), routerRate)
+	h.Eq(routerRate, router.GetSwapFee())
 	lo.SetExecutionFeeRate(cross(cur), orderRate)
 
 	testing.SetRealm(ownerRealm)
@@ -103,11 +104,11 @@ func runForwardLimit(cur realm) {
 	h.Eq(plimit.OrderStatusOpen, before.Status(time.Now().Unix()))
 
 	limit := gnsmath.TickMathGetSqrtRatioAtTick(priceTick).ToString()
-	actualInput, routerNet := lo.ExecuteOrderSingle(cross(cur), orderID, maxInput, route, limit)
+	actualInput, poolOutput := lo.ExecuteOrderSingle(cross(cur), orderID, maxInput, route, limit)
 
 	h.Ok(actualInput > 0 && actualInput < maxInput, "finite FOO-to-BAR price limit must leave part of the requested input unused")
-	h.Ok(routerNet > 0, "finite FOO-to-BAR price limit must produce output")
-	orderFee := h.FeeFor(before.GrossOutput()+routerNet, before.ExecutionFeeRate()) - before.ExecutionFee()
+	h.Ok(poolOutput > 0, "finite FOO-to-BAR price limit must produce output")
+	orderFee := h.FeeFor(before.GrossOutput()+poolOutput, before.ExecutionFeeRate()) - before.ExecutionFee()
 	h.Ok(orderFee > 0, "forward partial fill must accrue an execution fee")
 
 	minOwnerNet, err := before.MinimumUserOutput(actualInput)
@@ -115,23 +116,20 @@ func runForwardLimit(cur realm) {
 		panic(err.Error())
 	}
 
-	h.Ok(routerNet-orderFee >= minOwnerNet, "owner-net output must meet the order minimum for actual input consumed")
+	h.Ok(poolOutput-orderFee >= minOwnerNet, "owner-net output must meet the order minimum for actual input consumed")
 
 	partial := lo.GetOrder(orderID)
 	h.Eq(plimit.OrderStatusPartiallyFilled, partial.Status(time.Now().Unix()))
 	h.Eq(actualInput, partial.FilledInput())
 	h.Eq(making-actualInput, partial.RemainingInput())
 	h.Eq(int64(0), partial.RefundedInput())
-	h.Eq(routerNet, partial.GrossOutput())
+	h.Eq(poolOutput, partial.GrossOutput())
 	h.Eq(orderFee, partial.ExecutionFee())
 	h.Eq(ownerFooBefore-making, foo.BalanceOf(ownerAddr))
-	h.Eq(ownerBarBefore+routerNet-orderFee, bar.BalanceOf(ownerAddr))
+	h.Eq(ownerBarBefore+poolOutput-orderFee, bar.BalanceOf(ownerAddr))
 	h.Eq(inputEscrowBefore+partial.RemainingInput(), foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
-
-	routerFee := bar.BalanceOf(protocolFee) - protocolFeeBefore - orderFee
-	h.Ok(routerFee > 0, "forward partial fill must pay a nonzero router fee")
-	h.Eq(h.FeeFor(routerNet+routerFee, int64(routerRate)), routerFee)
+	h.Eq(orderFee, bar.BalanceOf(protocolFee)-protocolFeeBefore)
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFee))
@@ -160,10 +158,9 @@ func runForwardLimit(cur realm) {
 	h.Detail("cap", h.Amount(maxInput, fooPath))
 	h.Detail("actual", h.Amount(actualInput, fooPath))
 	h.Detail("remaining", h.Amount(partial.RemainingInput(), fooPath))
-	h.Detail("router net", h.Amount(routerNet, barPath))
-	h.Detail("router fee", h.Amount(routerFee, barPath))
+	h.Detail("pool output", h.Amount(poolOutput, barPath))
 	h.Detail("order fee", h.Amount(orderFee, barPath))
-	h.Detail("owner payout", h.Amount(routerNet-orderFee, barPath))
+	h.Detail("owner payout", h.Amount(poolOutput-orderFee, barPath))
 	h.Detail("pool tick", poolTick)
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
@@ -180,21 +177,19 @@ func completeForwardResidual(cur realm, orderID uint64, ownerFooBefore, ownerBar
 	remaining := before.RemainingInput()
 	protocolFeeBefore := bar.BalanceOf(protocolFee)
 
-	actualInput, routerNet := lo.ExecuteOrderSingle(cross(cur), orderID, remaining, route, "0")
+	actualInput, poolOutput := lo.ExecuteOrderSingle(cross(cur), orderID, remaining, route, "0")
 	h.Eq(remaining, actualInput)
-	h.Ok(routerNet > 0, "zero price limit must consume the residual and return output")
+	h.Ok(poolOutput > 0, "zero price limit must consume the residual and return output")
 
-	totalGross := before.GrossOutput() + routerNet
-	totalOrderFee := h.FeeFor(totalGross, before.ExecutionFeeRate())
+	totalPoolOutput := before.GrossOutput() + poolOutput
+	totalOrderFee := h.FeeFor(totalPoolOutput, before.ExecutionFeeRate())
 	orderFee := totalOrderFee - before.ExecutionFee()
 	h.Ok(orderFee > 0, "residual fill must add its cumulative execution-fee delta")
 	h.Eq(ownerFooBefore-making, foo.BalanceOf(ownerAddr))
-	h.Eq(ownerBarBefore+totalGross-totalOrderFee, bar.BalanceOf(ownerAddr))
+	h.Eq(ownerBarBefore+totalPoolOutput-totalOrderFee, bar.BalanceOf(ownerAddr))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
-	routerFee := bar.BalanceOf(protocolFee) - protocolFeeBefore - orderFee
-	h.Ok(routerFee > 0, "residual fill must pay a nonzero router fee")
-	h.Eq(h.FeeFor(routerNet+routerFee, int64(routerRate)), routerFee)
+	h.Eq(orderFee, bar.BalanceOf(protocolFee)-protocolFeeBefore)
 	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFee))
@@ -208,10 +203,9 @@ func completeForwardResidual(cur realm, orderID uint64, ownerFooBefore, ownerBar
 	h.Detail("cap", h.Amount(remaining, fooPath))
 	h.Detail("actual", h.Amount(actualInput, fooPath))
 	h.Detail("remaining", h.Amount(int64(0), fooPath))
-	h.Detail("router net", h.Amount(routerNet, barPath))
-	h.Detail("router fee", h.Amount(routerFee, barPath))
+	h.Detail("pool output", h.Amount(poolOutput, barPath))
 	h.Detail("order fee", h.Amount(orderFee, barPath))
-	h.Detail("owner payout", h.Amount(routerNet-orderFee, barPath))
+	h.Detail("owner payout", h.Amount(poolOutput-orderFee, barPath))
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
 	println()
@@ -238,15 +232,14 @@ func completeForwardResidual(cur realm, orderID uint64, ownerFooBefore, ownerBar
 //     cap     : 1000000 FOO
 //     actual  : 127456 FOO
 //     remaining: 872544 FOO
-//     router net: 126566 BAR
-//     router fee: 190 BAR
-//     order fee: 632 BAR
-//     owner payout: 125934 BAR
+//     pool output: 126756 BAR
+//     order fee: 633 BAR
+//     owner payout: 126123 BAR
 //     pool tick: 100
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000000 FOO for 500000 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 127456 FOO, refunded 0 FOO, remaining 872544 FOO
-//     output  : gross 126566 BAR, execution fee 632 BAR, owner net 125934 BAR
+//     output  : gross 126756 BAR, execution fee 633 BAR, owner net 126123 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 872544 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
@@ -256,10 +249,9 @@ func completeForwardResidual(cur realm, orderID uint64, ownerFooBefore, ownerBar
 //     cap     : 872544 FOO
 //     actual  : 872544 FOO
 //     remaining: 0 FOO
-//     router net: 833671 BAR
-//     router fee: 1252 BAR
-//     order fee: 4169 BAR
-//     owner payout: 829502 BAR
+//     pool output: 834923 BAR
+//     order fee: 4175 BAR
+//     owner payout: 830748 BAR
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR

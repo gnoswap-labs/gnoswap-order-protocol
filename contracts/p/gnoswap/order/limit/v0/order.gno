@@ -23,7 +23,7 @@ func (s OrderStatus) String() string {
 }
 
 // Order keeps the original net exchange ratio and execution fee rate
-// snapshotted at creation. grossOutput is already net of the Router fee.
+// snapshotted at creation. grossOutput is the output received from the pool.
 // Execution fees are paid at each fill, but rounded on cumulative gross output
 // so splitting cannot evade them. Every amount, including cumulative gross
 // output, stays within MaxInt64.
@@ -173,7 +173,7 @@ func (o *Order) MinimumUserOutput(fillInput int64) (int64, error) {
 	return proportionalMinimumOutput(o.makingAmount, o.takingAmount, o.slippageBps, fillInput)
 }
 
-// GetMinimumOutput returns the exact minimum Router-net output needed by a
+// GetMinimumOutput returns the exact minimum pool output needed by a
 // fillInput, including the next cumulative execution-fee rounding
 // boundary. It returns ErrAmountOverflow when no fill could satisfy the
 // minimum without cumulative gross output exceeding MaxInt64.
@@ -194,10 +194,10 @@ func (o *Order) GetMinimumOutput(fillInput int64) (int64, error) {
 	return requiredGross - o.grossOutput, nil
 }
 
-// ApplyFill records a fill of fillInput that produced routerNetOutput at now.
+// ApplyFill records a fill of fillInput that produced poolOutput at now.
 // It validates every quantity before changing any accounting; on error the
 // order is unchanged.
-func (o *Order) ApplyFill(fillInput, routerNetOutput, now int64) error {
+func (o *Order) ApplyFill(fillInput, poolOutput, now int64) error {
 	if o.RemainingInput() <= 0 {
 		return ErrOrderNotActive
 	}
@@ -211,22 +211,22 @@ func (o *Order) ApplyFill(fillInput, routerNetOutput, now int64) error {
 		return err
 	}
 
-	if routerNetOutput <= 0 {
+	if poolOutput <= 0 {
 		return ErrInsufficientOutput
 	}
 
-	if routerNetOutput > math.MaxInt64-o.grossOutput {
+	if poolOutput > math.MaxInt64-o.grossOutput {
 		return ErrAmountOverflow
 	}
 
-	gross := o.grossOutput + routerNetOutput
+	gross := o.grossOutput + poolOutput
 
 	executionFee, err := CumulativeExecutionFee(gross, o.executionFeeRate)
 	if err != nil {
 		return err
 	}
 
-	if routerNetOutput-(executionFee-o.executionFee) < minimum {
+	if poolOutput-(executionFee-o.executionFee) < minimum {
 		return ErrSlippageExceeded
 	}
 

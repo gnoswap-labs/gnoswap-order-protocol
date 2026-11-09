@@ -137,7 +137,7 @@ func executeReverseSlippageOrder(cur realm) {
 
 	before := lo.GetOrder(reverseOrderID)
 	reverseInput, reverseRouterOutput := h.Execute(
-		0, cur, reverseOrderID, 1000, reverseRouteArr, "100",
+		0, cur, reverseOrderID, 1000, reverseRouteArr, "0",
 	)
 	h.Eq(int64(1000), reverseInput)
 
@@ -204,11 +204,11 @@ func slippageReverseFeeAccrued(tokenPath string) int64 {
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] 2. Execute the full reverse-direction input and verify net output after the Limit fee
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 1000 BAR, routes gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, quotes 100
-//     fill    : sold 1000 BAR, gross 998 FOO, execution fee 1 FOO
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 1000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, sqrt price limit 0
+//     fill    : sold 1000 BAR, pool output 998 FOO, execution fee 1 FOO
 //     owner   : paid 997 FOO to owner, input refund 0 BAR
-//     total   : filled 1000 BAR, gross 998 FOO, execution fee 1 FOO, remaining 0 BAR
+//     total   : filled 1000 BAR, pool output 998 FOO, execution fee 1 FOO, remaining 0 BAR
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 BAR, 0 FOO

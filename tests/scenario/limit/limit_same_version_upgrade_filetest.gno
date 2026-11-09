@@ -108,7 +108,7 @@ func scenarioPartialFillBeforeUpgrade(cur realm) {
 
 	routeArr = fooPath + ":" + barPath + ":500"
 	orderBeforeFill := *lo.GetOrder(orderID)
-	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "100")
+	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "0")
 	firstOutput = output
 	firstFee = h.FeeFor(orderBeforeFill.GrossOutput()+firstOutput, orderBeforeFill.ExecutionFeeRate()) - orderBeforeFill.ExecutionFee()
 
@@ -173,7 +173,7 @@ func scenarioCompleteUpgradedOrder(cur realm) {
 	beforeCompletion := *lo.GetOrder(orderID)
 	protocolFeeBeforeCompletion := bar.BalanceOf(protocolFeeAddr)
 	currentConfigRate := lo.GetConfig().ExecutionFeeRate()
-	secondInput, secondOutput := h.Execute(0, cur, orderID, 600, routeArr, "100")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 600, routeArr, "0")
 	totalGross := beforeCompletion.GrossOutput() + secondOutput
 	totalFee := h.FeeFor(totalGross, beforeCompletion.ExecutionFeeRate())
 	incrementalFee := totalFee - beforeCompletion.ExecutionFee()
@@ -233,11 +233,11 @@ func scenarioCompleteUpgradedOrder(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -264,11 +264,11 @@ func scenarioCompleteUpgradedOrder(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. The upgraded order completes using its original cumulative fee snapshot
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 600 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 600 FOO, gross 598 BAR, execution fee 3 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 600 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 600 FOO, pool output 598 BAR, execution fee 3 BAR
 //     owner   : paid 595 BAR to Alice, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 996 BAR, execution fee 4 BAR, remaining 0 FOO
+//     total   : filled 1000 FOO, pool output 996 BAR, execution fee 4 BAR, remaining 0 FOO
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR

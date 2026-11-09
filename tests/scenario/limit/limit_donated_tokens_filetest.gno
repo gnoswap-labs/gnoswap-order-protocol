@@ -127,7 +127,7 @@ func partialFillWithDonations(cur realm, state *donationScenarioState) {
 
 	testing.SetRealm(donationKeeperRealm)
 
-	firstInput, firstOutput := h.Execute(0, cur, state.firstOrderID, 400, donationFooPath+":"+donationBarPath+":500", "100")
+	firstInput, firstOutput := h.Execute(0, cur, state.firstOrderID, 400, donationFooPath+":"+donationBarPath+":500", "0")
 	state.firstOutput = firstOutput
 
 	h.Eq(int64(400), firstInput)
@@ -193,7 +193,7 @@ func finishReverseFillWithDonations(cur realm, state *donationScenarioState) {
 
 	testing.SetRealm(donationKeeperRealm)
 
-	fullInput, fullOutput := h.Execute(0, cur, fullOrderID, 1000, donationBarPath+":"+donationFooPath+":500", "100")
+	fullInput, fullOutput := h.Execute(0, cur, fullOrderID, 1000, donationBarPath+":"+donationFooPath+":500", "0")
 	h.Eq(int64(1000), fullInput)
 
 	fullFee := h.FeeFor(fullOutput, donationExecutionFeeRate)
@@ -259,11 +259,11 @@ func donationAssertNoSpenderAllowances() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1777 FOO, 888 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -298,11 +298,11 @@ func donationAssertNoSpenderAllowances() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1888 BAR, 777 FOO
 //     pending : 0 BAR / 0 FOO execution fees
-// [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 1000 BAR, routes gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, quotes 100
-//     fill    : sold 1000 BAR, gross 996 FOO, execution fee 4 FOO
+// [INFO] ExecuteOrderSingle #2 by keeper
+//     input   : cap 1000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, sqrt price limit 0
+//     fill    : sold 1000 BAR, pool output 996 FOO, execution fee 4 FOO
 //     owner   : paid 992 FOO to alice, input refund 0 BAR
-//     total   : filled 1000 BAR, gross 996 FOO, execution fee 4 FOO, remaining 0 BAR
+//     total   : filled 1000 BAR, pool output 996 FOO, execution fee 4 FOO, remaining 0 BAR
 //     order   : #2 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 888 BAR, 777 FOO

@@ -151,7 +151,7 @@ func fillFactoryReverseOrder(cur realm) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee")
 
-	actualInput, routerOutput := h.Execute(0, cur, reverseOrderID, factoryReverseFill, reverseRoute, "100")
+	actualInput, routerOutput := h.Execute(0, cur, reverseOrderID, factoryReverseFill, reverseRoute, "0")
 	h.Eq(factoryReverseFill, actualInput)
 
 	fee := h.FeeFor(routerOutput, lo.GetOrder(reverseOrderID).ExecutionFeeRate())
@@ -245,11 +245,11 @@ func factoryReverseFeeAccrued(tokenPath string) int64 {
 //     pending : 0 LOBETA / 0 LOALPHA execution fees
 //
 // [SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 300 LOBETA, routes gno.land/r/demo/main.LOBETA:gno.land/r/demo/main.LOALPHA:500, quotes 100
-//     fill    : sold 300 LOBETA, gross 298 LOALPHA, execution fee 1 LOALPHA
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 300 LOBETA, route gno.land/r/demo/main.LOBETA:gno.land/r/demo/main.LOALPHA:500, sqrt price limit 0
+//     fill    : sold 300 LOBETA, pool output 298 LOALPHA, execution fee 1 LOALPHA
 //     owner   : paid 297 LOALPHA to owner, input refund 0 LOBETA
-//     total   : filled 300 LOBETA, gross 298 LOALPHA, execution fee 1 LOALPHA, remaining 700 LOBETA
+//     total   : filled 300 LOBETA, pool output 298 LOALPHA, execution fee 1 LOALPHA, remaining 700 LOBETA
 //     order   : #1 by owner, LOBETA -> LOALPHA, PARTIALLY_FILLED
 //     terms   : 1000 LOBETA for 900 LOALPHA, slippage 0 bps, execution fee 50 bps, expires at 1234654290
 //     settled : filled 300 LOBETA, refunded 0 LOBETA, remaining 700 LOBETA

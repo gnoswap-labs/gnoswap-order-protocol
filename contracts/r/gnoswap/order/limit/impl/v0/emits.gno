@@ -20,15 +20,15 @@ func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
 	)
 }
 
-func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, routeArr, quoteArr string, amountIn, routerOutput, executionFee int64) {
+func emitOrderFilled(prevAddr address, prevRealm string, order *plimit.Order, route string, amountIn, poolOutput, executionFee int64) {
 	chain.Emit(
 		"LimitOrderFilled",
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
 		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
-		"routeArr", routeArr, "quoteArr", quoteArr,
+		"route", route,
 		"tokenIn", order.TokenIn(), "tokenOut", order.TokenOut(),
-		"amountIn", utils.FormatInt(amountIn), "routerNetOutput", utils.FormatInt(routerOutput),
-		"userOutput", utils.FormatInt(routerOutput-executionFee), "executionFee", utils.FormatInt(executionFee),
+		"amountIn", utils.FormatInt(amountIn), "poolOutput", utils.FormatInt(poolOutput),
+		"userOutput", utils.FormatInt(poolOutput-executionFee), "executionFee", utils.FormatInt(executionFee),
 		"filledInput", utils.FormatInt(order.FilledInput()), "remainingInput", utils.FormatInt(order.RemainingInput()),
 		"refundedInput", utils.FormatInt(order.RefundedInput()),
 		"grossOutput", utils.FormatInt(order.GrossOutput()), "cumulativeExecutionFee", utils.FormatInt(order.ExecutionFee()),

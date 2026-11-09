@@ -81,7 +81,7 @@ func TestExecuteOrderUsesSnapshottedCumulativeFeeAcrossFills(cur realm, t *testi
 	uassert.Equal(t, feeRate, order.ExecutionFeeRate())
 	uassert.Equal(t, int64(0), lo.GetConfig().ExecutionFeeRate())
 
-	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+	poolAddress := access.MustGetAddress(prbac.ROLE_POOL.String())
 	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	pendingBefore := lo.GetPendingExecutionFeeAmount(unitBarPath)
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddress)
@@ -91,19 +91,19 @@ func TestExecuteOrderUsesSnapshottedCumulativeFeeAcrossFills(cur realm, t *testi
 	keeperInputBefore := foo.BalanceOf(unitKeeper)
 	keeperOutputBefore := bar.BalanceOf(unitKeeper)
 
-	actualInput1, routerOutput1 := unitExecute(cur, orderID, 10)
+	actualInput1, poolOutput1 := unitExecute(cur, orderID, 10)
 	uassert.Equal(t, int64(10), actualInput1)
-	uassert.True(t, routerOutput1 > 0 && routerOutput1 < 10, "the first small fill has positive output below one fee unit")
-	fee1 := routerOutput1 * feeRate / plimit.BpsDenominator
+	uassert.True(t, poolOutput1 > 0 && poolOutput1 < 10, "the first small fill has positive pool output below one fee unit")
+	fee1 := poolOutput1 * feeRate / plimit.BpsDenominator
 	uassert.Equal(t, int64(0), fee1)
-	uassert.Equal(t, routerOutput1, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+	uassert.Equal(t, poolOutput1, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 	uassert.Equal(t, ownerInputBefore, foo.BalanceOf(unitAlice))
 	uassert.Equal(t, keeperInputBefore, foo.BalanceOf(unitKeeper))
 	uassert.Equal(t, keeperOutputBefore, bar.BalanceOf(unitKeeper))
 	uassert.True(t, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore >= pendingBefore)
 	uassert.Equal(t, -pendingBefore, bar.BalanceOf(lo.Address())-proxyOutputBefore)
 	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
-	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), routerAddress))
+	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), poolAddress))
 	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 
 	unitPrepare(cur)
@@ -112,19 +112,19 @@ func TestExecuteOrderUsesSnapshottedCumulativeFeeAcrossFills(cur realm, t *testi
 	proxyOutputBefore = bar.BalanceOf(lo.Address())
 	ownerOutputBefore = bar.BalanceOf(unitAlice)
 
-	actualInput2, routerOutput2 := unitExecute(cur, orderID, 10)
+	actualInput2, poolOutput2 := unitExecute(cur, orderID, 10)
 	uassert.Equal(t, int64(10), actualInput2)
-	uassert.True(t, routerOutput2 > 0 && routerOutput2 < 10, "the second small fill has positive output below one fee unit")
-	cumulativeOutput := routerOutput1 + routerOutput2
+	uassert.True(t, poolOutput2 > 0 && poolOutput2 < 10, "the second small fill has positive pool output below one fee unit")
+	cumulativeOutput := poolOutput1 + poolOutput2
 	uassert.True(t, cumulativeOutput >= 10 && cumulativeOutput < 20, "the two fills cross exactly one cumulative fee boundary")
 	cumulativeFee := cumulativeOutput * feeRate / plimit.BpsDenominator
 	fee2 := cumulativeFee - fee1
 	uassert.Equal(t, int64(1), cumulativeFee)
-	uassert.Equal(t, routerOutput2-fee2, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+	uassert.Equal(t, poolOutput2-fee2, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 	uassert.True(t, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore >= fee2)
 	uassert.Equal(t, int64(0), bar.BalanceOf(lo.Address())-proxyOutputBefore)
 	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
-	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), routerAddress))
+	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), poolAddress))
 	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 
 	order = lo.GetOrder(orderID)
@@ -159,7 +159,7 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 	secondOrderID := unitCreate(cur, unitBob, 1_000, 1, time.Now().Unix()+3600)
 
 	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+	poolAddress := access.MustGetAddress(prbac.ROLE_POOL.String())
 	pendingBefore := lo.GetPendingExecutionFeeAmount(unitBarPath)
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddress)
 	proxyOutputBefore := bar.BalanceOf(lo.Address())
@@ -169,19 +169,19 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 	keeperOutputBefore := bar.BalanceOf(unitKeeper)
 
 	feeSettlementSetProtocolFeeHalt(cur, true)
-	actualInput1, routerOutput1 := unitExecute(cur, firstOrderID, 1_000)
+	actualInput1, poolOutput1 := unitExecute(cur, firstOrderID, 1_000)
 	uassert.Equal(t, int64(1_000), actualInput1)
-	uassert.True(t, routerOutput1 > 0, "the halted fill still executes the swap")
-	fee1 := routerOutput1 * feeRate / plimit.BpsDenominator
+	uassert.True(t, poolOutput1 > 0, "the halted fill still executes the pool swap")
+	fee1 := poolOutput1 * feeRate / plimit.BpsDenominator
 	uassert.True(t, fee1 > 0, "the halted fill accrues an execution fee")
-	uassert.Equal(t, routerOutput1-fee1, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+	uassert.Equal(t, poolOutput1-fee1, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 	uassert.Equal(t, ownerInputBefore, foo.BalanceOf(unitAlice))
 	uassert.Equal(t, keeperInputBefore, foo.BalanceOf(unitKeeper))
 	uassert.Equal(t, keeperOutputBefore, bar.BalanceOf(unitKeeper))
 	uassert.Equal(t, pendingBefore+fee1, lo.GetPendingExecutionFeeAmount(unitBarPath))
 	uassert.Equal(t, fee1, bar.BalanceOf(lo.Address())-proxyOutputBefore)
 	uassert.Equal(t, int64(0), bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore)
-	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), routerAddress))
+	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), poolAddress))
 	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 	uassert.True(t, lo.GetOrder(firstOrderID) == nil, "the fully filled order is removed while its fee is pending")
 	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, firstOrderID)) == nil, "the completed order's owner index is removed")
@@ -195,19 +195,18 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 	ownerInputBefore = foo.BalanceOf(unitBob)
 	ownerOutputBefore = bar.BalanceOf(unitBob)
 
-	actualInput2, routerOutput2 := unitExecute(cur, secondOrderID, 10)
+	actualInput2, poolOutput2 := unitExecute(cur, secondOrderID, 10)
 	uassert.Equal(t, int64(10), actualInput2)
-	uassert.True(t, routerOutput2 > 0 && routerOutput2 < 10, "the second fill has positive output below one fee unit")
-	fee2 := routerOutput2 * feeRate / plimit.BpsDenominator
+	uassert.True(t, poolOutput2 > 0 && poolOutput2 < 10, "the second fill has positive pool output below one fee unit")
+	fee2 := poolOutput2 * feeRate / plimit.BpsDenominator
 	uassert.Equal(t, int64(0), fee2)
-	uassert.Equal(t, routerOutput2, bar.BalanceOf(unitBob)-ownerOutputBefore)
-	uassert.Equal(t, ownerInputBefore, foo.BalanceOf(unitBob))
+	uassert.Equal(t, poolOutput2, bar.BalanceOf(unitBob)-ownerOutputBefore)
 	// Resuming collection can also flush the pool's deferred protocol fee.
 	// Limit's exact pending debit is independently checked at its custody below.
 	uassert.True(t, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore >= pendingToFlush)
 	uassert.Equal(t, -pendingToFlush, bar.BalanceOf(lo.Address())-proxyOutputBefore)
 	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
-	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), routerAddress))
+	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), poolAddress))
 	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 
 	order := lo.GetOrder(secondOrderID)

@@ -101,7 +101,7 @@ func scenarioPartialFillBeforeExpiry(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	actualInput, output := h.Execute(0, cur, orderID, 400, routePath, "100")
+	actualInput, output := h.Execute(0, cur, orderID, 400, routePath, "0")
 	grossOutput = output
 	fee = h.FeeFor(grossOutput, lo.GetOrder(orderID).ExecutionFeeRate())
 	h.Eq(int64(400), actualInput)
@@ -134,7 +134,7 @@ func scenarioExpiredFillRejected(cur realm) {
 	protocolFeeAfterPartial := bar.BalanceOf(protocolFeeAddr)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "100")
+		lo.ExecuteOrderSingle(cross(cur), orderID, 100, routePath, "0")
 	})
 
 	orderAfterRejection := lo.GetOrder(orderID)
@@ -228,11 +228,11 @@ func scenarioExpiredCleanup(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO

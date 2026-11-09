@@ -160,7 +160,7 @@ func scenarioFullFill(cur realm) {
 
 	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	actualInput, output := h.Execute(0, cur, orderID, 1000, routeArr, "100")
+	actualInput, output := h.Execute(0, cur, orderID, 1000, routeArr, "0")
 	grossOutput = output
 	fee = h.FeeFor(grossOutput, feeRate)
 
@@ -188,7 +188,7 @@ func scenarioFullFill(cur realm) {
 func scenarioPartialFillAndCancel(cur realm) {
 	println("[SCENARIO] 4. The settled order rejects replay; the second order is partially filled then cancelled")
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 1, routeArr, "100")
+		lo.ExecuteOrderSingle(cross(cur), orderID, 1, routeArr, "0")
 	})
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 	h.Eq(protocolFeeAfterFill, bar.BalanceOf(protocolFeeAddr))
@@ -199,7 +199,7 @@ func scenarioPartialFillAndCancel(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(secondOrderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, secondOrderID)))
 
-	partialInput, _ := h.Execute(0, cur, secondOrderID, 400, routeArr, "100")
+	partialInput, _ := h.Execute(0, cur, secondOrderID, 400, routeArr, "0")
 	h.Eq(int64(400), partialInput)
 	h.Eq(int64(400), lo.GetOrder(secondOrderID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(secondOrderID).RemainingInput())
@@ -270,11 +270,11 @@ func scenarioNextOrderID(cur realm) {
 //     amounts : minimum input 2000 raw units
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
-// [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 1000 FOO, gross 998 BAR, execution fee 1 BAR
+// [INFO] ExecuteOrderSingle #1 by keeper
+//     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 1 BAR
 //     owner   : paid 997 BAR to Alice, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 998 BAR, execution fee 1 BAR, remaining 0 FOO
+//     total   : filled 1000 FOO, pool output 998 BAR, execution fee 1 BAR, remaining 0 FOO
 //     order   : #1 removed
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
@@ -282,11 +282,11 @@ func scenarioNextOrderID(cur realm) {
 //
 // [SCENARIO] 4. The settled order rejects replay; the second order is partially filled then cancelled
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-010]"
-// [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 0 BAR
+// [INFO] ExecuteOrderSingle #2 by keeper
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 0 BAR
 //     owner   : paid 398 BAR to Alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 0 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 0 BAR, remaining 600 FOO
 //     order   : #2 by Alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
