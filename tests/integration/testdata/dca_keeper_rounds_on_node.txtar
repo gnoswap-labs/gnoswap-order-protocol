@@ -111,7 +111,7 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 stderr 'GNOSWAP-ORDER-DCA-025'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 6000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(6000 int64\)'
-stdout '\(5979 int64\)'
+stdout '\(5987 int64\)'
 stdout '"type":"DCAGroupExecuted"'
 stdout '"type":"DCAExecutionFeeCollected"'
 
@@ -123,11 +123,11 @@ stdout '\(0 int64\)'
 
 ## Exact per-order payouts
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
-stdout '\(996 int64\)'
+stdout '\(997 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(2)"
-stdout '\(2989 int64\)'
+stdout '\(2993 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(3)"
-stdout '\(1992 int64\)'
+stdout '\(1995 int64\)'
 
 ## keeper1 pays every order and completes order 1; its released log refunds storage to keeper1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
@@ -137,11 +137,11 @@ stdout '"key":"releasedExecutionLogCount","value":"1"'
 stdout 'STORAGE DELTA:  -[0-9]+ bytes'
 stdout 'STORAGE REFUND: [0-9]+ugnot'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
-stdout '\(996 int64\)'
+stdout '\(997 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user2_user_addr\")"
-stdout '\(2989 int64\)'
+stdout '\(2993 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user3_user_addr\")"
-stdout '\(1992 int64\)'
+stdout '\(1995 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrder(1)"
 stdout 'GNOSWAP-ORDER-DCA-006'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"

@@ -1,11 +1,11 @@
-# DCA order: a round that fails inside the router swap reverts the whole
+# DCA order: a round that fails inside its pool swap reverts the whole
 # transaction on a node. Filetests cannot show this: their revive keeps the
 # writes made before an abort, so the DCA scenario filetests leave these
 # cases to this test.
 #
-#  1. amountOutMin above the real output: the router rejects the swap
+#  1. amountOutMin above the real output: the round rejects the pool output
 #  2. a pair with a single pool and no liquidity: the pool is not quoted and
-#     the router fails
+#     its swap callback is owed nothing
 #
 # After each failure the round, schedule, escrow, and execution lock are
 # unchanged: the group is still due, the full input is still escrowed, and
@@ -122,17 +122,17 @@ stderr 'GNOSWAP-ORDER-DCA-025'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"RoleGranted"'
 
-## 1. A floor above the real output fails inside the router swap.
+## 1. A floor above the real output fails after the pool swap.
 ## -simulate=skip delivers the failing tx in a block (nonzero height and a
 ## hash), so the checks below cover a failed DeliverTx, not a simulation.
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 999999 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ROUTER-001\] slippage check failed'
+stderr 'GNOSWAP-ORDER-DCA-037\] swap output below amountOutMin'
 stdout 'HEIGHT:\s+[1-9][0-9]*'
 stdout 'TX HASH:\s+\S+'
 
-## 2. The single empty BAZ/FOO pool is used without a quote and the router fails
+## 2. The single empty BAZ/FOO pool is used without a quote and its swap fails
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ROUTER-020'
+stderr 'GNOSWAP-ORDER-DCA-036\] invalid swap callback'
 stdout 'HEIGHT:\s+[1-9][0-9]*'
 stdout 'TX HASH:\s+\S+'
 

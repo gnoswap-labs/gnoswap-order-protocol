@@ -122,7 +122,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\
 stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(2000 int64\)'
-stdout '\(1994 int64\)'
+stdout '\(1996 int64\)'
 stdout '"type":"DCAGroupExecuted"'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-DCA-031'
