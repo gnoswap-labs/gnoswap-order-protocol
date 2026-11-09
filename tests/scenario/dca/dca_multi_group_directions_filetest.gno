@@ -202,126 +202,126 @@ func create(cur realm, name string, in string, out string, interval int64, ape i
 //
 // [SCENARIO] 2. Rounds interleave until every group is idle; each group's input is its own
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 3500, amountOutMin 3492
-//     round   : 1, sold 3500 FOO, swap out 3492 BAR, router fee 5 BAR, execution fee 34 BAR
-//     orders  : receive 3458 BAR, next round at 1234567980
-//     escrow  : 17500 FOO, 20658 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234567920, FOO>BAR:60:0 round 1 sold 3500 FOO for 3458 BAR
+//     input   : expectedAmountIn 3500, amountOutMin 3497
+//     round   : 1, sold 3500 FOO, swap out 3497 BAR, execution fee 34 BAR
+//     orders  : receive 3463 BAR, next round at 1234567980
+//     escrow  : 17500 FOO, 20663 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234567920, FOO>BAR:60:0 round 1 sold 3500 FOO for 3463 BAR
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 3000, amountOutMin 2994
-//     round   : 1, sold 3000 BAR, swap out 2994 FOO, router fee 4 FOO, execution fee 29 FOO
-//     orders  : receive 2965 FOO, next round at 1234567980
-//     escrow  : 20465 FOO, 17658 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234567920, BAR>FOO:60:0 round 1 sold 3000 BAR for 2965 FOO
+//     input   : expectedAmountIn 3000, amountOutMin 2998
+//     round   : 1, sold 3000 BAR, swap out 2998 FOO, execution fee 29 FOO
+//     orders  : receive 2969 FOO, next round at 1234567980
+//     escrow  : 20469 FOO, 17663 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234567920, BAR>FOO:60:0 round 1 sold 3000 BAR for 2969 FOO
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
-//     input   : expectedAmountIn 4000, amountOutMin 3992
-//     round   : 1, sold 4000 FOO, swap out 3992 BAR, router fee 5 BAR, execution fee 39 BAR
-//     orders  : receive 3953 BAR, next round at 1234568040
-//     escrow  : 16465 FOO, 21611 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234567920, FOO>BAR:120:0 round 1 sold 4000 FOO for 3953 BAR
+//     input   : expectedAmountIn 4000, amountOutMin 3997
+//     round   : 1, sold 4000 FOO, swap out 3997 BAR, execution fee 39 BAR
+//     orders  : receive 3958 BAR, next round at 1234568040
+//     escrow  : 16469 FOO, 21621 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234567920, FOO>BAR:120:0 round 1 sold 4000 FOO for 3958 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 3500, amountOutMin 3491
-//     round   : 2, sold 3500 FOO, swap out 3491 BAR, router fee 5 BAR, execution fee 34 BAR
-//     orders  : receive 3457 BAR, next round at 1234568040
-//     escrow  : 12965 FOO, 25068 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234567980, FOO>BAR:60:0 round 2 sold 3500 FOO for 3457 BAR
+//     input   : expectedAmountIn 3500, amountOutMin 3496
+//     round   : 2, sold 3500 FOO, swap out 3496 BAR, execution fee 34 BAR
+//     orders  : receive 3462 BAR, next round at 1234568040
+//     escrow  : 12969 FOO, 25083 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234567980, FOO>BAR:60:0 round 2 sold 3500 FOO for 3462 BAR
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 3000, amountOutMin 2995
-//     round   : 2, sold 3000 BAR, swap out 2995 FOO, router fee 4 FOO, execution fee 29 FOO
-//     orders  : receive 2966 FOO, next round at 1234568040
-//     escrow  : 15931 FOO, 22068 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234567980, BAR>FOO:60:0 round 2 sold 3000 BAR for 2966 FOO
+//     input   : expectedAmountIn 3000, amountOutMin 2999
+//     round   : 2, sold 3000 BAR, swap out 2999 FOO, execution fee 29 FOO
+//     orders  : receive 2970 FOO, next round at 1234568040
+//     escrow  : 15939 FOO, 22083 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234567980, BAR>FOO:60:0 round 2 sold 3000 BAR for 2970 FOO
 // [INFO] ExecuteGroup BAR>FOO:180:0 by keeper
-//     input   : expectedAmountIn 3000, amountOutMin 2994
-//     round   : 1, sold 3000 BAR, swap out 2994 FOO, router fee 4 FOO, execution fee 29 FOO
-//     orders  : receive 2965 FOO, next round at 1234568160
-//     escrow  : 18896 FOO, 19068 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234567980, BAR>FOO:180:0 round 1 sold 3000 BAR for 2965 FOO
+//     input   : expectedAmountIn 3000, amountOutMin 2998
+//     round   : 1, sold 3000 BAR, swap out 2998 FOO, execution fee 29 FOO
+//     orders  : receive 2969 FOO, next round at 1234568160
+//     escrow  : 18908 FOO, 19083 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234567980, BAR>FOO:180:0 round 1 sold 3000 BAR for 2969 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 3, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 9 BAR
-//     orders  : receive 988 BAR, next round at 1234568100
-//     escrow  : 17896 FOO, 20056 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568040, FOO>BAR:60:0 round 3 sold 1000 FOO for 988 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 3, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
+//     orders  : receive 989 BAR, next round at 1234568100
+//     escrow  : 17908 FOO, 20072 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568040, FOO>BAR:60:0 round 3 sold 1000 FOO for 989 BAR
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 2200, amountOutMin 2195
-//     round   : 3, sold 2200 BAR, swap out 2195 FOO, router fee 3 FOO, execution fee 21 FOO
-//     orders  : receive 2174 FOO, next round at 1234568100
-//     escrow  : 20070 FOO, 17856 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568040, BAR>FOO:60:0 round 3 sold 2200 BAR for 2174 FOO
+//     input   : expectedAmountIn 2200, amountOutMin 2198
+//     round   : 3, sold 2200 BAR, swap out 2198 FOO, execution fee 21 FOO
+//     orders  : receive 2177 FOO, next round at 1234568100
+//     escrow  : 20085 FOO, 17872 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568040, BAR>FOO:60:0 round 3 sold 2200 BAR for 2177 FOO
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
-//     input   : expectedAmountIn 4000, amountOutMin 3992
-//     round   : 2, sold 4000 FOO, swap out 3992 BAR, router fee 5 BAR, execution fee 39 BAR
-//     orders  : receive 3953 BAR, next round at 1234568160
-//     escrow  : 16070 FOO, 21809 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568040, FOO>BAR:120:0 round 2 sold 4000 FOO for 3953 BAR
+//     input   : expectedAmountIn 4000, amountOutMin 3997
+//     round   : 2, sold 4000 FOO, swap out 3997 BAR, execution fee 39 BAR
+//     orders  : receive 3958 BAR, next round at 1234568160
+//     escrow  : 16085 FOO, 21830 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568040, FOO>BAR:120:0 round 2 sold 4000 FOO for 3958 BAR
 // [INFO] Claim order #3 by carol
-//     paid    : 4447 FOO to carol, 4447 FOO claimed in total, active
+//     paid    : 4453 FOO to carol, 4453 FOO claimed in total, active
 //     logs    : rounds 4-5
-//     escrow  : 11623 FOO, 21809 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 11632 FOO, 21830 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 4, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 9 BAR
-//     orders  : receive 988 BAR, next round at 1234568160
-//     escrow  : 10623 FOO, 22797 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568100, FOO>BAR:60:0 round 4 sold 1000 FOO for 988 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 4, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
+//     orders  : receive 989 BAR, next round at 1234568160
+//     escrow  : 10632 FOO, 22819 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568100, FOO>BAR:60:0 round 4 sold 1000 FOO for 989 BAR
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 1500, amountOutMin 1497
-//     round   : 4, sold 1500 BAR, swap out 1497 FOO, router fee 2 FOO, execution fee 14 FOO
-//     orders  : receive 1483 FOO, next round at 1234568160
-//     escrow  : 12106 FOO, 21297 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568100, BAR>FOO:60:0 round 4 sold 1500 BAR for 1483 FOO
+//     input   : expectedAmountIn 1500, amountOutMin 1499
+//     round   : 4, sold 1500 BAR, swap out 1499 FOO, execution fee 14 FOO
+//     orders  : receive 1485 FOO, next round at 1234568160
+//     escrow  : 12117 FOO, 21319 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568100, BAR>FOO:60:0 round 4 sold 1500 BAR for 1485 FOO
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 1500, amountOutMin 1497
-//     round   : 5, sold 1500 BAR, swap out 1497 FOO, router fee 2 FOO, execution fee 14 FOO
-//     orders  : receive 1483 FOO, next round at 1234568220
-//     escrow  : 13589 FOO, 19797 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568160, BAR>FOO:60:0 round 5 sold 1500 BAR for 1483 FOO
+//     input   : expectedAmountIn 1500, amountOutMin 1499
+//     round   : 5, sold 1500 BAR, swap out 1499 FOO, execution fee 14 FOO
+//     orders  : receive 1485 FOO, next round at 1234568220
+//     escrow  : 13602 FOO, 19819 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568160, BAR>FOO:60:0 round 5 sold 1500 BAR for 1485 FOO
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
-//     input   : expectedAmountIn 4000, amountOutMin 3991
-//     round   : 3, sold 4000 FOO, swap out 3991 BAR, router fee 5 BAR, execution fee 39 BAR
-//     orders  : receive 3952 BAR, next round at 1234568280
-//     escrow  : 9589 FOO, 23749 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568160, FOO>BAR:120:0 round 3 sold 4000 FOO for 3952 BAR
+//     input   : expectedAmountIn 4000, amountOutMin 3996
+//     round   : 3, sold 4000 FOO, swap out 3996 BAR, execution fee 39 BAR
+//     orders  : receive 3957 BAR, next round at 1234568280
+//     escrow  : 9602 FOO, 23776 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568160, FOO>BAR:120:0 round 3 sold 4000 FOO for 3957 BAR
 // [INFO] ExecuteGroup BAR>FOO:180:0 by keeper
-//     input   : expectedAmountIn 3000, amountOutMin 2995
-//     round   : 2, sold 3000 BAR, swap out 2995 FOO, router fee 4 FOO, execution fee 29 FOO
-//     orders  : receive 2966 FOO, next round at 1234568340
-//     escrow  : 12555 FOO, 20749 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] At 1234568160, BAR>FOO:180:0 round 2 sold 3000 BAR for 2966 FOO
+//     input   : expectedAmountIn 3000, amountOutMin 2999
+//     round   : 2, sold 3000 BAR, swap out 2999 FOO, execution fee 29 FOO
+//     orders  : receive 2970 FOO, next round at 1234568340
+//     escrow  : 12572 FOO, 20776 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] At 1234568160, BAR>FOO:180:0 round 2 sold 3000 BAR for 2970 FOO
 //
 // [SCENARIO] 3. Keeper pages per group pay each group's owners in its output token
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 3951 BAR to alice, 3951 BAR claimed in total, completed
-//     order #2: 4939 BAR to bob, 4939 BAR claimed in total, completed
-//     escrow  : 12555 FOO, 11859 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] FOO>BAR:60:0 paid out: orders received 8891 BAR in total
+//     order #1: 3956 BAR to alice, 3956 BAR claimed in total, completed
+//     order #2: 4946 BAR to bob, 4946 BAR claimed in total, completed
+//     escrow  : 12572 FOO, 11874 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] FOO>BAR:60:0 paid out: orders received 8903 BAR in total
 // [INFO] ClaimGroupOrders BAR>FOO:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
-//     order #3: 2965 FOO to carol, 7412 FOO claimed in total, completed
-//     order #4: 2075 FOO to dave, 2075 FOO claimed in total, completed
-//     order #7: 1581 FOO to alice, 1581 FOO claimed in total, completed
-//     escrow  : 5934 FOO, 11859 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] BAR>FOO:60:0 paid out: orders received 11071 FOO in total
+//     order #3: 2969 FOO to carol, 7422 FOO claimed in total, completed
+//     order #4: 2078 FOO to dave, 2078 FOO claimed in total, completed
+//     order #7: 1583 FOO to alice, 1583 FOO claimed in total, completed
+//     escrow  : 5942 FOO, 11874 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] BAR>FOO:60:0 paid out: orders received 11086 FOO in total
 // [INFO] ClaimGroupOrders FOO>BAR:120:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #5: 11857 BAR to erin, 11857 BAR claimed in total, completed
-//     escrow  : 5934 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] FOO>BAR:120:0 paid out: orders received 11858 BAR in total
+//     order #5: 11872 BAR to erin, 11872 BAR claimed in total, completed
+//     escrow  : 5942 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] FOO>BAR:120:0 paid out: orders received 11873 BAR in total
 // [INFO] ClaimGroupOrders BAR>FOO:180:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #6: 5930 FOO to frank, 5930 FOO claimed in total, completed
+//     order #6: 5938 FOO to frank, 5938 FOO claimed in total, completed
 //     escrow  : 4 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] BAR>FOO:180:0 paid out: orders received 5931 FOO in total
+// [INFO] BAR>FOO:180:0 paid out: orders received 5939 FOO in total
 //
 // [SCENARIO] 4. Escrow: only rounding dust in both tokens; fees went to protocol_fee in both
 // [INFO] Final balances
 //     dust    : 4 FOO, 2 BAR
-//     fees    : protocol_fee holds 188 FOO, 230 BAR
+//     fees    : protocol_fee holds 165 FOO, 203 BAR
 //
 // [SCENARIO] done

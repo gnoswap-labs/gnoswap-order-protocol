@@ -5,13 +5,11 @@ import (
 
 	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
-	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/utils/v1"
 	rotree "gno.land/p/nt/bptree/rotree/v0"
 	"gno.land/p/onbloc/json/v0"
 
 	"gno.land/r/gnoswap/order/halt"
-	"gno.land/r/gnoswap/router"
 )
 
 // Getters return copies of stored orders, groups, and configs.
@@ -269,11 +267,9 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		// The round fails when it credits this order nothing.
 		minAmountPerExecution, _ = d.getMinAmountPerExecution(group, group.Round()+1, false)
 
-		routerFeeRate := router.GetSwapFee()
-
 		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
-			expectedAmountOut = deductRouterFee(selectedPool.quotedAmountOut, routerFeeRate)
+			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath
 
 			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
@@ -285,7 +281,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		for _, candidate := range candidates {
 			candidateAmountOut := int64(0)
 			if candidate.isQuoted {
-				candidateAmountOut = deductRouterFee(candidate.quotedAmountOut, routerFeeRate)
+				candidateAmountOut = candidate.quotedAmountOut
 			}
 
 			candidateNodes = append(candidateNodes, json.ObjectNode("", map[string]*json.Node{
@@ -337,13 +333,6 @@ func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
 func isExecutionHalted() bool {
 	_, halted := haltedOperation(halt.OperationExecute)
 	return halted
-}
-
-// deductRouterFee deducts the router fee, floor(amount * routerFeeRate / 10000),
-// as the router does on swap output.
-func deductRouterFee(amount int64, routerFeeRate uint64) int64 {
-	routerFeeAmount := u256.MulDiv(u256.NewUint(uint64(amount)), u256.NewUint(routerFeeRate), u256.NewUint(10_000))
-	return amount - int64(routerFeeAmount.Uint64())
 }
 
 func marshal(fields map[string]*json.Node) string {

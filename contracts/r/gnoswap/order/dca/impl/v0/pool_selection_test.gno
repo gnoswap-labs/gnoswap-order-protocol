@@ -6,8 +6,6 @@ import (
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	uassert "gno.land/p/nt/uassert/v0"
-
-	"gno.land/r/gnoswap/router"
 )
 
 func TestGetCandidatePools(cur realm, t *testing.T) {
@@ -128,7 +126,7 @@ func TestSelectPoolSkipsPoolsWithoutLiquidity(cur realm, t *testing.T) {
 		}
 	}
 
-	// A lone pool without liquidity is still used directly: the router
+	// A lone pool without liquidity is still used directly: its swap
 	// reverts the round, and no quote is spent on it.
 	selectedPool, candidates := selectPool(newTestWhitelist(emptyPool), testFooPath, testBarPath, 10_000, false)
 	uassert.Equal(t, 1, len(candidates))
@@ -220,7 +218,7 @@ func TestQuoteReferenceAmountOut(cur realm, t *testing.T) {
 
 	const amountIn = int64(10_000)
 
-	// The best one-off output: the deep pool's quote, net of the router fee.
+	// The best one-off output: the deep pool's quote.
 	deepAmountOut, err := quoteExactIn(testFooPath, testBarPath, testFee3000, amountIn)
 	uassert.NoError(t, err)
 
@@ -232,8 +230,6 @@ func TestQuoteReferenceAmountOut(cur realm, t *testing.T) {
 		bestAmountOut = shallowAmountOut
 	}
 
-	routerFeeRate := router.GetSwapFee()
-
 	tests := []struct {
 		name        string
 		whitelisted []string
@@ -241,8 +237,8 @@ func TestQuoteReferenceAmountOut(cur realm, t *testing.T) {
 		amountIn    int64
 		expected    int64
 	}{
-		{name: "best whitelisted pool, net of the router fee", whitelisted: []string{shallowPool, deepPool}, outputToken: testBarPath, amountIn: amountIn, expected: deductRouterFee(bestAmountOut, routerFeeRate)},
-		{name: "a single pool is still quoted", whitelisted: []string{deepPool}, outputToken: testBarPath, amountIn: amountIn, expected: deductRouterFee(deepAmountOut, routerFeeRate)},
+		{name: "best whitelisted pool", whitelisted: []string{shallowPool, deepPool}, outputToken: testBarPath, amountIn: amountIn, expected: bestAmountOut},
+		{name: "a single pool is still quoted", whitelisted: []string{deepPool}, outputToken: testBarPath, amountIn: amountIn, expected: deepAmountOut},
 		{name: "no whitelisted pool", outputToken: testBarPath, amountIn: amountIn, expected: 0},
 		{name: "no pool of the pair", whitelisted: []string{shallowPool, deepPool}, outputToken: testBazPath, amountIn: amountIn, expected: 0},
 		{name: "no pool absorbs the whole amount", whitelisted: []string{shallowPool, deepPool}, outputToken: testBarPath, amountIn: 10_000_000_000_000, expected: 0},

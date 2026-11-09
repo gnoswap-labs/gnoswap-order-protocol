@@ -21,7 +21,7 @@ const (
 	defaultMinAmountPerExecution int64 = 1
 	defaultMaxExecutionCount     int64 = 1_000
 	defaultMaxClaimBatchSize     int64 = 50
-	defaultExecutionFeeRate      int64 = 15 // basis points, the router's default swap fee
+	defaultExecutionFeeRate      int64 = 15 // basis points
 
 	// Starting execution gap: half an interval; tune per deployment.
 	defaultMinExecutionGapRate int64 = 5_000

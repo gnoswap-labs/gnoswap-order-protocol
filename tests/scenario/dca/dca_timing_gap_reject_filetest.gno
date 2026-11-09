@@ -144,22 +144,22 @@ func keepAllRounds(cur realm) {
 //
 // [SCENARIO] 1. Rounds 1-2 on the cadence
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 1, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234567980
-//     escrow  : 9000 FOO, 996 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 1, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234567980
+//     escrow  : 9000 FOO, 997 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 2, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234568040
-//     escrow  : 8000 FOO, 1992 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 2, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234568040
+//     escrow  : 8000 FOO, 1994 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 2. Round 3 runs 35s late; the slot 25s later is skipped
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 3, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234568160
-//     escrow  : 7000 FOO, 2988 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 3, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234568160
+//     escrow  : 7000 FOO, 2991 BAR, pending execution fee 0 FOO / 0 BAR
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
 // [INFO] At t0+180 (25s after round 3) the group is not executable: ExecuteGroup rejected with 010
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
@@ -169,30 +169,30 @@ func keepAllRounds(cur realm) {
 //
 // [SCENARIO] 3. At the next slot the round executes
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 4, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234568220
-//     escrow  : 6000 FOO, 3984 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 4, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234568220
+//     escrow  : 6000 FOO, 3988 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 4. A full-interval gap (10000) skips the slot after any late round
 // [INFO] SetMinExecutionGapRate 10000 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 5, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234568340
-//     escrow  : 5000 FOO, 4980 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 5, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234568340
+//     escrow  : 5000 FOO, 4985 BAR, pending execution fee 0 FOO / 0 BAR
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 6, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234568400
-//     escrow  : 4000 FOO, 5976 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 6, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234568400
+//     escrow  : 4000 FOO, 5982 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 5. The order kept its 10 rounds; a skipped slot is not a lost round
 // [INFO] After 6 rounds the group still sells 1000 FOO per round, 4000 FOO in escrow
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 4000 FOO
-//     paid    : 5975 BAR to alice, 5975 BAR claimed in total, completed
+//     paid    : 5981 BAR to alice, 5981 BAR claimed in total, completed
 //     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] done

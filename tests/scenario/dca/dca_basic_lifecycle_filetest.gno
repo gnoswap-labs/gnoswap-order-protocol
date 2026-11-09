@@ -24,7 +24,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -460,9 +459,9 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups before the slot: none
 // [INFO] GetExecutableGroups at the slot: FOO>BAR:60:0
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     round   : 1, sold 1000 FOO, orders receive 996 BAR
+//     round   : 1, sold 1000 FOO, orders receive 997 BAR
 //     next    : orderAmount 1000 FOO, next round at 1234567980
-//     escrow  : 2000 FOO, 996 BAR
+//     escrow  : 2000 FOO, 997 BAR
 //
 // [SCENARIO] 3. Executing again before the interval reverts
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (before the next slot)
@@ -470,18 +469,18 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
 // [INFO] Claim order #1 by keeper
-//     paid    : 995 BAR to alice (claimable was 995 BAR), keeper received nothing
+//     paid    : 996 BAR to alice (claimable was 996 BAR), keeper received nothing
 //     logs    : rounds 1-3, 1000 FOO per round
 //
 // [SCENARIO] 5. Rounds 2 and 3 run on schedule
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     round   : 2, sold 1000 FOO, orders receive 996 BAR
+//     round   : 2, sold 1000 FOO, orders receive 997 BAR
 //     next    : orderAmount 1000 FOO, next round at 1234568040
-//     escrow  : 1000 FOO, 997 BAR
+//     escrow  : 1000 FOO, 998 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     round   : 3, sold 1000 FOO, orders receive 996 BAR
+//     round   : 3, sold 1000 FOO, orders receive 997 BAR
 //     next    : orderAmount 0 FOO, next round at 1234568100
-//     escrow  : 0 FOO, 1993 BAR
+//     escrow  : 0 FOO, 1995 BAR
 // [INFO] Group FOO>BAR:60:0 after round 3: orderAmount 0 FOO
 //
 // [SCENARIO] 6. A group without active order amount cannot execute
@@ -490,9 +489,9 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 7. Final claim completes the order and deletes it
 // [INFO] GetOrder #1
-//     order   : claimed 995 BAR, debtX128 338921237453254709609521109002041138610
+//     order   : claimed 996 BAR, debtX128 339261519820175648072984483609472906821
 // [INFO] Claim order #1 by alice
-//     paid    : 1991 BAR to alice, 2986 BAR claimed in total, completed and deleted
+//     paid    : 1993 BAR to alice, 2989 BAR claimed in total, completed and deleted
 //     escrow  : 0 FOO, 2 BAR dust
 //
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
@@ -508,8 +507,8 @@ func setupPoolAndLiquidity(cur realm) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 round
 //     order   : #2 in FOO>BAR:60:0, next round at 1234568100 (now 1234568100)
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     round   : 4, sold 1000 FOO, orders receive 996 BAR
+//     round   : 4, sold 1000 FOO, orders receive 997 BAR
 //     next    : orderAmount 0 FOO, next round at 1234568160
-//     escrow  : 0 FOO, 998 BAR
+//     escrow  : 0 FOO, 999 BAR
 //
 // [SCENARIO] done

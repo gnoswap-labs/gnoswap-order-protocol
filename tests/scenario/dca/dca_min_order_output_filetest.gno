@@ -116,31 +116,31 @@ func printQuote(quote string) {
 //     logs    : rounds 1-2
 //     escrow  : 3004 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : amountIn 1002 FOO, minAmountPerExecution 2 FOO, expected order output 998 BAR
+//     result  : amountIn 1002 FOO, minAmountPerExecution 2 FOO, expected order output 999 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1002, amountOutMin 999
-//     round   : 1, sold 1002 FOO, swap out 999 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 998 BAR, next round at 1234567980
-//     escrow  : 2002 FOO, 998 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1002, amountOutMin 1000
+//     round   : 1, sold 1002 FOO, swap out 1000 BAR, execution fee 1 BAR
+//     orders  : receive 999 BAR, next round at 1234567980
+//     escrow  : 2002 FOO, 999 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : amountIn 1002 FOO, minAmountPerExecution 2 FOO, expected order output 998 BAR
+//     result  : amountIn 1002 FOO, minAmountPerExecution 2 FOO, expected order output 999 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1002, amountOutMin 999
-//     round   : 2, sold 1002 FOO, swap out 999 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 998 BAR, next round at 1234568040
-//     escrow  : 1000 FOO, 1996 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1002, amountOutMin 1000
+//     round   : 2, sold 1002 FOO, swap out 1000 BAR, execution fee 1 BAR
+//     orders  : receive 999 BAR, next round at 1234568040
+//     escrow  : 1000 FOO, 1998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #2 by bob
 //     paid    : 3 BAR to bob, 3 BAR claimed in total, completed
-//     escrow  : 1000 FOO, 1993 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1000 FOO, 1995 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 2. A 1 FOO order joins: it would receive 0 BAR, so the round reverts with DCA-034
 // [INFO] CreateOrder by carol
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1 FOO per round, 1 rounds
 //     order   : #3 in FOO>BAR:60:0, rounds 3, deposit 1 FOO, next round at 1234568040
 //     logs    : rounds 3
-//     escrow  : 1001 FOO, 1993 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1001 FOO, 1995 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : amountIn 1001 FOO, minAmountPerExecution 1 FOO, expected order output 997 BAR
+//     result  : amountIn 1001 FOO, minAmountPerExecution 1 FOO, expected order output 998 BAR
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-034] insufficient output per order"
 // [INFO] The 1001 FOO round cannot pay its 1 FOO order
 //

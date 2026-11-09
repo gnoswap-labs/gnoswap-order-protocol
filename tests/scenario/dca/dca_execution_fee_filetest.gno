@@ -27,7 +27,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -160,12 +159,12 @@ func sendFeeToProtocolFee(cur realm) {
 	eq(int64(10_000), in1)
 	eq(swapOut1-fee1, out1)
 	eq(out1, bar.BalanceOf(dca.Address()))
-	// protocol_fee also receives the router fee of the swap.
-	ok(bar.BalanceOf(protocolFeeAddr)-feeBefore >= fee1, "protocol_fee must receive the DCA fee")
+	// The pool swap charges no router fee: protocol_fee receives the DCA fee only.
+	eq(fee1, bar.BalanceOf(protocolFeeAddr)-feeBefore)
 	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 
 	info(ufmt.Sprintf("Round 1: swap out %d BAR, execution fee %d BAR, orders receive %d BAR", swapOut1, fee1, out1))
-	detail("fees", ufmt.Sprintf("protocol_fee received %d BAR (execution fee and router fee)", bar.BalanceOf(protocolFeeAddr)-feeBefore))
+	detail("fees", ufmt.Sprintf("protocol_fee received %d BAR (execution fee only)", bar.BalanceOf(protocolFeeAddr)-feeBefore))
 	println()
 }
 
@@ -378,42 +377,42 @@ func setupPoolAndLiquidity(cur realm) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 3 rounds
 //     order   : #1 in FOO>BAR:60:0, deposit 30000 FOO, escrow 30000 FOO
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     round   : sells 10000 FOO, swap out 9977 BAR
+//     round   : sells 10000 FOO, swap out 9991 BAR
 //     pool    : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500
 //     fee     : rate 100 bps, 99 BAR
-//     orders  : receive 9878 BAR
+//     orders  : receive 9892 BAR
 //
 // [SCENARIO] 3. Round 1 sends the fee to protocol_fee and credits the rest
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 10000, amountOutMin 9977
-//     round   : 1, sold 10000 FOO, orders receive 9878 BAR, next round at 1234567980
+//     input   : expectedAmountIn 10000, amountOutMin 9991
+//     round   : 1, sold 10000 FOO, orders receive 9892 BAR, next round at 1234567980
 //     pending : execution fee 0 BAR
-// [INFO] Round 1: swap out 9977 BAR, execution fee 99 BAR, orders receive 9878 BAR
-//     fees    : protocol_fee received 113 BAR (execution fee and router fee)
+// [INFO] Round 1: swap out 9991 BAR, execution fee 99 BAR, orders receive 9892 BAR
+//     fees    : protocol_fee received 99 BAR (execution fee only)
 //
 // [SCENARIO] 4. The order is paid only the output after the fee
-// [INFO] Order #1 can claim 9877 BAR of the 9878 BAR credited to orders
+// [INFO] Order #1 can claim 9891 BAR of the 9892 BAR credited to orders
 //
 // [SCENARIO] 5. While collection is halted the fee stays pending
 // [INFO] GnoSwap protocol fee halt true by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 10000 FOO, orders receive 9870 BAR, next round at 1234568040
+//     round   : 2, sold 10000 FOO, orders receive 9884 BAR, next round at 1234568040
 //     pending : execution fee 99 BAR
-// [INFO] The round's 99 BAR execution fee stays pending in escrow (19847 BAR)
+// [INFO] The round's 99 BAR execution fee stays pending in escrow (19875 BAR)
 //
 // [SCENARIO] 6. The next round forwards the pending fee with its own
 // [INFO] GnoSwap protocol fee halt false by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3, sold 10000 FOO, orders receive 9862 BAR, next round at 1234568100
+//     round   : 3, sold 10000 FOO, orders receive 9876 BAR, next round at 1234568100
 //     pending : execution fee 0 BAR
-// [INFO] protocol_fee received 226 BAR since the halt; nothing is pending
+// [INFO] protocol_fee received 198 BAR since the halt; nothing is pending
 //
 // [SCENARIO] 7. Resetting the rate keeps earlier rounds net of their fee
 // [INFO] SetExecutionFeeRate by admin
 //     config  : executionFeeRate 0 bps
 // [INFO] Claim order #1 by alice
-//     paid    : 29609 BAR to alice of the 29610 BAR credited, order completed and deleted
+//     paid    : 29651 BAR to alice of the 29652 BAR credited, order completed and deleted
 //
 // [SCENARIO] done

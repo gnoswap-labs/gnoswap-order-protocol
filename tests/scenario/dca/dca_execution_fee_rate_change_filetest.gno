@@ -3,10 +3,10 @@
 // DCA order - SetExecutionFeeRate between rounds. A round charges one fee,
 // the execution fee: floor(swapAmountOut * rate / 10000) at the rate in
 // effect when it executes (0, 1%, 2.5%, the 10% maximum, 0), sent to
-// protocol_fee with the router fee; the keeper earns nothing. A change never
-// alters output already earned, and while GnoSwap protocol fee collection is
-// halted the execution fee and the router fee are held pending and forwarded
-// in full by the next round.
+// protocol_fee; the pool swap charges no router fee and the keeper earns
+// nothing. A change never alters output already earned, and while GnoSwap
+// protocol fee collection is halted the execution fee is held pending and
+// forwarded in full by the next round.
 
 package main
 
@@ -89,7 +89,7 @@ func collectTheRateInEffect(cur realm) {
 		testing.SetRealm(h.KeeperRealm)
 
 		_, out := h.Execute(0, cur, groupID)
-		h.Eq(r.RouterFee+r.ExecutionFee, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr)-pfBefore)
+		h.Eq(r.ExecutionFee, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr)-pfBefore)
 		h.Eq(r.SwapOut-r.ExecutionFee, out)
 		h.Eq(int64(0), h.BalanceOf(h.BarPath, h.KeeperAddr))
 
@@ -97,8 +97,8 @@ func collectTheRateInEffect(cur realm) {
 			h.Eq(r.SwapOut/10, r.ExecutionFee) // the 10% maximum
 		}
 
-		h.Info(ufmt.Sprintf("Round %d at %d bps: swap out %d BAR, execution fee %d BAR, router fee %d BAR, orders receive %d BAR",
-			i+1, rate, r.SwapOut, r.ExecutionFee, r.RouterFee, out))
+		h.Info(ufmt.Sprintf("Round %d at %d bps: swap out %d BAR, execution fee %d BAR, orders receive %d BAR",
+			i+1, rate, r.SwapOut, r.ExecutionFee, out))
 	}
 
 	println()
@@ -118,7 +118,7 @@ func holdFeesWhileProtocolFeeHalted(cur realm) {
 	h.Execute(0, cur, groupID)
 	h.Eq(pfBefore, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
 	h.Eq(haltedRound.ExecutionFee, dca.GetPendingExecutionFeeAmount(h.BarPath))
-	h.Info(ufmt.Sprintf("Pending after the halted round: execution fee %d BAR, router fee %d BAR", haltedRound.ExecutionFee, haltedRound.RouterFee))
+	h.Info(ufmt.Sprintf("Pending after the halted round: execution fee %d BAR", haltedRound.ExecutionFee))
 	println()
 }
 
@@ -136,7 +136,7 @@ func forwardPendingFeesAfterTheHalt(cur realm) {
 	h.Execute(0, cur, groupID)
 
 	forwarded := h.BalanceOf(h.BarPath, h.ProtocolFeeAddr) - pfBefore
-	h.Eq(haltedRound.ExecutionFee+haltedRound.RouterFee+r2.ExecutionFee+r2.RouterFee, forwarded)
+	h.Eq(haltedRound.ExecutionFee+r2.ExecutionFee, forwarded)
 	h.Eq(int64(0), dca.GetPendingExecutionFeeAmount(h.BarPath))
 	h.Info(ufmt.Sprintf("protocol_fee received %d BAR: the pending fees and this round's fees", forwarded))
 	println()
@@ -188,73 +188,73 @@ func claimNetOutput(cur realm) {
 // [SCENARIO] 2. Each round collects exactly the rate in effect, all of it at protocol_fee
 // [INFO] SetExecutionFeeRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12967
-//     round   : 1, sold 13000 FOO, swap out 12967 BAR, router fee 19 BAR, execution fee 0 BAR
-//     orders  : receive 12967 BAR, next round at 1234567980
-//     escrow  : 91000 FOO, 12967 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 1 at 0 bps: swap out 12967 BAR, execution fee 0 BAR, router fee 19 BAR, orders receive 12967 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12986
+//     round   : 1, sold 13000 FOO, swap out 12986 BAR, execution fee 0 BAR
+//     orders  : receive 12986 BAR, next round at 1234567980
+//     escrow  : 91000 FOO, 12986 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 1 at 0 bps: swap out 12986 BAR, execution fee 0 BAR, orders receive 12986 BAR
 // [INFO] SetExecutionFeeRate 100 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12954
-//     round   : 2, sold 13000 FOO, swap out 12954 BAR, router fee 19 BAR, execution fee 129 BAR
-//     orders  : receive 12825 BAR, next round at 1234568040
-//     escrow  : 78000 FOO, 25792 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 2 at 100 bps: swap out 12954 BAR, execution fee 129 BAR, router fee 19 BAR, orders receive 12825 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12973
+//     round   : 2, sold 13000 FOO, swap out 12973 BAR, execution fee 129 BAR
+//     orders  : receive 12844 BAR, next round at 1234568040
+//     escrow  : 78000 FOO, 25830 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 2 at 100 bps: swap out 12973 BAR, execution fee 129 BAR, orders receive 12844 BAR
 // [INFO] SetExecutionFeeRate 250 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12940
-//     round   : 3, sold 13000 FOO, swap out 12940 BAR, router fee 19 BAR, execution fee 323 BAR
-//     orders  : receive 12617 BAR, next round at 1234568100
-//     escrow  : 65000 FOO, 38409 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 3 at 250 bps: swap out 12940 BAR, execution fee 323 BAR, router fee 19 BAR, orders receive 12617 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12959
+//     round   : 3, sold 13000 FOO, swap out 12959 BAR, execution fee 323 BAR
+//     orders  : receive 12636 BAR, next round at 1234568100
+//     escrow  : 65000 FOO, 38466 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 3 at 250 bps: swap out 12959 BAR, execution fee 323 BAR, orders receive 12636 BAR
 // [INFO] SetExecutionFeeRate 1000 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12927
-//     round   : 4, sold 13000 FOO, swap out 12927 BAR, router fee 19 BAR, execution fee 1292 BAR
-//     orders  : receive 11635 BAR, next round at 1234568160
-//     escrow  : 52000 FOO, 50044 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 4 at 1000 bps: swap out 12927 BAR, execution fee 1292 BAR, router fee 19 BAR, orders receive 11635 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12946
+//     round   : 4, sold 13000 FOO, swap out 12946 BAR, execution fee 1294 BAR
+//     orders  : receive 11652 BAR, next round at 1234568160
+//     escrow  : 52000 FOO, 50118 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 4 at 1000 bps: swap out 12946 BAR, execution fee 1294 BAR, orders receive 11652 BAR
 // [INFO] SetExecutionFeeRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12914
-//     round   : 5, sold 13000 FOO, swap out 12914 BAR, router fee 19 BAR, execution fee 0 BAR
-//     orders  : receive 12914 BAR, next round at 1234568220
-//     escrow  : 39000 FOO, 62958 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 5 at 0 bps: swap out 12914 BAR, execution fee 0 BAR, router fee 19 BAR, orders receive 12914 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12933
+//     round   : 5, sold 13000 FOO, swap out 12933 BAR, execution fee 0 BAR
+//     orders  : receive 12933 BAR, next round at 1234568220
+//     escrow  : 39000 FOO, 63051 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 5 at 0 bps: swap out 12933 BAR, execution fee 0 BAR, orders receive 12933 BAR
 //
 // [SCENARIO] 3. GnoSwap protocol fee halt: the 5% execution fee is held pending
 // [INFO] SetExecutionFeeRate 500 bps
 // [INFO] GnoSwap protocol fee halt true
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12901
-//     round   : 6, sold 13000 FOO, swap out 12901 BAR, router fee 19 BAR, execution fee 645 BAR
-//     orders  : receive 12256 BAR, next round at 1234568280
-//     escrow  : 26000 FOO, 75859 BAR, pending execution fee 0 FOO / 645 BAR
-// [INFO] Pending after the halted round: execution fee 645 BAR, router fee 19 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12920
+//     round   : 6, sold 13000 FOO, swap out 12920 BAR, execution fee 646 BAR
+//     orders  : receive 12274 BAR, next round at 1234568280
+//     escrow  : 26000 FOO, 75971 BAR, pending execution fee 0 FOO / 646 BAR
+// [INFO] Pending after the halted round: execution fee 646 BAR
 //
 // [SCENARIO] 4. The unhalted round at 3% forwards the pending fees and its own
 // [INFO] SetExecutionFeeRate 300 bps
 // [INFO] GnoSwap protocol fee halt false
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12888
-//     round   : 7, sold 13000 FOO, swap out 12888 BAR, router fee 19 BAR, execution fee 386 BAR
-//     orders  : receive 12502 BAR, next round at 1234568340
-//     escrow  : 13000 FOO, 87716 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 1069 BAR: the pending fees and this round's fees
+//     input   : expectedAmountIn 13000, amountOutMin 12907
+//     round   : 7, sold 13000 FOO, swap out 12907 BAR, execution fee 387 BAR
+//     orders  : receive 12520 BAR, next round at 1234568340
+//     escrow  : 13000 FOO, 87845 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 1033 BAR: the pending fees and this round's fees
 //
 // [SCENARIO] 5. Claims pay the net output of every round
 // [INFO] SetExecutionFeeRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 13000, amountOutMin 12874
-//     round   : 8, sold 13000 FOO, swap out 12874 BAR, router fee 19 BAR, execution fee 0 BAR
-//     orders  : receive 12874 BAR, next round at 1234568400
-//     escrow  : 0 FOO, 100590 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 13000, amountOutMin 12893
+//     round   : 8, sold 13000 FOO, swap out 12893 BAR, execution fee 0 BAR
+//     orders  : receive 12893 BAR, next round at 1234568400
+//     escrow  : 0 FOO, 100738 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 77376 BAR to alice, 77376 BAR claimed in total, completed
-//     escrow  : 0 FOO, 23214 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 77490 BAR to alice, 77490 BAR claimed in total, completed
+//     escrow  : 0 FOO, 23248 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #2 by bob
-//     paid    : 23213 BAR to bob, 23213 BAR claimed in total, completed
+//     paid    : 23247 BAR to bob, 23247 BAR claimed in total, completed
 //     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Total: alice was paid 77376 BAR, bob was paid 23213 BAR, 1 BAR dust stays in escrow
+// [INFO] Total: alice was paid 77490 BAR, bob was paid 23247 BAR, 1 BAR dust stays in escrow
 //
 // [SCENARIO] done

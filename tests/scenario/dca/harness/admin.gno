@@ -34,7 +34,7 @@ func SetMaxClaimBatchSize(_ int, rlm realm, size int64) {
 }
 
 // SetProtocolFeeHalted switches GnoSwap's protocol fee collection halt.
-// While it is on, the DCA execution fee and the router fee stay pending.
+// While it is on, the DCA execution fee stays pending.
 func SetProtocolFeeHalted(_ int, rlm realm, halted bool) {
 	gshalt.SetOperationStatus(cross(rlm), gshalt.OpTypeProtocolFee, halted)
 	pfHalted = halted

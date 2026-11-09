@@ -25,7 +25,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -360,7 +359,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 4000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 996 BAR, next round at 1234567980
+//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234567980
 //
 // [SCENARIO] 1. Execute halt blocks execution and new orders
 // [INFO] SetHalted dca/execute true by admin
@@ -371,7 +370,7 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 2. Claim and cancel still work
 // [INFO] Claim order #1 by keeper
-//     paid    : 995 BAR to alice
+//     paid    : 996 BAR to alice
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 3000 FOO
 //     paid    : 0 BAR to alice, order deleted
@@ -411,7 +410,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups still lists FOO>BAR:60:0
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 2000 FOO, orders receive 1994 BAR, next round at 1234568040
+//     round   : 2, sold 2000 FOO, orders receive 1996 BAR, next round at 1234568040
 //
 // [SCENARIO] 5. Only admin may halt or add targets; unknown targets and operations are rejected
 // [EXPECT] reverted with "unauthorized"
@@ -429,9 +428,9 @@ func setupPoolAndLiquidity(cur realm) {
 //     all     : {"execute":false,"withdraw":false}
 // [INFO] CancelOrder order #2 by alice
 //     refund  : 1000 FOO
-//     paid    : 996 BAR to alice, order deleted
+//     paid    : 997 BAR to alice, order deleted
 // [INFO] CancelOrder order #4 by alice
 //     refund  : 1000 FOO
-//     paid    : 996 BAR to alice, order deleted
+//     paid    : 997 BAR to alice, order deleted
 //
 // [SCENARIO] done

@@ -27,7 +27,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -522,7 +521,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 996 BAR, next round at 1234567980
+//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234567980
 //
 // [SCENARIO] 2. Bob (3000 x 2) and Carol (500 x 4) join after round 1
 // [INFO] CreateOrder by bob
@@ -539,10 +538,10 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 4500 FOO, orders receive 4483 BAR, next round at 1234568040
+//     round   : 2, sold 4500 FOO, orders receive 4489 BAR, next round at 1234568040
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3, sold 4500 FOO, orders receive 4482 BAR, next round at 1234568100
+//     round   : 3, sold 4500 FOO, orders receive 4488 BAR, next round at 1234568100
 //
 // [SCENARIO] 4. Late keeper: one round per call, fixed cadence keeps
 // [INFO] Clock at 1234568250: the keeper is 3.5 minutes late
@@ -558,12 +557,12 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 5. Claims match the per-round pro-rata split exactly
 // [INFO] Claim order #1 by keeper
-//     paid    : 2988 BAR
+//     paid    : 2991 BAR
 // [INFO] Claim order #2 by keeper
-//     paid    : 5976 BAR
+//     paid    : 5984 BAR
 // [INFO] Claim order #3 by keeper
-//     paid    : 1992 BAR
-// [INFO] Rounds 1-5 credited 996, 4483, 4482, 498, 498 BAR (10957 BAR); owners were paid 10956 BAR, 1 BAR dust stays in escrow
+//     paid    : 1993 BAR
+// [INFO] Rounds 1-5 credited 997, 4489, 4488, 498, 498 BAR (10970 BAR); owners were paid 10968 BAR, 2 BAR dust stays in escrow
 //
 // [SCENARIO] 6. Executable group IDs page with a cursor, oldest due first
 // [INFO] CreateOrder by alice
@@ -578,12 +577,12 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups after FOO>BAR:86400:0, count 1: none
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 996 BAR, next round at 1234573200
+//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234573200
 // [INFO] GetExecutableGroups after FOO>BAR:3600:0, count 10: FOO>BAR:86400:0
 // [INFO] GetExecutableGroups after "garbage": error, [GNOSWAP-ORDER-DCA-020] invalid cursor || garbage
 // [INFO] ExecuteGroup FOO>BAR:86400:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 996 BAR, next round at 1234656000
+//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234656000
 //
 // [SCENARIO] 7. Idle group restarts at its next slot for a new order
 // [INFO] CreateOrder by alice
@@ -592,6 +591,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups from the start, count 10: FOO>BAR:60:0
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 6, sold 1000 FOO, orders receive 995 BAR, next round at 1234570260
+//     round   : 6, sold 1000 FOO, orders receive 996 BAR, next round at 1234570260
 //
 // [SCENARIO] done

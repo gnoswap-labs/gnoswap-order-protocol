@@ -10,8 +10,6 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	rotree "gno.land/p/nt/bptree/rotree/v0"
 	uassert "gno.land/p/nt/uassert/v0"
-
-	"gno.land/r/gnoswap/router"
 )
 
 func TestEmptyGetters(cur realm, t *testing.T) {
@@ -611,33 +609,6 @@ func executableField(quote string) string {
 	}
 
 	return "false"
-}
-
-func TestDeductRouterFee(t *testing.T) {
-	tests := []struct {
-		name          string
-		amount        int64
-		routerFeeRate uint64
-		expected      int64
-	}{
-		{name: "no fee", amount: 10_000, routerFeeRate: 0, expected: 10_000},
-		{name: "0.15% fee", amount: 10_000, routerFeeRate: 15, expected: 9_985},
-		{name: "fee rounds down", amount: 999, routerFeeRate: 15, expected: 998},
-		{name: "fee below one unit", amount: 66, routerFeeRate: 15, expected: 66},
-		{name: "zero amount", amount: 0, routerFeeRate: 15, expected: 0},
-		{name: "full fee", amount: 10_000, routerFeeRate: 10_000, expected: 0},
-		{name: "max amount", amount: 9_223_372_036_854_775_807, routerFeeRate: 15, expected: 9_209_536_978_799_493_644},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			uassert.Equal(t, tt.expected, deductRouterFee(tt.amount, tt.routerFeeRate))
-		})
-	}
-}
-
-func TestDeductRouterFeeMatchesRouter(cur realm, t *testing.T) {
-	uassert.Equal(t, int64(10_000)-int64(10_000)*int64(router.GetSwapFee())/10_000, deductRouterFee(10_000, router.GetSwapFee()))
 }
 
 func TestIsGroupExecutable(t *testing.T) {

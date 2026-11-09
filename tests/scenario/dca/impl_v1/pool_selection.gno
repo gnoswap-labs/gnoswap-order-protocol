@@ -26,18 +26,12 @@ import (
 // pair.
 //
 // To save gas, a round quotes only when the pair has two or more pools.
-// A single pool is used directly; the router reverts the swap
+// A single pool is used directly; the round reverts
 // if that pool cannot absorb the full input.
 
 // reasonNoActiveLiquidity is the ineligibility reason of a pool without active
 // liquidity at its current price.
 const reasonNoActiveLiquidity = "no active liquidity at the current price"
-
-// Sqrt price limits that never bind, as used by the router.
-const (
-	minSqrtRatioPlusOne  = "4295128740"
-	maxSqrtRatioMinusOne = "1461446703485210103287273052203988822378723970341"
-)
 
 // poolCandidate is one pool of the pair and its evaluation for a round.
 type poolCandidate struct {
@@ -45,7 +39,7 @@ type poolCandidate struct {
 	fee              uint32
 	ineligibleReason string // why the pool is ineligible; "" when eligible
 	isQuoted         bool
-	quotedAmountOut  int64 // pool output for the full round, before the router fee
+	quotedAmountOut  int64 // pool output for the full round
 }
 
 func (c *poolCandidate) isEligible() bool { return c.ineligibleReason == "" }
@@ -153,14 +147,7 @@ func selectRoundPool(whitelistedPools *bptree.BPTree, group *pdca.Group, amountI
 // quoteExactIn simulates selling amountIn on the pair's pool of fee tier fee
 // and returns the pool output. It fails unless the whole input is consumed.
 func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn int64) (int64, error) {
-	zeroForOne := inputToken < outputToken
-	token0, token1 := inputToken, outputToken
-	priceLimit := minSqrtRatioPlusOne
-
-	if !zeroForOne {
-		token0, token1 = outputToken, inputToken
-		priceLimit = maxSqrtRatioMinusOne
-	}
+	zeroForOne, token0, token1, priceLimit := swapDirection(inputToken, outputToken)
 
 	amount0, amount1, err := pool.DrySwap(token0, token1, fee, zeroForOne, strconv.FormatInt(amountIn, 10), priceLimit)
 	if err != nil {

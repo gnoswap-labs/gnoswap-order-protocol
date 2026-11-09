@@ -4,8 +4,8 @@
 // of the pair (both quoted), an empty or too-thin pool set fails with
 // [GNOSWAP-ORDER-DCA-026] before any write: escrow, round, schedule, and
 // logs stay intact, and the round runs once a pool can fill it.
-// A pair with a single pool is not quoted: the router reverts mid-swap
-// ([GNOSWAP-ROUTER-020]). A chain reverts that whole transaction (see
+// A pair with a single pool is not quoted: its pool swap reverts mid-round.
+// A chain reverts that whole transaction (see
 // tests/integration/testdata/dca_revert_atomicity.txtar), but filetest
 // revive keeps the writes made before the abort, so it is not exercised here.
 
@@ -152,21 +152,21 @@ func printQuote(quote string) {
 // [INFO] Mint by admin
 //     fee 3000: liquidity 10000000 in ticks [-12000, 12000]
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : selected pool "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000", expected output 49664 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49664","executionFeeRate":"30","expectedExecutionFeeAmount":"148","expectedOrderAmountOut":"49516","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49664"}]}
+//     result  : selected pool "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000", expected output 49738 BAR
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49738","executionFeeRate":"30","expectedExecutionFeeAmount":"149","expectedOrderAmountOut":"49589","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49738"}]}
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 50000, amountOutMin 49664
-//     round   : 1, sold 50000 FOO, swap out 49664 BAR, router fee 74 BAR, execution fee 148 BAR
-//     orders  : receive 49516 BAR, next round at 1234567980
-//     escrow  : 100000 FOO, 49516 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 50000, amountOutMin 49738
+//     round   : 1, sold 50000 FOO, swap out 49738 BAR, execution fee 149 BAR
+//     orders  : receive 49589 BAR, next round at 1234567980
+//     escrow  : 100000 FOO, 49589 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 50000, amountOutMin 49443
-//     round   : 2, sold 50000 FOO, swap out 49443 BAR, router fee 74 BAR, execution fee 148 BAR
-//     orders  : receive 49295 BAR, next round at 1234568040
-//     escrow  : 50000 FOO, 98811 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 50000, amountOutMin 49517
+//     round   : 2, sold 50000 FOO, swap out 49517 BAR, execution fee 148 BAR
+//     orders  : receive 49369 BAR, next round at 1234568040
+//     escrow  : 50000 FOO, 98958 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 50000 FOO
-//     paid    : 98810 BAR to alice, 98810 BAR claimed in total, completed
+//     paid    : 98957 BAR to alice, 98957 BAR claimed in total, completed
 //     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] done

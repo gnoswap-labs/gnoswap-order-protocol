@@ -160,10 +160,10 @@ func keepLastAllowedInterval(cur realm) {
 //     logs    : rounds 1-3, 4
 //     escrow  : 15000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 4500, amountOutMin 4490
-//     round   : 1, sold 4500 FOO, swap out 4490 BAR, router fee 6 BAR, execution fee 44 BAR
-//     orders  : receive 4446 BAR, next round at 1234567980
-//     escrow  : 10500 FOO, 4446 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 4500, amountOutMin 4496
+//     round   : 1, sold 4500 FOO, swap out 4496 BAR, execution fee 44 BAR
+//     orders  : receive 4452 BAR, next round at 1234567980
+//     escrow  : 10500 FOO, 4452 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 2. Admin removes 60s; new 60s orders are rejected
 // [EXPECT] reverted with "unauthorized"
@@ -175,40 +175,40 @@ func keepLastAllowedInterval(cur realm) {
 //
 // [SCENARIO] 3. The existing group keeps running and paying
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 4500, amountOutMin 4488
-//     round   : 2, sold 4500 FOO, swap out 4488 BAR, router fee 6 BAR, execution fee 44 BAR
-//     orders  : receive 4444 BAR, next round at 1234568040
-//     escrow  : 6000 FOO, 8890 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 4500, amountOutMin 4494
+//     round   : 2, sold 4500 FOO, swap out 4494 BAR, execution fee 44 BAR
+//     orders  : receive 4450 BAR, next round at 1234568040
+//     escrow  : 6000 FOO, 8902 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 1975 BAR to alice, 1975 BAR claimed in total, active
+//     paid    : 1978 BAR to alice, 1978 BAR claimed in total, active
 //     logs    : rounds 1-3, 4
-//     escrow  : 6000 FOO, 6915 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 6000 FOO, 6924 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #3 by carol
 //     refund  : 1000 FOO
-//     paid    : 987 BAR to carol, 987 BAR claimed in total, completed
-//     escrow  : 5000 FOO, 5928 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 989 BAR to carol, 989 BAR claimed in total, completed
+//     escrow  : 5000 FOO, 5935 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 4000, amountOutMin 3989
-//     round   : 3, sold 4000 FOO, swap out 3989 BAR, router fee 5 BAR, execution fee 39 BAR
-//     orders  : receive 3950 BAR, next round at 1234568100
-//     escrow  : 1000 FOO, 9878 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 4000, amountOutMin 3994
+//     round   : 3, sold 4000 FOO, swap out 3994 BAR, execution fee 39 BAR
+//     orders  : receive 3955 BAR, next round at 1234568100
+//     escrow  : 1000 FOO, 9890 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 987 BAR to alice, 2962 BAR claimed in total, active, logs rounds 4
-//     order #2: 8889 BAR to bob, 8889 BAR claimed in total, completed
+//     order #1: 988 BAR to alice, 2966 BAR claimed in total, active, logs rounds 4
+//     order #2: 8900 BAR to bob, 8900 BAR claimed in total, completed
 //     escrow  : 1000 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 996
-//     round   : 4, sold 1000 FOO, swap out 996 BAR, router fee 1 BAR, execution fee 9 BAR
-//     orders  : receive 987 BAR, next round at 1234568160
-//     escrow  : 0 FOO, 989 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 4, sold 1000 FOO, swap out 997 BAR, execution fee 9 BAR
+//     orders  : receive 988 BAR, next round at 1234568160
+//     escrow  : 0 FOO, 990 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 986 BAR to alice, 3948 BAR claimed in total, completed
+//     paid    : 987 BAR to alice, 3953 BAR claimed in total, completed
 //     escrow  : 0 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1 settled: paid 3948 BAR, refunded 0 FOO (pro-rata floor 3949 BAR)
-// [INFO] Order #2 settled: paid 8889 BAR, refunded 0 FOO (pro-rata floor 8888 BAR)
-// [INFO] Order #3 settled: paid 987 BAR, refunded 1000 FOO (pro-rata floor 987 BAR)
+// [INFO] Order #1 settled: paid 3953 BAR, refunded 0 FOO (pro-rata floor 3953 BAR)
+// [INFO] Order #2 settled: paid 8900 BAR, refunded 0 FOO (pro-rata floor 8900 BAR)
+// [INFO] Order #3 settled: paid 989 BAR, refunded 1000 FOO (pro-rata floor 988 BAR)
 //
 // [SCENARIO] 4. The idle group cannot be revived by a new 60s order
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
