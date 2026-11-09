@@ -167,9 +167,8 @@ func executeAndCancelFutureOrder(cur realm, state *cleanupCursorState) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 4. The future order remains executable and cancellable")
 
-	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(state.liveID).ExecutionFeeRate()
-	actualInput, grossOutput := h.Execute(0, cur, state.liveID, 400, routeArr, "100")
+	actualInput, grossOutput := h.Execute(0, cur, state.liveID, 400, 500, "0")
 	fee := h.FeeFor(grossOutput, feeRate)
 
 	h.Eq(int64(400), actualInput)
@@ -291,10 +290,10 @@ func executeAndCancelFutureOrder(cur realm, state *cleanupCursorState) {
 //
 // [SCENARIO] 4. The future order remains executable and cancellable
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234654290
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO

@@ -32,9 +32,8 @@ import (
 )
 
 const (
-	tokenIn   = "gno.land/r/onbloc/foo.FOO"
-	tokenOut  = "gno.land/r/onbloc/bar.BAR"
-	routePath = tokenIn + ":" + tokenOut + ":500"
+	tokenIn  = "gno.land/r/onbloc/foo.FOO"
+	tokenOut = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -119,10 +118,10 @@ func establishPartialFill(cur realm) {
 	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
 	outputEscrowBefore = bar.BalanceOf(lo.Address())
 	before1 := *lo.GetOrder(orderID)
-	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "100")
+	in1, out1 := h.Execute(0, cur, orderID, 200, 500, "0")
 	fee1 := h.FeeFor(before1.GrossOutput()+out1, before1.ExecutionFeeRate()) - before1.ExecutionFee()
 	before2 := *lo.GetOrder(orderID)
-	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "100")
+	in2, out2 := h.Execute(0, cur, orderID, 200, 500, "0")
 	fee2 := h.FeeFor(before2.GrossOutput()+out2, before2.ExecutionFeeRate()) - before2.ExecutionFee()
 	h.Ok(fee1 > 0, "first partial fill must charge a positive execution fee")
 	h.Ok(fee2 > 0, "second partial fill must charge its positive cumulative fee delta")
@@ -155,7 +154,7 @@ func rejectClosedTarget(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(orderID).RemainingInput())
@@ -185,7 +184,7 @@ func reopenTargetAndFill(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
 	before := *lo.GetOrder(orderID)
-	in3, out3 := h.Execute(0, cur, orderID, 100, routePath, "100")
+	in3, out3 := h.Execute(0, cur, orderID, 100, 500, "0")
 	fee3 := h.FeeFor(before.GrossOutput()+out3, before.ExecutionFeeRate()) - before.ExecutionFee()
 	h.Ok(fee3 > 0, "reopened target fill must charge its positive cumulative fee delta")
 	h.Eq(int64(100), in3)
@@ -229,10 +228,10 @@ func reopenTargetAndFill(cur realm) {
 //
 // [SCENARIO] 2. The granted Limit keeper establishes the order's partial fill
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 1 BAR, remaining 800 FOO
+//     total   : filled 200 FOO, pool output 198 BAR, execution fee 1 BAR, remaining 800 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
@@ -241,10 +240,10 @@ func reopenTargetAndFill(cur realm) {
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 2 BAR
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 2 BAR
 //     owner   : paid 196 BAR to owner, input refund 0 FOO
-//     total   : filled 400 FOO, gross 396 BAR, execution fee 3 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 396 BAR, execution fee 3 BAR, remaining 600 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -268,10 +267,10 @@ func reopenTargetAndFill(cur realm) {
 //
 // [SCENARIO] 4. Reopening the target permits another public partial fill
 // [INFO] ExecuteOrder #1 by outsider
-//     input   : requested 100 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 100 FOO, gross 98 BAR, execution fee 1 BAR
+//     input   : cap 100 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 100 FOO, pool output 98 BAR, execution fee 1 BAR
 //     owner   : paid 97 BAR to owner, input refund 0 FOO
-//     total   : filled 500 FOO, gross 494 BAR, execution fee 4 BAR, remaining 500 FOO
+//     total   : filled 500 FOO, pool output 494 BAR, execution fee 4 BAR, remaining 500 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 500 FOO, refunded 0 FOO, remaining 500 FOO

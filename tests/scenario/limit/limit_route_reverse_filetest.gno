@@ -81,6 +81,8 @@ func setupReverseRoute(cur realm) {
 
 	testing.SetRealm(reverseRouteAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, reverseRouteKeeperAddr)
+	router.SetSwapFee(cross(cur), 0)
+	h.Eq(uint64(0), router.GetSwapFee())
 	reverseRouteSetupPool(cur)
 	testing.SetRealm(reverseRouteAdminRealm)
 	foo.Transfer(cross(cur), reverseRouteOwnerAddr, 30_000)
@@ -130,7 +132,7 @@ func executeReverseRouteOrder(cur realm) {
 	keeperOutputBefore := bar.BalanceOf(reverseRouteKeeperAddr)
 	protocolFeeOutputBefore := bar.BalanceOf(reverseRouteFeeAddr)
 	protocolFeeAccountingBefore := reverseRouteFeeAccrued(reverseRouteBarPath)
-	actualInput, actualOutput := h.Execute(0, cur, reverseOrderID, reverseRouteAmount, reverseRouteArr, "100")
+	actualInput, actualOutput := h.Execute(0, cur, reverseOrderID, reverseRouteAmount, 100, "0")
 	h.Eq(reverseRouteAmount, actualInput)
 	h.Eq(routerOutput, actualOutput)
 	fee := h.FeeFor(routerOutput, orderSnapshot.ExecutionFeeRate())
@@ -229,10 +231,10 @@ func reverseRouteIntString(value int64) string {
 //
 // [SCENARIO] 2. Keeper executes the order using the reverse-direction route
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100, quotes 100
-//     fill    : sold 1000 FOO, gross 997 BAR, execution fee 1 BAR
-//     owner   : paid 996 BAR to owner, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 997 BAR, execution fee 1 BAR, remaining 0 FOO
+//     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100, sqrt price limit 0
+//     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 1 BAR
+//     owner   : paid 997 BAR to owner, input refund 0 FOO
+//     total   : filled 1000 FOO, pool output 998 BAR, execution fee 1 BAR, remaining 0 FOO
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR

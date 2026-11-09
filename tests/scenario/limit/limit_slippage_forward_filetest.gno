@@ -196,7 +196,7 @@ func executeForwardSlippageOrder(cur realm) {
 	before := lo.GetOrder(slippageOrderID)
 	h.Eq(plimit.OrderStatusOpen, before.Status(time.Now().Unix()))
 	actualInput, routerOutput := h.Execute(
-		0, cur, slippageOrderID, forwardFillAmount, forwardRoute, "100",
+		0, cur, slippageOrderID, forwardFillAmount, 500, "0",
 	)
 	h.Eq(forwardFillAmount, actualInput)
 	h.Eq(forwardQuoteOutput, routerOutput)
@@ -306,10 +306,10 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 //
 // [SCENARIO] 2. Execute a partial fill near the fee-adjusted minimum
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 10000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 10000 FOO, gross 9985 BAR, execution fee 14 BAR
+//     input   : cap 10000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 10000 FOO, pool output 9985 BAR, execution fee 14 BAR
 //     owner   : paid 9971 BAR to owner, input refund 0 FOO
-//     total   : filled 10000 FOO, gross 9985 BAR, execution fee 14 BAR, remaining 10001 FOO
+//     total   : filled 10000 FOO, pool output 9985 BAR, execution fee 14 BAR, remaining 10001 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 20001 FOO for 20139 BAR, slippage 100 bps, execution fee 15 bps, expires at 1234654290
 //     settled : filled 10000 FOO, refunded 0 FOO, remaining 10001 FOO

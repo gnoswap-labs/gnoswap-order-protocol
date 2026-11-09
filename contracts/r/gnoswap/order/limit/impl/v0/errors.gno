@@ -28,6 +28,7 @@ const (
 	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee rate"
 	errNotKeeper               = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
 	errHalted                  = "[GNOSWAP-ORDER-LIMIT-027] operation halted"
+	errInvalidPriceLimit       = "[GNOSWAP-ORDER-LIMIT-029] invalid sqrt price limit"
 )
 
 func makeErrorWithDetails(message string, details string) error {

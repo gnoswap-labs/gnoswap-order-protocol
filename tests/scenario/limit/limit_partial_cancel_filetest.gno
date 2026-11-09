@@ -52,7 +52,6 @@ var (
 	keeperBarBefore      int64
 	inputEscrowBefore    int64
 	outputEscrowBefore   int64
-	routeArr             string
 	feeRate              int64
 	firstOutput          int64
 	firstFee             int64
@@ -106,9 +105,8 @@ func scenarioCreateEscrow(cur realm) {
 func scenarioFirstPartialFill(cur realm) {
 	println("[SCENARIO] 2. The first partial fill records cumulative input, output, and fee")
 
-	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate = lo.GetOrder(orderID).ExecutionFeeRate()
-	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "100")
+	firstInput, output := h.Execute(0, cur, orderID, 400, 500, "0")
 	firstOutput = output
 	firstFee = h.FeeFor(firstOutput, feeRate)
 
@@ -142,7 +140,7 @@ func scenarioHaltedFeeFill(cur realm) {
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(keeperRealm)
 
-	secondInput, secondOutput := h.Execute(0, cur, orderID, 300, routeArr, "100")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 300, 500, "0")
 	totalOutput = firstOutput + secondOutput
 	totalFee = h.FeeFor(totalOutput, feeRate)
 	secondFee = totalFee - firstFee
@@ -201,7 +199,7 @@ func scenarioCancelAndRejectRetries(cur realm) {
 	protocolFeeAfterCancel := bar.BalanceOf(protocolFeeAddr)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routeArr, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
@@ -240,10 +238,10 @@ func scenarioCancelAndRejectRetries(cur realm) {
 //
 // [SCENARIO] 2. The first partial fill records cumulative input, output, and fee
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -257,10 +255,10 @@ func scenarioCancelAndRejectRetries(cur realm) {
 //
 // [SCENARIO] 3. With ProtocolFee collection halted, the next fill leaves its incremental fee pending
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 300 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 300 FOO, gross 298 BAR, execution fee 2 BAR
+//     input   : cap 300 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 300 FOO, pool output 298 BAR, execution fee 2 BAR
 //     owner   : paid 296 BAR to Alice, input refund 0 FOO
-//     total   : filled 700 FOO, gross 696 BAR, execution fee 3 BAR, remaining 300 FOO
+//     total   : filled 700 FOO, pool output 696 BAR, execution fee 3 BAR, remaining 300 FOO
 //     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 700 FOO, refunded 0 FOO, remaining 300 FOO

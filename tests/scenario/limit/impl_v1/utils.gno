@@ -74,12 +74,3 @@ func validateExecution(order *plimit.Order, amountIn, now int64) error {
 
 	return nil
 }
-
-func parseRouterAmount(value string) (int64, error) {
-	amount, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || amount < 0 {
-		return 0, plimit.ErrInvalidFillAmount
-	}
-
-	return amount, nil
-}

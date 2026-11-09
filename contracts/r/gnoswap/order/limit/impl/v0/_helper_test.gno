@@ -131,7 +131,7 @@ func unitHaltTransitionAssertOperationBlocked(cur realm, t *testing.T, operation
 	if operation == halt.OperationExecute {
 		testing.SetRealm(testing.NewUserRealm(unitKeeper))
 		uassert.AbortsContains(t, cur, errHalted, func() {
-			lo.ExecuteOrder(cross(cur), orderID, amount, unitRoute, "100")
+			lo.ExecuteOrder(cross(cur), orderID, amount, 500, "0")
 		})
 
 		return
@@ -192,25 +192,25 @@ func unitSetOrderHalt(cur realm, target, operation string, halted bool) {
 }
 
 type unitSettlementSnapshot struct {
-	order                                     *plimit.Order
-	ownerInput, ownerOutput                   int64
-	escrowInput, escrowOutput                 int64
-	pendingFee, routerAllowance, feeAllowance int64
-	orders, owners                            int
+	order                                   *plimit.Order
+	ownerInput, ownerOutput                 int64
+	escrowInput, escrowOutput               int64
+	pendingFee, poolAllowance, feeAllowance int64
+	orders, owners                          int
 }
 
 func unitReadSettlement(orderID uint64, owner address) unitSettlementSnapshot {
 	return unitSettlementSnapshot{
-		order:           lo.GetOrder(orderID),
-		ownerInput:      foo.BalanceOf(owner),
-		ownerOutput:     bar.BalanceOf(owner),
-		escrowInput:     foo.BalanceOf(lo.Address()),
-		escrowOutput:    bar.BalanceOf(lo.Address()),
-		pendingFee:      lo.GetPendingExecutionFeeAmount(unitBarPath),
-		routerAllowance: foo.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_ROUTER.String())),
-		feeAllowance:    bar.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())),
-		orders:          lo.GetOrders().Size(),
-		owners:          lo.GetOrdersByOwner().Size(),
+		order:         lo.GetOrder(orderID),
+		ownerInput:    foo.BalanceOf(owner),
+		ownerOutput:   bar.BalanceOf(owner),
+		escrowInput:   foo.BalanceOf(lo.Address()),
+		escrowOutput:  bar.BalanceOf(lo.Address()),
+		pendingFee:    lo.GetPendingExecutionFeeAmount(unitBarPath),
+		poolAllowance: foo.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_POOL.String())),
+		feeAllowance:  bar.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())),
+		orders:        lo.GetOrders().Size(),
+		owners:        lo.GetOrdersByOwner().Size(),
 	}
 }
 
@@ -231,7 +231,7 @@ func unitAssertSettlementUnchanged(t *testing.T, before unitSettlementSnapshot, 
 	uassert.Equal(t, before.escrowInput, after.escrowInput)
 	uassert.Equal(t, before.escrowOutput, after.escrowOutput)
 	uassert.Equal(t, before.pendingFee, after.pendingFee)
-	uassert.Equal(t, before.routerAllowance, after.routerAllowance)
+	uassert.Equal(t, before.poolAllowance, after.poolAllowance)
 	uassert.Equal(t, before.feeAllowance, after.feeAllowance)
 	uassert.Equal(t, before.orders, after.orders)
 	uassert.Equal(t, before.owners, after.owners)

@@ -88,6 +88,8 @@ func setupRejectedMinimum(cur realm) {
 	)
 	testing.SetRealm(slippageRejectAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, slippageRejectKeeperAddr)
+	router.SetSwapFee(cross(cur), 0)
+	h.Eq(uint64(0), router.GetSwapFee())
 	lo.SetExecutionFeeRate(cross(cur), slippageRejectExecutionFeeRate)
 }
 
@@ -211,10 +213,10 @@ func movePoolBeforeKeeperFill(cur realm) {
 
 func rejectBelowMinimum(cur realm) {
 	// revive does not roll back VM state; node tests cover transaction atomicity.
-	println("[SCENARIO] 3. Verify the Router minimum-output rejection; transaction rollback is checked separately on a node")
+	println("[SCENARIO] 3. Verify the order minimum-output rejection; transaction rollback is checked separately on a node")
 	testing.SetRealm(slippageRejectKeeperRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ROUTER-001]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, slippageRejectAmount, forwardRouteArr, "100")
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-016]", func() {
+		lo.ExecuteOrder(cross(cur), orderID, slippageRejectAmount, 500, "0")
 	})
 	h.Info("Minimum-output rejection")
 	h.Detail("scope", "error code only; post-revive VM state is not rollback evidence")
@@ -246,17 +248,17 @@ func rejectBelowMinimum(cur realm) {
 // [SCENARIO] 2. A separate exact-input swap moves the pool before the keeper fill
 // [INFO] External swap shifts the route output
 //     swap input: 5000000 FOO
-//     swap output: 3420801 BAR
+//     swap output: 3425939 BAR
 //     owner-net order minimum: 9500 BAR
 //     fee-adjusted Router minimum: 9514 BAR
-//     pre-move Router quote: 9971 BAR
-//     post-move Router quote: 4687 BAR
+//     pre-move Router quote: 9985 BAR
+//     post-move Router quote: 4694 BAR
 //     order ID: 1
 //     remaining input: 10000 FOO
 //     input escrow: 10000 FOO
 //
-// [SCENARIO] 3. Verify the Router minimum-output rejection; transaction rollback is checked separately on a node
-// [EXPECT] reverted with "[GNOSWAP-ROUTER-001]"
+// [SCENARIO] 3. Verify the order minimum-output rejection; transaction rollback is checked separately on a node
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-016]"
 // [INFO] Minimum-output rejection
 //     scope   : error code only; post-revive VM state is not rollback evidence
 //     rollback reference: limit_minimum_output_rollback.txtar

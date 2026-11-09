@@ -30,9 +30,8 @@ import (
 )
 
 const (
-	tokenIn   = "gno.land/r/onbloc/foo.FOO"
-	tokenOut  = "gno.land/r/onbloc/bar.BAR"
-	routePath = tokenIn + ":" + tokenOut + ":500"
+	tokenIn  = "gno.land/r/onbloc/foo.FOO"
+	tokenOut = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -114,7 +113,7 @@ func fillWithOriginalKeeper(cur realm) {
 	before := *lo.GetOrder(orderID)
 	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
 	outputEscrowBefore = bar.BalanceOf(lo.Address())
-	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "100")
+	in1, out1 := h.Execute(0, cur, orderID, 200, 500, "0")
 	firstFillFee = h.FeeFor(before.GrossOutput()+out1, before.ExecutionFeeRate()) - before.ExecutionFee()
 	h.Ok(firstFillFee > 0, "original keeper role fill must charge a positive execution fee")
 	h.Eq(int64(200), in1)
@@ -144,7 +143,7 @@ func remapSelector(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
 	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
@@ -171,7 +170,7 @@ func fillWithBackupRole(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 
 	before := *lo.GetOrder(orderID)
-	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "100")
+	in2, out2 := h.Execute(0, cur, orderID, 200, 500, "0")
 	gross := before.GrossOutput() + out2
 	cumulativeFee := h.FeeFor(gross, before.ExecutionFeeRate())
 	secondFee := cumulativeFee - before.ExecutionFee()
@@ -210,10 +209,10 @@ func fillWithBackupRole(cur realm) {
 //
 // [SCENARIO] 2. The original keeper role fills part of the existing order
 // [INFO] ExecuteOrder #1 by alice
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to alice, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 1 BAR, remaining 800 FOO
+//     total   : filled 200 FOO, pool output 198 BAR, execution fee 1 BAR, remaining 800 FOO
 //     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO
@@ -237,10 +236,10 @@ func fillWithBackupRole(cur realm) {
 //
 // [SCENARIO] 4. The remapped backup role continues filling the same order
 // [INFO] ExecuteOrder #1 by bob
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 2 BAR
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 2 BAR
 //     owner   : paid 196 BAR to alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 396 BAR, execution fee 3 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 396 BAR, execution fee 3 BAR, remaining 600 FOO
 //     order   : #1 by alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO

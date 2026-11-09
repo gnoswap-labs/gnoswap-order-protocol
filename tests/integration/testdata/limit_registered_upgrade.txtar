@@ -113,7 +113,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).Executi
 stdout '\(20 int64\)'
 
 # The upgraded implementation completes order 1 and owner cancellation refunds order 2.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_registered_upgrade -func ExecuteChecked -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_registered_upgrade -func ExecuteChecked -args 1 -args 1000 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"amountIn","value":"1000"'
@@ -167,7 +167,7 @@ func Address() address {
     return chain.PackageAddress("gno.land/r/demo/limit_registered_upgrade")
 }
 
-func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimit string) (int64, int64) {
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
@@ -175,7 +175,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr strin
     beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     ownerFooBefore, ownerBarBefore := foo.BalanceOf(owner), bar.BalanceOf(owner)
     escrowFooBefore := foo.BalanceOf(lo.Address())
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimit)
     cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
     if actualInput != amount || escrowFooBefore-foo.BalanceOf(lo.Address()) != amount ||
         foo.BalanceOf(owner) != ownerFooBefore ||

@@ -30,11 +30,10 @@ import (
 )
 
 const (
-	fooPath         = "gno.land/r/onbloc/foo.FOO"
-	barPath         = "gno.land/r/onbloc/bar.BAR"
-	routePath       = fooPath + ":" + barPath + ":500"
-	making    int64 = 10_000
-	feeRate   int64 = 50
+	fooPath       = "gno.land/r/onbloc/foo.FOO"
+	barPath       = "gno.land/r/onbloc/bar.BAR"
+	making  int64 = 10_000
+	feeRate int64 = 50
 )
 
 var (
@@ -136,7 +135,7 @@ func scenarioLaterFillCompletesOrder(cur realm) {
 	createRemainderOrder(cur)
 	fillLeavingRemainder(cur, 101)
 
-	actual, output := h.Execute(0, cur, orderID, 101, routePath, "100")
+	actual, output := h.Execute(0, cur, orderID, 101, 500, "0")
 	totalOutput += output
 
 	h.Eq(int64(101), actual)
@@ -150,7 +149,7 @@ func scenarioFullFillCompletesOrder(cur realm) {
 	createRemainderOrder(cur)
 	testing.SetRealm(keeperRealm)
 
-	actual, output := h.Execute(0, cur, orderID, making, routePath, "100")
+	actual, output := h.Execute(0, cur, orderID, making, 500, "0")
 	totalOutput = output
 
 	h.Eq(making, actual)
@@ -172,7 +171,7 @@ func createRemainderOrder(cur realm) {
 func fillLeavingRemainder(cur realm, remainder int64) {
 	testing.SetRealm(keeperRealm)
 
-	actual, output := h.Execute(0, cur, orderID, making-remainder, routePath, "100")
+	actual, output := h.Execute(0, cur, orderID, making-remainder, 500, "0")
 	totalOutput = output
 
 	h.Eq(making-remainder, actual)
@@ -215,20 +214,20 @@ func assertClosedOrder() {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 9999 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 9999 FOO, gross 9940 BAR, execution fee 49 BAR
-//     owner   : paid 9891 BAR to owner, input refund 0 FOO
-//     total   : filled 9999 FOO, gross 9940 BAR, execution fee 49 BAR, remaining 1 FOO
+//     input   : cap 9999 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 9999 FOO, pool output 9954 BAR, execution fee 49 BAR
+//     owner   : paid 9905 BAR to owner, input refund 0 FOO
+//     total   : filled 9999 FOO, pool output 9954 BAR, execution fee 49 BAR, remaining 1 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 10000 FOO for 1 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
 //     settled : filled 9999 FOO, refunded 0 FOO, remaining 1 FOO
-//     output  : gross 9940 BAR, execution fee 49 BAR, owner net 9891 BAR
+//     output  : gross 9954 BAR, execution fee 49 BAR, owner net 9905 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] CancelOrder #1 by owner
 //     refund  : 1 FOO
-//     settled : previously filled 9999 FOO, gross 9940 BAR, execution fee 49 BAR
+//     settled : previously filled 9999 FOO, gross 9954 BAR, execution fee 49 BAR
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
@@ -246,21 +245,21 @@ func assertClosedOrder() {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 9901 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 9901 FOO, gross 9766 BAR, execution fee 48 BAR
-//     owner   : paid 9718 BAR to owner, input refund 0 FOO
-//     total   : filled 9901 FOO, gross 9766 BAR, execution fee 48 BAR, remaining 99 FOO
+//     input   : cap 9901 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 9901 FOO, pool output 9780 BAR, execution fee 48 BAR
+//     owner   : paid 9732 BAR to owner, input refund 0 FOO
+//     total   : filled 9901 FOO, pool output 9780 BAR, execution fee 48 BAR, remaining 99 FOO
 //     order   : #2 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 10000 FOO for 1 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
 //     settled : filled 9901 FOO, refunded 0 FOO, remaining 99 FOO
-//     output  : gross 9766 BAR, execution fee 48 BAR, owner net 9718 BAR
+//     output  : gross 9780 BAR, execution fee 48 BAR, owner net 9732 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 99 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //     order   : #2 by owner, FOO -> BAR, EXPIRED
 //     terms   : 10000 FOO for 1 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
 //     settled : filled 9901 FOO, refunded 0 FOO, remaining 99 FOO
-//     output  : gross 9766 BAR, execution fee 48 BAR, owner net 9718 BAR
+//     output  : gross 9780 BAR, execution fee 48 BAR, owner net 9732 BAR
 //     indexes : 1 global, 1 owner entries
 // [INFO] CleanupExpiredOrders by keeper
 //     input   : after order #0, requested 10 orders
@@ -281,21 +280,21 @@ func assertClosedOrder() {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #3 by keeper
-//     input   : requested 9900 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 9900 FOO, gross 9690 BAR, execution fee 48 BAR
-//     owner   : paid 9642 BAR to owner, input refund 0 FOO
-//     total   : filled 9900 FOO, gross 9690 BAR, execution fee 48 BAR, remaining 100 FOO
+//     input   : cap 9900 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 9900 FOO, pool output 9704 BAR, execution fee 48 BAR
+//     owner   : paid 9656 BAR to owner, input refund 0 FOO
+//     total   : filled 9900 FOO, pool output 9704 BAR, execution fee 48 BAR, remaining 100 FOO
 //     order   : #3 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 10000 FOO for 1 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234569095
 //     settled : filled 9900 FOO, refunded 0 FOO, remaining 100 FOO
-//     output  : gross 9690 BAR, execution fee 48 BAR, owner net 9642 BAR
+//     output  : gross 9704 BAR, execution fee 48 BAR, owner net 9656 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
 // [INFO] CancelOrder #3 by owner
 //     refund  : 100 FOO
-//     settled : previously filled 9900 FOO, gross 9690 BAR, execution fee 48 BAR
+//     settled : previously filled 9900 FOO, gross 9704 BAR, execution fee 48 BAR
 //     order   : #3 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
@@ -313,22 +312,22 @@ func assertClosedOrder() {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #4 by keeper
-//     input   : requested 9899 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 9899 FOO, gross 9615 BAR, execution fee 48 BAR
-//     owner   : paid 9567 BAR to owner, input refund 0 FOO
-//     total   : filled 9899 FOO, gross 9615 BAR, execution fee 48 BAR, remaining 101 FOO
+//     input   : cap 9899 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 9899 FOO, pool output 9629 BAR, execution fee 48 BAR
+//     owner   : paid 9581 BAR to owner, input refund 0 FOO
+//     total   : filled 9899 FOO, pool output 9629 BAR, execution fee 48 BAR, remaining 101 FOO
 //     order   : #4 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 10000 FOO for 1 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234569095
 //     settled : filled 9899 FOO, refunded 0 FOO, remaining 101 FOO
-//     output  : gross 9615 BAR, execution fee 48 BAR, owner net 9567 BAR
+//     output  : gross 9629 BAR, execution fee 48 BAR, owner net 9581 BAR
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 101 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #4 by keeper
-//     input   : requested 101 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 101 FOO, gross 96 BAR, execution fee 0 BAR
+//     input   : cap 101 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 101 FOO, pool output 96 BAR, execution fee 0 BAR
 //     owner   : paid 96 BAR to owner, input refund 0 FOO
-//     total   : filled 10000 FOO, gross 9711 BAR, execution fee 48 BAR, remaining 0 FOO
+//     total   : filled 10000 FOO, pool output 9725 BAR, execution fee 48 BAR, remaining 0 FOO
 //     order   : #4 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR
@@ -346,10 +345,10 @@ func assertClosedOrder() {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #5 by keeper
-//     input   : requested 10000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 10000 FOO, gross 9637 BAR, execution fee 48 BAR
-//     owner   : paid 9589 BAR to owner, input refund 0 FOO
-//     total   : filled 10000 FOO, gross 9637 BAR, execution fee 48 BAR, remaining 0 FOO
+//     input   : cap 10000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 10000 FOO, pool output 9651 BAR, execution fee 48 BAR
+//     owner   : paid 9603 BAR to owner, input refund 0 FOO
+//     total   : filled 10000 FOO, pool output 9651 BAR, execution fee 48 BAR, remaining 0 FOO
 //     order   : #5 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR

@@ -1,5 +1,5 @@
-# The execute halt blocks new orders and authorized execution without mutating
-# escrow or allowances, while cancellation remains available and execution recovers.
+# The limit execute halt blocks new orders and fills without mutating escrow,
+# while cancellation remains available; direct fills bypass Router halt but honor Pool halt.
 
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
@@ -77,11 +77,11 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args 
 stderr 'GNOSWAP-ORDER-LIMIT-027'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(3) == nil"
 stdout '\(true bool\)'
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-027'
 
 # A halted execution leaves order terms, both indexes, custody, owner funds,
-# and the temporary Router allowance unchanged.
+# and all zero spender allowances unchanged.
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RefundedInput()"
@@ -122,20 +122,38 @@ stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(9000 int64\)'
 
-# Reopening allows the authorized consumer to fill; terminal owner refund then
-# settles the unfilled amount and removes both indexes.
+# Reopening Limit allows the authorized consumer to reach the pool; the pool halt
+# still blocks execution before any order state or custody changes.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args execute -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args pool -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+stderr 'halted: pool'
+! stdout '"type":"LimitOrderFilled"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
+stdout '\(1000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
+stdout '\(1000 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
+stdout '\(9000 int64\)'
+
+# Resume Pool and halt Router: the direct order fill still reaches the live pool.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args pool -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args router -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
-stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
-stdout '"key":"quoteArr","value":"100"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
+! stdout '"type":"ExactInSwap"'
+! stdout '"type":"SwapRouteFee"'
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
 stdout '"key":"tokenPath","value":"gno.land/r/onbloc/bar.BAR"'
 stdout '"key":"amount","value":"1"'
 stdout '(?s)"type":"LimitExecutionFeeCollected".*"key":"prevAddr","value":"g1mp8leljmzzjgq7u0c7wjuusxv76t9h4tth4jve".*"key":"prevRealm","value":"gno.land/r/demo/limit_relay".*"key":"orderId","value":"1".*"key":"tokenPath","value":"gno\.land/r/onbloc/bar\.BAR".*"key":"executionFeeAmount","value":"1".*"key":"forwardedAmount","value":"1".*"key":"pendingAmount","value":"0"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args router -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -202,14 +220,14 @@ func balances(owner address) ledger {
     }
 }
 
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(orderID)
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled, beforeRefunded := order.RemainingInput(), order.FilledInput(), order.RefundedInput()
     beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     before := balances(owner)
-    actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, poolFee, sqrtPriceLimitX96)
     after := balances(owner)
     cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
     incrementalExecutionFee := cumulativeExecutionFee-beforeExecutionFee
@@ -220,7 +238,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     if after.ownerFoo != before.ownerFoo ||
         after.ownerBar-before.ownerBar != output-incrementalExecutionFee ||
         after.proxyBar-before.proxyBar != -before.pendingExecutionFee {
-        panic("owner payout and proxy output custody must exactly account for Router output")
+        panic("owner payout and proxy output custody must exactly account for pool output")
     }
     if after.protocolBar-before.protocolBar != collectedFee ||
         after.protocolFeeAccumulator-before.protocolFeeAccumulator != collectedFee ||
@@ -271,3 +289,4 @@ func main(cur realm) {
         1000, 900, 0, time.Now().Unix()+3600,
     )
 }
+

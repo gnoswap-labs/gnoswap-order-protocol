@@ -147,7 +147,7 @@ func fillAtOriginalSlippage(cur realm, state *slippagePolicyState) {
 	h.Eq(int64(1100), newMinimum)
 
 	beforeOutput := bar.BalanceOf(slippageOwner)
-	actualInput, actualOutput := lo.ExecuteOrder(cross(cur), state.oldID, 1000, slippageInput+":"+slippageOutput+":500", "100")
+	actualInput, actualOutput := lo.ExecuteOrder(cross(cur), state.oldID, 1000, 500, "0")
 	h.Eq(int64(1000), actualInput)
 	h.Ok(actualOutput >= oldMinimum && actualOutput < newMinimum, "existing order still fills at its original slippage")
 	h.Eq(beforeOutput+actualOutput, bar.BalanceOf(slippageOwner))

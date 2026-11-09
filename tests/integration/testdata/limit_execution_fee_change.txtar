@@ -88,17 +88,16 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Executi
 stdout '\(50 int64\)'
 
 # The partial fill charges exactly the snapshotted cumulative execution fee and pays net output.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_fee_snapshot -func ExecuteChecked -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_fee_snapshot -func ExecuteChecked -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '(?s)"type":"LimitOrderFilled".*"key":"prevAddr","value":"g1cmr354zsdc4g3vzek56avj989xhuv8x39aqzae".*"key":"prevRealm","value":"gno\.land/r/demo/limit_fee_snapshot"'
 stdout '"key":"owner","value":"'$user1_user_addr'"'
 stdout '"key":"tokenIn","value":"gno.land/r/onbloc/foo.FOO"'
 stdout '"key":"tokenOut","value":"gno.land/r/onbloc/bar.BAR"'
-stdout '"key":"routerNetOutput","value":"398"'
+stdout '"key":"poolOutput","value":"398"'
 stdout '"key":"userOutput","value":"397"'
 stdout '"key":"grossOutput","value":"398"'
 stdout '"key":"orderId","value":"1"'
-stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
-stdout '"key":"quoteArr","value":"100"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"amountIn","value":"400"'
 stdout '"key":"executionFee","value":"1"'
 stdout '"key":"filledInput","value":"400"'
@@ -159,14 +158,13 @@ stdout '"key":"orderId","value":"2"'
 stdout '"key":"executionFeeRate","value":"20"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).ExecutionFeeRate()"
 stdout '\(20 int64\)'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_fee_snapshot -func ExecuteChecked -args 2 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_fee_snapshot -func ExecuteChecked -args 2 -args 1000 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '(?s)"type":"LimitOrderFilled".*"key":"prevAddr","value":"g1cmr354zsdc4g3vzek56avj989xhuv8x39aqzae".*"key":"prevRealm","value":"gno\.land/r/demo/limit_fee_snapshot"'
 stdout '"key":"owner","value":"'$user1_user_addr'"'
-stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
-stdout '"key":"quoteArr","value":"100"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"tokenIn","value":"gno.land/r/onbloc/foo.FOO"'
 stdout '"key":"tokenOut","value":"gno.land/r/onbloc/bar.BAR"'
-stdout '"key":"routerNetOutput","value":"[0-9]+"'
+stdout '"key":"poolOutput","value":"[0-9]+"'
 stdout '"key":"userOutput","value":"[0-9]+"'
 stdout '"key":"filledInput","value":"1000"'
 stdout '"key":"remainingInput","value":"0"'
@@ -246,14 +244,14 @@ func balances(owner address) ledger {
     }
 }
 
-func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled := order.RemainingInput(), order.FilledInput()
     beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     before := balances(owner)
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(owner)
     cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
     incrementalExecutionFee := cumulativeExecutionFee-beforeExecutionFee

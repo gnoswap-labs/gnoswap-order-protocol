@@ -53,7 +53,6 @@ var (
 	aliceBarBefore     int64
 	inputEscrowBefore  int64
 	outputEscrowBefore int64
-	routeArr           string
 	feeRate            int64
 	firstOutput        int64
 	firstFee           int64
@@ -105,9 +104,8 @@ func scenarioAccruePendingFee(cur realm) {
 	h.Eq(uint64(1), firstOrderID)
 	testing.SetRealm(keeperRealm)
 
-	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate = lo.GetOrder(firstOrderID).ExecutionFeeRate()
-	firstInput, output := h.Execute(0, cur, firstOrderID, 400, routeArr, "100")
+	firstInput, output := h.Execute(0, cur, firstOrderID, 400, 500, "0")
 	firstOutput = output
 	firstFee = h.FeeFor(firstOutput, feeRate)
 	h.Eq(int64(400), firstInput)
@@ -151,7 +149,7 @@ func scenarioFlushPendingFee(cur realm) {
 
 	protocolFeeBarBeforeFlush := bar.BalanceOf(protocolFeeAddr)
 	pendingBeforeFlush := lo.GetPendingExecutionFeeAmount(barPath)
-	secondInput, secondOutput := h.Execute(0, cur, secondOrderID, 1000, routeArr, "100")
+	secondInput, secondOutput := h.Execute(0, cur, secondOrderID, 1000, 500, "0")
 	h.Eq(int64(1000), secondInput)
 	h.Eq(aliceFooBefore-1400, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+firstOutput-firstFee+secondOutput, bar.BalanceOf(aliceAddr))
@@ -188,10 +186,10 @@ func scenarioFlushPendingFee(cur realm) {
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 600 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 600 FOO
 //     order   : #1 by Alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO
@@ -226,10 +224,10 @@ func scenarioFlushPendingFee(cur realm) {
 //     escrow  : 1000 FOO, 1 BAR
 //     pending : 0 FOO / 1 BAR execution fees
 // [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 1000 FOO, gross 998 BAR, execution fee 0 BAR
+//     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 0 BAR
 //     owner   : paid 998 BAR to Alice, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 998 BAR, execution fee 0 BAR, remaining 0 FOO
+//     total   : filled 1000 FOO, pool output 998 BAR, execution fee 0 BAR, remaining 0 FOO
 //     order   : #2 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR

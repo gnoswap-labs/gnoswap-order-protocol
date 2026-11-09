@@ -264,8 +264,8 @@ func (*stubLimitOrder) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, m
 
 func (*stubLimitOrder) CancelOrder(_ int, rlm realm, orderID uint64) int64 { return 0 }
 
-func (*stubLimitOrder) ExecuteOrder(_ int, rlm realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
-	return 0, 0
+func (*stubLimitOrder) ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
+	panic("upgrade registration stub must not execute orders")
 }
 
 func (*stubLimitOrder) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {

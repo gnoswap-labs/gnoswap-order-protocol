@@ -63,8 +63,6 @@ var (
 	shallowPath                    string
 	deepPath                       string
 	newBestPath                    string
-	shallowRouteArr                string
-	newBestRouteArr                string
 	shallowOutput                  int64
 	deepOutput                     int64
 	newBestOutput                  int64
@@ -98,6 +96,8 @@ func setupRouteSelection(cur realm) {
 
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
+	router.SetSwapFee(cross(cur), 0)
+	h.Eq(uint64(0), router.GetSwapFee())
 	foo.Transfer(cross(cur), aliceAddr, 30_000)
 	bar.Transfer(cross(cur), aliceAddr, 30_000)
 	testing.SetRealm(aliceRealm)
@@ -130,7 +130,7 @@ func createRouteSelectionOrder(cur realm) {
 
 	shallowPath = setupPool(cur, fee500, "100000")
 	deepPath = setupPool(cur, fee3000, "10000000")
-	shallowRouteArr = barPath + ":" + fooPath + ":500"
+
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	h.Ok(deepOutput > shallowOutput, "deep fee-3000 pool must quote more than shallow fee-500")
@@ -153,7 +153,7 @@ func executeShallowRoute(cur realm) {
 	keeperFooBefore = foo.BalanceOf(keeperAddr)
 	protocolFeeFooBefore = foo.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingFooBefore = feeAccruedByProtocolFee(fooPath)
-	actualInput1, routerOutput1 := h.Execute(0, cur, orderID, 10000, shallowRouteArr, "100")
+	actualInput1, routerOutput1 := h.Execute(0, cur, orderID, 10000, 500, "0")
 	h.Eq(int64(10000), actualInput1)
 	h.Eq(shallowOutput, routerOutput1)
 	firstOutput = routerOutput1
@@ -181,7 +181,6 @@ func addBestRoute(cur realm) {
 	println("[SCENARIO] 3. Add a new best pool and compare its quote with both prior routes")
 
 	newBestPath = setupPool(cur, fee100, "10000000")
-	newBestRouteArr = barPath + ":" + fooPath + ":100"
 	newBestOutput = dryOutput(barPath, fooPath, 10000, newBestPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
@@ -209,7 +208,7 @@ func executeNewBestRoute(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	actualInput2, routerOutput2 := h.Execute(0, cur, orderID, 10000, newBestRouteArr, "100")
+	actualInput2, routerOutput2 := h.Execute(0, cur, orderID, 10000, 100, "0")
 	h.Eq(int64(10000), actualInput2)
 
 	totalOutput := firstOutput + routerOutput2
@@ -237,7 +236,7 @@ func executeNewBestRoute(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(firstOutput, orderSnapshot.GrossOutput())
 	h.Eq(firstFee, orderSnapshot.ExecutionFee())
-	h.Detail("selected route", newBestRouteArr)
+	h.Detail("selected route", orderSnapshot.TokenIn()+":"+orderSnapshot.TokenOut()+":"+intToString(100))
 
 	println()
 }
@@ -334,35 +333,35 @@ func intToString(value int64) string {
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [INFO] Available direct-route quotes
-//     shallow : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 -> 9549 FOO
-//     deep    : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000 -> 9951 FOO
+//     shallow : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 -> 9563 FOO
+//     deep    : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000 -> 9965 FOO
 //
 // [SCENARIO] 2. Keeper selects the lower-output shallow route for the first partial fill
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 10000 BAR, routes gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, quotes 100
-//     fill    : sold 10000 BAR, gross 9549 FOO, execution fee 14 FOO
-//     owner   : paid 9535 FOO to owner, input refund 0 BAR
-//     total   : filled 10000 BAR, gross 9549 FOO, execution fee 14 FOO, remaining 10000 BAR
+//     input   : cap 10000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, sqrt price limit 0
+//     fill    : sold 10000 BAR, pool output 9563 FOO, execution fee 14 FOO
+//     owner   : paid 9549 FOO to owner, input refund 0 BAR
+//     total   : filled 10000 BAR, pool output 9563 FOO, execution fee 14 FOO, remaining 10000 BAR
 //     order   : #1 by owner, BAR -> FOO, PARTIALLY_FILLED
 //     terms   : 20000 BAR for 1 FOO, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 10000 BAR, refunded 0 BAR, remaining 10000 BAR
-//     output  : gross 9549 FOO, execution fee 14 FOO, owner net 9535 FOO
+//     output  : gross 9563 FOO, execution fee 14 FOO, owner net 9549 FOO
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 10000 BAR, 0 FOO
 //     pending : 0 BAR / 0 FOO execution fees
 //
 // [SCENARIO] 3. Add a new best pool and compare its quote with both prior routes
 // [INFO] New route quote after pool addition
-//     new best: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100 -> 9980 FOO
-//     previous deep: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000 -> 9951 FOO
-//     previous shallow: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 -> 8759 FOO
+//     new best: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100 -> 9994 FOO
+//     previous deep: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000 -> 9965 FOO
+//     previous shallow: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 -> 8772 FOO
 //
 // [SCENARIO] 4. Keeper selects the new pool for the second fill and completes the order
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 10000 BAR, routes gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100, quotes 100
-//     fill    : sold 10000 BAR, gross 9980 FOO, execution fee 15 FOO
-//     owner   : paid 9965 FOO to owner, input refund 0 BAR
-//     total   : filled 20000 BAR, gross 19529 FOO, execution fee 29 FOO, remaining 0 BAR
+//     input   : cap 10000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100, sqrt price limit 0
+//     fill    : sold 10000 BAR, pool output 9994 FOO, execution fee 15 FOO
+//     owner   : paid 9979 FOO to owner, input refund 0 BAR
+//     total   : filled 20000 BAR, pool output 19557 FOO, execution fee 29 FOO, remaining 0 BAR
 //     order   : #1 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 BAR, 0 FOO

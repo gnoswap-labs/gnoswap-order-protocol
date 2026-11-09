@@ -1,4 +1,4 @@
-# Router rejection variants leave Limit, Router, owner and allowances unchanged and remain retryable.
+# Fee-tier pool failures leave Limit, owner and escrow state unchanged and remain retryable.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -62,27 +62,13 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 stdout '"type":"LimitOrderCreated"'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_router_rollback -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
-# Invalid total quote values abort with all pre-call balances, indexes and allowances intact.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500,gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "40,50" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ROUTER-004'
+# The supported fee-3000 pool exists but has no liquidity; execution does not
+# fall back to the order pair's fee-500 pool.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args 3000 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-030'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_router_rollback.Unchanged()"
 stdout '\(true bool\)'
 
-# Explicitly selecting the empty fee-3000 pool does not fall back to the live fee-500 pool.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3000" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ROUTER-020'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_router_rollback.Unchanged()"
-stdout '\(true bool\)'
-
-# Malformed route syntax and direction mismatch are independent Router rejection boundaries.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args "not-a-route" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ROUTER-008'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_router_rollback.Unchanged()"
-stdout '\(true bool\)'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ROUTER-014'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_router_rollback.Unchanged()"
-stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).RemainingInput()"
@@ -96,9 +82,11 @@ stdout '\(1000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(9000 int64\)'
 
-# A corrected route still fills the same live order exactly once.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+# A fee-500 selection fills the order using its stored FOO-to-BAR pair.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
+stdout '"key":"poolOutput","value":"398"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"amountIn","value":"400"'
 stdout '"key":"executionFee","value":"1"'

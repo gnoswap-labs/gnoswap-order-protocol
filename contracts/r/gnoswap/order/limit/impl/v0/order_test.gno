@@ -797,7 +797,7 @@ func TestLimitExactExpiryStopsFillsButAllowsRefunds(cur realm, t *testing.T) {
 	uassert.True(t, before.order.Status(time.Now().Unix()) == plimit.OrderStatusExpired)
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 	uassert.AbortsContains(t, cur, errOrderExpired, func() {
-		lo.ExecuteOrder(cross(cur), alice, 600, unitRoute, "100")
+		lo.ExecuteOrder(cross(cur), alice, 600, 500, "0")
 	})
 	unitAssertSettlementUnchanged(t, before, alice, unitAlice)
 

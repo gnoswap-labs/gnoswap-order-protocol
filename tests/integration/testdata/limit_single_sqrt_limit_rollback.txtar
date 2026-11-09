@@ -1,0 +1,274 @@
+# A finite single-hop sqrt limit partially fills and refunds residual principal; a later owner-net price rejection rolls back the swap.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_single_sqrt_rollback $WORK/observer
+
+adduser user1
+gnoland start
+
+gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 201000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 201000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_partial.gno
+stdout '"type":"LimitOrderCreated"'
+stdout '"key":"orderId","value":"1"'
+
+# A finite limit stops the valid single-pool swap before the 200000 input cap; the observer checks actual deltas and the nonzero cumulative fee.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_single_sqrt_rollback -func ExecuteFiniteLimit -args 1 -args 200000 -args 500 -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '(?s)LimitOrderFilled'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.PartialCommitted()"
+stdout '\(true bool\)'
+
+# The positive residual remains escrowed after the partial fill and is refunded by the owner.
+gnokey maketx call -pkgpath gno.land/r/demo/limit_single_sqrt_rollback -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '(?s)LimitOrderCancelled'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.ResidualRefunded()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.PartialCommitted()"
+stdout '\(false bool\)'
+
+# A distinct order has a valid route and price limit, but its 10:1 owner-net minimum is impossible; the post-swap order minimum rejection rolls back the direct pool settlement.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_unfillable.gno
+stdout '"type":"LimitOrderCreated"'
+stdout '"key":"orderId","value":"2"'
+gnokey maketx call -pkgpath gno.land/r/demo/limit_single_sqrt_rollback -func Capture -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args 500 -args "80000000000000000000000000000" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-LIMIT-016'
+gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.Unchanged()"
+stdout '\(true bool\)'
+
+-- create_partial.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        200000, 100000, 0, time.Now().Unix()+3600,
+    )
+}
+
+-- create_unfillable.gno --
+package main
+
+import (
+    "time"
+    lo "gno.land/r/gnoswap/order/limit"
+)
+
+func main(cur realm) {
+    lo.CreateOrder(cross(cur),
+        "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
+        1000, 10000, 0, time.Now().Unix()+3600,
+    )
+}
+
+-- grant_observer.gno --
+package main
+
+import (
+    "chain"
+    "gno.land/r/gnoswap/order/keeper"
+)
+
+func main(cur realm) {
+    keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, chain.PackageAddress("gno.land/r/demo/limit_single_sqrt_rollback"))
+}
+
+-- observer/gnomod.toml --
+module = "gno.land/r/demo/limit_single_sqrt_rollback"
+gno = "0.9"
+
+-- observer/observer.gno --
+package limit_single_sqrt_rollback
+
+import (
+    "chain"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/gnoswap/pool"
+    "gno.land/r/onbloc/bar"
+    "gno.land/r/onbloc/foo"
+)
+
+const fooPath = "gno.land/r/onbloc/foo.FOO"
+const barPath = "gno.land/r/onbloc/bar.BAR"
+const poolPath = "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"
+
+type ledger struct {
+    ownerFoo, ownerBar int64
+    escrowFoo, escrowBar int64
+    poolFoo, poolBar int64
+    routerFoo, routerBar int64
+    protocolFoo, protocolBar int64
+    pendingExecutionFeeFoo, pendingExecutionFeeBar int64
+    routerAllowanceFoo, routerAllowanceBar int64
+    protocolAllowanceFoo, protocolAllowanceBar int64
+    poolSqrtPrice string
+}
+
+var savedOrder plimit.Order
+var savedLedger ledger
+var savedGlobal, savedOwner int
+var snapshotReady bool
+var partialReady bool
+var partialOrder plimit.Order
+var partialLedger ledger
+var partialGlobal, partialOwner int
+
+func balances(owner address) ledger {
+    proxy := lo.Address()
+    router := chain.PackageAddress("gno.land/r/gnoswap/router")
+    protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
+    poolAddress := chain.PackageAddress("gno.land/r/gnoswap/pool")
+    sqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
+    if err != nil { panic(err.Error()) }
+    return ledger{
+        ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
+        escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
+        poolFoo: foo.BalanceOf(poolAddress), poolBar: bar.BalanceOf(poolAddress),
+        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
+        protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
+        pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
+        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
+        protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
+        poolSqrtPrice: sqrtPrice,
+    }
+}
+
+func ExecuteFiniteLimit(cur realm, id uint64, cap int64, poolFee uint32, sqrtPriceLimit string) (int64, int64) {
+    orderPtr := lo.GetOrder(id)
+    if orderPtr == nil { panic("partial fill requires an existing order") }
+    beforeOrder := *orderPtr
+    before := balances(beforeOrder.Owner())
+    globalBefore := lo.GetOrders().Size()
+    ownerBefore := lo.GetOrdersByOwner().Size()
+
+    actualInput, poolOutput := lo.ExecuteOrder(cross(cur), id, cap, poolFee, sqrtPriceLimit)
+    after := balances(beforeOrder.Owner())
+    current := lo.GetOrder(id)
+    cumulativeFee := (beforeOrder.GrossOutput()+poolOutput)*beforeOrder.ExecutionFeeRate()/10000
+    fee := cumulativeFee-beforeOrder.ExecutionFee()
+    if current == nil || actualInput <= 0 || actualInput >= cap || actualInput > beforeOrder.RemainingInput() ||
+        poolOutput <= 0 || beforeOrder.ExecutionFeeRate() <= 0 || fee <= 0 ||
+        current.FilledInput() != beforeOrder.FilledInput()+actualInput ||
+        current.RemainingInput() != beforeOrder.RemainingInput()-actualInput || current.RemainingInput() <= 0 ||
+        current.RefundedInput() != beforeOrder.RefundedInput() ||
+        current.GrossOutput() != beforeOrder.GrossOutput()+poolOutput || current.ExecutionFee() != cumulativeFee ||
+        after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != poolOutput-fee ||
+        before.escrowFoo-after.escrowFoo != actualInput || after.escrowBar != before.escrowBar ||
+        after.poolFoo-before.poolFoo != actualInput || before.poolBar-after.poolBar != poolOutput ||
+        after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
+        after.protocolFoo != before.protocolFoo || after.protocolBar-before.protocolBar != fee ||
+        after.pendingExecutionFeeFoo != before.pendingExecutionFeeFoo || after.pendingExecutionFeeBar != before.pendingExecutionFeeBar ||
+        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
+        after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||
+        after.poolSqrtPrice != sqrtPriceLimit ||
+        lo.GetOrders().Size() != globalBefore || lo.GetOrdersByOwner().Size() != ownerBefore ||
+        !lo.GetOrders().Has(plimit.OrderKey(id)) ||
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(beforeOrder.Owner(), id)) {
+        panic("finite sqrt limit must partially fill and settle only the cumulative order fee")
+    }
+    partialOrder = *current
+    partialLedger = after
+    partialGlobal = globalBefore
+    partialOwner = ownerBefore
+    partialReady = true
+    return actualInput, poolOutput
+}
+
+func PartialCommitted() bool {
+    if !partialReady { return false }
+    current := lo.GetOrder(partialOrder.ID())
+    return current != nil && *current == partialOrder &&
+        balances(partialOrder.Owner()) == partialLedger &&
+        lo.GetOrders().Size() == partialGlobal && lo.GetOrdersByOwner().Size() == partialOwner &&
+        lo.GetOrders().Has(plimit.OrderKey(partialOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(partialOrder.Owner(), partialOrder.ID()))
+}
+
+func ResidualRefunded() bool {
+    if !snapshotReady || savedOrder.RemainingInput() <= 0 { return false }
+    expected := savedLedger
+    expected.ownerFoo += savedOrder.RemainingInput()
+    expected.escrowFoo -= savedOrder.RemainingInput()
+    return balances(savedOrder.Owner()) == expected &&
+        lo.GetOrder(savedOrder.ID()) == nil &&
+        lo.GetOrders().Size() == savedGlobal-1 && lo.GetOrdersByOwner().Size() == savedOwner-1 &&
+        !lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOrder.Owner(), savedOrder.ID()))
+}
+
+func Capture(cur realm, id uint64) {
+    order := lo.GetOrder(id)
+    if order == nil { panic("snapshot requires an existing order") }
+    savedOrder = *order
+    savedLedger = balances(order.Owner())
+    savedGlobal = lo.GetOrders().Size()
+    savedOwner = lo.GetOrdersByOwner().Size()
+    snapshotReady = true
+}
+
+func Unchanged() bool {
+    if !snapshotReady { return false }
+    current := lo.GetOrder(savedOrder.ID())
+    return current != nil && *current == savedOrder && balances(savedOrder.Owner()) == savedLedger &&
+        lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwner &&
+        lo.GetOrders().Has(plimit.OrderKey(savedOrder.ID())) &&
+        lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(savedOrder.Owner(), savedOrder.ID()))
+}

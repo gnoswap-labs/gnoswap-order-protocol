@@ -204,21 +204,21 @@ func assertInvariantMinimumOutput(t *testing.T, order *Order, fillInput, now int
 	before := order.Clone()
 	minimumUserOutput := orderInvariantMinimumUserOutput(order.MakingAmount(), order.TakingAmount(), order.SlippageBps(), fillInput)
 
-	wantRouterOutput := orderInvariantBruteMinimumOutput(order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate(), minimumUserOutput)
-	if wantRouterOutput <= 0 {
+	wantPoolOutput := orderInvariantBruteMinimumOutput(order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate(), minimumUserOutput)
+	if wantPoolOutput <= 0 {
 		t.Fatalf("independent minimum-output oracle found no positive output for fill %d", fillInput)
 	}
 
-	gotRouterOutput, err := order.GetMinimumOutput(fillInput)
+	gotPoolOutput, err := order.GetMinimumOutput(fillInput)
 	if err != nil {
 		t.Fatalf("GetMinimumOutput(%d) error = %v", fillInput, err)
 	}
 
-	if gotRouterOutput != wantRouterOutput {
-		t.Fatalf("GetMinimumOutput(%d) = %d, independent brute-force minimum = %d", fillInput, gotRouterOutput, wantRouterOutput)
+	if gotPoolOutput != wantPoolOutput {
+		t.Fatalf("GetMinimumOutput(%d) = %d, independent brute-force minimum = %d", fillInput, gotPoolOutput, wantPoolOutput)
 	}
 
-	oneLess := gotRouterOutput - 1
+	oneLess := gotPoolOutput - 1
 	if orderInvariantOwnerNet(order.GrossOutput(), order.ExecutionFee(), oneLess, order.ExecutionFeeRate()) >= minimumUserOutput {
 		t.Fatalf("one-less output %d still meets owner minimum %d", oneLess, minimumUserOutput)
 	}
@@ -235,18 +235,18 @@ func assertInvariantMinimumOutput(t *testing.T, order *Order, fillInput, now int
 	assertOrderAccounting(t, below, before)
 
 	accepted := order.Clone()
-	if err := accepted.ApplyFill(fillInput, gotRouterOutput, now); err != nil {
-		t.Fatalf("ApplyFill(%d, %d) at independent minimum error = %v", fillInput, gotRouterOutput, err)
+	if err := accepted.ApplyFill(fillInput, gotPoolOutput, now); err != nil {
+		t.Fatalf("ApplyFill(%d, %d) at independent minimum error = %v", fillInput, gotPoolOutput, err)
 	}
 
 	executionFeeDelta := accepted.ExecutionFee() - before.ExecutionFee()
-	if gotRouterOutput-executionFeeDelta < minimumUserOutput {
-		t.Fatalf("minimum output %d minus incremental execution fee %d = %d, below owner minimum %d", gotRouterOutput, executionFeeDelta, gotRouterOutput-executionFeeDelta, minimumUserOutput)
+	if gotPoolOutput-executionFeeDelta < minimumUserOutput {
+		t.Fatalf("minimum output %d minus incremental execution fee %d = %d, below owner minimum %d", gotPoolOutput, executionFeeDelta, gotPoolOutput-executionFeeDelta, minimumUserOutput)
 	}
 
-	if accepted.GrossOutput() != before.GrossOutput()+gotRouterOutput ||
+	if accepted.GrossOutput() != before.GrossOutput()+gotPoolOutput ||
 		accepted.ExecutionFee() != orderInvariantExecutionFee(accepted.GrossOutput(), order.ExecutionFeeRate()) {
-		t.Fatalf("accepted minimum output accounting = (gross %d, execution fee %d), want cumulative gross %d and its independent execution fee", accepted.GrossOutput(), accepted.ExecutionFee(), before.GrossOutput()+gotRouterOutput)
+		t.Fatalf("accepted minimum output accounting = (gross %d, execution fee %d), want cumulative gross %d and its independent execution fee", accepted.GrossOutput(), accepted.ExecutionFee(), before.GrossOutput()+gotPoolOutput)
 	}
 }
 
@@ -261,15 +261,15 @@ func orderInvariantExecutionFee(grossOutput, executionFeeRate int64) int64 {
 	return grossOutput * executionFeeRate / BpsDenominator
 }
 
-func orderInvariantOwnerNet(priorGross, priorExecutionFee, routerOutput, executionFeeRate int64) int64 {
-	newExecutionFee := orderInvariantExecutionFee(priorGross+routerOutput, executionFeeRate)
-	return routerOutput - (newExecutionFee - priorExecutionFee)
+func orderInvariantOwnerNet(priorGross, priorExecutionFee, poolOutput, executionFeeRate int64) int64 {
+	newExecutionFee := orderInvariantExecutionFee(priorGross+poolOutput, executionFeeRate)
+	return poolOutput - (newExecutionFee - priorExecutionFee)
 }
 
 func orderInvariantBruteMinimumOutput(priorGross, priorExecutionFee, executionFeeRate, minimumUserOutput int64) int64 {
-	for routerOutput := int64(1); routerOutput <= 1_000; routerOutput++ {
-		if orderInvariantOwnerNet(priorGross, priorExecutionFee, routerOutput, executionFeeRate) >= minimumUserOutput {
-			return routerOutput
+	for poolOutput := int64(1); poolOutput <= 1_000; poolOutput++ {
+		if orderInvariantOwnerNet(priorGross, priorExecutionFee, poolOutput, executionFeeRate) >= minimumUserOutput {
+			return poolOutput
 		}
 	}
 

@@ -58,12 +58,12 @@ func TestMinimumOutputWidenedAtInt64Boundary(t *testing.T) {
 		t.Fatalf("MinimumUserOutput(MaxInt64) = %d, want %d", minimum, math.MaxInt64)
 	}
 
-	routerMinimum, err := order.GetMinimumOutput(math.MaxInt64)
+	poolMinimum, err := order.GetMinimumOutput(math.MaxInt64)
 	if err != nil {
 		t.Fatalf("GetMinimumOutput() error = %v", err)
 	}
 
-	if routerMinimum != math.MaxInt64 {
-		t.Fatalf("GetMinimumOutput(MaxInt64) = %d, want %d", routerMinimum, math.MaxInt64)
+	if poolMinimum != math.MaxInt64 {
+		t.Fatalf("GetMinimumOutput(MaxInt64) = %d, want %d", poolMinimum, math.MaxInt64)
 	}
 }

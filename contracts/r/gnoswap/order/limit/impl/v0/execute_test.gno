@@ -1,7 +1,6 @@
 package impl
 
 import (
-	"math"
 	"testing"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
+	protocolhalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
@@ -38,7 +38,7 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, caller)
 	// The unit crossing helper runs under the implementation package, not the proxy.
-	keeper.SetTargetFunctionRole(cross(cur), target, "ExecuteOrder", keeper.LimitKeeperRole)
+	keeper.SetTargetFunctionRole(cross(cur), target, keeper.SelectorExecuteOrder, keeper.LimitKeeperRole)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
@@ -56,7 +56,7 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 
 			testing.SetRealm(testing.NewUserRealm(caller))
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				executeTestOrder(cross(cur), implementation, 4, tt.amountIn, "", "")
+				executeTestOrder(cross(cur), implementation, 4, tt.amountIn, 0, "")
 			})
 
 			storedOrder, ok := orderStore.GetOrders().Get(plimit.OrderKey(4)).(*plimit.Order)
@@ -103,7 +103,7 @@ func TestExecuteOrderRejectsInactiveOrInvalidStoredOrders(cur realm, t *testing.
 
 			testing.SetRealm(testing.NewUserRealm(caller))
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				executeTestOrder(cross(cur), implementation, 5, 1, "", "")
+				executeTestOrder(cross(cur), implementation, 5, 1, 0, "")
 			})
 
 			unitAssertStoredOrderValueUnchanged(t, orderStore, 5, tt.value)
@@ -136,7 +136,7 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 	uassert.True(t, order != nil, "the created order is visible through the proxy")
 	uassert.Equal(t, feeRate, order.ExecutionFeeRate())
 
-	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
+	poolAddress := access.MustGetAddress(prbac.ROLE_POOL.String())
 	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	inputEscrowBefore := foo.BalanceOf(lo.Address())
 	ownerInputBefore := foo.BalanceOf(unitAlice)
@@ -147,28 +147,28 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 	proxyOutputBefore := bar.BalanceOf(lo.Address())
 	ownerOutputBefore := bar.BalanceOf(unitAlice)
 
-	actualInput1, routerOutput1 := unitExecute(cur, orderID, 400)
+	actualInput1, poolOutput1 := unitExecute(cur, orderID, 400)
 	uassert.Equal(t, int64(400), actualInput1)
-	uassert.True(t, routerOutput1 > 0, "the partial fill receives router output")
-	fee1 := routerOutput1 * feeRate / plimit.BpsDenominator
+	uassert.True(t, poolOutput1 > 0, "the partial fill receives pool output")
+	fee1 := poolOutput1 * feeRate / plimit.BpsDenominator
 	uassert.True(t, fee1 > 0, "the partial fill produces an execution fee")
-	uassert.Equal(t, routerOutput1-fee1, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+	uassert.Equal(t, poolOutput1-fee1, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 	uassert.Equal(t, ownerInputBefore, foo.BalanceOf(unitAlice))
 	uassert.Equal(t, keeperInputBefore, foo.BalanceOf(unitKeeper))
 	uassert.Equal(t, keeperOutputBefore, bar.BalanceOf(unitKeeper))
 	uassert.Equal(t, int64(400), inputEscrowBefore-foo.BalanceOf(lo.Address()))
-	// ProtocolFee also receives pool fees; exact Limit debits are checked at custody.
+	// The pool retains its fee in input; Limit's execution fee is paid from output.
 	uassert.True(t, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore >= pendingBefore+fee1)
 	uassert.Equal(t, -pendingBefore, bar.BalanceOf(lo.Address())-proxyOutputBefore)
 	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
-	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), routerAddress))
+	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), poolAddress))
 	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 
 	order = lo.GetOrder(orderID)
 	uassert.True(t, order != nil, "a partial fill keeps the order active")
 	uassert.Equal(t, int64(400), order.FilledInput())
 	uassert.Equal(t, int64(600), order.RemainingInput())
-	uassert.Equal(t, routerOutput1, order.GrossOutput())
+	uassert.Equal(t, poolOutput1, order.GrossOutput())
 	uassert.Equal(t, fee1, order.ExecutionFee())
 	uassert.True(t, order.Status(time.Now().Unix()) == plimit.OrderStatusPartiallyFilled)
 
@@ -182,13 +182,13 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 	proxyOutputBefore = bar.BalanceOf(lo.Address())
 	ownerOutputBefore = bar.BalanceOf(unitAlice)
 
-	actualInput2, routerOutput2 := unitExecute(cur, orderID, 600)
+	actualInput2, poolOutput2 := unitExecute(cur, orderID, 600)
 	uassert.Equal(t, int64(600), actualInput2)
-	uassert.True(t, routerOutput2 > 0, "the final fill receives router output")
-	cumulativeFee := (routerOutput1 + routerOutput2) * feeRate / plimit.BpsDenominator
+	uassert.True(t, poolOutput2 > 0, "the final fill receives pool output")
+	cumulativeFee := (poolOutput1 + poolOutput2) * feeRate / plimit.BpsDenominator
 	fee2 := cumulativeFee - fee1
 	uassert.True(t, fee2 > 0, "the final fill charges its cumulative fee increment")
-	uassert.Equal(t, routerOutput2-fee2, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+	uassert.Equal(t, poolOutput2-fee2, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 	uassert.Equal(t, ownerInputBefore, foo.BalanceOf(unitAlice))
 	uassert.Equal(t, keeperInputBefore, foo.BalanceOf(unitKeeper))
 	uassert.Equal(t, keeperOutputBefore, bar.BalanceOf(unitKeeper))
@@ -196,44 +196,15 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 	uassert.True(t, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore >= fee2)
 	uassert.Equal(t, int64(0), bar.BalanceOf(lo.Address())-proxyOutputBefore)
 	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
-	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), routerAddress))
+	uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), poolAddress))
 	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 	uassert.True(t, lo.GetOrder(orderID) == nil, "the completed order is removed")
 	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "the completed order's owner index is removed")
 
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 	uassert.AbortsContains(t, cur, errOrderNotFound, func() {
-		lo.ExecuteOrder(cross(cur), orderID, 1, unitRoute, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 1, 500, "0")
 	})
-}
-
-func TestExecuteOrderRejectsOverflowBeforeRouterAndCanCancel(cur realm, t *testing.T) {
-	unitPrepare(cur)
-
-	previousConfig := lo.GetConfig()
-	defer unitRestoreConfig(cur, previousConfig)
-
-	testing.SetRealm(testing.NewUserRealm(unitAdmin))
-	lo.SetExecutionFeeRate(cross(cur), plimit.MaxExecutionFeeRate)
-	lo.SetMinMakingAmount(cross(cur), 100)
-
-	orderID := unitCreate(cur, unitAlice, 100, math.MaxInt64, time.Now().Unix()+3600)
-	before := unitReadSettlement(orderID, unitAlice)
-
-	testing.SetRealm(testing.NewUserRealm(unitKeeper))
-	uassert.AbortsContains(t, cur, plimit.ErrAmountOverflow.Error(), func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, unitRoute, "100")
-	})
-	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
-
-	testing.SetRealm(testing.NewUserRealm(unitAlice))
-	uassert.Equal(t, int64(100), lo.CancelOrder(cross(cur), orderID))
-	uassert.Equal(t, before.ownerInput+100, foo.BalanceOf(unitAlice))
-	uassert.Equal(t, before.escrowInput-100, foo.BalanceOf(lo.Address()))
-	uassert.Equal(t, before.ownerOutput, bar.BalanceOf(unitAlice))
-	uassert.Equal(t, before.escrowOutput, bar.BalanceOf(lo.Address()))
-	uassert.True(t, lo.GetOrder(orderID) == nil, "cancellation removes the order")
-	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "cancellation removes the owner index")
 }
 
 func TestExecuteOrderKeepsPartialRemaindersEscrowedAndRecoverable(cur realm, t *testing.T) {
@@ -280,16 +251,16 @@ func TestExecuteOrderKeepsPartialRemaindersEscrowedAndRecoverable(cur realm, t *
 			inputEscrowBefore := foo.BalanceOf(lo.Address())
 
 			unitPrepare(cur)
-			actualInput, routerOutput := unitExecute(cur, orderID, making-tt.remainder)
+			actualInput, poolOutput := unitExecute(cur, orderID, making-tt.remainder)
 			uassert.Equal(t, making-tt.remainder, actualInput)
-			uassert.True(t, routerOutput > 0, "the partial fill receives router output")
+			uassert.True(t, poolOutput > 0, "the partial fill receives pool output")
 
-			firstFee := routerOutput * tt.feeRate / plimit.BpsDenominator
+			firstFee := poolOutput * tt.feeRate / plimit.BpsDenominator
 			if tt.feeRate > 0 {
 				uassert.True(t, firstFee > 0, "the partial fill charges an execution fee")
 			}
 
-			uassert.Equal(t, routerOutput-firstFee, bar.BalanceOf(unitAlice)-ownerOutputBefore)
+			uassert.Equal(t, poolOutput-firstFee, bar.BalanceOf(unitAlice)-ownerOutputBefore)
 			uassert.Equal(t, ownerInputAfterCreate, foo.BalanceOf(unitAlice))
 			uassert.Equal(t, -(making - tt.remainder), foo.BalanceOf(lo.Address())-inputEscrowBefore)
 
@@ -323,7 +294,7 @@ func TestExecuteOrderKeepsPartialRemaindersEscrowedAndRecoverable(cur realm, t *
 				uassert.Equal(t, tt.remainder, recoveredInput)
 				uassert.True(t, recoveredOutput > 0, "the later fill recovers the escrowed remainder")
 
-				totalFee := (routerOutput + recoveredOutput) * tt.feeRate / plimit.BpsDenominator
+				totalFee := (poolOutput + recoveredOutput) * tt.feeRate / plimit.BpsDenominator
 				uassert.Equal(t, recoveredOutput-(totalFee-firstFee), bar.BalanceOf(unitAlice)-ownerOutputBeforeRecovery)
 				uassert.Equal(t, ownerInputAfterCreate, foo.BalanceOf(unitAlice))
 				uassert.Equal(t, -tt.remainder, foo.BalanceOf(lo.Address())-inputEscrowBeforeRecovery)
@@ -393,7 +364,7 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 
 			if !tt.allowed {
 				uassert.AbortsContains(t, cur, errNotKeeper, func() {
-					lo.ExecuteOrder(cross(cur), id, 1000, unitRoute, "100")
+					lo.ExecuteOrder(cross(cur), id, 1000, 500, "0")
 				})
 				uassert.Equal(t, int64(0), lo.GetOrder(id).FilledInput())
 				uassert.Equal(t, ownerIn, foo.BalanceOf(unitAlice))
@@ -405,7 +376,7 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 				return
 			}
 
-			input, output := lo.ExecuteOrder(cross(cur), id, 1000, unitRoute, "100")
+			input, output := lo.ExecuteOrder(cross(cur), id, 1000, 500, "0")
 			unitLastPoolTime = time.Now().Unix()
 
 			uassert.Equal(t, int64(1000), input)
@@ -430,7 +401,7 @@ func TestLimitKeeperCheckPrecedesOrderLookup(cur realm, t *testing.T) {
 			unitPrepare(cur)
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 			uassert.AbortsContains(t, cur, tt.error, func() {
-				lo.ExecuteOrder(cross(cur), ^uint64(0), 0, "", "")
+				lo.ExecuteOrder(cross(cur), ^uint64(0), 0, 0, "")
 			})
 		})
 	}
@@ -468,7 +439,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 
-	partialInput, partialOutput := lo.ExecuteOrder(cross(cur), orderID, 400, unitRoute, "100")
+	partialInput, partialOutput := lo.ExecuteOrder(cross(cur), orderID, 400, 500, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	uassert.Equal(t, int64(400), partialInput)
@@ -492,7 +463,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 	uassert.AbortsContains(t, cur, errNotKeeper, func() {
-		lo.ExecuteOrder(cross(cur), orderID, 600, unitRoute, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 600, 500, "0")
 	})
 	unitAssertSettlementUnchanged(t, beforeRejectedFill, orderID, unitAlice)
 
@@ -502,7 +473,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 
-	finalInput, finalOutput := lo.ExecuteOrder(cross(cur), orderID, 600, unitRoute, "100")
+	finalInput, finalOutput := lo.ExecuteOrder(cross(cur), orderID, 600, 500, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	uassert.Equal(t, int64(600), finalInput)
@@ -571,7 +542,7 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 			unitSetOrderHalt(cur, target, halt.OperationExecute, true)
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errHalted, func() {
-				lo.ExecuteOrder(cross(cur), orderID, remainingBeforeReject, unitRoute, "100")
+				lo.ExecuteOrder(cross(cur), orderID, remainingBeforeReject, 500, "0")
 			})
 			unitAssertSettlementUnchanged(t, beforeReject, orderID, unitAlice)
 
@@ -594,15 +565,88 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 			uassert.True(t, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore >= pendingToFlush, "resuming the fill forwards pending fees")
 			uassert.Equal(t, -pendingToFlush, bar.BalanceOf(lo.Address())-proxyOutputBefore)
 			uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
-			uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_ROUTER.String())))
+			uassert.Equal(t, int64(0), foo.Allowance(lo.Address(), access.MustGetAddress(prbac.ROLE_POOL.String())))
 			uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
 			uassert.True(t, lo.GetOrder(orderID) == nil, "the resumed fill removes the completed order")
 			uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, orderID)) == nil, "completion removes the owner index")
 
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errOrderNotFound, func() {
-				lo.ExecuteOrder(cross(cur), orderID, 1, unitRoute, "100")
+				lo.ExecuteOrder(cross(cur), orderID, 1, 500, "0")
 			})
 		})
 	}
+}
+func TestRouterHaltDoesNotBlockLimitPoolFillAndPoolHaltDoes(cur realm, t *testing.T) {
+	previousRouterHalt := protocolhalt.IsHaltedRouter()
+	previousPoolHalt := protocolhalt.IsHaltedPool()
+
+	defer func() {
+		testing.SetRealm(testing.NewUserRealm(unitAdmin))
+		protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypeRouter, previousRouterHalt)
+		protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypePool, previousPoolHalt)
+	}()
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypeRouter, false)
+	protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypePool, false)
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	previousOrderHalts := unitHaltTransitionClearSwitches(cur)
+	defer unitHaltTransitionRestoreSwitches(cur, previousOrderHalts)
+
+	lo.SetExecutionFeeRate(cross(cur), 0)
+	orderID := unitCreate(cur, unitAlice, 500, 1, time.Now().Unix()+3600)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+
+	protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypeRouter, true)
+	input, output := unitExecute(cur, orderID, 200)
+	uassert.Equal(t, int64(200), input)
+	uassert.True(t, output > 0, "a pool-backed Limit fill succeeds while Router is halted")
+
+	order := lo.GetOrder(orderID)
+	uassert.True(t, order != nil, "the order remains active after the partial fill")
+	uassert.Equal(t, int64(200), order.FilledInput())
+	uassert.Equal(t, int64(300), order.RemainingInput())
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypePool, true)
+
+	before := unitReadSettlement(orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitKeeper))
+	uassert.AbortsContains(t, cur, "halted: pool", func() {
+		lo.ExecuteOrder(cross(cur), orderID, 300, 500, "0")
+	})
+	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	protocolhalt.SetOperationStatus(cross(cur), protocolhalt.OpTypePool, false)
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	uassert.Equal(t, int64(300), lo.CancelOrder(cross(cur), orderID))
+}
+
+func TestExecuteOrderRejectsInvalidPriceLimitWithoutChangingState(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	lo.SetExecutionFeeRate(cross(cur), 0)
+	orderID := unitCreate(cur, unitAlice, 500, 1, time.Now().Unix()+3600)
+	before := unitReadSettlement(orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitKeeper))
+	uassert.AbortsContains(t, cur, errInvalidPriceLimit, func() {
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "not-a-decimal")
+	})
+	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	uassert.Equal(t, int64(500), lo.CancelOrder(cross(cur), orderID))
 }

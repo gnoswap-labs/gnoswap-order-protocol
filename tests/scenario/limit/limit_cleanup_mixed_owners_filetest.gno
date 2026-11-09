@@ -148,7 +148,7 @@ func seedMixedOwnerCleanup(cur realm, state *cleanupMixedState) {
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("cleanup-keeper")))
 
-	input, output := h.Execute(0, cur, state.cases[3].id, 400, fooPath+":"+barPath+":500", "100")
+	input, output := h.Execute(0, cur, state.cases[3].id, 400, 500, "0")
 	h.Eq(int64(400), input)
 	state.cases[3].filled = input
 	state.cases[3].output = output
@@ -528,10 +528,10 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 //     escrow  : 18057 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #4 by keeper
-//     input   : requested 400 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 400 FOO, gross 398 BAR, execution fee 1 BAR
+//     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to alice, input refund 0 FOO
-//     total   : filled 400 FOO, gross 398 BAR, execution fee 1 BAR, remaining 621 FOO
+//     total   : filled 400 FOO, pool output 398 BAR, execution fee 1 BAR, remaining 621 FOO
 //     order   : #4 by alice, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1021 FOO for 918 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234568490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 621 FOO

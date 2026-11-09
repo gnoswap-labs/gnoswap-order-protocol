@@ -30,9 +30,8 @@ import (
 )
 
 const (
-	tokenIn   = "gno.land/r/onbloc/foo.FOO"
-	tokenOut  = "gno.land/r/onbloc/bar.BAR"
-	routePath = tokenIn + ":" + tokenOut + ":500"
+	tokenIn  = "gno.land/r/onbloc/foo.FOO"
+	tokenOut = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -112,13 +111,13 @@ func rejectUnauthorizedCallers(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetOrder(orderID).FilledInput())
@@ -141,7 +140,7 @@ func fillWithLimitKeeper(cur realm) {
 	before := *lo.GetOrder(orderID)
 	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
 	outputEscrowBefore = bar.BalanceOf(lo.Address())
-	in, out := h.Execute(0, cur, orderID, 200, routePath, "100")
+	in, out := h.Execute(0, cur, orderID, 200, 500, "0")
 	fee := h.FeeFor(before.GrossOutput()+out, before.ExecutionFeeRate()) - before.ExecutionFee()
 	h.Ok(fee > 0, "Limit keeper fill must charge a positive execution fee")
 	h.Eq(int64(200), in)
@@ -171,7 +170,7 @@ func revokeAndRejectKeeper(cur realm) {
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "100")
+		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
 	h.Eq(protocolFeeBefore+firstFillFee, bar.BalanceOf(protocolFeeAddr))
@@ -217,10 +216,10 @@ func revokeAndRejectKeeper(cur realm) {
 //
 // [SCENARIO] 3. Granting the Limit keeper role permits a partial fill
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 200 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 200 FOO, gross 198 BAR, execution fee 1 BAR
+//     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
-//     total   : filled 200 FOO, gross 198 BAR, execution fee 1 BAR, remaining 800 FOO
+//     total   : filled 200 FOO, pool output 198 BAR, execution fee 1 BAR, remaining 800 FOO
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
 //     settled : filled 200 FOO, refunded 0 FOO, remaining 800 FOO

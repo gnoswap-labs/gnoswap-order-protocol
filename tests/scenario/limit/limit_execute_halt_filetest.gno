@@ -95,7 +95,7 @@ func checkHaltPolicy(cur realm, scenario *haltScenario) {
 
 		testing.SetRealm(testing.NewUserRealm(scenario.executor))
 
-		amountIn, amountOut := lo.ExecuteOrder(cross(cur), scenario.orderID, 200, scenario.route, "100")
+		amountIn, amountOut := lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0")
 		equal(int64(200), amountIn)
 
 		if amountOut < 180 {
@@ -108,7 +108,7 @@ func checkHaltPolicy(cur realm, scenario *haltScenario) {
 		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationExecute, true)
 		testing.SetRealm(testing.NewUserRealm(scenario.executor))
-		expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), scenario.orderID, 200, scenario.route, "100") })
+		expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0") })
 
 		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationExecute, false)

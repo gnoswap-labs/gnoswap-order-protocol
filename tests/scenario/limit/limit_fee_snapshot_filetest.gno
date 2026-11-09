@@ -58,7 +58,6 @@ var (
 	keeperBarBefore      int64
 	inputEscrowBefore    int64
 	outputEscrowBefore   int64
-	routeArr             string
 )
 
 func main(cur realm) {
@@ -147,10 +146,8 @@ func scenarioSettleAtSnapshottedRates(cur realm) {
 	println("[SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate")
 	testing.SetRealm(keeperRealm)
 
-	routeArr = fooPath + ":" + barPath + ":500"
-
 	oldOrderSnapshot := *lo.GetOrder(oldOrderID)
-	oldInput, oldOutput := h.Execute(0, cur, oldOrderID, 1000, routeArr, "100")
+	oldInput, oldOutput := h.Execute(0, cur, oldOrderID, 1000, 500, "0")
 	oldFee := h.FeeFor(oldOutput, oldOrderSnapshot.ExecutionFeeRate())
 	h.Ok(oldFee > 0, "30-bps execution fee must be nonzero for Alice's fill")
 	h.Eq(int64(1000), oldInput)
@@ -170,7 +167,7 @@ func scenarioSettleAtSnapshottedRates(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	newOrderSnapshot := *lo.GetOrder(newOrderID)
-	newInput, newOutput := h.Execute(0, cur, newOrderID, 2000, routeArr, "100")
+	newInput, newOutput := h.Execute(0, cur, newOrderID, 2000, 500, "0")
 	newFee := h.FeeFor(newOutput, newOrderSnapshot.ExecutionFeeRate())
 	h.Ok(newFee > 0, "10-bps execution fee must be nonzero for Bob's fill")
 	h.Ok(newFee != h.FeeFor(newOutput, oldOrderSnapshot.ExecutionFeeRate()), "10-bps fee must differ from 30 bps on the same gross output")
@@ -254,19 +251,19 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 //
 // [SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate
 // [INFO] ExecuteOrder #1 by keeper
-//     input   : requested 1000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 1000 FOO, gross 998 BAR, execution fee 2 BAR
+//     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 2 BAR
 //     owner   : paid 996 BAR to Alice, input refund 0 FOO
-//     total   : filled 1000 FOO, gross 998 BAR, execution fee 2 BAR, remaining 0 FOO
+//     total   : filled 1000 FOO, pool output 998 BAR, execution fee 2 BAR, remaining 0 FOO
 //     order   : #1 removed
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 2000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] ExecuteOrder #2 by keeper
-//     input   : requested 2000 FOO, routes gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, quotes 100
-//     fill    : sold 2000 FOO, gross 1998 BAR, execution fee 1 BAR
+//     input   : cap 2000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
+//     fill    : sold 2000 FOO, pool output 1998 BAR, execution fee 1 BAR
 //     owner   : paid 1997 BAR to Bob, input refund 0 FOO
-//     total   : filled 2000 FOO, gross 1998 BAR, execution fee 1 BAR, remaining 0 FOO
+//     total   : filled 2000 FOO, pool output 1998 BAR, execution fee 1 BAR, remaining 0 FOO
 //     order   : #2 removed
 //     indexes : 0 global, 0 owner entries
 //     escrow  : 0 FOO, 0 BAR

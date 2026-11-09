@@ -69,11 +69,10 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_relay.gno
-gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(400 int64\)'
 stdout '"type":"LimitOrderFilled"'
-stdout '"key":"routeArr","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
-stdout '"key":"quoteArr","value":"100"'
+stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"type":"AddToProtocolFee"'
 stdout '"key":"prevAddr","value":"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se"'
 stdout '"key":"prevRealm","value":"gno.land/r/gnoswap/order/limit"'
@@ -85,7 +84,7 @@ stdout '(?s)"type":"LimitExecutionFeeCollected".*"key":"prevAddr","value":"g1mp8
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args withdraw -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 100 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 100 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(100 int64\)'
 stdout '"type":"LimitOrderFilled"'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -208,14 +207,14 @@ func balances(owner address) ledger {
     }
 }
 
-func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteOrder(cur realm, orderID uint64, amountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(orderID)
     if order == nil { panic("execution requires an existing order") }
     owner := order.Owner()
     beforeRemaining, beforeFilled, beforeRefunded := order.RemainingInput(), order.FilledInput(), order.RefundedInput()
     beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     before := balances(owner)
-    actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amountIn, poolFee, sqrtPriceLimitX96)
     after := balances(owner)
     cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
     incrementalExecutionFee := cumulativeExecutionFee-beforeExecutionFee
@@ -226,7 +225,7 @@ func ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr 
     if after.ownerFoo != before.ownerFoo ||
         after.ownerBar-before.ownerBar != output-incrementalExecutionFee ||
         after.proxyBar-before.proxyBar != -before.pendingExecutionFee {
-        panic("owner payout and proxy output custody must exactly account for Router output")
+        panic("owner payout and proxy output custody must exactly account for pool output")
     }
     if after.protocolBar-before.protocolBar != collectedFee ||
         after.protocolFeeAccumulator-before.protocolFeeAccumulator != collectedFee ||

@@ -64,13 +64,13 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 stdout '"type":"LimitOrderCreated"'
 
 # The 6000-input partial fill commits with 4000 remaining and no refund.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_partial_residual -func ExecuteFirst -args "1" -args "6000" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_partial_residual -func ExecuteFirst -args "1" -args "6000" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '(?s)"type":"LimitOrderFilled".*"key":"orderId","value":"1".*"key":"amountIn","value":"6000".*"key":"refundedInput","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_partial_residual.FirstCommitted()"
 stdout '\(true bool\)'
 
 # A second committed partial fill leaves the positive 50-input remainder escrowed and indexed.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_partial_residual -func ExecuteResidual -args "1" -args "3950" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_partial_residual -func ExecuteResidual -args "1" -args "3950" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '(?s)"type":"LimitOrderFilled".*"key":"orderId","value":"1".*"key":"amountIn","value":"3950".*"key":"filledInput","value":"9950".*"key":"remainingInput","value":"50".*"key":"refundedInput","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_partial_residual.ResidualCommitted()"
 stdout '\(true bool\)'
@@ -173,7 +173,7 @@ func feeFor(output, rate int64) int64 {
     return output * rate / 10000
 }
 
-func ExecuteFirst(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteFirst(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     orderPtr := lo.GetOrder(id)
     if id != 1 || amount != 6000 || orderPtr == nil || orderPtr.MakingAmount() != 10000 ||
         orderPtr.FilledInput() != 0 || orderPtr.RefundedInput() != 0 ||
@@ -185,7 +185,7 @@ func ExecuteFirst(cur realm, id uint64, amount int64, routeArr, quoteArr string)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(order.Owner())
     fee := feeFor(output, order.ExecutionFeeRate())
     current := lo.GetOrder(id)
@@ -230,7 +230,7 @@ func FirstCommitted() bool {
     return sameFirstState()
 }
 
-func ExecuteResidual(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteResidual(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     if !sameFirstState() || id != firstOrder.ID() || amount != 3950 ||
         firstOrder.FilledInput() != 6000 || firstOrder.RefundedInput() != 0 ||
         firstOrder.RemainingInput() != 4000 {
@@ -239,7 +239,7 @@ func ExecuteResidual(cur realm, id uint64, amount int64, routeArr, quoteArr stri
     before := balances(firstOrder.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(firstOrder.Owner())
     cumulativeOutput := firstOrder.GrossOutput() + output
     cumulativeFee := feeFor(cumulativeOutput, firstOrder.ExecutionFeeRate())

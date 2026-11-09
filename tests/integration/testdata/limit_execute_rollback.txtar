@@ -65,7 +65,7 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 
 # Halt only ProtocolFee, then commit a genuine 400-input partial settlement with a pending execution fee.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/halt_protocol_fee.gno
-gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecutePartial -args "1" -args "400" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecutePartial -args "1" -args "400" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderFilled"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.PartialReady()"
 stdout '\(true bool\)'
@@ -78,25 +78,25 @@ stdout '\(true bool\)'
 
 # Execute the remaining 600. The consumer verifies full payout, fee flush, deletion and both indexes,
 # then panics after ExecuteOrder has returned so the node must roll back the whole outer transaction.
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteAndPanic -args "1" -args "600" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteAndPanic -args "1" -args "600" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'deliberate rollback after successful full settlement'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.Unchanged()"
 stdout '\(true bool\)'
 
 # Retry from the still-live partial order; the exact successful settlement is checked and snapshotted.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteChecked -args "1" -args "600" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteChecked -args "1" -args "600" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderFilled"'
 stdout '"type":"LimitExecutionFeeCollected"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.Settled()"
 stdout '\(true bool\)'
 
 # A replay of the deleted order fails with Core's terminal-order error and cannot pay twice.
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteOrder -args "1" -args "600" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteOrder -args "1" -args "600" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-010'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.UnchangedAfterRetry()"
 stdout '\(true bool\)'
 
-# Re-open the existing proxy route with a second order and capture its escrowed principal.
+# Re-open the existing proxy with a second order and capture its escrowed principal.
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "1000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"key":"orderId","value":"2"'
@@ -106,13 +106,13 @@ stdout '\(true bool\)'
 
 # A 900-input partial fill leaves a live 100-input residual before the consumer panics.
 # The outer transaction must roll back balances, the order, its fee and both indexes.
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteResidualAndPanic -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteResidualAndPanic -args "2" -args "900" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'deliberate rollback after successful 900-input partial fill'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualUnchanged()"
 stdout '\(true bool\)'
 
 # Retry commits the same partial fill and retains the 100-input residual and both indexes.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteResidualChecked -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteResidualChecked -args "2" -args "900" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"2"'
 stdout '"key":"amountIn","value":"900"'
@@ -142,7 +142,7 @@ stdout '\(0 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
 stdout '\(0 int\)'
 
-! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteOrder -args "2" -args "900" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "100" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/demo/limit_execute_rollback -func ExecuteOrder -args "2" -args "900" -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-010'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_execute_rollback.ResidualCancelled()"
 stdout '\(true bool\)'
@@ -256,7 +256,7 @@ func PartialReady() bool {
         lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
 }
 
-func ExecutePartial(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecutePartial(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     orderPtr := lo.GetOrder(id)
     if orderPtr == nil || amount != 400 || orderPtr.FilledInput() != 0 ||
         orderPtr.RemainingInput() != 1000 || lo.GetPendingExecutionFeeAmount(barPath) != 0 {
@@ -264,7 +264,7 @@ func ExecutePartial(cur realm, id uint64, amount int64, routeArr, quoteArr strin
     }
     order := *orderPtr
     before := balances(order.Owner())
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(order.Owner())
     cumulativeExecutionFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
     incrementalExecutionFee := cumulativeExecutionFee-order.ExecutionFee()
@@ -347,13 +347,13 @@ func fullSettlementMatches(order plimit.Order, before, after ledger, amount, act
         !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
 }
 
-func ExecuteAndPanic(cur realm, id uint64, amount int64, routeArr, quoteArr string) {
+func ExecuteAndPanic(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) {
     if !samePartialState() { panic("rollback transaction must start at the committed partial baseline") }
     order := *lo.GetOrder(id)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(order.Owner())
     if !fullSettlementMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
         panic("full settlement invariants must hold before deliberate rollback")
@@ -361,13 +361,13 @@ func ExecuteAndPanic(cur realm, id uint64, amount int64, routeArr, quoteArr stri
     panic("deliberate rollback after successful full settlement")
 }
 
-func ExecuteChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     if !samePartialState() { panic("retry must start at the committed partial baseline") }
     order := *lo.GetOrder(id)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(order.Owner())
     if !fullSettlementMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
         panic("retry must settle the remaining principal and all fees exactly once")
@@ -463,13 +463,13 @@ func partialResidualMatches(order plimit.Order, before, after ledger, amount, ac
         lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(order.Owner(), order.ID()))
 }
 
-func ExecuteResidualAndPanic(cur realm, id uint64, amount int64, routeArr, quoteArr string) {
+func ExecuteResidualAndPanic(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) {
     if !sameResidualStartState() { panic("rollback must start at the captured residual-order baseline") }
     order := *lo.GetOrder(id)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(order.Owner())
     if !partialResidualMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
         panic("partial residual invariants must hold before deliberate rollback")
@@ -477,13 +477,13 @@ func ExecuteResidualAndPanic(cur realm, id uint64, amount int64, routeArr, quote
     panic("deliberate rollback after successful 900-input partial fill")
 }
 
-func ExecuteResidualChecked(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
+func ExecuteResidualChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     if !sameResidualStartState() { panic("retry must start at the captured residual-order baseline") }
     order := *lo.GetOrder(id)
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     after := balances(order.Owner())
     if !partialResidualMatches(order, before, after, amount, actualInput, output, globalBefore, ownerBefore) {
         panic("retry must retain exactly 100 input and settle fees exactly once")
@@ -527,8 +527,8 @@ func ResidualCancelled() bool {
         !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(residualSettledOwner, residualSettledID))
 }
 
-func ExecuteOrder(cur realm, id uint64, amount int64, routeArr, quoteArr string) (int64, int64) {
-    return lo.ExecuteOrder(cross(cur), id, amount, routeArr, quoteArr)
+func ExecuteOrder(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
+    return lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
 }
 
 -- grant_observer.gno --
