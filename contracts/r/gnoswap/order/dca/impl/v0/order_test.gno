@@ -58,7 +58,7 @@ func TestCreateOrderNewGroup(cur realm, t *testing.T) {
 	ensureStack(cur)
 	d := newTestDCAOrder(cur)
 
-	escrowBefore := foo.BalanceOf(testImplAddr)
+	escrowBefore := foo.BalanceOf(testEscrowAddr)
 	ownerBefore := foo.BalanceOf(testAliceAddr)
 	orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 3)
 	now := time.Now().Unix()
@@ -90,7 +90,7 @@ func TestCreateOrderNewGroup(cur realm, t *testing.T) {
 		{name: "owner index", actual: d.store.GetOrdersByOwner().Has(pdca.OwnerOrderKey(testAliceAddr, orderID)), expected: true},
 		{name: "group index", actual: d.store.GetOrdersByGroup().Has(pdca.GroupOrderKey(testGroupID, orderID)), expected: true},
 		{name: "amount index", actual: d.store.GetOrderAmountsByGroup().Get(pdca.GroupOrderAmountKey(testGroupID, 1000, orderID)), expected: uint64(3)},
-		{name: "deposit escrowed", actual: foo.BalanceOf(testImplAddr) - escrowBefore, expected: int64(3000)},
+		{name: "deposit escrowed", actual: foo.BalanceOf(testEscrowAddr) - escrowBefore, expected: int64(3000)},
 		{name: "owner pays the funded deposit", actual: foo.BalanceOf(testAliceAddr), expected: ownerBefore},
 	}
 

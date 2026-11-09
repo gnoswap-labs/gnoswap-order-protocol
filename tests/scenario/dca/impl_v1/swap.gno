@@ -4,11 +4,10 @@ import (
 	"strconv"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
-	prbac "gno.land/p/gnoswap/rbac/v1"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
-	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
+	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/pool"
 )
 
@@ -29,14 +28,13 @@ func swapDirection(inputToken string, outputToken string) (zeroForOne bool, toke
 }
 
 // swapExactIn sells amountIn on the pair's pool of fee tier fee and returns
-// the output received by this realm.
+// the output received by the escrow.
 //
-// The pool sends the output first, then calls the swap callback, which pays
-// the input from the escrow with an allowance the escrow grants this
-// implementation realm for the swap only.
-// The pool result is checked against the realm's balance changes:
-// the whole input must be sold, and the output must reach amountOutMin
-// (0 disables it).
+// The pool sends the output first, then calls the escrow's swap callback,
+// which pays the input from the escrow without any allowance (see
+// dca.NewSwapCallback). The pool result is checked against the escrow's
+// balance changes: the whole input must be sold, and the output must reach
+// amountOutMin (0 disables it).
 func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64, amountOutMin int64) (int64, error) {
 	escrowAddress := rlm.Address()
 	inputToken := group.InputToken()
@@ -45,8 +43,6 @@ func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64
 
 	inputBalanceBefore := common.BalanceOf(inputToken, escrowAddress)
 	outputBalanceBefore := common.BalanceOf(outputToken, escrowAddress)
-
-	common.SafeGRC20Approve(0, rlm, inputToken, implAddress, amountIn)
 
 	amount0, amount1 := pool.Swap(
 		cross(rlm),
@@ -57,31 +53,8 @@ func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64
 		zeroForOne,
 		strconv.FormatInt(amountIn, 10),
 		priceLimit,
-		func(cur realm, amount0Delta, amount1Delta int64, _ *pool.CallbackMarker) error {
-			// Only the pool may pull the input of this swap.
-			access.AssertIsPool(cur.Previous().Address())
-
-			owedAmount := amount0Delta
-			if !zeroForOne {
-				owedAmount = amount1Delta
-			}
-
-			if owedAmount <= 0 || owedAmount > amountIn {
-				return makeErrorWithDetails(
-					errInvalidSwapCallback,
-					ufmt.Sprintf("owed(%d) amountIn(%d)", owedAmount, amountIn),
-				)
-			}
-
-			// The escrow approved this realm for the round input only.
-			common.SafeGRC20TransferFrom(0, cur, inputToken, escrowAddress, access.MustGetAddress(prbac.ROLE_POOL.String()), owedAmount)
-
-			return nil
-		},
+		dca.NewSwapCallback(0, rlm, inputToken, zeroForOne, amountIn),
 	)
-
-	// Never leave an allowance on escrowed funds.
-	common.SafeGRC20Approve(0, rlm, inputToken, implAddress, 0)
 
 	// Pool deltas: positive is owed to the pool, negative is sent out.
 	poolAmountIn, poolAmountOut := amount0, amount1

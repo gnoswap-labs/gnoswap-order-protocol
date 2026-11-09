@@ -6,12 +6,7 @@ import (
 	dca "gno.land/r/gnoswap/order/dca"
 )
 
-// implAddress is this implementation realm's address. The escrow approves it
-// for a round's input so the pool swap callback can pay the pool.
-var implAddress address
-
 func init(cur realm) {
-	implAddress = cur.Address()
 	registerDCAOrderImpl(cur)
 }
 

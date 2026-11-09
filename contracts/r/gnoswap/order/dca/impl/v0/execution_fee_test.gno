@@ -70,7 +70,7 @@ func TestCollectExecutionFee(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 
 			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-			bar.Transfer(cross(cur), testImplAddr, tt.pendingAmount+tt.executionFeeAmount)
+			bar.Transfer(cross(cur), testEscrowAddr, tt.pendingAmount+tt.executionFeeAmount)
 
 			if tt.pendingAmount > 0 {
 				d.store.GetPendingExecutionFees().Set(testBarPath, tt.pendingAmount)
@@ -92,7 +92,7 @@ func TestCollectExecutionFee(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectedPending, d.GetPendingExecutionFeeAmount(testBarPath))
 			uassert.Equal(t, tt.expectedPending > 0, d.store.GetPendingExecutionFees().Has(testBarPath))
 			uassert.Equal(t, tt.expectedForwarded, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore)
-			uassert.Equal(t, int64(0), bar.Allowance(testImplAddr, testProtocolFeeAddr))
+			uassert.Equal(t, int64(0), bar.Allowance(testEscrowAddr, testProtocolFeeAddr))
 		})
 	}
 }

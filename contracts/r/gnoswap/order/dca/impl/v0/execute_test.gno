@@ -216,7 +216,7 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 			scheduled := group.NextExecutionTimestamp()
 			roundBefore := group.Round()
 			accBefore := group.AccumulatedOutputPerAmountX128()
-			fooBefore, barBefore := foo.BalanceOf(testImplAddr), bar.BalanceOf(testImplAddr)
+			fooBefore, barBefore := foo.BalanceOf(testEscrowAddr), bar.BalanceOf(testEscrowAddr)
 
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
@@ -235,8 +235,8 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 			uassert.Equal(t, scheduled+(tt.lateSlots+1)*intervalMinute, group.NextExecutionTimestamp())
 			uassert.True(t, group.NextExecutionTimestamp() > time.Now().Unix(), "the next slot is in the future")
 			uassert.Equal(t, u256.Zero().Add(accBefore, outputPerAmount).ToString(), group.AccumulatedOutputPerAmountX128().ToString())
-			uassert.Equal(t, executedAmountIn, fooBefore-foo.BalanceOf(testImplAddr))
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-barBefore)
+			uassert.Equal(t, executedAmountIn, fooBefore-foo.BalanceOf(testEscrowAddr))
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-barBefore)
 			uassert.False(t, d.store.IsExecuting(), "the lock is released")
 			uassert.Equal(t, tt.expectedNextAmount > 0, d.store.GetScheduledGroups().Size() == 1)
 
@@ -357,7 +357,7 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			defer setHalted(cur, false)
 
 			pendingBefore := d.GetPendingExecutionFeeAmount(testBarPath)
-			escrowBefore := bar.BalanceOf(testImplAddr)
+			escrowBefore := bar.BalanceOf(testEscrowAddr)
 
 			executedAmountOut := int64(0)
 
@@ -370,13 +370,13 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 
 			if tt.expectPending {
 				uassert.Equal(t, pendingBefore+executionFeeAmount, d.GetPendingExecutionFeeAmount(testBarPath))
-				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
+				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
 
 				return
 			}
 
 			uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
 		})
 	}
 }
@@ -447,8 +447,8 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 
 			executorInputBefore := foo.BalanceOf(tt.executor)
 			executorOutputBefore := bar.BalanceOf(tt.executor)
-			escrowInputBefore := foo.BalanceOf(testImplAddr)
-			escrowOutputBefore := bar.BalanceOf(testImplAddr)
+			escrowInputBefore := foo.BalanceOf(testEscrowAddr)
+			escrowOutputBefore := bar.BalanceOf(testEscrowAddr)
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, tt.executor, func(_ int, rlm realm) {
@@ -457,11 +457,11 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 			markClock()
 
 			uassert.Equal(t, int64(10_000), executedAmountIn)
-			uassert.Equal(t, int64(10_000), escrowInputBefore-foo.BalanceOf(testImplAddr))
+			uassert.Equal(t, int64(10_000), escrowInputBefore-foo.BalanceOf(testEscrowAddr))
 			uassert.Equal(t, executorInputBefore, foo.BalanceOf(tt.executor))
 			uassert.Equal(t, executorOutputBefore, bar.BalanceOf(tt.executor))
 			uassert.Equal(t, swapAmountOut-executionFee, executedAmountOut)
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowOutputBefore)
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore)
 		})
 	}
 }
@@ -634,8 +634,8 @@ func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
 	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(quotedAmountOut, d.store.GetConfig().ExecutionFeeRate())
 	uassert.NoError(t, err)
 
-	escrowInputBefore := foo.BalanceOf(testImplAddr)
-	escrowOutputBefore := bar.BalanceOf(testImplAddr)
+	escrowInputBefore := foo.BalanceOf(testEscrowAddr)
+	escrowOutputBefore := bar.BalanceOf(testEscrowAddr)
 
 	executedAmountIn, executedAmountOut := int64(0), int64(0)
 
@@ -646,12 +646,9 @@ func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
 
 	uassert.Equal(t, int64(1_000), executedAmountIn)
 	uassert.Equal(t, quotedAmountOut-executionFeeAmount, executedAmountOut)
-	uassert.Equal(t, int64(-1_000), foo.BalanceOf(testImplAddr)-escrowInputBefore)
-	uassert.True(t, bar.BalanceOf(testImplAddr)-escrowOutputBefore >= executedAmountOut, "the escrow receives the pool output")
+	uassert.Equal(t, int64(-1_000), foo.BalanceOf(testEscrowAddr)-escrowInputBefore)
+	uassert.True(t, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore >= executedAmountOut, "the escrow receives the pool output")
 
-	// The swap allowance the escrow grants the implementation is cleared.
-	uassert.Equal(t, testImplAddr, implAddress)
-	uassert.Equal(t, int64(0), foo.Allowance(testImplAddr, implAddress))
 }
 
 func TestExecuteGroupRejectsOutputBelowAmountOutMinAfterSwap(cur realm, t *testing.T) {
