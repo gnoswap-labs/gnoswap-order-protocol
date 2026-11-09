@@ -3,9 +3,10 @@
 //
 // Files:
 //   - order.gno: CreateOrder, CancelOrder, Claim
-//   - execute.gno: ExecuteGroup, the router swap, and the execution fee deduction
+//   - execute.gno: ExecuteGroup, the pool swap, and the execution fee deduction
 //   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
+//   - swap.gno: the pool swap of a round and its callback
 //   - whitelist.gno: the pools rounds may trade on
 //   - claim_group_orders.gno: ClaimGroupOrders
 //   - config.gno: admin configuration and slot steps

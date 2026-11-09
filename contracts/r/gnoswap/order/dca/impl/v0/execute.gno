@@ -5,20 +5,17 @@ import (
 
 	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
-	prbac "gno.land/p/gnoswap/rbac/v1"
 	u256 "gno.land/p/gnoswap/uint256/v1"
-	"gno.land/p/gnoswap/utils/v1"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
-	"gno.land/r/gnoswap/router"
 )
 
-// ExecuteGroup sells one round of a group through the router,
-// deducts the execution fee from the swap output, as the router does with its
-// swap fee, and credits the rest to the group accumulator.
+// ExecuteGroup sells one round of a group with a pool swap,
+// deducts the execution fee from the swap output,
+// and credits the rest to the group accumulator.
 // Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
 // (DCAKeeperRole at deployment): the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
@@ -88,7 +85,7 @@ type groupRoundResult struct {
 	scheduledTimestamp int64
 	executionTimestamp int64
 	executedAmountIn   int64 // input sold, the group orderAmount
-	swapAmountOut      int64 // router output, after the router fee
+	swapAmountOut      int64 // pool output of the round
 	executionFeeAmount int64 // execution fee deducted from swapAmountOut
 	executedAmountOut  int64 // output credited to the orders
 	executionFeeRate   int64 // basis points applied to swapAmountOut
@@ -102,9 +99,8 @@ type groupRoundResult struct {
 // and the quoted input, picks the pool, swaps the whole round input,
 // deducts the execution fee, and credits the accumulator.
 //
-// The execution fee is executionFeeRate of the router output (swapAmountOut),
-// in outputToken, taken after the swap like the router's own swap fee and
-// forwarded to the protocol fee realm. It is the only fee a round charges;
+// The execution fee is executionFeeRate of the pool output (swapAmountOut),
+// in outputToken, taken after the swap and forwarded to the protocol fee realm. It is the only fee a round charges;
 // the rest is credited per unit of the round input.
 //
 // The execution fee is taken here, once per round on the group's total output,
@@ -118,8 +114,8 @@ type groupRoundResult struct {
 // lacking liquidity: it reverts, like a failed swap, so it can be retried.
 //
 // Checks-effects-interactions:
-// the round, schedule, and next orderAmount are written before the router
-// call, and an execution lock blocks re-entry while the swap and the
+// the round, schedule, and next orderAmount are written before the pool
+// swap, and an execution lock blocks re-entry while the swap and the
 // execution fee transfer run.
 // Only the swap-dependent accumulator is written after the swap.
 func (d *dcaOrderImpl) executeGroupRound(
@@ -202,7 +198,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	swapAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, orderAmount, amountOutMin, currentTimestamp)
+	swapAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, orderAmount, amountOutMin)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
@@ -255,55 +251,4 @@ func (d *dcaOrderImpl) executeGroupRound(
 		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
 		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
 	}, nil
-}
-
-// swapExactIn sells amountIn through the single-hop route on the pair's pool
-// of fee tier fee, and returns the output received.
-// The router result is checked against the realm's balance changes.
-func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64, amountOutMin int64, currentTimestamp int64) (int64, error) {
-	selfAddress := rlm.Address()
-	inputToken := group.InputToken()
-	outputToken := group.OutputToken()
-	route := inputToken + ":" + outputToken + ":" + utils.FormatUint(uint64(fee))
-
-	routerAddress := access.MustGetAddress(prbac.ROLE_ROUTER.String())
-
-	inputBalanceBefore := common.BalanceOf(inputToken, selfAddress)
-	outputBalanceBefore := common.BalanceOf(outputToken, selfAddress)
-
-	common.SafeGRC20Approve(0, rlm, inputToken, routerAddress, amountIn)
-
-	routerAmountIn, routerAmountOut := router.ExactInSingleSwapRoute(
-		cross(rlm),
-		inputToken,
-		outputToken,
-		utils.FormatInt(amountIn),
-		route,
-		utils.FormatInt(amountOutMin), // checked by the router after its fee
-		"0",                           // no price limit: full input must be used
-		currentTimestamp,
-		"",
-	)
-
-	// Never leave a router allowance on escrowed funds.
-	common.SafeGRC20Approve(0, rlm, inputToken, routerAddress, 0)
-
-	spentAmount := inputBalanceBefore - common.BalanceOf(inputToken, selfAddress)
-	receivedAmount := common.BalanceOf(outputToken, selfAddress) - outputBalanceBefore
-
-	if spentAmount != amountIn || utils.SafeParseInt64(routerAmountIn) != amountIn {
-		return 0, makeErrorWithDetails(
-			errSwapMismatch,
-			ufmt.Sprintf("input spent(%d) router(%s) expected(%d)", spentAmount, routerAmountIn, amountIn),
-		)
-	}
-
-	if receivedAmount < 0 || utils.SafeParseInt64(routerAmountOut) != receivedAmount {
-		return 0, makeErrorWithDetails(
-			errSwapMismatch,
-			ufmt.Sprintf("output received(%d) router(%s)", receivedAmount, routerAmountOut),
-		)
-	}
-
-	return receivedAmount, nil
 }

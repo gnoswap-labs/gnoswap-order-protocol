@@ -31,7 +31,7 @@ func (s StoreKey) String() string {
 //	scheduledGroups      ScheduleKey -> groupID, groups with orderAmount > 0 only
 //	nextOrderID          uint64
 //	config               *Config
-//	executing            true while ExecuteGroup is inside its router swap
+//	executing            true while ExecuteGroup is inside its pool swap
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
 //	executionLogs        ExecutionLogKey -> lastRound uint64, unreleased logs of active orders

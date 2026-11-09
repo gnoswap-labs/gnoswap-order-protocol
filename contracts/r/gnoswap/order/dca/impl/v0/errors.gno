@@ -29,6 +29,8 @@ const (
 	errAmountInMismatch        = "[GNOSWAP-ORDER-DCA-032] round input does not match the quote"
 	errInvalidWhitelistedPool  = "[GNOSWAP-ORDER-DCA-033] invalid whitelisted pool"
 	errInsufficientOrderOutput = "[GNOSWAP-ORDER-DCA-034] insufficient output per order"
+	errInvalidSwapCallback     = "[GNOSWAP-ORDER-DCA-036] invalid swap callback"
+	errInsufficientSwapOutput  = "[GNOSWAP-ORDER-DCA-037] swap output below amountOutMin"
 )
 
 func makeErrorWithDetails(message string, details string) error {

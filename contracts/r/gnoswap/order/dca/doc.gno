@@ -3,9 +3,9 @@
 // Users escrow inputToken and sell amountPerExecution of it for outputToken
 // every interval, executionCount times, at a chosen slot of the interval
 // (e.g. 09:00 UTC daily). Orders of the same pair, interval, and slot
-// form a group that keepers execute in one router swap per round, on the
-// pair's best whitelisted pool. The execution fee is deducted from each round's swap
-// output, like the router's swap fee, and the rest accrues to orders and is
+// form a group that keepers execute in one pool swap per round, on the
+// pair's best whitelisted pool, without the router. The execution fee is
+// deducted from each round's swap output, and the rest accrues to orders and is
 // paid by Claim, or by keepers through ClaimGroupOrders.
 //
 // This package is the permanent entry point. It owns the escrow address, the

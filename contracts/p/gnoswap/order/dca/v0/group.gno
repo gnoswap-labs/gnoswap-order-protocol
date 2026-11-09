@@ -13,7 +13,7 @@ const roundMarkBPTreeFanout = 16
 // at the same interval and slot offset.
 // Its rounds run at the unix times t with t % interval == slotOffset.
 // A round sells the sum of their amountPerExecution (orderAmount)
-// in one router swap, on the pool chosen at execution time,
+// in one pool swap, on the pool chosen at execution time,
 // and adds the output per unit of input to accumulatedOutputPerAmountX128.
 type Group struct {
 	id          string
