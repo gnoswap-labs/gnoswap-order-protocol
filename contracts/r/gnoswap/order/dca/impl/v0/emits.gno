@@ -27,16 +27,19 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 	)
 }
 
-// emitOrderCreated reports a new order. referenceAmountOut is the output of
-// selling the whole deposit at once when the order was placed (see
-// quoteReferenceAmountOut), 0 when no pool could absorb it.
+// emitOrderCreated reports a new order with its one-off swap baseline
+// (see quoteOrderReference), split like DCAGroupExecuted:
+// referenceSwapAmountOut is the DrySwap output of the whole deposit when the
+// order was placed, referenceExecutionFeeAmount the execution fee on it at
+// executionFeeRate, and referenceAmountOut the rest, comparable with the
+// order's fills. All are 0 when no pool could absorb the deposit.
 func emitOrderCreated(
 	prevAddr address,
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
 	depositAmount int64,
-	referenceAmountOut int64,
+	reference orderReference,
 ) {
 	chain.Emit(
 		"DCAOrderCreated",
@@ -58,7 +61,10 @@ func emitOrderCreated(
 		"executionLogCount", utils.FormatInt(order.ExecutionLogCount()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"groupNextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
-		"referenceAmountOut", utils.FormatInt(referenceAmountOut),
+		"referenceSwapAmountOut", utils.FormatInt(reference.swapAmountOut),
+		"referenceExecutionFeeAmount", utils.FormatInt(reference.executionFeeAmount),
+		"referenceAmountOut", utils.FormatInt(reference.amountOut),
+		"executionFeeRate", utils.FormatInt(reference.executionFeeRate),
 	)
 }
 

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 
+	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -123,6 +124,41 @@ func quoteReferenceAmountOut(whitelistedPools *bptree.BPTree, inputToken string,
 	}
 
 	return selectedPool.quotedAmountOut
+}
+
+// orderReference is the one-off swap baseline of an order, split like a
+// round's result: the pool output, the execution fee on it, and the rest.
+type orderReference struct {
+	swapAmountOut      int64 // DrySwap output of the whole deposit, before the execution fee
+	executionFeeAmount int64 // execution fee on swapAmountOut at executionFeeRate
+	amountOut          int64 // swapAmountOut net of the execution fee
+	executionFeeRate   int64 // basis points applied to swapAmountOut
+}
+
+// quoteOrderReference quotes selling amountIn at once, now, like a round:
+// the best whitelisted pool's DrySwap output (quoteReferenceAmountOut) less
+// the execution fee at executionFeeRate, so the baseline bears the same fee
+// the order's fills do. Every amount is 0 when no pool can absorb amountIn.
+func quoteOrderReference(
+	whitelistedPools *bptree.BPTree,
+	inputToken string,
+	outputToken string,
+	amountIn int64,
+	executionFeeRate int64,
+) (orderReference, error) {
+	swapAmountOut := quoteReferenceAmountOut(whitelistedPools, inputToken, outputToken, amountIn)
+
+	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(swapAmountOut, executionFeeRate)
+	if err != nil {
+		return orderReference{}, err
+	}
+
+	return orderReference{
+		swapAmountOut:      swapAmountOut,
+		executionFeeAmount: executionFeeAmount,
+		amountOut:          gnsmath.SafeSubInt64(swapAmountOut, executionFeeAmount),
+		executionFeeRate:   executionFeeRate,
+	}, nil
 }
 
 // liquidityIneligibility returns why a pool cannot be quoted for lack of active

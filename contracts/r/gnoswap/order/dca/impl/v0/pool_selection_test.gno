@@ -251,3 +251,57 @@ func TestQuoteReferenceAmountOut(cur realm, t *testing.T) {
 		})
 	}
 }
+
+func TestQuoteOrderReference(cur realm, t *testing.T) {
+	ensureStack(cur)
+	deepPool := ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
+	whitelist := newTestWhitelist(deepPool)
+
+	const amountIn = int64(10_000)
+
+	swapAmountOut := quoteReferenceAmountOut(whitelist, testFooPath, testBarPath, amountIn)
+	uassert.True(t, swapAmountOut > 0, "the deposit is quoted")
+
+	tests := []struct {
+		name                       string
+		outputToken                string
+		executionFeeRate           int64
+		expectedSwapAmountOut      int64
+		expectedExecutionFeeAmount int64
+		expectedError              string
+	}{
+		{name: "no execution fee", outputToken: testBarPath, executionFeeRate: 0, expectedSwapAmountOut: swapAmountOut},
+		{
+			name:                       "default execution fee",
+			outputToken:                testBarPath,
+			executionFeeRate:           defaultExecutionFeeRate,
+			expectedSwapAmountOut:      swapAmountOut,
+			expectedExecutionFeeAmount: swapAmountOut * defaultExecutionFeeRate / 10_000,
+		},
+		{
+			name:                       "maximum execution fee",
+			outputToken:                testBarPath,
+			executionFeeRate:           pdca.MaxExecutionFeeRate,
+			expectedSwapAmountOut:      swapAmountOut,
+			expectedExecutionFeeAmount: swapAmountOut * pdca.MaxExecutionFeeRate / 10_000,
+		},
+		{name: "no pool of the pair", outputToken: testBazPath, executionFeeRate: defaultExecutionFeeRate},
+		{name: "negative execution fee rate", outputToken: testBarPath, executionFeeRate: -1, expectedError: pdca.ErrInvalidInput.Error()},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			reference, err := quoteOrderReference(whitelist, testFooPath, tt.outputToken, amountIn, tt.executionFeeRate)
+			if tt.expectedError != "" {
+				uassert.ErrorContains(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expectedSwapAmountOut, reference.swapAmountOut)
+			uassert.Equal(t, tt.expectedExecutionFeeAmount, reference.executionFeeAmount)
+			uassert.Equal(t, tt.expectedSwapAmountOut-tt.expectedExecutionFeeAmount, reference.amountOut)
+			uassert.Equal(t, tt.executionFeeRate, reference.executionFeeRate)
+		})
+	}
+}
