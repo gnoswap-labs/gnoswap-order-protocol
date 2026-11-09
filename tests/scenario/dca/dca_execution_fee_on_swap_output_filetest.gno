@@ -2,13 +2,13 @@
 
 // DCA order - the round's single fee on the swap output. CreateOrder escrows
 // exactly the order input and a cancel before any round returns all of it.
-// Each round swaps the whole input; the execution fee, floor(swapAmountOut *
-// rate / 10000) of the router output in the output token, goes to
-// protocol_fee next to the router fee, and the executor receives nothing in
-// either token. The rate defaults to the router's 15 bps and shares its
-// bounds [0, 1000] (checked against the router's own SetSwapFee bound);
-// rounds stay exact with the router fee and the execution fee both at 10%,
-// at 0, and in both directions.
+// Each round swaps the whole input on the pool directly, without the router;
+// the execution fee, floor(swapAmountOut * rate / 10000) of the pool output
+// in the output token, goes to protocol_fee, and the executor receives
+// nothing in either token. The rate defaults to 15 bps and is bounded by
+// [0, 1000], the router's own SetSwapFee bound; the router swap fee, even at
+// 10%, is never taken from a round, and rounds stay exact with the execution
+// fee at 10%, at 0, and in both directions.
 
 package main
 
@@ -21,6 +21,7 @@ import (
 
 	dca "gno.land/r/gnoswap/order/dca"
 	router "gno.land/r/gnoswap/router"
+	_ "gno.land/r/gnoswap/router/v1"
 	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 )
 
@@ -38,7 +39,7 @@ func main(cur realm) {
 	takeDefaultFeeOnSwapOutput(cur)
 	roundFeeDown(cur)
 	boundRateLikeRouterSwapFee(cur)
-	takeRouterAndExecutionFeesAtTenPercent(cur)
+	takeOnlyTheExecutionFeeAtTenPercent(cur)
 	payWholeOutputAtZeroRate(cur)
 	claimNetOutput(cur)
 
@@ -105,7 +106,7 @@ func roundFeeDown(cur realm) {
 }
 
 func boundRateLikeRouterSwapFee(cur realm) {
-	println("[SCENARIO] 4. The bound matches the router's swap fee: 1000 bps accepted, 1001 rejected")
+	println("[SCENARIO] 4. The bound is 10%: 1000 bps accepted, 1001 rejected")
 
 	h.Eq(int64(1000), pdca.MaxExecutionFeeRate)
 	testing.SetRealm(h.AdminRealm)
@@ -119,8 +120,8 @@ func boundRateLikeRouterSwapFee(cur realm) {
 	println()
 }
 
-func takeRouterAndExecutionFeesAtTenPercent(cur realm) {
-	println("[SCENARIO] 5. Router fee and execution fee both at 10%")
+func takeOnlyTheExecutionFeeAtTenPercent(cur realm) {
+	println("[SCENARIO] 5. Execution fee at 10%; the 10% router fee does not apply to the pool swap")
 
 	h.SkipToNext(fooBar)
 
@@ -133,7 +134,7 @@ func takeRouterAndExecutionFeesAtTenPercent(cur realm) {
 }
 
 func payWholeOutputAtZeroRate(cur realm) {
-	println("[SCENARIO] 6. A zero rate: the orders receive the whole router output")
+	println("[SCENARIO] 6. A zero rate: the orders receive the whole pool output")
 
 	testing.SetRealm(h.AdminRealm)
 	router.SetSwapFee(cross(cur), 15)
@@ -166,8 +167,8 @@ func claimNetOutput(cur realm) {
 }
 
 // round runs a group's round as the keeper and checks that the input left
-// the escrow whole, that protocol_fee received the router fee and the
-// execution fee in the output token, and that the keeper received nothing.
+// the escrow whole, that protocol_fee received only the execution fee in the
+// output token, and that the keeper received nothing.
 func round(cur realm, gid string) h.RoundQuote {
 	g := h.ModelGroup(gid)
 	r := h.Quote(gid)
@@ -180,12 +181,12 @@ func round(cur realm, gid string) h.RoundQuote {
 
 	h.Eq(r.AmountIn, in)
 	h.Eq(escrowIn-in, h.Escrow(g.InputToken)) // the whole input was swapped
-	h.Eq(pfOut+r.RouterFee+r.ExecutionFee, h.BalanceOf(g.OutputToken, h.ProtocolFeeAddr))
+	h.Eq(pfOut+r.ExecutionFee, h.BalanceOf(g.OutputToken, h.ProtocolFeeAddr))
 	h.Eq(int64(0), h.BalanceOf(g.InputToken, h.KeeperAddr))
 	h.Eq(int64(0), h.BalanceOf(g.OutputToken, h.KeeperAddr))
 	h.Eq(r.SwapOut-r.ExecutionFee, out)
-	h.Info(ufmt.Sprintf("protocol_fee received %s from round %d of %s (router fee + execution fee); the keeper received nothing",
-		h.Amount(r.RouterFee+r.ExecutionFee, g.OutputToken), g.Round, h.Label(gid)))
+	h.Info(ufmt.Sprintf("protocol_fee received %s from round %d of %s (execution fee only); the keeper received nothing",
+		h.Amount(r.ExecutionFee, g.OutputToken), g.Round, h.Label(gid)))
 
 	return r
 }
@@ -217,77 +218,77 @@ func round(cur realm, gid string) h.RoundQuote {
 // [SCENARIO] 2. Default 15 bps of the swap output; the input is swapped whole
 // [INFO] GetConfig: executionFeeRate 15 bps by default
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 100000, amountOutMin 99409
-//     round   : 1, sold 100000 FOO, swap out 99409 BAR, router fee 149 BAR, execution fee 149 BAR
-//     orders  : receive 99260 BAR, next round at 1234567980
-//     escrow  : 300000 FOO, 379260 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 298 BAR from round 1 of FOO>BAR:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 100000, amountOutMin 99558
+//     round   : 1, sold 100000 FOO, swap out 99558 BAR, execution fee 149 BAR
+//     orders  : receive 99409 BAR, next round at 1234567980
+//     escrow  : 300000 FOO, 379409 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 149 BAR from round 1 of FOO>BAR:60:0 (execution fee only); the keeper received nothing
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 70000, amountOutMin 70217
-//     round   : 1, sold 70000 BAR, swap out 70217 FOO, router fee 105 FOO, execution fee 105 FOO
-//     orders  : receive 70112 FOO, next round at 1234567980
-//     escrow  : 370112 FOO, 309260 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 210 FOO from round 1 of BAR>FOO:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 70000, amountOutMin 70322
+//     round   : 1, sold 70000 BAR, swap out 70322 FOO, execution fee 105 FOO
+//     orders  : receive 70217 FOO, next round at 1234567980
+//     escrow  : 370217 FOO, 309409 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 105 FOO from round 1 of BAR>FOO:60:0 (execution fee only); the keeper received nothing
 //
 // [SCENARIO] 3. The fee rounds down on the round's swap output
 // [INFO] SetExecutionFeeRate 7 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 100000, amountOutMin 99179
-//     round   : 2, sold 100000 FOO, swap out 99179 BAR, router fee 148 BAR, execution fee 69 BAR
-//     orders  : receive 99110 BAR, next round at 1234568040
-//     escrow  : 270112 FOO, 408370 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 217 BAR from round 2 of FOO>BAR:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 100000, amountOutMin 99327
+//     round   : 2, sold 100000 FOO, swap out 99327 BAR, execution fee 69 BAR
+//     orders  : receive 99258 BAR, next round at 1234568040
+//     escrow  : 270217 FOO, 408667 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 69 BAR from round 2 of FOO>BAR:60:0 (execution fee only); the keeper received nothing
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 70000, amountOutMin 70380
-//     round   : 2, sold 70000 BAR, swap out 70380 FOO, router fee 105 FOO, execution fee 49 FOO
-//     orders  : receive 70331 FOO, next round at 1234568040
-//     escrow  : 340443 FOO, 338370 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 154 FOO from round 2 of BAR>FOO:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 70000, amountOutMin 70485
+//     round   : 2, sold 70000 BAR, swap out 70485 FOO, execution fee 49 FOO
+//     orders  : receive 70436 FOO, next round at 1234568040
+//     escrow  : 340653 FOO, 338667 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 49 FOO from round 2 of BAR>FOO:60:0 (execution fee only); the keeper received nothing
 //
-// [SCENARIO] 4. The bound matches the router's swap fee: 1000 bps accepted, 1001 rejected
+// [SCENARIO] 4. The bound is 10%: 1000 bps accepted, 1001 rejected
 // [INFO] SetExecutionFeeRate 1001 bps by admin
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
 // [INFO] router.SetSwapFee 1000 bps by admin: router swap fee is now 1000 bps
 // [INFO] SetExecutionFeeRate 1000 bps
 //
-// [SCENARIO] 5. Router fee and execution fee both at 10%
+// [SCENARIO] 5. Execution fee at 10%; the 10% router fee does not apply to the pool swap
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 100000, amountOutMin 89189
-//     round   : 3, sold 100000 FOO, swap out 89189 BAR, router fee 9909 BAR, execution fee 8918 BAR
-//     orders  : receive 80271 BAR, next round at 1234568100
-//     escrow  : 240443 FOO, 418641 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 18827 BAR from round 3 of FOO>BAR:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 100000, amountOutMin 99098
+//     round   : 3, sold 100000 FOO, swap out 99098 BAR, execution fee 9909 BAR
+//     orders  : receive 89189 BAR, next round at 1234568100
+//     escrow  : 240653 FOO, 427856 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 9909 BAR from round 3 of FOO>BAR:60:0 (execution fee only); the keeper received nothing
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 70000, amountOutMin 63583
-//     round   : 3, sold 70000 BAR, swap out 63583 FOO, router fee 7064 FOO, execution fee 6358 FOO
-//     orders  : receive 57225 FOO, next round at 1234568100
-//     escrow  : 297668 FOO, 348641 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 13422 FOO from round 3 of BAR>FOO:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 70000, amountOutMin 70647
+//     round   : 3, sold 70000 BAR, swap out 70647 FOO, execution fee 7064 FOO
+//     orders  : receive 63583 FOO, next round at 1234568100
+//     escrow  : 304236 FOO, 357856 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 7064 FOO from round 3 of BAR>FOO:60:0 (execution fee only); the keeper received nothing
 //
-// [SCENARIO] 6. A zero rate: the orders receive the whole router output
+// [SCENARIO] 6. A zero rate: the orders receive the whole pool output
 // [INFO] router.SetSwapFee 15 bps by admin: router swap fee is now 15 bps
 // [INFO] SetExecutionFeeRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 100000, amountOutMin 98722
-//     round   : 4, sold 100000 FOO, swap out 98722 BAR, router fee 148 BAR, execution fee 0 BAR
-//     orders  : receive 98722 BAR, next round at 1234568160
-//     escrow  : 197668 FOO, 447363 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 148 BAR from round 4 of FOO>BAR:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 100000, amountOutMin 98870
+//     round   : 4, sold 100000 FOO, swap out 98870 BAR, execution fee 0 BAR
+//     orders  : receive 98870 BAR, next round at 1234568160
+//     escrow  : 204236 FOO, 456726 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 0 BAR from round 4 of FOO>BAR:60:0 (execution fee only); the keeper received nothing
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
-//     input   : expectedAmountIn 70000, amountOutMin 70703
-//     round   : 4, sold 70000 BAR, swap out 70703 FOO, router fee 106 FOO, execution fee 0 FOO
-//     orders  : receive 70703 FOO, next round at 1234568160
-//     escrow  : 268371 FOO, 377363 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] protocol_fee received 106 FOO from round 4 of BAR>FOO:60:0 (router fee + execution fee); the keeper received nothing
+//     input   : expectedAmountIn 70000, amountOutMin 70809
+//     round   : 4, sold 70000 BAR, swap out 70809 FOO, execution fee 0 FOO
+//     orders  : receive 70809 FOO, next round at 1234568160
+//     escrow  : 275045 FOO, 386726 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] protocol_fee received 0 FOO from round 4 of BAR>FOO:60:0 (execution fee only); the keeper received nothing
 //
 // [SCENARIO] 7. Claims pay the net output of every round; the keeper holds nothing
 // [INFO] Claim order #2 by alice
-//     paid    : 377362 BAR to alice, 377362 BAR claimed in total, completed
-//     escrow  : 268371 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 386725 BAR to alice, 386725 BAR claimed in total, completed
+//     escrow  : 275045 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by bob
-//     paid    : 268370 FOO to bob, 268370 FOO claimed in total, completed
+//     paid    : 275044 FOO to bob, 275044 FOO claimed in total, completed
 //     escrow  : 1 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Alice was paid 377362 BAR and bob 268370 FOO in total; the keeper holds nothing
-//     fees    : 13892 FOO, 19490 BAR at protocol_fee
+// [INFO] Alice was paid 386725 BAR and bob 275044 FOO in total; the keeper holds nothing
+//     fees    : 7218 FOO, 10127 BAR at protocol_fee
 //
 // [SCENARIO] done

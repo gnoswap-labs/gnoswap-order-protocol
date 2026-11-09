@@ -182,54 +182,54 @@ func payBothOrders(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper at 1234567890 (not due)
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 1, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 9 BAR
-//     orders  : receive 988 BAR, next round at 1234567980
-//     escrow  : 8000 FOO, 988 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 1, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
+//     orders  : receive 989 BAR, next round at 1234567980
+//     escrow  : 8000 FOO, 989 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234567890 the 90s group ran round 1 with 1000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 2000, amountOutMin 1996
-//     round   : 1, sold 2000 FOO, swap out 1996 BAR, router fee 2 BAR, execution fee 19 BAR
-//     orders  : receive 1977 BAR, next round at 1234567980
-//     escrow  : 6000 FOO, 2965 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 2000, amountOutMin 1998
+//     round   : 1, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR
+//     orders  : receive 1979 BAR, next round at 1234567980
+//     escrow  : 6000 FOO, 2968 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234567920 the 60s group ran round 1 with 2000 FOO
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper at 1234567920 (not due)
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 2000, amountOutMin 1996
-//     round   : 2, sold 2000 FOO, swap out 1996 BAR, router fee 2 BAR, execution fee 19 BAR
-//     orders  : receive 1977 BAR, next round at 1234568040
-//     escrow  : 4000 FOO, 4942 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 2000, amountOutMin 1998
+//     round   : 2, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR
+//     orders  : receive 1979 BAR, next round at 1234568040
+//     escrow  : 4000 FOO, 4947 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234567980 the 60s group ran round 2 with 2000 FOO
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 2, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 9 BAR
-//     orders  : receive 988 BAR, next round at 1234568070
-//     escrow  : 3000 FOO, 5930 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 2, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
+//     orders  : receive 989 BAR, next round at 1234568070
+//     escrow  : 3000 FOO, 5936 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234567980 the 90s group ran round 2 with 1000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 2000, amountOutMin 1995
-//     round   : 3, sold 2000 FOO, swap out 1995 BAR, router fee 2 BAR, execution fee 19 BAR
-//     orders  : receive 1976 BAR, next round at 1234568100
-//     escrow  : 1000 FOO, 7906 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 2000, amountOutMin 1997
+//     round   : 3, sold 2000 FOO, swap out 1997 BAR, execution fee 19 BAR
+//     orders  : receive 1978 BAR, next round at 1234568100
+//     escrow  : 1000 FOO, 7914 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234568040 the 60s group ran round 3 with 2000 FOO
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper at 1234568040 (not due)
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 3, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 9 BAR
-//     orders  : receive 988 BAR, next round at 1234568160
-//     escrow  : 0 FOO, 8894 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 3, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
+//     orders  : receive 989 BAR, next round at 1234568160
+//     escrow  : 0 FOO, 8903 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234568070 the 90s group ran round 3 with 1000 FOO
 //
 // [SCENARIO] 5. Both orders are paid exactly
 // [INFO] Claim order #1 by alice
-//     paid    : 2963 BAR to alice, 2963 BAR claimed in total, completed
-//     escrow  : 0 FOO, 5931 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 2966 BAR to alice, 2966 BAR claimed in total, completed
+//     escrow  : 0 FOO, 5937 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #2 by bob
-//     paid    : 5929 BAR to bob, 5929 BAR claimed in total, completed
+//     paid    : 5935 BAR to bob, 5935 BAR claimed in total, completed
 //     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1 in FOO>BAR:90:0: paid 2963 BAR (pro-rata floor 2964 BAR)
-// [INFO] Order #2 in FOO>BAR:60:0: paid 5929 BAR (pro-rata floor 5930 BAR)
+// [INFO] Order #1 in FOO>BAR:90:0: paid 2966 BAR (pro-rata floor 2967 BAR)
+// [INFO] Order #2 in FOO>BAR:60:0: paid 5935 BAR (pro-rata floor 5936 BAR)
 //
 // [SCENARIO] done

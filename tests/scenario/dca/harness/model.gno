@@ -48,7 +48,6 @@ var (
 	orderList = []*Order{}
 
 	pendingPF           = map[string]int64{} // DCA pending execution fee by token
-	routerPendPF        = map[string]int64{} // router pending fee by token
 	paid                = map[string]int64{} // output paid to owners by token
 	pfHalted            = false
 	tokens              = []string{FooPath, BarPath}
@@ -83,9 +82,6 @@ func OrderOf(orderID uint64) *Order {
 
 // PendingExecutionFee returns the modeled DCA pending execution fee of a token.
 func PendingExecutionFee(token string) int64 { return pendingPF[token] }
-
-// RouterPendingFee returns the modeled router pending fee of a token.
-func RouterPendingFee(token string) int64 { return routerPendPF[token] }
 
 // TotalPaid returns the output paid to owners in a token.
 func TotalPaid(token string) int64 { return paid[token] }

@@ -17,15 +17,15 @@ const keeperGroupID = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0"
 // as admin or governance does on the proxy path.
 func restrictRounds(cur realm, role manager.RoleId) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-	keeper.SetTargetFunctionRole(cross(cur), testImplPath, keeper.SelectorExecuteGroup, role)
+	keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorExecuteGroup, role)
 }
 
 // resetKeeperWiring makes rounds public again and clears the memberships
 // and the closed flag the keeper tests set.
 func resetKeeperWiring(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-	keeper.SetTargetFunctionRole(cross(cur), testImplPath, keeper.SelectorExecuteGroup, manager.PublicRole)
-	keeper.SetTargetClosed(cross(cur), testImplPath, false)
+	keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorExecuteGroup, manager.PublicRole)
+	keeper.SetTargetClosed(cross(cur), testEscrowPath, false)
 	keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, testKeeperAddr)
 }
@@ -62,10 +62,10 @@ func TestExecuteGroupKeeperRoles(cur realm, t *testing.T) {
 			}
 
 			if tt.closed {
-				keeper.SetTargetClosed(cross(cur), testImplPath, true)
+				keeper.SetTargetClosed(cross(cur), testEscrowPath, true)
 			}
 
-			escrowBefore := foo.BalanceOf(testImplAddr)
+			escrowBefore := foo.BalanceOf(testEscrowAddr)
 			execute := func() {
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { d.ExecuteGroup(0, rlm, keeperGroupID, 0, 0, 0) })
 			}
@@ -75,7 +75,7 @@ func TestExecuteGroupKeeperRoles(cur realm, t *testing.T) {
 
 				// Rejected before any effect: no round ran, nothing was sold.
 				uassert.Equal(t, uint64(0), mustGroup(d, keeperGroupID).Round())
-				uassert.Equal(t, escrowBefore, foo.BalanceOf(testImplAddr))
+				uassert.Equal(t, escrowBefore, foo.BalanceOf(testEscrowAddr))
 			} else {
 				execute()
 				markClock()
@@ -140,7 +140,7 @@ func TestExecuteGroupKeeperMembershipChanges(cur realm, t *testing.T) {
 		{
 			name: "rounds made public run again",
 			change: func(cur realm) {
-				keeper.SetTargetFunctionRole(cross(cur), testImplPath, keeper.SelectorExecuteGroup, manager.PublicRole)
+				keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorExecuteGroup, manager.PublicRole)
 			},
 			expectedRound: 2,
 		},
@@ -217,7 +217,7 @@ func TestClaimsStayPermissionlessWhenRoundsAreRestricted(cur realm, t *testing.T
 	}
 }
 
-func TestDeploymentRestrictsDCARounds(t *testing.T) {
+func TestDeploymentRestrictsDCARounds(cur realm, t *testing.T) {
 	tests := []struct {
 		name     string
 		caller   address
@@ -227,7 +227,12 @@ func TestDeploymentRestrictsDCARounds(t *testing.T) {
 		{name: "an order owner is not a keeper", caller: testAliceAddr, expected: false},
 	}
 
-	// The proxy path is wired to DCAKeeperRole at deployment.
+	// The proxy path is wired to DCAKeeperRole at deployment. Unit tests run
+	// rounds through the proxy and make it public (ensurePublicRounds), so
+	// restore the deployment wiring first; the keeper realm's own tests check
+	// the deployment state itself.
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
 	uassert.Equal(t, keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
 
 	for _, tt := range tests {

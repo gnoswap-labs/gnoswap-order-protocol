@@ -134,7 +134,7 @@ func rejected(cur realm, callers ...runtime.Realm) {
 }
 
 // run executes the round as caller: the caller's balances do not move and
-// protocol_fee receives the router fee and the execution fee.
+// protocol_fee receives the execution fee.
 func run(cur realm, caller runtime.Realm) {
 	testing.SetRealm(caller)
 
@@ -146,9 +146,9 @@ func run(cur realm, caller runtime.Realm) {
 	h.Execute(0, cur, groupID)
 	h.Eq(foo, h.BalanceOf(h.FooPath, caller.Address()))
 	h.Eq(bar, h.BalanceOf(h.BarPath, caller.Address()))
-	h.Eq(pf+r.RouterFee+r.ExecutionFee, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
-	h.Info(ufmt.Sprintf("Round %d by %s: swap out %d BAR; execution fee %d BAR and router fee %d BAR went to protocol_fee; %s earned 0",
-		h.ModelGroup(groupID).Round, h.Name(caller.Address()), r.SwapOut, r.ExecutionFee, r.RouterFee, h.Name(caller.Address())))
+	h.Eq(pf+r.ExecutionFee, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
+	h.Info(ufmt.Sprintf("Round %d by %s: swap out %d BAR; execution fee %d BAR went to protocol_fee; %s earned 0",
+		h.ModelGroup(groupID).Round, h.Name(caller.Address()), r.SwapOut, r.ExecutionFee, h.Name(caller.Address())))
 }
 
 // Output:
@@ -180,11 +180,11 @@ func run(cur realm, caller runtime.Realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by alice
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-//     input   : expectedAmountIn 12345, amountOutMin 12314
-//     round   : 1, sold 12345 FOO, swap out 12314 BAR, router fee 18 BAR, execution fee 18 BAR
-//     orders  : receive 12296 BAR, next round at 1234567980
-//     escrow  : 61725 FOO, 12296 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 1 by keeperA: swap out 12314 BAR; execution fee 18 BAR and router fee 18 BAR went to protocol_fee; keeperA earned 0
+//     input   : expectedAmountIn 12345, amountOutMin 12332
+//     round   : 1, sold 12345 FOO, swap out 12332 BAR, execution fee 18 BAR
+//     orders  : receive 12314 BAR, next round at 1234567980
+//     escrow  : 61725 FOO, 12314 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 1 by keeperA: swap out 12332 BAR; execution fee 18 BAR went to protocol_fee; keeperA earned 0
 //
 // [SCENARIO] 3. Keeper A revoked, keeper B granted: only B runs the round
 // [INFO] RevokeRole DCAKeeperRole from keeperA by admin
@@ -194,29 +194,29 @@ func run(cur realm, caller runtime.Realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by stranger
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-//     input   : expectedAmountIn 12345, amountOutMin 12302
-//     round   : 2, sold 12345 FOO, swap out 12302 BAR, router fee 18 BAR, execution fee 18 BAR
-//     orders  : receive 12284 BAR, next round at 1234568040
-//     escrow  : 49380 FOO, 24580 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 2 by keeperB: swap out 12302 BAR; execution fee 18 BAR and router fee 18 BAR went to protocol_fee; keeperB earned 0
+//     input   : expectedAmountIn 12345, amountOutMin 12320
+//     round   : 2, sold 12345 FOO, swap out 12320 BAR, execution fee 18 BAR
+//     orders  : receive 12302 BAR, next round at 1234568040
+//     escrow  : 49380 FOO, 24616 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 2 by keeperB: swap out 12320 BAR; execution fee 18 BAR went to protocol_fee; keeperB earned 0
 //
 // [SCENARIO] 4. At the 10% maximum rate the keeper still earns nothing
 // [INFO] SetExecutionFeeRate 1000 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-//     input   : expectedAmountIn 12345, amountOutMin 12290
-//     round   : 3, sold 12345 FOO, swap out 12290 BAR, router fee 18 BAR, execution fee 1229 BAR
-//     orders  : receive 11061 BAR, next round at 1234568100
-//     escrow  : 37035 FOO, 35641 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 3 by keeperB: swap out 12290 BAR; execution fee 1229 BAR and router fee 18 BAR went to protocol_fee; keeperB earned 0
+//     input   : expectedAmountIn 12345, amountOutMin 12308
+//     round   : 3, sold 12345 FOO, swap out 12308 BAR, execution fee 1230 BAR
+//     orders  : receive 11078 BAR, next round at 1234568100
+//     escrow  : 37035 FOO, 35694 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 3 by keeperB: swap out 12308 BAR; execution fee 1230 BAR went to protocol_fee; keeperB earned 0
 //
 // [SCENARIO] 5. Rounds made public: anyone runs the round
 // [INFO] SetTargetFunctionRole of DCA ExecuteGroup to PublicRole by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by stranger
-//     input   : expectedAmountIn 12345, amountOutMin 12278
-//     round   : 4, sold 12345 FOO, swap out 12278 BAR, router fee 18 BAR, execution fee 1227 BAR
-//     orders  : receive 11051 BAR, next round at 1234568160
-//     escrow  : 24690 FOO, 46692 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Round 4 by stranger: swap out 12278 BAR; execution fee 1227 BAR and router fee 18 BAR went to protocol_fee; stranger earned 0
+//     input   : expectedAmountIn 12345, amountOutMin 12296
+//     round   : 4, sold 12345 FOO, swap out 12296 BAR, execution fee 1229 BAR
+//     orders  : receive 11067 BAR, next round at 1234568160
+//     escrow  : 24690 FOO, 46761 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Round 4 by stranger: swap out 12296 BAR; execution fee 1229 BAR went to protocol_fee; stranger earned 0
 // [INFO] keeperA, keeperB, and stranger hold 0 FOO and 0 BAR
 //
 // [SCENARIO] done

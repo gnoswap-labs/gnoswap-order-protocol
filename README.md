@@ -4,7 +4,7 @@ Smart contracts for dollar-cost averaging (DCA) and limit orders on
 [GnoSwap](https://github.com/gnoswap-labs/gnoswap), built on Gno.land.
 
 - **DCA orders** split an escrowed token amount into scheduled swaps, with orders
-  sharing a schedule executed together through the GnoSwap router.
+  sharing a schedule executed together as one GnoSwap pool swap.
 - **Limit orders** escrow input tokens for fills subject to the owner's output
   target and expiry.
 - **Shared controls** provide keeper authorization and execution/withdrawal halts.

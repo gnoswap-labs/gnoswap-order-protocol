@@ -147,7 +147,7 @@ func TestExecuteGroupRejects(cur realm, t *testing.T) {
 			},
 			expectedAmountIn: 1000,
 			amountOutMin:     1_000_000,
-			expectedError:    "slippage",
+			expectedError:    errInsufficientSwapOutput,
 		},
 		{
 			name: "group without an indexed order",
@@ -216,7 +216,7 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 			scheduled := group.NextExecutionTimestamp()
 			roundBefore := group.Round()
 			accBefore := group.AccumulatedOutputPerAmountX128()
-			fooBefore, barBefore := foo.BalanceOf(testImplAddr), bar.BalanceOf(testImplAddr)
+			fooBefore, barBefore := foo.BalanceOf(testEscrowAddr), bar.BalanceOf(testEscrowAddr)
 
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
@@ -235,8 +235,8 @@ func TestExecuteGroup(cur realm, t *testing.T) {
 			uassert.Equal(t, scheduled+(tt.lateSlots+1)*intervalMinute, group.NextExecutionTimestamp())
 			uassert.True(t, group.NextExecutionTimestamp() > time.Now().Unix(), "the next slot is in the future")
 			uassert.Equal(t, u256.Zero().Add(accBefore, outputPerAmount).ToString(), group.AccumulatedOutputPerAmountX128().ToString())
-			uassert.Equal(t, executedAmountIn, fooBefore-foo.BalanceOf(testImplAddr))
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-barBefore)
+			uassert.Equal(t, executedAmountIn, fooBefore-foo.BalanceOf(testEscrowAddr))
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-barBefore)
 			uassert.False(t, d.store.IsExecuting(), "the lock is released")
 			uassert.Equal(t, tt.expectedNextAmount > 0, d.store.GetScheduledGroups().Size() == 1)
 
@@ -357,7 +357,7 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			defer setHalted(cur, false)
 
 			pendingBefore := d.GetPendingExecutionFeeAmount(testBarPath)
-			escrowBefore := bar.BalanceOf(testImplAddr)
+			escrowBefore := bar.BalanceOf(testEscrowAddr)
 
 			executedAmountOut := int64(0)
 
@@ -370,13 +370,13 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 
 			if tt.expectPending {
 				uassert.Equal(t, pendingBefore+executionFeeAmount, d.GetPendingExecutionFeeAmount(testBarPath))
-				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
+				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
 
 				return
 			}
 
 			uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowBefore)
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
 		})
 	}
 }
@@ -418,8 +418,8 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
-	// The execution fee, taken from the swap output like the router's swap
-	// fee, is the only fee a round charges: the whole round input is swapped,
+	// The execution fee, taken from the swap output, is the only fee a
+	// round charges (the pool swap has no router fee): the whole round input is swapped,
 	// the executor is paid nothing, and the orders keep the rest.
 	tests := []struct {
 		name             string
@@ -447,8 +447,8 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 
 			executorInputBefore := foo.BalanceOf(tt.executor)
 			executorOutputBefore := bar.BalanceOf(tt.executor)
-			escrowInputBefore := foo.BalanceOf(testImplAddr)
-			escrowOutputBefore := bar.BalanceOf(testImplAddr)
+			escrowInputBefore := foo.BalanceOf(testEscrowAddr)
+			escrowOutputBefore := bar.BalanceOf(testEscrowAddr)
 			executedAmountIn, executedAmountOut := int64(0), int64(0)
 
 			callAs(cur, tt.executor, func(_ int, rlm realm) {
@@ -457,11 +457,11 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 			markClock()
 
 			uassert.Equal(t, int64(10_000), executedAmountIn)
-			uassert.Equal(t, int64(10_000), escrowInputBefore-foo.BalanceOf(testImplAddr))
+			uassert.Equal(t, int64(10_000), escrowInputBefore-foo.BalanceOf(testEscrowAddr))
 			uassert.Equal(t, executorInputBefore, foo.BalanceOf(tt.executor))
 			uassert.Equal(t, executorOutputBefore, bar.BalanceOf(tt.executor))
 			uassert.Equal(t, swapAmountOut-executionFee, executedAmountOut)
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testImplAddr)-escrowOutputBefore)
+			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore)
 		})
 	}
 }
@@ -614,4 +614,57 @@ func TestGetExecutionQuoteReportsMinAmountPerExecution(cur realm, t *testing.T) 
 	// but the quote skips it without writing.
 	uassert.Equal(t, int64(1000), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
 	uassert.Equal(t, 2, d.store.GetOrderAmountsByGroup().Size())
+}
+
+func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	d := newTestDCAOrder(cur)
+	createFundedOrder(cur, d, testAliceAddr, 1_000, 2)
+	skipToDue(d, testGroupID)
+
+	// The round output is the pool quote less the execution fee only:
+	// no router fee is taken on the pool swap.
+	selectedPool, _ := selectPool(d.store.GetWhitelistedPools(), testFooPath, testBarPath, 1_000, false)
+	uassert.True(t, selectedPool != nil, "the round has a pool")
+
+	quotedAmountOut, err := quoteExactIn(testFooPath, testBarPath, selectedPool.fee, 1_000)
+	uassert.NoError(t, err)
+
+	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(quotedAmountOut, d.store.GetConfig().ExecutionFeeRate())
+	uassert.NoError(t, err)
+
+	escrowInputBefore := foo.BalanceOf(testEscrowAddr)
+	escrowOutputBefore := bar.BalanceOf(testEscrowAddr)
+
+	executedAmountIn, executedAmountOut := int64(0), int64(0)
+
+	callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+		executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
+	})
+	markClock()
+
+	uassert.Equal(t, int64(1_000), executedAmountIn)
+	uassert.Equal(t, quotedAmountOut-executionFeeAmount, executedAmountOut)
+	uassert.Equal(t, int64(-1_000), foo.BalanceOf(testEscrowAddr)-escrowInputBefore)
+	uassert.True(t, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore >= executedAmountOut, "the escrow receives the pool output")
+}
+
+func TestExecuteGroupRejectsOutputBelowAmountOutMinAfterSwap(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	d := newTestDCAOrder(cur)
+	createFundedOrder(cur, d, testAliceAddr, 1_000, 1)
+	skipToDue(d, testGroupID)
+
+	quotedAmountOut := quoteReferenceAmountOut(d.store.GetWhitelistedPools(), testFooPath, testBarPath, 1_000)
+	uassert.True(t, quotedAmountOut > 0, "the round is quoted")
+
+	// One unit above the pool output reverts the round after the swap.
+	uassert.AbortsContains(t, cur, errInsufficientSwapOutput, func() {
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+			d.ExecuteGroup(0, rlm, testGroupID, 1_000, quotedAmountOut+1, 0)
+		})
+	})
+	markClock()
 }

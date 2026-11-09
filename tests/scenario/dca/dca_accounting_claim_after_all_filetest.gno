@@ -199,123 +199,123 @@ func claimHourlyOrdersByThirdParty(cur realm) {
 //     logs    : rounds 1-3
 //     escrow  : 64053 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 19755, amountOutMin 19700
-//     round   : 1, sold 19755 FOO, swap out 19700 BAR, router fee 29 BAR, execution fee 147 BAR
-//     orders  : receive 19553 BAR, next round at 1234567980
-//     escrow  : 44298 FOO, 19553 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 19755, amountOutMin 19729
+//     round   : 1, sold 19755 FOO, swap out 19729 BAR, execution fee 147 BAR
+//     orders  : receive 19582 BAR, next round at 1234567980
+//     escrow  : 44298 FOO, 19582 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 19755, amountOutMin 19670
-//     round   : 2, sold 19755 FOO, swap out 19670 BAR, router fee 29 BAR, execution fee 147 BAR
-//     orders  : receive 19523 BAR, next round at 1234568040
-//     escrow  : 24543 FOO, 39076 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 19755, amountOutMin 19699
+//     round   : 2, sold 19755 FOO, swap out 19699 BAR, execution fee 147 BAR
+//     orders  : receive 19552 BAR, next round at 1234568040
+//     escrow  : 24543 FOO, 39134 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user6
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 2106 FOO per round, 3 rounds
 //     order   : #7 in FOO>BAR:60:0, rounds 3-5, deposit 6318 FOO, next round at 1234568040
 //     logs    : rounds 3-5
-//     escrow  : 30861 FOO, 39076 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 30861 FOO, 39134 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user7
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 2107 FOO per round, 3 rounds
 //     order   : #8 in FOO>BAR:60:0, rounds 3-5, deposit 6321 FOO, next round at 1234568040
 //     logs    : rounds 3-5
-//     escrow  : 37182 FOO, 39076 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 37182 FOO, 39134 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 18380, amountOutMin 18272
-//     round   : 3, sold 18380 FOO, swap out 18272 BAR, router fee 27 BAR, execution fee 137 BAR
-//     orders  : receive 18135 BAR, next round at 1234568100
-//     escrow  : 18802 FOO, 57211 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 18380, amountOutMin 18299
+//     round   : 3, sold 18380 FOO, swap out 18299 BAR, execution fee 137 BAR
+//     orders  : receive 18162 BAR, next round at 1234568100
+//     escrow  : 18802 FOO, 57296 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 10798, amountOutMin 10722
-//     round   : 4, sold 10798 FOO, swap out 10722 BAR, router fee 16 BAR, execution fee 80 BAR
-//     orders  : receive 10642 BAR, next round at 1234568160
-//     escrow  : 8004 FOO, 67853 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 10798, amountOutMin 10738
+//     round   : 4, sold 10798 FOO, swap out 10738 BAR, execution fee 80 BAR
+//     orders  : receive 10658 BAR, next round at 1234568160
+//     escrow  : 8004 FOO, 67954 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 8004, amountOutMin 7942
-//     round   : 5, sold 8004 FOO, swap out 7942 BAR, router fee 11 BAR, execution fee 59 BAR
-//     orders  : receive 7883 BAR, next round at 1234568220
-//     escrow  : 0 FOO, 75736 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] GetClaimableAmount order #1 (rounds 1-2): 1582 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #2 (rounds 1-3): 5327 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #3 (rounds 1-4): 11037 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #4 (rounds 1-5): 18709 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #5 (rounds 1-2): 9470 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #6 (rounds 1-3): 17150 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #7 (rounds 3-5): 6227 BAR, nothing claimed yet
-// [INFO] GetClaimableAmount order #8 (rounds 3-5): 6230 BAR, nothing claimed yet
+//     input   : expectedAmountIn 8004, amountOutMin 7953
+//     round   : 5, sold 8004 FOO, swap out 7953 BAR, execution fee 59 BAR
+//     orders  : receive 7894 BAR, next round at 1234568220
+//     escrow  : 0 FOO, 75848 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] GetClaimableAmount order #1 (rounds 1-2): 1584 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #2 (rounds 1-3): 5335 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #3 (rounds 1-4): 11053 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #4 (rounds 1-5): 18736 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #5 (rounds 1-2): 9484 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #6 (rounds 1-3): 17176 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #7 (rounds 3-5): 6236 BAR, nothing claimed yet
+// [INFO] GetClaimableAmount order #8 (rounds 3-5): 6239 BAR, nothing claimed yet
 //
 // [SCENARIO] 2. A joiner restarts the idle group while ended orders are unclaimed
 // [INFO] CreateOrder by joiner
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 4321 FOO per round, 1 rounds
 //     order   : #9 in FOO>BAR:60:0, rounds 6, deposit 4321 FOO, next round at 1234568160
 //     logs    : rounds 6
-//     escrow  : 4321 FOO, 75736 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 4321 FOO, 75848 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 4321, amountOutMin 4285
-//     round   : 6, sold 4321 FOO, swap out 4285 BAR, router fee 6 BAR, execution fee 32 BAR
-//     orders  : receive 4253 BAR, next round at 1234568220
-//     escrow  : 0 FOO, 79989 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 4321, amountOutMin 4291
+//     round   : 6, sold 4321 FOO, swap out 4291 BAR, execution fee 32 BAR
+//     orders  : receive 4259 BAR, next round at 1234568220
+//     escrow  : 0 FOO, 80107 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 6 sold only the joiner's 4321 FOO; the claimable amounts of the 8 ended orders did not change
 //
 // [SCENARIO] 3. One ClaimGroupOrders page pays every order exactly
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 9, claimed 9, next cursor 0
-//     order #1: 1582 BAR to user0, 1582 BAR claimed in total, completed
-//     order #2: 5327 BAR to user1, 5327 BAR claimed in total, completed
-//     order #3: 11037 BAR to user2, 11037 BAR claimed in total, completed
-//     order #4: 18709 BAR to user3, 18709 BAR claimed in total, completed
-//     order #5: 9470 BAR to user4, 9470 BAR claimed in total, completed
-//     order #6: 17150 BAR to user5, 17150 BAR claimed in total, completed
-//     order #7: 6227 BAR to user6, 6227 BAR claimed in total, completed
-//     order #8: 6230 BAR to user7, 6230 BAR claimed in total, completed
-//     order #9: 4252 BAR to joiner, 4252 BAR claimed in total, completed
-//     escrow  : 0 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Minute group total: orders received 79989 BAR, owners were paid 79984 BAR, 5 BAR dust stays in escrow
+//     order #1: 1584 BAR to user0, 1584 BAR claimed in total, completed
+//     order #2: 5335 BAR to user1, 5335 BAR claimed in total, completed
+//     order #3: 11053 BAR to user2, 11053 BAR claimed in total, completed
+//     order #4: 18736 BAR to user3, 18736 BAR claimed in total, completed
+//     order #5: 9484 BAR to user4, 9484 BAR claimed in total, completed
+//     order #6: 17176 BAR to user5, 17176 BAR claimed in total, completed
+//     order #7: 6236 BAR to user6, 6236 BAR claimed in total, completed
+//     order #8: 6239 BAR to user7, 6239 BAR claimed in total, completed
+//     order #9: 4258 BAR to joiner, 4258 BAR claimed in total, completed
+//     escrow  : 0 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Minute group total: orders received 80107 BAR, owners were paid 80101 BAR, 6 BAR dust stays in escrow
 //
 // [SCENARIO] 4. Hourly group: four rounds without claims, then one Claim per order by a third party
 // [INFO] CreateOrder by hour0
 //     input   : FOO -> BAR, interval 3600s, slot offset 0, 5000 FOO per round, 2 rounds
 //     order   : #10 in FOO>BAR:3600:0, rounds 1-2, deposit 10000 FOO, next round at 1234569600
 //     logs    : rounds 1-2
-//     escrow  : 10000 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 10000 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by hour1
 //     input   : FOO -> BAR, interval 3600s, slot offset 0, 6111 FOO per round, 3 rounds
 //     order   : #11 in FOO>BAR:3600:0, rounds 1-3, deposit 18333 FOO, next round at 1234569600
 //     logs    : rounds 1-3
-//     escrow  : 28333 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 28333 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by hour2
 //     input   : FOO -> BAR, interval 3600s, slot offset 0, 7222 FOO per round, 4 rounds
 //     order   : #12 in FOO>BAR:3600:0, rounds 1-4, deposit 28888 FOO, next round at 1234569600
 //     logs    : rounds 1-3, 4
-//     escrow  : 57221 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 57221 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
-//     input   : expectedAmountIn 18333, amountOutMin 18166
-//     round   : 1, sold 18333 FOO, swap out 18166 BAR, router fee 27 BAR, execution fee 136 BAR
-//     orders  : receive 18030 BAR, next round at 1234573200
-//     escrow  : 38888 FOO, 18035 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 18333, amountOutMin 18193
+//     round   : 1, sold 18333 FOO, swap out 18193 BAR, execution fee 136 BAR
+//     orders  : receive 18057 BAR, next round at 1234573200
+//     escrow  : 38888 FOO, 18063 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
-//     input   : expectedAmountIn 18333, amountOutMin 18140
-//     round   : 2, sold 18333 FOO, swap out 18140 BAR, router fee 27 BAR, execution fee 136 BAR
-//     orders  : receive 18004 BAR, next round at 1234576800
-//     escrow  : 20555 FOO, 36039 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 18333, amountOutMin 18167
+//     round   : 2, sold 18333 FOO, swap out 18167 BAR, execution fee 136 BAR
+//     orders  : receive 18031 BAR, next round at 1234576800
+//     escrow  : 20555 FOO, 36094 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
-//     input   : expectedAmountIn 13333, amountOutMin 13177
-//     round   : 3, sold 13333 FOO, swap out 13177 BAR, router fee 19 BAR, execution fee 98 BAR
-//     orders  : receive 13079 BAR, next round at 1234580400
-//     escrow  : 7222 FOO, 49118 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 13333, amountOutMin 13196
+//     round   : 3, sold 13333 FOO, swap out 13196 BAR, execution fee 98 BAR
+//     orders  : receive 13098 BAR, next round at 1234580400
+//     escrow  : 7222 FOO, 49192 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
-//     input   : expectedAmountIn 7222, amountOutMin 7132
-//     round   : 4, sold 7222 FOO, swap out 7132 BAR, router fee 10 BAR, execution fee 53 BAR
-//     orders  : receive 7079 BAR, next round at 1234584000
-//     escrow  : 0 FOO, 56197 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 7222, amountOutMin 7142
+//     round   : 4, sold 7222 FOO, swap out 7142 BAR, execution fee 53 BAR
+//     orders  : receive 7089 BAR, next round at 1234584000
+//     escrow  : 0 FOO, 56281 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #10 by anyone
-//     paid    : 9827 BAR to hour0, 9827 BAR claimed in total, completed
-//     escrow  : 0 FOO, 46370 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 9842 BAR to hour0, 9842 BAR claimed in total, completed
+//     escrow  : 0 FOO, 46439 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #11 by anyone
-//     paid    : 18005 BAR to hour1, 18005 BAR claimed in total, completed
-//     escrow  : 0 FOO, 28365 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 18032 BAR to hour1, 18032 BAR claimed in total, completed
+//     escrow  : 0 FOO, 28407 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #12 by anyone
-//     paid    : 28358 BAR to hour2, 28358 BAR claimed in total, completed
+//     paid    : 28400 BAR to hour2, 28400 BAR claimed in total, completed
 //     escrow  : 0 FOO, 7 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Hourly group total: orders received 56192 BAR, owners were paid 56190 BAR
+// [INFO] Hourly group total: orders received 56275 BAR, owners were paid 56274 BAR
 //
 // [SCENARIO] done

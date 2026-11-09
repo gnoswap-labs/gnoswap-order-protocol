@@ -23,7 +23,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -293,26 +292,26 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 1. Rounds run on the interval cadence
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1 at t0 = 1234567920, sold 1000 FOO, orders receive 996 BAR
+//     round   : 1 at t0 = 1234567920, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+60
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2 at t0+60, sold 1000 FOO, orders receive 996 BAR
+//     round   : 2 at t0+60, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+120
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3 at t0+120, sold 1000 FOO, orders receive 996 BAR
+//     round   : 3 at t0+120, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+180
 //
 // [SCENARIO] 2. Execution gap: a late round does not let the next one run right after
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 4 at t0+230, sold 1000 FOO, orders receive 996 BAR
+//     round   : 4 at t0+230, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+300
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 5 at t0+300, sold 1000 FOO, orders receive 996 BAR
+//     round   : 5 at t0+300, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+360
 //
 // [SCENARIO] 3. Only admin sets the gap; a zero gap keeps the plain cadence
@@ -322,11 +321,11 @@ func setupPoolAndLiquidity(cur realm) {
 //     config  : minExecutionGapRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 6 at t0+410, sold 1000 FOO, orders receive 996 BAR
+//     round   : 6 at t0+410, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+420
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 7 at t0+420, sold 1000 FOO, orders receive 996 BAR
+//     round   : 7 at t0+420, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+480
 // [INFO] Order #1 has run 7 of its 10 rounds
 //

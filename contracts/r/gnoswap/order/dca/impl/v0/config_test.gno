@@ -355,7 +355,9 @@ func TestAssertIsAuthorizedKeeper(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
+			// Start from the deployment wiring: other tests make rounds public.
 			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+			keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, keeper.DCAKeeperRole)
 
 			if tt.public {
 				keeper.SetTargetFunctionRole(cross(cur), keeper.DCATarget, keeper.SelectorExecuteGroup, manager.PublicRole)
@@ -655,8 +657,11 @@ func TestAdminSettersAuthorization(cur realm, t *testing.T) {
 				d := newTestDCAOrder(cur)
 				before := setter.get(d.store.GetConfig())
 
+				// Capture only the call: callAs hands it to the proxy route,
+				// and the setter's get is a method value it must not hold.
+				setterCall := setter.call
 				call := func() {
-					callAs(cur, c.caller, func(_ int, rlm realm) { setter.call(d, rlm) })
+					callAs(cur, c.caller, func(_ int, rlm realm) { setterCall(d, rlm) })
 				}
 
 				if !c.authorized {
@@ -729,12 +734,11 @@ func TestAssertIsAdminCall(cur realm, t *testing.T) {
 				defer testing.SetOriginSend(nil)
 			}
 
-			outer := cur
 			prevAddr := address("")
 			call := func() {
 				callAs(cur, tt.caller, func(_ int, rlm realm) {
 					if tt.spoofed {
-						rlm = outer // not the current crossing frame
+						rlm = rlm.Previous() // not the current crossing frame
 					}
 
 					prevAddr = d.assertIsAdminCall(0, rlm).Address()

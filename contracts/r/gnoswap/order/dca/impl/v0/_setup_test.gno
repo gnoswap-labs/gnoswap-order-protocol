@@ -21,6 +21,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
 	"gno.land/r/gnoswap/halt/v1"
+	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/order/keeper"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
@@ -30,9 +31,9 @@ import (
 )
 
 // The GnoSwap stack used by entry-point tests: pools at tick 0, see ensureStack.
-// Calls into the implementation cross into this realm through asCaller,
-// so rlm.Previous() is the user set by callAs and the escrow is
-// testImplAddr, the realm's own address.
+// Calls into the implementation go through the dca proxy (see callAs), so
+// rlm.Previous() is the user set by callAs and the escrow is testEscrowAddr,
+// the proxy's address, as in production.
 
 const (
 	testFee10000   uint32 = 10000
@@ -43,8 +44,8 @@ const (
 )
 
 var (
-	testImplPath           = "gno.land/r/gnoswap/order/dca/impl/v0"
-	testImplAddr           = chain.PackageAddress(testImplPath)
+	testEscrowPath         = "gno.land/r/gnoswap/order/dca"
+	testEscrowAddr         = chain.PackageAddress(testEscrowPath)
 	testAdminAddr, _       = access.GetAddress(prbac.ROLE_ADMIN.String())
 	testPoolAddr, _        = access.GetAddress(prbac.ROLE_POOL.String())
 	testProtocolFeeAddr, _ = access.GetAddress(prbac.ROLE_PROTOCOL_FEE.String())
@@ -104,16 +105,15 @@ func newTestWhitelist(poolPaths ...string) *bptree.BPTree {
 	return whitelistedPools
 }
 
-// ensurePublicRounds makes ExecuteGroup public on the implementation path.
-// Entry points cross into this realm, so the keeper check sees
-// testImplPath instead of the proxy path wired public at deployment.
+// ensurePublicRounds makes ExecuteGroup public on the proxy path, which the
+// keeper check sees; deployment restricts it to DCAKeeperRole.
 func ensurePublicRounds(cur realm) {
-	if keeper.GetTargetFunctionRole(testImplPath, keeper.SelectorExecuteGroup) == manager.PublicRole {
+	if keeper.GetTargetFunctionRole(testEscrowPath, keeper.SelectorExecuteGroup) == manager.PublicRole {
 		return
 	}
 
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-	keeper.SetTargetFunctionRole(cross(cur), testImplPath, keeper.SelectorExecuteGroup, manager.PublicRole)
+	keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorExecuteGroup, manager.PublicRole)
 }
 
 // ensurePool creates the token0/token1 pool of fee at tick 0 with liquidity
@@ -194,23 +194,84 @@ func approveToken(cur realm, tokenPath string, spender address) {
 	}
 }
 
-// fund gives user amount FOO and approves the implementation for it.
+// fund gives user amount FOO and approves the escrow for it.
 func fund(cur realm, user address, amount int64) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	foo.Transfer(cross(cur), user, amount)
 
 	testing.SetRealm(testing.NewUserRealm(user))
-	foo.Approve(cross(cur), testImplAddr, testMaxApprove)
+	foo.Approve(cross(cur), testEscrowAddr, testMaxApprove)
 }
 
-// callAs runs fn as a call from user into this realm.
+// callAs runs fn as a call from user through the dca proxy, as production
+// calls are: fn receives the proxy's realm, so rlm.Previous() is user, the
+// escrow is testEscrowAddr, and rounds pay their swaps through
+// dca.NewSwapCallback. The implementation under test is still the one fn
+// calls; the proxy only lends its realm (see proxyRouteImpl).
 func callAs(cur realm, user address, fn func(_ int, rlm realm)) {
+	ensureProxyRoute(cur)
+
+	pendingProxyCall = fn
+	defer func() { pendingProxyCall = nil }()
+
 	testing.SetRealm(testing.NewUserRealm(user))
-	asCaller(cross(cur), fn)
+	dca.Claim(cross(cur), proxyRouteOrderID)
 }
 
-func asCaller(cur realm, fn func(_ int, rlm realm)) {
-	fn(0, cur)
+// proxyRoutePath is a test-only implementation version of the proxy. Its
+// Claim of proxyRouteOrderID runs the pending callAs function with the
+// proxy's realm; it implements nothing else. The function's implementation
+// keeps its own mock store, so the route holds the proxy store's execution
+// lock for the call: dca.NewSwapCallback pays only under that lock, which
+// the dca package tests and the scenarios check against real rounds.
+const (
+	proxyRoutePath    = "gno.land/r/gnoswap/order/dca/impl/unittest"
+	proxyRouteOrderID = ^uint64(0)
+)
+
+var (
+	pendingProxyCall func(_ int, rlm realm)
+	proxyRouteStore  pdca.IDCAOrderStore
+)
+
+type proxyRouteImpl struct {
+	pdca.IDCAOrder // nil: only Claim is routed
+}
+
+func (*proxyRouteImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
+	if orderID != proxyRouteOrderID || pendingProxyCall == nil {
+		panic("proxy route: no pending test call")
+	}
+
+	if err := proxyRouteStore.SetExecuting(0, rlm, true); err != nil {
+		panic(err.Error())
+	}
+
+	pendingProxyCall(0, rlm)
+
+	if err := proxyRouteStore.SetExecuting(0, rlm, false); err != nil {
+		panic(err.Error())
+	}
+
+	return 0
+}
+
+// ensureProxyRoute registers proxyRouteImpl as the proxy's active
+// implementation once.
+func ensureProxyRoute(cur realm) {
+	if dca.GetImplementationPackagePath() == proxyRoutePath {
+		return
+	}
+
+	testing.SetRealm(testing.NewCodeRealm(proxyRoutePath))
+	dca.RegisterInitializer(cross(cur), func(_ int, rlm realm, proxyStore pdca.IDCAOrderStore) pdca.IDCAOrder {
+		proxyRouteStore = proxyStore
+
+		return &proxyRouteImpl{}
+	})
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	dca.UpgradeImpl(cross(cur), proxyRoutePath)
 }
 
 // setHalted halts or resumes protocol fee collection.

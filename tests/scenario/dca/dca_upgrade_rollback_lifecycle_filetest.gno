@@ -357,33 +357,33 @@ func liveOrderIDs() string {
 //     logs    : rounds 1-3
 //     escrow  : 14100 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 3500, amountOutMin 3492
-//     round   : 1, sold 3500 FOO, swap out 3492 BAR, router fee 5 BAR, execution fee 34 BAR
-//     orders  : receive 3458 BAR, next round at 1234567980
-//     escrow  : 10600 FOO, 3458 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 3500, amountOutMin 3497
+//     round   : 1, sold 3500 FOO, swap out 3497 BAR, execution fee 34 BAR
+//     orders  : receive 3463 BAR, next round at 1234567980
+//     escrow  : 10600 FOO, 3463 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
-//     input   : expectedAmountIn 700, amountOutMin 697
-//     round   : 1, sold 700 FOO, swap out 697 BAR, router fee 1 BAR, execution fee 6 BAR
-//     orders  : receive 691 BAR, next round at 1234568040
-//     escrow  : 9900 FOO, 4149 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 700, amountOutMin 698
+//     round   : 1, sold 700 FOO, swap out 698 BAR, execution fee 6 BAR
+//     orders  : receive 692 BAR, next round at 1234568040
+//     escrow  : 9900 FOO, 4155 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 3500, amountOutMin 3491
-//     round   : 2, sold 3500 FOO, swap out 3491 BAR, router fee 5 BAR, execution fee 34 BAR
-//     orders  : receive 3457 BAR, next round at 1234568040
-//     escrow  : 6400 FOO, 7606 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 3500, amountOutMin 3496
+//     round   : 2, sold 3500 FOO, swap out 3496 BAR, execution fee 34 BAR
+//     orders  : receive 3462 BAR, next round at 1234568040
+//     escrow  : 6400 FOO, 7617 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 1975 BAR to alice, 1975 BAR claimed in total, completed
-//     escrow  : 6400 FOO, 5631 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 1978 BAR to alice, 1978 BAR claimed in total, completed
+//     escrow  : 6400 FOO, 5639 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #2 by bob
-//     paid    : 4939 BAR to bob, 4939 BAR claimed in total, active
+//     paid    : 4946 BAR to bob, 4946 BAR claimed in total, active
 //     logs    : rounds 1-3, 4
-//     escrow  : 6400 FOO, 692 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 6400 FOO, 693 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GnoSwap protocol fee halt true
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
-//     input   : expectedAmountIn 700, amountOutMin 697
-//     round   : 2, sold 700 FOO, swap out 697 BAR, router fee 1 BAR, execution fee 6 BAR
-//     orders  : receive 691 BAR, next round at 1234568160
-//     escrow  : 5700 FOO, 1389 BAR, pending execution fee 0 FOO / 6 BAR
+//     input   : expectedAmountIn 700, amountOutMin 698
+//     round   : 2, sold 700 FOO, swap out 698 BAR, execution fee 6 BAR
+//     orders  : receive 692 BAR, next round at 1234568160
+//     escrow  : 5700 FOO, 1391 BAR, pending execution fee 0 FOO / 6 BAR
 // [INFO] Before the upgrade: live orders [2 3], pending execution fee 6 BAR
 //
 // [SCENARIO] 2. Upgrade v0 -> v1: every stored item reads back unchanged
@@ -401,43 +401,43 @@ func liveOrderIDs() string {
 //     input   : interval 86400s, step 21600s
 // [INFO] GnoSwap protocol fee halt false
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 2500, amountOutMin 2493
-//     round   : 3, sold 2500 FOO, swap out 2493 BAR, router fee 3 BAR, execution fee 62 BAR
-//     orders  : receive 2431 BAR, next round at 1234568100
-//     escrow  : 3200 FOO, 3814 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 2500, amountOutMin 2496
+//     round   : 3, sold 2500 FOO, swap out 2496 BAR, execution fee 62 BAR
+//     orders  : receive 2434 BAR, next round at 1234568100
+//     escrow  : 3200 FOO, 3819 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by dave
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 333 FOO per round, 2 rounds
 //     order   : #4 in FOO>BAR:60:0, rounds 4-5, deposit 666 FOO, next round at 1234568100
 //     logs    : rounds 4-5
-//     escrow  : 3866 FOO, 3814 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 3866 FOO, 3819 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by erin
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 400 FOO per round, 3 rounds
 //     order   : #5 in FOO>BAR:60:0, rounds 4-6, deposit 1200 FOO, next round at 1234568100
 //     logs    : rounds 4-6
-//     escrow  : 5066 FOO, 3814 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 5066 FOO, 3819 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 3233, amountOutMin 3223
-//     round   : 4, sold 3233 FOO, swap out 3223 BAR, router fee 4 BAR, execution fee 80 BAR
-//     orders  : receive 3143 BAR, next round at 1234568160
-//     escrow  : 1833 FOO, 6957 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 3233, amountOutMin 3227
+//     round   : 4, sold 3233 FOO, swap out 3227 BAR, execution fee 80 BAR
+//     orders  : receive 3147 BAR, next round at 1234568160
+//     escrow  : 1833 FOO, 6966 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #5 by erin
 //     refund  : 800 FOO
-//     paid    : 388 BAR to erin, 388 BAR claimed in total, completed
-//     escrow  : 1033 FOO, 6569 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 389 BAR to erin, 389 BAR claimed in total, completed
+//     escrow  : 1033 FOO, 6577 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 2, maxCount 10
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #4: 323 BAR to dave, 323 BAR claimed in total, active, logs rounds 4-5
-//     escrow  : 1033 FOO, 6246 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #4: 324 BAR to dave, 324 BAR claimed in total, active, logs rounds 4-5
+//     escrow  : 1033 FOO, 6253 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GnoSwap protocol fee halt true
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 333, amountOutMin 331
-//     round   : 5, sold 333 FOO, swap out 331 BAR, router fee 0 BAR, execution fee 8 BAR
+//     round   : 5, sold 333 FOO, swap out 331 BAR, execution fee 8 BAR
 //     orders  : receive 323 BAR, next round at 1234568220
-//     escrow  : 700 FOO, 6577 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 700 FOO, 6584 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] Claim order #4 by dave
-//     paid    : 322 BAR to dave, 645 BAR claimed in total, completed
-//     escrow  : 700 FOO, 6255 BAR, pending execution fee 0 FOO / 8 BAR
+//     paid    : 322 BAR to dave, 646 BAR claimed in total, completed
+//     escrow  : 700 FOO, 6262 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] Before the rollback: live orders [2 3], pending execution fee 8 BAR
 //
 // [SCENARIO] 4. Roll back v1 -> v0: switching back is allowed and every stored item reads back unchanged
@@ -450,47 +450,47 @@ func liveOrderIDs() string {
 //
 // [SCENARIO] 5. On v0 again: settle the v0 orders, run orders created after the rollback, settle to zero
 // [INFO] Claim order #2 by bob
-//     paid    : 4861 BAR to bob, 9800 BAR claimed in total, completed
-//     escrow  : 700 FOO, 1394 BAR, pending execution fee 0 FOO / 8 BAR
+//     paid    : 4867 BAR to bob, 9813 BAR claimed in total, completed
+//     escrow  : 700 FOO, 1395 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] CancelOrder order #3 by carol
 //     refund  : 700 FOO
-//     paid    : 1381 BAR to carol, 1381 BAR claimed in total, completed
-//     escrow  : 0 FOO, 13 BAR, pending execution fee 0 FOO / 8 BAR
+//     paid    : 1383 BAR to carol, 1383 BAR claimed in total, completed
+//     escrow  : 0 FOO, 12 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] CreateOrder by frank
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 2 rounds
 //     order   : #6 in FOO>BAR:60:0, rounds 6-7, deposit 2000 FOO, next round at 1234568160
 //     logs    : rounds 6-7
-//     escrow  : 2000 FOO, 13 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 2000 FOO, 12 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] CreateOrder by gina
 //     input   : FOO -> BAR, interval 120s, slot offset 0, 500 FOO per round, 2 rounds
 //     order   : #7 in FOO>BAR:120:0, rounds 3-4, deposit 1000 FOO, next round at 1234568160
 //     logs    : rounds 3-4
-//     escrow  : 3000 FOO, 13 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 3000 FOO, 12 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] GnoSwap protocol fee halt false
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 996
-//     round   : 6, sold 1000 FOO, swap out 996 BAR, router fee 1 BAR, execution fee 24 BAR
-//     orders  : receive 972 BAR, next round at 1234568220
+//     input   : expectedAmountIn 1000, amountOutMin 997
+//     round   : 6, sold 1000 FOO, swap out 997 BAR, execution fee 24 BAR
+//     orders  : receive 973 BAR, next round at 1234568220
 //     escrow  : 2000 FOO, 977 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
 //     input   : expectedAmountIn 500, amountOutMin 498
-//     round   : 3, sold 500 FOO, swap out 498 BAR, router fee 0 BAR, execution fee 12 BAR
+//     round   : 3, sold 500 FOO, swap out 498 BAR, execution fee 12 BAR
 //     orders  : receive 486 BAR, next round at 1234568280
 //     escrow  : 1500 FOO, 1463 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #6 by frank
 //     refund  : 1000 FOO
-//     paid    : 971 BAR to frank, 971 BAR claimed in total, completed
-//     escrow  : 500 FOO, 492 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 972 BAR to frank, 972 BAR claimed in total, completed
+//     escrow  : 500 FOO, 491 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
 //     input   : expectedAmountIn 500, amountOutMin 498
-//     round   : 4, sold 500 FOO, swap out 498 BAR, router fee 0 BAR, execution fee 12 BAR
+//     round   : 4, sold 500 FOO, swap out 498 BAR, execution fee 12 BAR
 //     orders  : receive 486 BAR, next round at 1234568400
-//     escrow  : 0 FOO, 978 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 977 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:120:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #7: 971 BAR to gina, 971 BAR claimed in total, completed
-//     escrow  : 0 FOO, 7 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Total: owners were paid 16131 BAR, 7 BAR dust stays in escrow, no pending execution fee
+//     escrow  : 0 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Total: owners were paid 16152 BAR, 6 BAR dust stays in escrow, no pending execution fee
 //
 // [SCENARIO] done

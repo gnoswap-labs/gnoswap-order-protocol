@@ -8,7 +8,7 @@
 // Passing 0 for both runs the round without a floor; a floor without
 // expectedAmountIn reverts with 032. Negative inputs are rejected with
 // [GNOSWAP-ORDER-DCA-004] and change nothing.
-// A floor above the real output reverts inside the router; a chain reverts
+// A floor above the real output reverts after the pool swap; a chain reverts
 // that transaction (checked with state queries in
 // tests/integration/testdata/dca_revert_atomicity.txtar), but filetest
 // revive would keep the writes made before the abort, so it is not run here.
@@ -164,61 +164,61 @@ func requireQuotedInputForFloor(cur realm) {
 //
 // [SCENARIO] 2. A join between quote and inclusion: the stale quote reverts
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     quote   : amountIn 200000 FOO, swap out 198043 BAR
+//     quote   : amountIn 200000 FOO, swap out 198340 BAR
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 100000 FOO per round, 3 rounds
 //     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 300000 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 1100000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 200000, amountOutMin 196062
+//     input   : expectedAmountIn 200000, amountOutMin 196356
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     quote   : amountIn 300000 FOO, swap out 295909 BAR
+//     quote   : amountIn 300000 FOO, swap out 296353 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 300000, amountOutMin 292949
-//     round   : 1, sold 300000 FOO, swap out 295909 BAR, router fee 444 BAR, execution fee 2959 BAR
-//     orders  : receive 292950 BAR, next round at 1234567980
-//     escrow  : 800000 FOO, 292950 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 300000, amountOutMin 293389
+//     round   : 1, sold 300000 FOO, swap out 296353 BAR, execution fee 2963 BAR
+//     orders  : receive 293390 BAR, next round at 1234567980
+//     escrow  : 800000 FOO, 293390 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 3. A cancel between quote and inclusion: the larger-round quote reverts
 // [INFO] CreateOrder by carol
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 150000 FOO per round, 2 rounds
 //     order   : #3 in FOO>BAR:60:0, rounds 2-3, deposit 300000 FOO, next round at 1234567980
 //     logs    : rounds 2-3
-//     escrow  : 1100000 FOO, 292950 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1100000 FOO, 293390 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     quote   : amountIn 450000 FOO, swap out 431148 BAR
+//     quote   : amountIn 450000 FOO, swap out 431795 BAR
 // [INFO] CancelOrder order #3 by carol
 //     refund  : 300000 FOO
 //     paid    : 0 BAR to carol, 0 BAR claimed in total, completed
-//     escrow  : 800000 FOO, 292950 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 800000 FOO, 293390 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 450000, amountOutMin 431148
+//     input   : expectedAmountIn 450000, amountOutMin 431795
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     quote   : amountIn 300000 FOO, swap out 289088 BAR
+//     quote   : amountIn 300000 FOO, swap out 289522 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 300000, amountOutMin 289088
-//     round   : 2, sold 300000 FOO, swap out 289088 BAR, router fee 434 BAR, execution fee 2890 BAR
-//     orders  : receive 286198 BAR, next round at 1234568040
-//     escrow  : 500000 FOO, 579148 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 300000, amountOutMin 289522
+//     round   : 2, sold 300000 FOO, swap out 289522 BAR, execution fee 2895 BAR
+//     orders  : receive 286627 BAR, next round at 1234568040
+//     escrow  : 500000 FOO, 580017 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 4. A floor needs its quoted input; 0 for both runs without a floor
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     quote   : amountIn 300000 FOO, swap out 282500 BAR
+//     quote   : amountIn 300000 FOO, swap out 282924 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 0, amountOutMin 282500
+//     input   : expectedAmountIn 0, amountOutMin 282924
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 300000, amountOutMin 282500
-//     round   : 3, sold 300000 FOO, swap out 282500 BAR, router fee 424 BAR, execution fee 2825 BAR
-//     orders  : receive 279675 BAR, next round at 1234568100
-//     escrow  : 200000 FOO, 858823 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 300000, amountOutMin 282924
+//     round   : 3, sold 300000 FOO, swap out 282924 BAR, execution fee 2829 BAR
+//     orders  : receive 280095 BAR, next round at 1234568100
+//     escrow  : 200000 FOO, 860112 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 4, sold 200000 FOO, swap out 184784 BAR, router fee 277 BAR, execution fee 1847 BAR
-//     orders  : receive 182937 BAR, next round at 1234568160
-//     escrow  : 0 FOO, 1041760 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 4, sold 200000 FOO, swap out 185061 BAR, execution fee 1850 BAR
+//     orders  : receive 183211 BAR, next round at 1234568160
+//     escrow  : 0 FOO, 1043323 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] done

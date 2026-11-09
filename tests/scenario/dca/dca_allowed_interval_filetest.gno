@@ -25,7 +25,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -318,7 +317,7 @@ func detail(key string, value string) {
 //     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 996 BAR, next round at 1234567980
+//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234567980
 //
 // [SCENARIO] 2. Admin removes the 1-minute interval
 // [INFO] RemoveAllowedInterval 60s by admin
@@ -330,12 +329,12 @@ func detail(key string, value string) {
 // [SCENARIO] 4. The existing order keeps running to completion
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 1000 FOO, orders receive 996 BAR, next round at 1234568040
+//     round   : 2, sold 1000 FOO, orders receive 997 BAR, next round at 1234568040
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3, sold 1000 FOO, orders receive 996 BAR, next round at 1234568100
+//     round   : 3, sold 1000 FOO, orders receive 997 BAR, next round at 1234568100
 // [INFO] Claim order #1 by alice
-//     paid    : 2987 BAR to alice, order completed and deleted
+//     paid    : 2990 BAR to alice, order completed and deleted
 //
 // [SCENARIO] 5. An added interval opens a new group
 // [INFO] AddAllowedInterval 120s by admin

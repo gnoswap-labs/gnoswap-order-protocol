@@ -25,7 +25,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -454,37 +453,37 @@ func setupPoolAndLiquidity(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 3000, amountOutMin 2910
-//     round   : 1, sold 3000 FOO, orders receive 2989 BAR, next round at 1234567980
+//     round   : 1, sold 3000 FOO, orders receive 2993 BAR, next round at 1234567980
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 3000 FOO, orders receive 2988 BAR, next round at 1234568040
+//     round   : 2, sold 3000 FOO, orders receive 2992 BAR, next round at 1234568040
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-008]"
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 3000 FOO
-//     paid    : 1992 BAR to alice, order deleted
+//     paid    : 1994 BAR to alice, order deleted
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
 //
 // [SCENARIO] 5. Bob's remaining rounds sell only his input
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3, sold 2000 FOO, orders receive 1993 BAR, next round at 1234568100
+//     round   : 3, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568100
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 4, sold 2000 FOO, orders receive 1993 BAR, next round at 1234568160
+//     round   : 4, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568160
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 5, sold 2000 FOO, orders receive 1993 BAR, next round at 1234568220
+//     round   : 5, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568220
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
 // [INFO] The group is idle: orderAmount 0
 //
 // [SCENARIO] 6. Cancelling a fully executed order completes it with no refund
 // [INFO] CancelOrder order #2 by bob
 //     refund  : 0 FOO
-//     paid    : 9963 BAR to bob, order deleted
+//     paid    : 9974 BAR to bob, order deleted
 // [INFO] Escrow after every order
-//     escrow  : 0 FOO, 1 BAR rounding dust
+//     escrow  : 0 FOO, 2 BAR rounding dust
 //
 // [SCENARIO] done

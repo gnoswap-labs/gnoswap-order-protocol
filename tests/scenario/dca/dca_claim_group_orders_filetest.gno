@@ -27,7 +27,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -484,7 +483,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     order   : #5 in FOO>BAR:60:0, deposit 1400 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 5700 FOO, orders receive 5679 BAR
+//     result  : sold 5700 FOO, orders receive 5687 BAR
 //
 // [SCENARIO] 1. Page 1 pays the first two orders; their logs wait for round 2
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
@@ -519,7 +518,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetMaxClaimBatchSize 2 by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 6200 FOO, orders receive 6173 BAR
+//     result  : sold 6200 FOO, orders receive 6182 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 100
 //     result  : claimed 2 orders, next cursor 2
@@ -532,6 +531,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] 3 pages; orders #1-#5 are deleted, GetOrderIDsByGroup FOO>BAR:60:0: 6
 //
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
-// [INFO] Rounds 1 and 2 credited 5679 + 6173 BAR, owners were paid 11847 BAR, 5 BAR stays in escrow
+// [INFO] Rounds 1 and 2 credited 5687 + 6182 BAR, owners were paid 11864 BAR, 5 BAR stays in escrow
 //
 // [SCENARIO] done

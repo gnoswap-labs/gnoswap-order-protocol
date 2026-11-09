@@ -144,8 +144,8 @@ func readHaltState(d *dcaOrderImpl) haltState {
 	group := mustGroup(d, haltGroupID)
 
 	return haltState{
-		escrowFoo:   foo.BalanceOf(testImplAddr),
-		escrowBar:   bar.BalanceOf(testImplAddr),
+		escrowFoo:   foo.BalanceOf(testEscrowAddr),
+		escrowBar:   bar.BalanceOf(testEscrowAddr),
 		round:       group.Round(),
 		orderAmount: group.OrderAmount(),
 		pendingFee:  d.GetPendingExecutionFeeAmount(testBarPath),
@@ -457,7 +457,7 @@ func TestCreateOrderChecksExecuteHalt(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 			fund(cur, testBobAddr, 1000)
 
-			escrowBefore := foo.BalanceOf(testImplAddr)
+			escrowBefore := foo.BalanceOf(testEscrowAddr)
 			orderCountBefore := d.store.GetOrders().Size()
 
 			setOrderHalts(cur, tt.switches, true)
@@ -470,11 +470,11 @@ func TestCreateOrderChecksExecuteHalt(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.AbortsContains(t, cur, tt.expectedError, create)
-				uassert.Equal(t, escrowBefore, foo.BalanceOf(testImplAddr))
+				uassert.Equal(t, escrowBefore, foo.BalanceOf(testEscrowAddr))
 				uassert.Equal(t, orderCountBefore, d.store.GetOrders().Size())
 			} else {
 				uassert.NotAborts(t, cur, create)
-				uassert.Equal(t, escrowBefore+1000, foo.BalanceOf(testImplAddr))
+				uassert.Equal(t, escrowBefore+1000, foo.BalanceOf(testEscrowAddr))
 				uassert.Equal(t, orderCountBefore+1, d.store.GetOrders().Size())
 			}
 

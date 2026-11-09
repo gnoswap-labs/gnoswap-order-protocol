@@ -106,9 +106,9 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 ## GnoSwap halts protocol fee collection; the final round runs and holds its fees
 gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args protocol_fee -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 99409 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 99558 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
-stdout '\(99260 int64\)'
+stdout '\(99409 int64\)'
 stdout '"type":"DCAGroupExecuted"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
@@ -117,7 +117,7 @@ stdout '\(149 int64\)'
 
 ## The claim deletes the group's only order; the BAR escrow is the pending fee plus dust
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(99259 int64\)'
+stdout '\(99408 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(150 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
@@ -137,24 +137,24 @@ stdout '\(150 int64\)'
 
 ## The slot-30 group runs its round with the fee collection resumed
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30\")"
-stdout 'expectedAmountOut\\":\\"98633\\"'
-stdout 'expectedExecutionFeeAmount\\":\\"147\\"'
-stdout 'expectedOrderAmountOut\\":\\"98486\\"'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 100000 -args 98633 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'expectedAmountOut\\":\\"98781\\"'
+stdout 'expectedExecutionFeeAmount\\":\\"148\\"'
+stdout 'expectedOrderAmountOut\\":\\"98633\\"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 100000 -args 98781 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
-stdout '\(98486 int64\)'
+stdout '\(98633 int64\)'
 
-## protocol_fee received the held router and execution fees (149 + 149) once
-## with this round's (148 + 147); nothing stays pending
+## protocol_fee received the held execution fee (149) once with this round's
+## (148); the pool swaps charge no router fee, and nothing stays pending
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
-stdout '\(593 int64\)'
+stdout '\(297 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 
 ## The new order is paid its own round less its own fee; only dust remains
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(98485 int64\)'
+stdout '\(98632 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(2 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
-stdout '\(197744 int64\)'
+stdout '\(198040 int64\)'

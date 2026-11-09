@@ -43,10 +43,10 @@ type IDCAOrderManager interface {
 
 // IDCAOrderExecutor covers the permissionless keeper entry points.
 type IDCAOrderExecutor interface {
-	// ExecuteGroup sells the group's per-round input through the router,
+	// ExecuteGroup sells the group's per-round input with a pool swap,
 	// on the pool with the best quote, and deducts the execution fee
 	// from the output.
-	// amountOutMin (0 disables it) is the router output floor
+	// amountOutMin (0 disables it) is the pool output floor
 	// quoted for expectedAmountIn.
 	// If the group orderAmount differs from expectedAmountIn,
 	// the round reverts so the keeper can quote again.

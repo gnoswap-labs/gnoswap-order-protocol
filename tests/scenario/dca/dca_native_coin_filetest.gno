@@ -135,17 +135,17 @@ func acceptCallsWithoutTheSend(cur realm) {
 // [SCENARIO] 2. Without the send the same calls go through
 // [INFO] Transaction sends no coins
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 1, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234567980
-//     escrow  : 2000 FOO, 996 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 1, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234567980
+//     escrow  : 2000 FOO, 997 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 995 BAR to alice, 995 BAR claimed in total, active
+//     paid    : 996 BAR to alice, 996 BAR claimed in total, active
 //     logs    : rounds 1-3
 //     escrow  : 2000 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 2000 FOO
-//     paid    : 0 BAR to alice, 995 BAR claimed in total, completed
+//     paid    : 0 BAR to alice, 996 BAR claimed in total, completed
 //     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] done

@@ -24,7 +24,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -127,7 +126,7 @@ func executeOnQuotedPool(cur realm) {
 	in1, out1 := dca.ExecuteGroup(cross(cur), groupID, 10_000, expected, 0)
 	eq(int64(10_000), in1)
 	// Only the deep pool quoted this output (the shallow pool quotes less).
-	eq(expectedOrderOut, out1) // the router output, with no execution fee at rate 0
+	eq(expectedOrderOut, out1) // the pool output, with no execution fee at rate 0
 
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")
 	detail("input", ufmt.Sprintf("expectedAmountIn 10000, amountOutMin %d", expected))
@@ -259,12 +258,12 @@ func ok(cond bool, msg string) {
 // [SCENARIO] 1. The quote ranks pools by output, not by fee tier
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     round   : amountIn 10000 FOO, executable
-//     pools   : BAR/FOO fee 500 quotes 9549 BAR, BAR/FOO fee 3000 quotes 9951 BAR
-//     selected: BAR/FOO fee 3000: swap out 9951 BAR, execution fee 0 BAR, orders receive 9951 BAR
+//     pools   : BAR/FOO fee 500 quotes 9563 BAR, BAR/FOO fee 3000 quotes 9965 BAR
+//     selected: BAR/FOO fee 3000: swap out 9965 BAR, execution fee 0 BAR, orders receive 9965 BAR
 //
 // [SCENARIO] 2. ExecuteGroup uses the quoted pool and receives the quoted output
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 10000, amountOutMin 9951
-//     result  : sold 10000 FOO, orders receive 9951 BAR, as quoted for BAR/FOO fee 3000
+//     input   : expectedAmountIn 10000, amountOutMin 9965
+//     result  : sold 10000 FOO, orders receive 9965 BAR, as quoted for BAR/FOO fee 3000
 //
 // [SCENARIO] done

@@ -1,9 +1,10 @@
 # The DCA execution fee on an in-process node, one round. A round charges
-# one fee, floor(swapAmountOut * executionFeeRate / 10000) of the router
-# output, forwarded to the GnoSwap protocol_fee realm next to the router swap
-# fee; the keeper receives nothing. The rate in effect when the round
-# executes applies: the quote at 200 bps is replaced by the quote at 50 bps
-# after SetExecutionFeeRate, and the round pays exactly the 50 bps quote.
+# one fee, floor(swapAmountOut * executionFeeRate / 10000) of the pool
+# output, forwarded to the GnoSwap protocol_fee realm; the round swaps on the
+# pool directly, so no router fee is charged, and the keeper receives
+# nothing. The rate in effect when the round executes applies: the quote at
+# 200 bps is replaced by the quote at 50 bps after SetExecutionFeeRate, and
+# the round pays exactly the 50 bps quote.
 # Rates above 1000 bps fail with GNOSWAP-ORDER-DCA-027, and
 # SetProtocolFeeRate no longer exists.
 #
@@ -102,29 +103,29 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
 stdout 'executionFeeRate\\":\\"200\\"'
-stdout 'expectedExecutionFeeAmount\\":\\"1988\\"'
+stdout 'expectedExecutionFeeAmount\\":\\"1991\\"'
 ! stdout 'protocolFee'
 
 ## The rate changes before the round executes; the new quote applies
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
-stdout 'expectedAmountOut\\":\\"99409\\"'
+stdout 'expectedAmountOut\\":\\"99558\\"'
 stdout 'executionFeeRate\\":\\"50\\"'
 stdout 'expectedExecutionFeeAmount\\":\\"497\\"'
-stdout 'expectedOrderAmountOut\\":\\"98912\\"'
+stdout 'expectedOrderAmountOut\\":\\"99061\\"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
-stdout '\(98912 int64\)'
+stdout '\(99061 int64\)'
 stdout '"type":"DCAGroupExecuted"'
 stdout '"type":"DCAExecutionFeeCollected"'
 stdout '"key":"executionFeeAmount","value":"497"'
 
-## protocol_fee got the router fee and the execution fee; the keeper got nothing
+## protocol_fee got exactly the execution fee (no router fee); the keeper got nothing
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
-stdout '\(646 int64\)'
+stdout '\(497 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$keeper1_user_addr\")"
@@ -132,10 +133,10 @@ stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
-stdout '\(98912 int64\)'
+stdout '\(99061 int64\)'
 
 ## user1 is paid the round net of the execution fee
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(98911 int64\)'
+stdout '\(99060 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
-stdout '\(98911 int64\)'
+stdout '\(99060 int64\)'

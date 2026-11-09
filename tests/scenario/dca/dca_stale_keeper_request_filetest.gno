@@ -183,74 +183,74 @@ func settleEveryOrder(cur realm) {
 //
 // [SCENARIO] 1. keeperA quotes round 1, bob adds an order, keeperA's stale request reverts with 032
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperA
-//     result  : amountIn 1700 FOO, expected swap out 1696 BAR
+//     result  : amountIn 1700 FOO, expected swap out 1698 BAR
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 500 FOO per round, 2 rounds
 //     order   : #3 in FOO>BAR:60:0, rounds 1-2, deposit 1000 FOO, next round at 1234567920
 //     logs    : rounds 1-2
 //     escrow  : 6100 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-//     input   : expectedAmountIn 1700, amountOutMin 1696
+//     input   : expectedAmountIn 1700, amountOutMin 1698
 //     group   : round 0, orderAmount 2200 FOO, next round at 1234567920, now 1234567920
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
 //     state   : unchanged: round 0, escrow 6100 FOO / 0 BAR, protocol_fee 0 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 2. keeperB quotes again and runs round 1; keeperA's retry reverts with 010
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperB
-//     result  : amountIn 2200 FOO, expected swap out 2194 BAR
+//     result  : amountIn 2200 FOO, expected swap out 2197 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-//     input   : expectedAmountIn 2200, amountOutMin 2194
-//     round   : 1, sold 2200 FOO, swap out 2194 BAR, router fee 3 BAR, execution fee 3 BAR
-//     orders  : receive 2191 BAR, next round at 1234567980
-//     escrow  : 3900 FOO, 2191 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 2200, amountOutMin 2197
+//     round   : 1, sold 2200 FOO, swap out 2197 BAR, execution fee 3 BAR
+//     orders  : receive 2194 BAR, next round at 1234567980
+//     escrow  : 3900 FOO, 2194 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-//     input   : expectedAmountIn 1700, amountOutMin 1696
+//     input   : expectedAmountIn 1700, amountOutMin 1698
 //     group   : round 1, orderAmount 2200 FOO, next round at 1234567980, now 1234567920
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
-//     state   : unchanged: round 1, escrow 3900 FOO / 2191 BAR, protocol_fee 6 BAR, pending execution fee 0 BAR
+//     state   : unchanged: round 1, escrow 3900 FOO / 2194 BAR, protocol_fee 3 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 3. keeperA quotes round 2, carol cancels, keeperA's stale request reverts with 032
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperA
-//     result  : amountIn 2200 FOO, expected swap out 2194 BAR
+//     result  : amountIn 2200 FOO, expected swap out 2197 BAR
 // [INFO] CancelOrder order #2 by carol
 //     refund  : 1400 FOO
-//     paid    : 697 BAR to carol, 697 BAR claimed in total, completed
-//     escrow  : 2500 FOO, 1494 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 698 BAR to carol, 698 BAR claimed in total, completed
+//     escrow  : 2500 FOO, 1496 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-//     input   : expectedAmountIn 2200, amountOutMin 2194
+//     input   : expectedAmountIn 2200, amountOutMin 2197
 //     group   : round 1, orderAmount 1500 FOO, next round at 1234567980, now 1234567980
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
-//     state   : unchanged: round 1, escrow 2500 FOO / 1494 BAR, protocol_fee 6 BAR, pending execution fee 0 BAR
+//     state   : unchanged: round 1, escrow 2500 FOO / 1496 BAR, protocol_fee 3 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 4. keeperB quotes again and runs round 2 without carol; keeperA's retry reverts with 010
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeperB
-//     result  : amountIn 1500 FOO, expected swap out 1496 BAR
+//     result  : amountIn 1500 FOO, expected swap out 1498 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-//     input   : expectedAmountIn 1500, amountOutMin 1496
-//     round   : 2, sold 1500 FOO, swap out 1496 BAR, router fee 2 BAR, execution fee 2 BAR
-//     orders  : receive 1494 BAR, next round at 1234568040
-//     escrow  : 1000 FOO, 2988 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1500, amountOutMin 1498
+//     round   : 2, sold 1500 FOO, swap out 1498 BAR, execution fee 2 BAR
+//     orders  : receive 1496 BAR, next round at 1234568040
+//     escrow  : 1000 FOO, 2992 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-//     input   : expectedAmountIn 2200, amountOutMin 2194
+//     input   : expectedAmountIn 2200, amountOutMin 2197
 //     group   : round 2, orderAmount 1000 FOO, next round at 1234568040, now 1234567980
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
-//     state   : unchanged: round 2, escrow 1000 FOO / 2988 BAR, protocol_fee 10 BAR, pending execution fee 0 BAR
+//     state   : unchanged: round 2, escrow 1000 FOO / 2992 BAR, protocol_fee 5 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 5. The last round runs once and every order settles
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-//     input   : expectedAmountIn 1000, amountOutMin 997
-//     round   : 3, sold 1000 FOO, swap out 997 BAR, router fee 1 BAR, execution fee 1 BAR
-//     orders  : receive 996 BAR, next round at 1234568100
-//     escrow  : 0 FOO, 3984 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 1000, amountOutMin 998
+//     round   : 3, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
+//     orders  : receive 997 BAR, next round at 1234568100
+//     escrow  : 0 FOO, 3989 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeperB
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 2987 BAR to alice, 2987 BAR claimed in total, completed
-//     order #3: 995 BAR to bob, 995 BAR claimed in total, completed
-//     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1 of alice: executed rounds 3, paid 2987 BAR, refunded 0 FOO
-// [INFO] Order #2 of carol: executed rounds 1, paid 697 BAR, refunded 1400 FOO
-// [INFO] Order #3 of bob: executed rounds 2, paid 995 BAR, refunded 0 FOO
-// [INFO] Escrow: 0 FOO, 2 BAR dust
+//     order #1: 2991 BAR to alice, 2991 BAR claimed in total, completed
+//     order #3: 997 BAR to bob, 997 BAR claimed in total, completed
+//     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Order #1 of alice: executed rounds 3, paid 2991 BAR, refunded 0 FOO
+// [INFO] Order #2 of carol: executed rounds 1, paid 698 BAR, refunded 1400 FOO
+// [INFO] Order #3 of bob: executed rounds 2, paid 997 BAR, refunded 0 FOO
+// [INFO] Escrow: 0 FOO, 1 BAR dust
 //
 // [SCENARIO] done

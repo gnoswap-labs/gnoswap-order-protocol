@@ -65,11 +65,11 @@ func Claim(cur realm, orderID uint64) int64 {
 // may call it: the ExecuteGroup selector is assigned to DCAKeeperRole at
 // deployment, and admin or governance grants the role or reassigns it.
 // It returns the round input and the output credited to the orders,
-// after the router fee and the execution fee.
+// after the execution fee.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
-//   - amountOutMin: minimum router output, before the execution fee;
+//   - amountOutMin: minimum pool output, before the execution fee;
 //     0 disables it.
 //   - expectedAmountIn: the group orderAmount amountOutMin was quoted for.
 //     The round reverts if the orderAmount differs;
@@ -80,6 +80,8 @@ func Claim(cur realm, orderID uint64) int64 {
 //
 // Pool selection: among the pair's whitelisted pools (one per fee tier),
 // the pool with the best quote for the full round is used.
+// The round swaps on that pool directly through gno.land/r/gnoswap/pool,
+// without the router, so no router fee is charged.
 // The round reverts when no whitelisted pool can fill it.
 //
 // Reverts while the execute operation is halted.
@@ -105,7 +107,7 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 }
 
 // SetExecutionFeeRate sets the share of each execution's output,
-// in basis points (0 to 1000, the router's swap fee bound),
+// in basis points (0 to 1000, at most 10%),
 // sent to the protocol fee realm.
 //
 // Admin or governance only.

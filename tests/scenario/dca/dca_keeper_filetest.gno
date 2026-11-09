@@ -23,7 +23,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -302,7 +301,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GrantRole DCAKeeperRole to keeper by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 1000 FOO, orders receive 996 BAR
+//     result  : sold 1000 FOO, orders receive 997 BAR
 //
 // [SCENARIO] 4. A custom role can be added and assigned
 // [INFO] AddRole DCA_BACKUP_KEEPER by admin: role 3
@@ -313,7 +312,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 1000 FOO, orders receive 996 BAR
+//     result  : sold 1000 FOO, orders receive 997 BAR
 //
 // [SCENARIO] 5. Revoked keepers are rejected until rounds are public again
 // [INFO] RevokeRole DCA_BACKUP_KEEPER from bob by admin
@@ -323,6 +322,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetTargetFunctionRole dca/ExecuteGroup to PublicRole by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 1000 FOO, orders receive 996 BAR
+//     result  : sold 1000 FOO, orders receive 997 BAR
 //
 // [SCENARIO] done

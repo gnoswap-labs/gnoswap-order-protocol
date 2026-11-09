@@ -321,7 +321,7 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 }
 
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the selected pool, the expected router output, the
+// now: its input, the selected pool, the expected pool output, the
 // execution fee taken from that output, the output left for the orders, and
 // every candidate pool's quote or ineligibility reason.
 // minAmountPerExecution is the smallest order of the round:

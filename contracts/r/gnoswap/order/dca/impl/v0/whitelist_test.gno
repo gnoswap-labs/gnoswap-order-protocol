@@ -18,7 +18,7 @@ func restrictWhitelist(cur realm, role manager.RoleId) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	keeper.SetTargetFunctionRoles(
 		cross(cur),
-		testImplPath,
+		testEscrowPath,
 		[]manager.Selector{keeper.SelectorAddWhitelistedPool, keeper.SelectorRemoveWhitelistedPool},
 		role,
 	)

@@ -1,8 +1,9 @@
 # DCA Order Module (`gno.land/r/gnoswap/order/dca`)
 
 The DCA proxy escrows users' input tokens and groups orders into scheduled
-rounds. A keeper executes each due group as one direct-pool swap; orders accrue
-their share of the output after the router and DCA execution fees.
+rounds. A keeper executes each due group as one direct-pool swap through
+`gno.land/r/gnoswap/pool` (not the router, so no router fee applies); orders
+accrue their share of the output after the DCA execution fee.
 
 ## Key Files
 
@@ -177,7 +178,7 @@ native coin is not accepted.
 
 `DCAOrderCreated` also reports `referenceAmountOut`: the output of selling the
 whole deposit at once when the order is placed, quoted like a round (best
-whitelisted direct pool, net of the router fee, before the DCA execution fee).
+whitelisted direct pool, before the DCA execution fee).
 It is a baseline for comparing the order's fills with a one-off swap, and is
 `0` when no whitelisted pool can absorb the whole deposit. It does not affect
 execution.
@@ -242,15 +243,15 @@ liquidity at its current price is ineligible without a simulation: simulating it
 walks the tick range to the price limit, which could exhaust the gas of the
 round or of a quote for the whole pair. It does not route
 through multiple pools. A lone whitelisted pool is used directly without a
-preliminary quote, but the router still requires it to consume the full input.
+preliminary quote, but its swap must still consume the full input.
 If no whitelisted pool can fill the round, or the pair has none, execution
 reverts.
 
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
 selected pool, expected output, expected execution fee, net expected order
 output, and each candidate's quote or ineligibility reason. It quotes every
-whitelisted pool with active liquidity, even when only one exists. `expectedAmountOut` is after the router swap
-fee and before the DCA execution fee; `expectedOrderAmountOut` is after both.
+whitelisted pool with active liquidity, even when only one exists. `expectedAmountOut` is the pool output
+before the DCA execution fee; `expectedOrderAmountOut` is after it.
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.
 
@@ -259,14 +260,18 @@ The keeper should pass the quote's `amountIn` as `expectedAmountIn`, and derive
 Whenever the quoted-input check is enabled, `expectedAmountIn` must equal the
 group's current aggregate `orderAmount`; only `(expectedAmountIn, amountOutMin)
 == (0, 0)` skips that check and disables the output floor. Otherwise
-`amountOutMin` is checked by the router against output after the router fee,
-before the DCA fee. If an order is added or cancelled after quoting, a positive
+`amountOutMin` is checked against the pool swap output, before the DCA fee. If an order is added or cancelled after quoting, a positive
 stale input amount reverts; the contract does not scale the old output floor to
 the new group size. The keeper must quote again. A request for a round already
 executed fails the due-time check, preventing a retry from running it twice.
 
-The router is called with no price limit, so the round must spend its full input
-rather than partially fill. The keeper receives no input or output token;
+The round calls `pool.Swap` with no binding price limit, so it must spend its
+full input rather than partially fill. The swap callback comes from the proxy's
+`NewSwapCallback`, so it transfers the input as the escrow itself and the escrow
+never grants an allowance. Only the escrow's own current realm can create the
+callback, and it pays only when the pool calls it, during a round, once, and
+only a positive input of the sold token with no positive output, at most the
+round input (otherwise `[GNOSWAP-ORDER-DCA-036]`). The keeper receives no input or output token;
 `ExecuteGroup` returns the actual input traded and output credited to orders.
 
 ## Minimum Output per Order
@@ -316,7 +321,7 @@ can list such a group. `GetWhitelistedPools` exposes the paths in key order.
 
 ## Net Accounting, Claims, and Cancellation
 
-After the router swap, the DCA fee is deducted and the remaining output updates
+After the pool swap, the DCA fee is deducted and the remaining output updates
 the group's Q128 accumulator by `floor(netOutput * 2^128 / roundInput)`. Each
 order's debt starts at the accumulator value when it joins, so it earns nothing
 from earlier rounds. Its accrued payout is `floor(amountPerExecution *
@@ -351,10 +356,10 @@ ascending ID.
 
 ## Execution Fees and Payout
 
-The DCA execution fee is a share of the router's output in the output token,
-charged once per group round, not per order: `floor(routerOutput *
-executionFeeRate / 10,000)`. It is taken after the router fee and before
-updating the accumulator, so claims, cancellations, and group claims all
+The DCA execution fee is a share of the pool swap output in the output token,
+charged once per group round, not per order: `floor(swapAmountOut *
+executionFeeRate / 10,000)`. It is the only fee a round charges and is taken
+before updating the accumulator, so claims, cancellations, and group claims all
 distribute the same net output. Admin or governance may set the rate from 0
 through 1,000 bps; the v0 initial rate is 15 bps. A rate change affects later
 rounds only, not output already accrued.
@@ -365,7 +370,7 @@ collection is halted), the round still succeeds and the DCA execution fee is
 recorded as pending by output-token path. A later round with that same output
 token forwards the pending amount together with its own DCA fee; pending fees
 for other output tokens remain separate. `GetPendingExecutionFeeAmount` reports
-only this DCA execution-fee balance, not the router's own fee accounting.
+only this DCA execution-fee balance.
 
 ## Authorization, Halts, and Upgrades
 
@@ -406,8 +411,8 @@ pointers that could mutate proxy state.
   claim or cancellation pays it to the owner.
 - A whitelisted pool at creation does not guarantee enough liquidity for a later
   full-size round; DCA only uses a direct pool and cannot partially fill.
-- `amountOutMin` is a router-output floor before the DCA fee. Do not mistake
-  `expectedOrderAmountOut` for the router-output quote or subtract the DCA fee
+- `amountOutMin` is a pool-output floor before the DCA fee. Do not mistake
+  `expectedOrderAmountOut` for the pool-output quote or subtract the DCA fee
   twice.
 - A stale keeper quote is rejected when aggregate input changes; re-quote after
   any order joins or leaves the group.
