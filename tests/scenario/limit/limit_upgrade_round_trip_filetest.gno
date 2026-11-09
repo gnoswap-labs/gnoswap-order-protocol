@@ -460,7 +460,7 @@ func executeRoundTripFill(cur realm, id uint64, amount int64) (int64, int64, int
 	protocolBefore := bar.BalanceOf(roundTripProtocolFee)
 	rate := before.ExecutionFeeRate()
 
-	input, output := h.Execute(0, cur, id, amount, roundTripFooPath+":"+roundTripBarPath+":500", "0")
+	input, output := h.Execute(0, cur, id, amount, 500, "0")
 	h.Eq(amount, input)
 
 	cumulativeGross := before.GrossOutput() + output

@@ -156,12 +156,11 @@ func fillFactoryForwardOrder(cur realm) {
 	keeperOutputFill = outputToken.BalanceOf(keeperAddr)
 	protocolOutput := outputToken.BalanceOf(protocolFeeAddr)
 	protocolAccrued := feeAccruedByProtocolFee(outputTokenKey)
-	forwardRoute := inputTokenKey + ":" + outputTokenKey + ":500"
 
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Keeper partially fills the order and forwards the execution fee")
 
-	actualInput, routerOutput := h.Execute(0, cur, forwardOrderID, 400, forwardRoute, "0")
+	actualInput, routerOutput := h.Execute(0, cur, forwardOrderID, 400, 500, "0")
 	h.Eq(int64(400), actualInput)
 
 	fee := h.FeeFor(routerOutput, lo.GetOrder(forwardOrderID).ExecutionFeeRate())

@@ -41,7 +41,6 @@ var (
 	aliceRealm      = testing.NewUserRealm(aliceAddr)
 	keeperRealm     = testing.NewUserRealm(keeperAddr)
 
-	routePath            = fooPath + ":" + barPath + ":500"
 	orderID              uint64
 	aliceFooBefore       int64
 	aliceBarBefore       int64
@@ -101,7 +100,7 @@ func scenarioPartialFillBeforeExpiry(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	actualInput, output := h.Execute(0, cur, orderID, 400, routePath, "0")
+	actualInput, output := h.Execute(0, cur, orderID, 400, 500, "0")
 	grossOutput = output
 	fee = h.FeeFor(grossOutput, lo.GetOrder(orderID).ExecutionFeeRate())
 	h.Eq(int64(400), actualInput)
@@ -134,7 +133,7 @@ func scenarioExpiredFillRejected(cur realm) {
 	protocolFeeAfterPartial := bar.BalanceOf(protocolFeeAddr)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 
 	orderAfterRejection := lo.GetOrder(orderID)

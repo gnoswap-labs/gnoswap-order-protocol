@@ -30,9 +30,8 @@ import (
 )
 
 const (
-	tokenIn   = "gno.land/r/onbloc/foo.FOO"
-	tokenOut  = "gno.land/r/onbloc/bar.BAR"
-	routePath = tokenIn + ":" + tokenOut + ":500"
+	tokenIn  = "gno.land/r/onbloc/foo.FOO"
+	tokenOut = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -103,9 +102,9 @@ func fillBeforeClosure(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 
-	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "0")
-	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "0")
-	in3, out3 := h.Execute(0, cur, orderID, 100, routePath, "0")
+	in1, out1 := h.Execute(0, cur, orderID, 200, 500, "0")
+	in2, out2 := h.Execute(0, cur, orderID, 200, 500, "0")
+	in3, out3 := h.Execute(0, cur, orderID, 100, 500, "0")
 
 	h.Eq(int64(200), in1)
 	h.Eq(int64(200), in2)
@@ -131,7 +130,7 @@ func cancelDuringClosure(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(int64(500), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(500), lo.GetOrder(orderID).RemainingInput())

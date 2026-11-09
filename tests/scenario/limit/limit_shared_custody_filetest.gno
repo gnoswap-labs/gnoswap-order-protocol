@@ -120,7 +120,7 @@ func startAlicePartialOrder(cur realm, state *sharedCustodyState) {
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(sharedKeeperRealm)
 
-	aliceFirstInput, aliceFirstOutput := h.Execute(0, cur, state.aliceOrderID, 400, sharedFooPath+":"+sharedBarPath+":500", "0")
+	aliceFirstInput, aliceFirstOutput := h.Execute(0, cur, state.aliceOrderID, 400, 500, "0")
 	state.aliceFirstOutput = aliceFirstOutput
 
 	h.Eq(int64(400), aliceFirstInput)
@@ -202,7 +202,7 @@ func completeAliceOrder(cur realm, state *sharedCustodyState) {
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	testing.SetRealm(sharedKeeperRealm)
 
-	aliceSecondInput, aliceSecondOutput := h.Execute(0, cur, state.aliceOrderID, 600, sharedFooPath+":"+sharedBarPath+":500", "0")
+	aliceSecondInput, aliceSecondOutput := h.Execute(0, cur, state.aliceOrderID, 600, 500, "0")
 	h.Eq(int64(600), aliceSecondInput)
 
 	aliceCumulativeGross := state.aliceFirstOutput + aliceSecondOutput

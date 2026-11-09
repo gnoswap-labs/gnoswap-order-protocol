@@ -28,7 +28,7 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 	return getImplementation().CancelOrder(0, cur, orderID)
 }
 
-// ExecuteOrder fills up to maxAmountIn through one pool in route.
+// ExecuteOrder fills up to maxAmountIn through the order's token pair at poolFee.
 // A nonzero sqrtPriceLimitX96 stops at that pool price and may leave input
 // unspent in escrow. Zero requires maxAmountIn to be consumed in full.
 // The order's minimum owner-net output is enforced on the actual input.
@@ -36,8 +36,8 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // the owner is paid immediately after that fee is deducted.
 // The immediate caller must be authorized for ExecuteOrder by the shared
 // keeper policy. Reverts while execution is halted for limit orders.
-func ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
-	return getImplementation().ExecuteOrder(0, cur, orderID, maxAmountIn, route, sqrtPriceLimitX96)
+func ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
+	return getImplementation().ExecuteOrder(0, cur, orderID, maxAmountIn, poolFee, sqrtPriceLimitX96)
 }
 
 // CleanupExpiredOrders refunds pending orders after their deadline.

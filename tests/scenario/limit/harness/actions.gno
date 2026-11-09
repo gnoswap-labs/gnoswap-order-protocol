@@ -31,13 +31,13 @@ func Create(_ int, rlm realm, tokenIn, tokenOut string, making, taking, slippage
 
 // Execute performs a single-pool fill and logs measured payouts and the cumulative execution fee.
 // Expected rejections call the contract directly, so inspection cannot mask their error.
-func Execute(_ int, rlm realm, id uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
+func Execute(_ int, rlm realm, id uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
 	o := lo.GetOrder(id)
 	Ok(o != nil, "successful execution requires a live order")
 	ownerIn := common.BalanceOf(o.TokenIn(), o.Owner())
 	ownerOut := common.BalanceOf(o.TokenOut(), o.Owner())
 
-	input, poolOutput := lo.ExecuteOrder(cross(rlm), id, maxAmountIn, route, sqrtPriceLimitX96)
+	input, poolOutput := lo.ExecuteOrder(cross(rlm), id, maxAmountIn, poolFee, sqrtPriceLimitX96)
 	totalPoolOutput := o.GrossOutput() + poolOutput
 	totalFee := FeeFor(totalPoolOutput, o.ExecutionFeeRate())
 	fee := totalFee - o.ExecutionFee()
@@ -54,7 +54,7 @@ func Execute(_ int, rlm realm, id uint64, maxAmountIn int64, route, sqrtPriceLim
 	Eq(int64(0), refund)
 	Eq(o.RemainingInput(), input+refund+remaining)
 	Info(ufmt.Sprintf("ExecuteOrder #%d by %s", id, Name(rlm.Address())))
-	Detail("input", ufmt.Sprintf("cap %s, route %s, sqrt price limit %s", Amount(maxAmountIn, o.TokenIn()), route, sqrtPriceLimitX96))
+	Detail("input", ufmt.Sprintf("cap %s, route %s, sqrt price limit %s", Amount(maxAmountIn, o.TokenIn()), o.TokenIn()+":"+o.TokenOut()+":"+ufmt.Sprintf("%d", poolFee), sqrtPriceLimitX96))
 	Detail("fill", ufmt.Sprintf("sold %s, pool output %s, execution fee %s", Amount(input, o.TokenIn()), Amount(poolOutput, o.TokenOut()), Amount(fee, o.TokenOut())))
 	Detail("owner", ufmt.Sprintf("paid %s to %s, input refund %s", Amount(paid, o.TokenOut()), Name(o.Owner()), Amount(refund, o.TokenIn())))
 	Detail("total", ufmt.Sprintf("filled %s, pool output %s, execution fee %s, remaining %s",

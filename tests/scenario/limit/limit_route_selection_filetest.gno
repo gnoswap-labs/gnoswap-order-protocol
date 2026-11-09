@@ -63,8 +63,6 @@ var (
 	shallowPath                    string
 	deepPath                       string
 	newBestPath                    string
-	shallowRouteArr                string
-	newBestRouteArr                string
 	shallowOutput                  int64
 	deepOutput                     int64
 	newBestOutput                  int64
@@ -132,7 +130,7 @@ func createRouteSelectionOrder(cur realm) {
 
 	shallowPath = setupPool(cur, fee500, "100000")
 	deepPath = setupPool(cur, fee3000, "10000000")
-	shallowRouteArr = barPath + ":" + fooPath + ":500"
+
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	h.Ok(deepOutput > shallowOutput, "deep fee-3000 pool must quote more than shallow fee-500")
@@ -155,7 +153,7 @@ func executeShallowRoute(cur realm) {
 	keeperFooBefore = foo.BalanceOf(keeperAddr)
 	protocolFeeFooBefore = foo.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingFooBefore = feeAccruedByProtocolFee(fooPath)
-	actualInput1, routerOutput1 := h.Execute(0, cur, orderID, 10000, shallowRouteArr, "0")
+	actualInput1, routerOutput1 := h.Execute(0, cur, orderID, 10000, 500, "0")
 	h.Eq(int64(10000), actualInput1)
 	h.Eq(shallowOutput, routerOutput1)
 	firstOutput = routerOutput1
@@ -183,7 +181,6 @@ func addBestRoute(cur realm) {
 	println("[SCENARIO] 3. Add a new best pool and compare its quote with both prior routes")
 
 	newBestPath = setupPool(cur, fee100, "10000000")
-	newBestRouteArr = barPath + ":" + fooPath + ":100"
 	newBestOutput = dryOutput(barPath, fooPath, 10000, newBestPath)
 	deepOutput = dryOutput(barPath, fooPath, 10000, deepPath)
 	shallowOutput = dryOutput(barPath, fooPath, 10000, shallowPath)
@@ -211,7 +208,7 @@ func executeNewBestRoute(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	actualInput2, routerOutput2 := h.Execute(0, cur, orderID, 10000, newBestRouteArr, "0")
+	actualInput2, routerOutput2 := h.Execute(0, cur, orderID, 10000, 100, "0")
 	h.Eq(int64(10000), actualInput2)
 
 	totalOutput := firstOutput + routerOutput2
@@ -239,7 +236,7 @@ func executeNewBestRoute(cur realm) {
 	h.Eq(int64(10000), orderSnapshot.RemainingInput())
 	h.Eq(firstOutput, orderSnapshot.GrossOutput())
 	h.Eq(firstFee, orderSnapshot.ExecutionFee())
-	h.Detail("selected route", newBestRouteArr)
+	h.Detail("selected route", orderSnapshot.TokenIn()+":"+orderSnapshot.TokenOut()+":"+intToString(100))
 
 	println()
 }

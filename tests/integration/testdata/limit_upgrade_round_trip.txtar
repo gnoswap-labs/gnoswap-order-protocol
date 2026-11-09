@@ -72,7 +72,7 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order1.gno
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"executionFeeRate","value":"50"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
 stdout '"type":"LimitExecutionFeeCollected"'
@@ -108,7 +108,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().
 stdout '\(2 int\)'
 
 # The v1 initializer continues order 1, changes current policy, and starts order 3 under the new rate.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 80 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitExecutionFeeRateChanged"'
@@ -119,7 +119,7 @@ stdout '\(true bool\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order3.gno
 stdout '"key":"orderId","value":"3"'
 stdout '"key":"executionFeeRate","value":"80"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
 stdout '\(true bool\)'
@@ -174,9 +174,9 @@ gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPo
 stdout '\(true bool\)'
 
 # v0 continues both creation-time fee snapshots and creates the next ID under a third rate.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 200 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 20 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitExecutionFeeRateChanged"'
@@ -185,7 +185,7 @@ stdout '\(true bool\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order5.gno
 stdout '"key":"orderId","value":"5"'
 stdout '"key":"executionFeeRate","value":"20"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 5 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 5 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.PendingPositive()"
 stdout '\(true bool\)'
@@ -220,17 +220,17 @@ stdout '\(true bool\)'
 
 # Resume collection: one post-rollback fill forwards pre-switch pending fees and its increment exactly once.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/resume_protocol_fee.gno
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 5 -args 600 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 5 -args 600 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"type":"LimitExecutionFeeCollected"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 
 # Complete both older orders, then assert exact net output, cumulative fees, protocol settlement, allowance and empty custody.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 1 -args 200 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"type":"LimitOrderCompleted"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_upgrade_round_trip -func ExecuteChecked -args 3 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"type":"LimitOrderCompleted"'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade_round_trip.Finalized()"
@@ -402,13 +402,13 @@ func PendingPositive() bool {
         lo.GetPendingExecutionFeeAmount(fooPath) == 0
 }
 
-func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96 string) (int64, int64) {
+func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires a live order") }
     owner := order.Owner()
     before := balances(owner)
     beforePending := before.pendingBar
-    input, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    input, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     cumulativeFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
     feeDelta := cumulativeFee-order.ExecutionFee()
     after := balances(owner)

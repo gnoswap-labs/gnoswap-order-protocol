@@ -3,7 +3,6 @@ package impl
 import (
 	"math"
 	"strconv"
-	"strings"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
@@ -14,27 +13,6 @@ const (
 	minSwapSqrtPrice = "4295128740"
 	maxSwapSqrtPrice = "1461446703485210103287273052203988822378723970341"
 )
-
-func parseOrderRoute(order *plimit.Order, route string) (uint32, error) {
-	separator := strings.Index(route, ":")
-	if separator < 0 || route[:separator] != order.TokenIn() {
-		return 0, makeErrorWithDetails(errInvalidRoute, route)
-	}
-
-	rest := route[separator+1:]
-
-	separator = strings.Index(rest, ":")
-	if separator < 0 || rest[:separator] != order.TokenOut() {
-		return 0, makeErrorWithDetails(errInvalidRoute, route)
-	}
-
-	fee, err := strconv.ParseUint(rest[separator+1:], 10, 32)
-	if err != nil || fee == 0 {
-		return 0, makeErrorWithDetails(errInvalidRoute, route)
-	}
-
-	return uint32(fee), nil
-}
 
 func orderPriceLimit(price string, zeroForOne bool) (string, bool, error) {
 	value, err := u256.FromDecimal(price)

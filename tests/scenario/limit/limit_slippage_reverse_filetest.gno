@@ -49,7 +49,6 @@ var (
 	slippageReverseFeeAddr      = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	slippageReverseFooPath      = "gno.land/r/onbloc/foo.FOO"
 	slippageReverseBarPath      = "gno.land/r/onbloc/bar.BAR"
-	reverseRouteArr             string
 	reverseOrderID              uint64
 	ownerFooBefore              int64
 	ownerBarBefore              int64
@@ -126,8 +125,6 @@ func createReverseSlippageOrder(cur realm) {
 	))
 	h.PrintConfig()
 
-	reverseRouteArr = slippageReverseBarPath + ":" + slippageReverseFooPath + ":500"
-
 	println()
 }
 
@@ -137,8 +134,9 @@ func executeReverseSlippageOrder(cur realm) {
 
 	before := lo.GetOrder(reverseOrderID)
 	reverseInput, reverseRouterOutput := h.Execute(
-		0, cur, reverseOrderID, 1000, reverseRouteArr, "0",
+		0, cur, reverseOrderID, 1000, 500, "0",
 	)
+
 	h.Eq(int64(1000), reverseInput)
 
 	reverseFee := h.FeeFor(

@@ -64,7 +64,7 @@ stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"1"'
 
 # A finite limit stops the valid single-pool swap before the 200000 input cap; the observer checks actual deltas and the nonzero cumulative fee.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_single_sqrt_rollback -func ExecuteFiniteLimit -args 1 -args 200000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_single_sqrt_rollback -func ExecuteFiniteLimit -args 1 -args 200000 -args 500 -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '(?s)LimitOrderFilled'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.PartialCommitted()"
 stdout '\(true bool\)'
@@ -83,7 +83,7 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"2"'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_single_sqrt_rollback -func Capture -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "80000000000000000000000000000" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 1000 -args 500 -args "80000000000000000000000000000" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-016'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_single_sqrt_rollback.Unchanged()"
 stdout '\(true bool\)'
@@ -191,7 +191,7 @@ func balances(owner address) ledger {
     }
 }
 
-func ExecuteFiniteLimit(cur realm, id uint64, cap int64, route, sqrtPriceLimit string) (int64, int64) {
+func ExecuteFiniteLimit(cur realm, id uint64, cap int64, poolFee uint32, sqrtPriceLimit string) (int64, int64) {
     orderPtr := lo.GetOrder(id)
     if orderPtr == nil { panic("partial fill requires an existing order") }
     beforeOrder := *orderPtr
@@ -199,7 +199,7 @@ func ExecuteFiniteLimit(cur realm, id uint64, cap int64, route, sqrtPriceLimit s
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
 
-    actualInput, poolOutput := lo.ExecuteOrder(cross(cur), id, cap, route, sqrtPriceLimit)
+    actualInput, poolOutput := lo.ExecuteOrder(cross(cur), id, cap, poolFee, sqrtPriceLimit)
     after := balances(beforeOrder.Owner())
     current := lo.GetOrder(id)
     cumulativeFee := (beforeOrder.GrossOutput()+poolOutput)*beforeOrder.ExecutionFeeRate()/10000

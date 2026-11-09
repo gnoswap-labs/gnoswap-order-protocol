@@ -216,7 +216,7 @@ func rejectBelowMinimum(cur realm) {
 	println("[SCENARIO] 3. Verify the order minimum-output rejection; transaction rollback is checked separately on a node")
 	testing.SetRealm(slippageRejectKeeperRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-016]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, slippageRejectAmount, forwardRouteArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, slippageRejectAmount, 500, "0")
 	})
 	h.Info("Minimum-output rejection")
 	h.Detail("scope", "error code only; post-revive VM state is not rollback evidence")

@@ -132,7 +132,7 @@ func executeReverseRouteOrder(cur realm) {
 	keeperOutputBefore := bar.BalanceOf(reverseRouteKeeperAddr)
 	protocolFeeOutputBefore := bar.BalanceOf(reverseRouteFeeAddr)
 	protocolFeeAccountingBefore := reverseRouteFeeAccrued(reverseRouteBarPath)
-	actualInput, actualOutput := h.Execute(0, cur, reverseOrderID, reverseRouteAmount, reverseRouteArr, "0")
+	actualInput, actualOutput := h.Execute(0, cur, reverseOrderID, reverseRouteAmount, 100, "0")
 	h.Eq(reverseRouteAmount, actualInput)
 	h.Eq(routerOutput, actualOutput)
 	fee := h.FeeFor(routerOutput, orderSnapshot.ExecutionFeeRate())

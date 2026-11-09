@@ -148,7 +148,7 @@ func seedMixedOwnerCleanup(cur realm, state *cleanupMixedState) {
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("cleanup-keeper")))
 
-	input, output := h.Execute(0, cur, state.cases[3].id, 400, fooPath+":"+barPath+":500", "0")
+	input, output := h.Execute(0, cur, state.cases[3].id, 400, 500, "0")
 	h.Eq(int64(400), input)
 	state.cases[3].filled = input
 	state.cases[3].output = output

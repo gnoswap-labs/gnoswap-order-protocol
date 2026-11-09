@@ -35,10 +35,6 @@ const (
 	fillInput         int64  = 100
 	fooPath                  = "gno.land/r/onbloc/foo.FOO"
 	barPath                  = "gno.land/r/onbloc/bar.BAR"
-	route                    = fooPath + ":" + barPath + ":500"
-	wrongRoute               = barPath + ":" + fooPath + ":500"
-	multiRoute               = fooPath + ":" + barPath + ":500*POOL*" + barPath + ":" + fooPath + ":500"
-	splitRoute               = route + "," + route
 	invalidPriceLimit        = "not-decimal"
 )
 
@@ -61,14 +57,13 @@ func main(cur realm) {
 	backupID := createOrder(cur, now+3600)
 	unauthorizedID := createOrder(cur, now+3600)
 	guardID := createOrder(cur, now+3600)
-	multiRouteID := createOrder(cur, now+3600)
 	expiredID := createOrder(cur, now+600)
 	exerciseRoles(cur, defaultID, backupID)
 	rejectUnauthorized(cur, unauthorizedID)
 	rejectHalted(cur, guardID)
 	rejectAmounts(cur, guardID)
 	rejectExpired(cur, expiredID)
-	rejectRoutes(cur, guardID, multiRouteID)
+	rejectInvalidPrice(cur, guardID)
 	println("[SCENARIO] done")
 }
 
@@ -105,7 +100,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	h.Eq(plimit.OrderStatusOpen, beforeDefault.Status(time.Now().Unix()))
 
 	ownerBarBefore := bar.BalanceOf(ownerAddr)
-	defaultInput, defaultOutput := lo.ExecuteOrder(cross(cur), defaultID, fillInput, route, "0")
+	defaultInput, defaultOutput := lo.ExecuteOrder(cross(cur), defaultID, fillInput, fee500, "0")
 	h.Eq(fillInput, defaultInput)
 	h.Ok(defaultOutput > 0, "default Limit keeper must receive a successful single-pool fill")
 	h.Eq(ownerBarBefore+defaultOutput, bar.BalanceOf(ownerAddr))
@@ -130,7 +125,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 
 	testing.SetRealm(defaultRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), defaultID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), defaultID, fillInput, fee500, "0")
 	})
 	h.Eq(fillInput, lo.GetOrder(defaultID).FilledInput())
 	h.Eq(orderInput-fillInput, lo.GetOrder(defaultID).RemainingInput())
@@ -142,7 +137,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	h.Eq(plimit.OrderStatusOpen, beforeBackup.Status(time.Now().Unix()))
 
 	ownerBarBefore = bar.BalanceOf(ownerAddr)
-	backupInput, backupOutput := lo.ExecuteOrder(cross(cur), backupID, fillInput, route, "0")
+	backupInput, backupOutput := lo.ExecuteOrder(cross(cur), backupID, fillInput, fee500, "0")
 	h.Eq(fillInput, backupInput)
 	h.Ok(backupOutput > 0, "remapped single-pool role must execute the order")
 	h.Eq(ownerBarBefore+backupOutput, bar.BalanceOf(ownerAddr))
@@ -165,7 +160,7 @@ func rejectUnauthorized(cur realm, orderID uint64) {
 	println("[SCENARIO] 3. A caller outside the mapped role cannot execute")
 	testing.SetRealm(defaultRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, fillInput, fee500, "0")
 	})
 }
 
@@ -176,7 +171,7 @@ func rejectHalted(cur realm, orderID uint64) {
 
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, fillInput, fee500, "0")
 	})
 
 	testing.SetRealm(adminRealm)
@@ -187,10 +182,10 @@ func rejectAmounts(cur realm, orderID uint64) {
 	println("[SCENARIO] 5. Zero and over-remaining input are rejected")
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 0, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 0, fee500, "0")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, orderInput+1, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, orderInput+1, fee500, "0")
 	})
 }
 
@@ -201,29 +196,18 @@ func rejectExpired(cur realm, orderID uint64) {
 
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, fillInput, fee500, "0")
 	})
 }
 
-func rejectRoutes(cur realm, guardID, multiRouteID uint64) {
-	println("[SCENARIO] 7. Invalid route shapes and price limits are rejected")
+func rejectInvalidPrice(cur realm, guardID uint64) {
+	println("[SCENARIO] 7. Invalid price limits are rejected")
 	testing.SetRealm(backupRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-028]", func() {
-		lo.ExecuteOrder(cross(cur), guardID, fillInput, wrongRoute, "0")
-	})
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-028]", func() {
-		lo.ExecuteOrder(cross(cur), multiRouteID, fillInput, multiRoute, "0")
-	})
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-028]", func() {
-		lo.ExecuteOrder(cross(cur), guardID, fillInput, splitRoute, "0")
-	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-029]", func() {
-		lo.ExecuteOrder(cross(cur), guardID, fillInput, route, invalidPriceLimit)
+		lo.ExecuteOrder(cross(cur), guardID, fillInput, fee500, invalidPriceLimit)
 	})
 	h.Eq(int64(0), lo.GetOrder(guardID).FilledInput())
 	h.Eq(orderInput, lo.GetOrder(guardID).RemainingInput())
-	h.Eq(int64(0), lo.GetOrder(multiRouteID).FilledInput())
-	h.Eq(orderInput, lo.GetOrder(multiRouteID).RemainingInput())
 }
 
 func logFill(action string, input, poolOutput int64, owner address) {
@@ -250,8 +234,8 @@ func logFill(action string, input, poolOutput int64, owner address) {
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 0 bps, expires at 1234571490
 //     settled : filled 100 FOO, refunded 0 FOO, remaining 900 FOO
 //     output  : gross 98 BAR, execution fee 0 BAR, owner net 98 BAR
-//     indexes : 6 global, 6 owner entries
-//     escrow  : 5900 FOO, 0 BAR
+//     indexes : 5 global, 5 owner entries
+//     escrow  : 4900 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
 // [SCENARIO] 2. The remapped backup role continues filling another order
@@ -264,8 +248,8 @@ func logFill(action string, input, poolOutput int64, owner address) {
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 0 bps, expires at 1234571490
 //     settled : filled 100 FOO, refunded 0 FOO, remaining 900 FOO
 //     output  : gross 98 BAR, execution fee 0 BAR, owner net 98 BAR
-//     indexes : 6 global, 6 owner entries
-//     escrow  : 5800 FOO, 0 BAR
+//     indexes : 5 global, 5 owner entries
+//     escrow  : 4800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. A caller outside the mapped role cannot execute
@@ -277,9 +261,6 @@ func logFill(action string, input, poolOutput int64, owner address) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-014]"
 // [SCENARIO] 6. Expired orders cannot be executed
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-012]"
-// [SCENARIO] 7. Invalid route shapes and price limits are rejected
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-028]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-028]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-028]"
+// [SCENARIO] 7. Invalid price limits are rejected
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-029]"
 // [SCENARIO] done

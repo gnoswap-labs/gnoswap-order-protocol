@@ -70,7 +70,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecution
 stdout '\(0 int64\)'
 
 # The consumer verifies exact output transfer, terminal deletion and cleared temporary allowances.
-gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"executionFee","value":"0"'
@@ -115,7 +115,7 @@ func Address() address {
     return chain.PackageAddress("gno.land/r/demo/limit_zero_fee")
 }
 
-func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96 string) (int64, int64) {
+func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
     if order.ExecutionFeeRate() != 0 || lo.GetPendingExecutionFeeAmount(order.TokenOut()) != 0 {
@@ -124,7 +124,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96
     savedOwner = order.Owner()
     savedOwnerFoo, savedOwnerBar = foo.BalanceOf(savedOwner), bar.BalanceOf(savedOwner)
     savedProxyFoo, savedProxyBar = foo.BalanceOf(lo.Address()), bar.BalanceOf(lo.Address())
-    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, poolFee, sqrtPriceLimitX96)
     savedOutput = output
     if actualInput != amount || foo.BalanceOf(savedOwner) != savedOwnerFoo ||
         bar.BalanceOf(savedOwner)-savedOwnerBar != output ||

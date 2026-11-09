@@ -52,7 +52,6 @@ var (
 	keeperBarBefore      int64
 	inputEscrowBefore    int64
 	outputEscrowBefore   int64
-	routeArr             string
 	feeRate              int64
 	firstOutput          int64
 	firstFee             int64
@@ -106,9 +105,8 @@ func scenarioCreateEscrow(cur realm) {
 func scenarioFirstPartialFill(cur realm) {
 	println("[SCENARIO] 2. The first partial fill records cumulative input, output, and fee")
 
-	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate = lo.GetOrder(orderID).ExecutionFeeRate()
-	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "0")
+	firstInput, output := h.Execute(0, cur, orderID, 400, 500, "0")
 	firstOutput = output
 	firstFee = h.FeeFor(firstOutput, feeRate)
 
@@ -142,7 +140,7 @@ func scenarioHaltedFeeFill(cur realm) {
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	testing.SetRealm(keeperRealm)
 
-	secondInput, secondOutput := h.Execute(0, cur, orderID, 300, routeArr, "0")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 300, 500, "0")
 	totalOutput = firstOutput + secondOutput
 	totalFee = h.FeeFor(totalOutput, feeRate)
 	secondFee = totalFee - firstFee
@@ -201,7 +199,7 @@ func scenarioCancelAndRejectRetries(cur realm) {
 	protocolFeeAfterCancel := bar.BalanceOf(protocolFeeAddr)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))

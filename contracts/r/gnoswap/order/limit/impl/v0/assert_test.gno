@@ -30,7 +30,7 @@ func TestLimitMutatorsRejectAttachedNativeCoinsBeforeChangingState(cur realm, t 
 		{name: "create", caller: unitAlice, call: func(cur realm) {
 			lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 1000, 100, 0, time.Now().Unix()+3600)
 		}},
-		{name: "execute", caller: unitKeeper, call: func(cur realm) { lo.ExecuteOrder(cross(cur), id, 400, unitRoute, "0") }},
+		{name: "execute", caller: unitKeeper, call: func(cur realm) { lo.ExecuteOrder(cross(cur), id, 400, 500, "0") }},
 		{name: "cancel", caller: unitAlice, call: func(cur realm) { lo.CancelOrder(cross(cur), id) }},
 		{name: "cleanup", caller: unitBob, call: func(cur realm) { lo.CleanupExpiredOrders(cross(cur), 0, 10) }},
 		{name: "execution fee", caller: unitAdmin, call: func(cur realm) { lo.SetExecutionFeeRate(cross(cur), 37) }},
@@ -67,7 +67,7 @@ func TestLimitHaltPrecedesAuthorizationAndInvalidArguments(cur realm, t *testing
 			lo.CreateOrder(cross(cur), "", "", 0, 0, 0, 0)
 		}},
 		{name: "execute before keeper and lookup", operation: halt.OperationExecute, call: func(cur realm) {
-			lo.ExecuteOrder(cross(cur), ^uint64(0), -1, "", "")
+			lo.ExecuteOrder(cross(cur), ^uint64(0), -1, 0, "")
 		}},
 		{name: "cancel before lookup and ownership", operation: halt.OperationWithdraw, call: func(cur realm) {
 			lo.CancelOrder(cross(cur), ^uint64(0))

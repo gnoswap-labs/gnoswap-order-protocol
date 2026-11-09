@@ -56,7 +56,7 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 
 			testing.SetRealm(testing.NewUserRealm(caller))
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				executeTestOrder(cross(cur), implementation, 4, tt.amountIn, "", "")
+				executeTestOrder(cross(cur), implementation, 4, tt.amountIn, 0, "")
 			})
 
 			storedOrder, ok := orderStore.GetOrders().Get(plimit.OrderKey(4)).(*plimit.Order)
@@ -103,7 +103,7 @@ func TestExecuteOrderRejectsInactiveOrInvalidStoredOrders(cur realm, t *testing.
 
 			testing.SetRealm(testing.NewUserRealm(caller))
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				executeTestOrder(cross(cur), implementation, 5, 1, "", "")
+				executeTestOrder(cross(cur), implementation, 5, 1, 0, "")
 			})
 
 			unitAssertStoredOrderValueUnchanged(t, orderStore, 5, tt.value)
@@ -203,7 +203,7 @@ func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 	uassert.AbortsContains(t, cur, errOrderNotFound, func() {
-		lo.ExecuteOrder(cross(cur), orderID, 1, unitRoute, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 1, 500, "0")
 	})
 }
 
@@ -364,7 +364,7 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 
 			if !tt.allowed {
 				uassert.AbortsContains(t, cur, errNotKeeper, func() {
-					lo.ExecuteOrder(cross(cur), id, 1000, unitRoute, "0")
+					lo.ExecuteOrder(cross(cur), id, 1000, 500, "0")
 				})
 				uassert.Equal(t, int64(0), lo.GetOrder(id).FilledInput())
 				uassert.Equal(t, ownerIn, foo.BalanceOf(unitAlice))
@@ -376,7 +376,7 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 				return
 			}
 
-			input, output := lo.ExecuteOrder(cross(cur), id, 1000, unitRoute, "0")
+			input, output := lo.ExecuteOrder(cross(cur), id, 1000, 500, "0")
 			unitLastPoolTime = time.Now().Unix()
 
 			uassert.Equal(t, int64(1000), input)
@@ -401,7 +401,7 @@ func TestLimitKeeperCheckPrecedesOrderLookup(cur realm, t *testing.T) {
 			unitPrepare(cur)
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 			uassert.AbortsContains(t, cur, tt.error, func() {
-				lo.ExecuteOrder(cross(cur), ^uint64(0), 0, "", "")
+				lo.ExecuteOrder(cross(cur), ^uint64(0), 0, 0, "")
 			})
 		})
 	}
@@ -439,7 +439,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 
-	partialInput, partialOutput := lo.ExecuteOrder(cross(cur), orderID, 400, unitRoute, "0")
+	partialInput, partialOutput := lo.ExecuteOrder(cross(cur), orderID, 400, 500, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	uassert.Equal(t, int64(400), partialInput)
@@ -463,7 +463,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 	uassert.AbortsContains(t, cur, errNotKeeper, func() {
-		lo.ExecuteOrder(cross(cur), orderID, 600, unitRoute, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 600, 500, "0")
 	})
 	unitAssertSettlementUnchanged(t, beforeRejectedFill, orderID, unitAlice)
 
@@ -473,7 +473,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 
-	finalInput, finalOutput := lo.ExecuteOrder(cross(cur), orderID, 600, unitRoute, "0")
+	finalInput, finalOutput := lo.ExecuteOrder(cross(cur), orderID, 600, 500, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	uassert.Equal(t, int64(600), finalInput)
@@ -542,7 +542,7 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 			unitSetOrderHalt(cur, target, halt.OperationExecute, true)
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errHalted, func() {
-				lo.ExecuteOrder(cross(cur), orderID, remainingBeforeReject, unitRoute, "0")
+				lo.ExecuteOrder(cross(cur), orderID, remainingBeforeReject, 500, "0")
 			})
 			unitAssertSettlementUnchanged(t, beforeReject, orderID, unitAlice)
 
@@ -572,7 +572,7 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errOrderNotFound, func() {
-				lo.ExecuteOrder(cross(cur), orderID, 1, unitRoute, "0")
+				lo.ExecuteOrder(cross(cur), orderID, 1, 500, "0")
 			})
 		})
 	}
@@ -620,7 +620,7 @@ func TestRouterHaltDoesNotBlockLimitPoolFillAndPoolHaltDoes(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 	uassert.AbortsContains(t, cur, "halted: pool", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 300, unitRoute, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 300, 500, "0")
 	})
 	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
 
@@ -630,7 +630,7 @@ func TestRouterHaltDoesNotBlockLimitPoolFillAndPoolHaltDoes(cur realm, t *testin
 	uassert.Equal(t, int64(300), lo.CancelOrder(cross(cur), orderID))
 }
 
-func TestExecuteOrderRejectsInvalidRouteAndPriceLimit(cur realm, t *testing.T) {
+func TestExecuteOrderRejectsInvalidPriceLimitWithoutChangingState(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
 	previousConfig := lo.GetConfig()
@@ -641,25 +641,9 @@ func TestExecuteOrderRejectsInvalidRouteAndPriceLimit(cur realm, t *testing.T) {
 	orderID := unitCreate(cur, unitAlice, 500, 1, time.Now().Unix()+3600)
 	before := unitReadSettlement(orderID, unitAlice)
 
-	invalidRoutes := []string{
-		unitFooPath + ":" + unitBarPath,
-		unitFooPath + ":" + unitBarPath + ":0",
-		unitFooPath + ":" + unitBarPath + ":not-a-fee",
-		unitBarPath + ":" + unitFooPath + ":500",
-		unitFooPath + ":" + unitBarPath + ":500:" + unitBarPath,
-	}
-
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
-
-	for _, route := range invalidRoutes {
-		uassert.AbortsContains(t, cur, errInvalidRoute, func() {
-			lo.ExecuteOrder(cross(cur), orderID, 100, route, "0")
-		})
-		unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
-	}
-
 	uassert.AbortsContains(t, cur, errInvalidPriceLimit, func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, unitRoute, "not-a-decimal")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "not-a-decimal")
 	})
 	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
 

@@ -25,7 +25,6 @@ import (
 const (
 	unitFooPath          = "gno.land/r/onbloc/foo.FOO"
 	unitBarPath          = "gno.land/r/onbloc/bar.BAR"
-	unitRoute            = unitFooPath + ":" + unitBarPath + ":500"
 	unitMaxApprove int64 = 9223372036854775806
 )
 
@@ -74,7 +73,7 @@ func unitCreate(cur realm, owner address, making, taking, expiresAt int64) uint6
 func unitExecute(cur realm, orderID uint64, amount int64) (int64, int64) {
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 
-	actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amount, unitRoute, "0")
+	actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amount, 500, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	return actualInput, output
@@ -120,8 +119,8 @@ func cancelTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint6
 	return implementation.CancelOrder(0, cur, orderID)
 }
 
-func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
-	return implementation.ExecuteOrder(0, cur, orderID, maxAmountIn, route, sqrtPriceLimitX96)
+func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
+	return implementation.ExecuteOrder(0, cur, orderID, maxAmountIn, poolFee, sqrtPriceLimitX96)
 }
 
 func createTestOrder(cur realm, implementation plimit.ILimitOrder, tokenIn, tokenOut string, making, taking, slippage, expiresAt int64) uint64 {

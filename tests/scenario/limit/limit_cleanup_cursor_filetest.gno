@@ -167,9 +167,8 @@ func executeAndCancelFutureOrder(cur realm, state *cleanupCursorState) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 4. The future order remains executable and cancellable")
 
-	routeArr := fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(state.liveID).ExecutionFeeRate()
-	actualInput, grossOutput := h.Execute(0, cur, state.liveID, 400, routeArr, "0")
+	actualInput, grossOutput := h.Execute(0, cur, state.liveID, 400, 500, "0")
 	fee := h.FeeFor(grossOutput, feeRate)
 
 	h.Eq(int64(400), actualInput)

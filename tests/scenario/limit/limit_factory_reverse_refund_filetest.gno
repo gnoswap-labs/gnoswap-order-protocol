@@ -146,12 +146,11 @@ func fillFactoryReverseOrder(cur realm) {
 	keeperOutputFill = inputToken.BalanceOf(keeperAddr)
 	protocolOutput := inputToken.BalanceOf(protocolFeeAddr)
 	protocolAccrued := factoryReverseFeeAccrued(inputKey)
-	reverseRoute := outputKey + ":" + inputKey + ":500"
 
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee")
 
-	actualInput, routerOutput := h.Execute(0, cur, reverseOrderID, factoryReverseFill, reverseRoute, "0")
+	actualInput, routerOutput := h.Execute(0, cur, reverseOrderID, factoryReverseFill, 500, "0")
 	h.Eq(factoryReverseFill, actualInput)
 
 	fee := h.FeeFor(routerOutput, lo.GetOrder(reverseOrderID).ExecutionFeeRate())

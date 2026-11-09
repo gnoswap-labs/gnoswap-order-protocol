@@ -58,7 +58,6 @@ var (
 	keeperBarBefore      int64
 	inputEscrowBefore    int64
 	outputEscrowBefore   int64
-	routeArr             string
 )
 
 func main(cur realm) {
@@ -147,10 +146,8 @@ func scenarioSettleAtSnapshottedRates(cur realm) {
 	println("[SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate")
 	testing.SetRealm(keeperRealm)
 
-	routeArr = fooPath + ":" + barPath + ":500"
-
 	oldOrderSnapshot := *lo.GetOrder(oldOrderID)
-	oldInput, oldOutput := h.Execute(0, cur, oldOrderID, 1000, routeArr, "0")
+	oldInput, oldOutput := h.Execute(0, cur, oldOrderID, 1000, 500, "0")
 	oldFee := h.FeeFor(oldOutput, oldOrderSnapshot.ExecutionFeeRate())
 	h.Ok(oldFee > 0, "30-bps execution fee must be nonzero for Alice's fill")
 	h.Eq(int64(1000), oldInput)
@@ -170,7 +167,7 @@ func scenarioSettleAtSnapshottedRates(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 
 	newOrderSnapshot := *lo.GetOrder(newOrderID)
-	newInput, newOutput := h.Execute(0, cur, newOrderID, 2000, routeArr, "0")
+	newInput, newOutput := h.Execute(0, cur, newOrderID, 2000, 500, "0")
 	newFee := h.FeeFor(newOutput, newOrderSnapshot.ExecutionFeeRate())
 	h.Ok(newFee > 0, "10-bps execution fee must be nonzero for Bob's fill")
 	h.Ok(newFee != h.FeeFor(newOutput, oldOrderSnapshot.ExecutionFeeRate()), "10-bps fee must differ from 30 bps on the same gross output")

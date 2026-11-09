@@ -40,7 +40,6 @@ type deadlinePolicyState struct {
 	oldExpiry, newExpiry                                         int64
 	oldOrderID, newOrderID                                       uint64
 	ownerBalanceAtExpiry, inputEscrowAtExpiry, allowanceAtExpiry int64
-	routeArr                                                     string
 }
 
 func main(cur realm) {
@@ -186,7 +185,6 @@ func tightenDeadlinePolicy(cur realm, state *deadlinePolicyState) {
 	state.ownerBalanceAtExpiry = foo.BalanceOf(aliceAddr)
 	state.inputEscrowAtExpiry = foo.BalanceOf(lo.Address())
 	state.allowanceAtExpiry = foo.Allowance(aliceAddr, lo.Address())
-	state.routeArr = fooPath + ":" + barPath + ":500"
 
 	println()
 }
@@ -197,7 +195,7 @@ func checkOldDeadline(cur realm, state *deadlinePolicyState) {
 	h.Eq(state.oldExpiry, time.Now().Unix())
 	testing.SetRealm(keeperRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrder(cross(cur), state.oldOrderID, 1, state.routeArr, "0")
+		lo.ExecuteOrder(cross(cur), state.oldOrderID, 1, 500, "0")
 	})
 
 	oldAtExpiry := lo.GetOrder(state.oldOrderID)
@@ -229,7 +227,7 @@ func checkNewDeadline(cur realm, state *deadlinePolicyState) {
 	testing.SkipHeights(240)
 	h.Eq(state.newExpiry, time.Now().Unix())
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrder(cross(cur), state.newOrderID, 1, state.routeArr, "0")
+		lo.ExecuteOrder(cross(cur), state.newOrderID, 1, 500, "0")
 	})
 
 	oldAtExpiry := lo.GetOrder(state.oldOrderID)

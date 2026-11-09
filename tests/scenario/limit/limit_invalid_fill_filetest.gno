@@ -108,7 +108,6 @@ func attemptInvalidFills(cur realm) {
 	println("[SCENARIO] 2. Keeper attempts zero-input and over-remaining fills")
 	testing.SetRealm(keeperRealm)
 
-	routeArr := fooPath + ":" + barPath + ":500"
 	escrowBeforeInvalid = foo.BalanceOf(lo.Address())
 	protocolFeeBarBefore = bar.BalanceOf(protocolFeeAddr)
 	keeperBarBefore = bar.BalanceOf(keeperAddr)
@@ -118,10 +117,10 @@ func attemptInvalidFills(cur realm) {
 	h.Detail("zero input", int64(0))
 	h.Detail("over-remaining input", int64(1001))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), aliceOrderID, 0, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), aliceOrderID, 0, 500, "0")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), aliceOrderID, 1001, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), aliceOrderID, 1001, 500, "0")
 	})
 
 	println()

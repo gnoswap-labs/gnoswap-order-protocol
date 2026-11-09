@@ -131,7 +131,7 @@ func unitHaltTransitionAssertOperationBlocked(cur realm, t *testing.T, operation
 	if operation == halt.OperationExecute {
 		testing.SetRealm(testing.NewUserRealm(unitKeeper))
 		uassert.AbortsContains(t, cur, errHalted, func() {
-			lo.ExecuteOrder(cross(cur), orderID, amount, unitRoute, "0")
+			lo.ExecuteOrder(cross(cur), orderID, amount, 500, "0")
 		})
 
 		return

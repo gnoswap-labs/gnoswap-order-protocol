@@ -196,7 +196,7 @@ func executeForwardSlippageOrder(cur realm) {
 	before := lo.GetOrder(slippageOrderID)
 	h.Eq(plimit.OrderStatusOpen, before.Status(time.Now().Unix()))
 	actualInput, routerOutput := h.Execute(
-		0, cur, slippageOrderID, forwardFillAmount, forwardRoute, "0",
+		0, cur, slippageOrderID, forwardFillAmount, 500, "0",
 	)
 	h.Eq(forwardFillAmount, actualInput)
 	h.Eq(forwardQuoteOutput, routerOutput)

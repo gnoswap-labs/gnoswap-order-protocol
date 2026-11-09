@@ -54,7 +54,6 @@ var (
 	protocolFeeBarBefore int64
 	inputEscrowBefore    int64
 	outputEscrowBefore   int64
-	routeArr             string
 	grossOutput          int64
 	fee                  int64
 	protocolFeeAfterFill int64
@@ -158,9 +157,8 @@ func scenarioFullFill(cur realm) {
 	h.PrintConfig()
 	testing.SetRealm(keeperRealm)
 
-	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	actualInput, output := h.Execute(0, cur, orderID, 1000, routeArr, "0")
+	actualInput, output := h.Execute(0, cur, orderID, 1000, 500, "0")
 	grossOutput = output
 	fee = h.FeeFor(grossOutput, feeRate)
 
@@ -188,7 +186,7 @@ func scenarioFullFill(cur realm) {
 func scenarioPartialFillAndCancel(cur realm) {
 	println("[SCENARIO] 4. The settled order rejects replay; the second order is partially filled then cancelled")
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 1, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 1, 500, "0")
 	})
 	h.Eq(aliceBarBefore+grossOutput-fee, bar.BalanceOf(aliceAddr))
 	h.Eq(protocolFeeAfterFill, bar.BalanceOf(protocolFeeAddr))
@@ -199,7 +197,7 @@ func scenarioPartialFillAndCancel(cur realm) {
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(secondOrderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, secondOrderID)))
 
-	partialInput, _ := h.Execute(0, cur, secondOrderID, 400, routeArr, "0")
+	partialInput, _ := h.Execute(0, cur, secondOrderID, 400, 500, "0")
 	h.Eq(int64(400), partialInput)
 	h.Eq(int64(400), lo.GetOrder(secondOrderID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(secondOrderID).RemainingInput())

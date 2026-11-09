@@ -53,7 +53,6 @@ var (
 	aliceBarBefore     int64
 	inputEscrowBefore  int64
 	outputEscrowBefore int64
-	routeArr           string
 	feeRate            int64
 	firstOutput        int64
 	firstFee           int64
@@ -105,9 +104,8 @@ func scenarioAccruePendingFee(cur realm) {
 	h.Eq(uint64(1), firstOrderID)
 	testing.SetRealm(keeperRealm)
 
-	routeArr = fooPath + ":" + barPath + ":500"
 	feeRate = lo.GetOrder(firstOrderID).ExecutionFeeRate()
-	firstInput, output := h.Execute(0, cur, firstOrderID, 400, routeArr, "0")
+	firstInput, output := h.Execute(0, cur, firstOrderID, 400, 500, "0")
 	firstOutput = output
 	firstFee = h.FeeFor(firstOutput, feeRate)
 	h.Eq(int64(400), firstInput)
@@ -151,7 +149,7 @@ func scenarioFlushPendingFee(cur realm) {
 
 	protocolFeeBarBeforeFlush := bar.BalanceOf(protocolFeeAddr)
 	pendingBeforeFlush := lo.GetPendingExecutionFeeAmount(barPath)
-	secondInput, secondOutput := h.Execute(0, cur, secondOrderID, 1000, routeArr, "0")
+	secondInput, secondOutput := h.Execute(0, cur, secondOrderID, 1000, 500, "0")
 	h.Eq(int64(1000), secondInput)
 	h.Eq(aliceFooBefore-1400, foo.BalanceOf(aliceAddr))
 	h.Eq(aliceBarBefore+firstOutput-firstFee+secondOutput, bar.BalanceOf(aliceAddr))

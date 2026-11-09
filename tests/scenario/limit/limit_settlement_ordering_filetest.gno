@@ -56,7 +56,6 @@ var (
 	protocolFeeBarStart       int64
 	inputEscrowStart          int64
 	outputEscrowStart         int64
-	routeArr                  string
 	firstOutput               int64
 	firstFee                  int64
 	cumulativeGross           int64
@@ -119,11 +118,9 @@ func scenarioFirstKeeperFill(cur realm) {
 	h.Eq(uint64(1), orderID)
 	h.PrincipalEscrow(ownerFooStart, foo.BalanceOf(ownerAddr), inputEscrowStart, foo.BalanceOf(lo.Address()), 1000, 1000)
 
-	routeArr = fooPath + ":" + barPath + ":500"
-
 	testing.SetRealm(keeperARealm)
 
-	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "0")
+	firstInput, output := h.Execute(0, cur, orderID, 400, 500, "0")
 	firstOutput = output
 
 	h.Eq(int64(400), firstInput)
@@ -171,7 +168,7 @@ func scenarioRejectStaleQuantity(cur realm) {
 	pendingFeeBeforeStale := lo.GetPendingExecutionFeeAmount(barPath)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 1000, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 1000, 500, "0")
 	})
 
 	staleOrder := lo.GetOrder(orderID)
@@ -207,7 +204,7 @@ func scenarioKeeperBValidRetry(cur realm) {
 	println("[SCENARIO] 3. Keeper B retries with the current quantity")
 	testing.SetRealm(keeperBRealm)
 
-	secondInput, secondOutput := h.Execute(0, cur, orderID, 200, routeArr, "0")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 200, 500, "0")
 	h.Eq(int64(200), secondInput)
 
 	cumulativeGross = firstOutput + secondOutput
@@ -270,7 +267,7 @@ func scenarioRejectCancelledOrderExecution(cur realm) {
 	println("[SCENARIO] 5. A cancelled order cannot execute again or pay twice")
 	testing.SetRealm(keeperBRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 400, 500, "0")
 	})
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(ownerFooStart-600, foo.BalanceOf(ownerAddr))
@@ -399,7 +396,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 
 	testing.SetRealm(keeperARealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrder(cross(cur), cleanupOrderID, 700, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), cleanupOrderID, 700, 500, "0")
 	})
 	h.Eq(true, lo.GetOrder(cleanupOrderID) == nil)
 	h.Eq(ownerBeforeCleanup, foo.BalanceOf(ownerAddr))

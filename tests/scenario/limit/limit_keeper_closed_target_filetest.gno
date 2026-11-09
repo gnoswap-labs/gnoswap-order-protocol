@@ -32,9 +32,8 @@ import (
 )
 
 const (
-	tokenIn   = "gno.land/r/onbloc/foo.FOO"
-	tokenOut  = "gno.land/r/onbloc/bar.BAR"
-	routePath = tokenIn + ":" + tokenOut + ":500"
+	tokenIn  = "gno.land/r/onbloc/foo.FOO"
+	tokenOut = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -119,10 +118,10 @@ func establishPartialFill(cur realm) {
 	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
 	outputEscrowBefore = bar.BalanceOf(lo.Address())
 	before1 := *lo.GetOrder(orderID)
-	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "0")
+	in1, out1 := h.Execute(0, cur, orderID, 200, 500, "0")
 	fee1 := h.FeeFor(before1.GrossOutput()+out1, before1.ExecutionFeeRate()) - before1.ExecutionFee()
 	before2 := *lo.GetOrder(orderID)
-	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "0")
+	in2, out2 := h.Execute(0, cur, orderID, 200, 500, "0")
 	fee2 := h.FeeFor(before2.GrossOutput()+out2, before2.ExecutionFeeRate()) - before2.ExecutionFee()
 	h.Ok(fee1 > 0, "first partial fill must charge a positive execution fee")
 	h.Ok(fee2 > 0, "second partial fill must charge its positive cumulative fee delta")
@@ -155,7 +154,7 @@ func rejectClosedTarget(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(orderID).RemainingInput())
@@ -185,7 +184,7 @@ func reopenTargetAndFill(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(outsider))
 
 	before := *lo.GetOrder(orderID)
-	in3, out3 := h.Execute(0, cur, orderID, 100, routePath, "0")
+	in3, out3 := h.Execute(0, cur, orderID, 100, 500, "0")
 	fee3 := h.FeeFor(before.GrossOutput()+out3, before.ExecutionFeeRate()) - before.ExecutionFee()
 	h.Ok(fee3 > 0, "reopened target fill must charge its positive cumulative fee delta")
 	h.Eq(int64(100), in3)

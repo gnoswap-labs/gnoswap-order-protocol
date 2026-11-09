@@ -1,4 +1,4 @@
-# Opposite-direction Limit routes cannot spend another live order's shared BAR custody through the direct pool path.
+# Limit fills derive token direction from each stored order while sharing BAR custody safely.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -47,8 +47,8 @@ gnoland start
 gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx send -send 3000000000ugnot -to $user2_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 
-# Seed liquid FOO/BAR pool so the opposite single-hop route has a real pool
-# but must still match the order's direction before touching shared custody.
+# Seed liquid FOO/BAR pool so both stored order directions can fill and prove
+# execution uses each order's token pair and direction.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
@@ -95,10 +95,9 @@ stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
-# A reverse single-hop route and an unsupported multi-hop route are rejected
-# before either live order's balances or shared BAR escrow can change.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-028'
+# A supported fee tier without a created FOO/BAR pool fails before either live
+# order's balances or shared BAR escrow can change.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args 100 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 ! stdout '"type":"LimitOrderFilled"'
 ! stdout '"type":"LimitOrderCancelled"'
 ! stdout '"type":"LimitOrderCompleted"'
@@ -109,21 +108,9 @@ stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/gnoswap/gns.GNS:500*POOL*gno.land/r/gnoswap/gns.GNS:gno.land/r/onbloc/foo.FOO:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-028'
-! stdout '"type":"LimitOrderFilled"'
-! stdout '"type":"LimitOrderCancelled"'
-! stdout '"type":"LimitOrderCompleted"'
-! stdout '"type":"LimitExecutionFeeCollected"'
-! stdout '"type":"LimitOrderExpired"'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.Unchanged()"
-stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
-stdout '\(true bool\)'
-
-# A correct forward route still fills the target; the opposite owner's positive
-# BAR principal remains intact until its own correct execution and refund.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+# A fee selection of 500 fills the FOO-to-BAR order; the opposite owner's BAR
+# principal remains intact until its own stored BAR-to-FOO order executes.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"orderId","value":"1"'
@@ -143,8 +130,8 @@ stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
-# The other live order also executes through its correct BAR-to-FOO direction.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 300 -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+# The second fill derives BAR-to-FOO direction from order 2, with the same fee tier.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 300 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"route","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
 stdout '"key":"orderId","value":"2"'

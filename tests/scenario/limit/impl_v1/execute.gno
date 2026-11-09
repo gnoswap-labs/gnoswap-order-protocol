@@ -7,35 +7,35 @@ import (
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
-	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/pool"
 )
 
 // ExecuteOrder returns actual input and pool output before the order fee,
 // allowing the pool to stop before maxAmountIn at a nonzero price limit.
-func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
+func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
 
 	assertIsNotHalted(halt.OperationExecute)
-	assertIsAuthorizedKeeper(rlm.PkgPath(), keeper.SelectorExecuteOrder, prev.Address())
+	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
 
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	result, err := l.executeOrder(0, rlm, order, maxAmountIn, route, sqrtPriceLimitX96)
+	result, err := l.executeOrder(0, rlm, order, maxAmountIn, poolFee, sqrtPriceLimitX96)
 	if err != nil {
 		panic(realmError(err).Error())
 	}
 
-	emitOrderExecution(prev.Address(), prev.PkgPath(), order, route, result)
+	emitOrderExecution(prev.Address(), prev.PkgPath(), order, poolFee, result)
 
 	return result.actualInput, result.poolOutput
 }
 
-func emitOrderExecution(prevAddr address, prevRealm string, order *plimit.Order, route string, result orderExecutionResult) {
+func emitOrderExecution(prevAddr address, prevRealm string, order *plimit.Order, poolFee uint32, result orderExecutionResult) {
+	route := order.TokenIn() + ":" + order.TokenOut() + ":" + strconv.FormatUint(uint64(poolFee), 10)
 	emitOrderFilled(prevAddr, prevRealm, order, route, result.actualInput, result.poolOutput, result.executionFeeAmount)
 
 	if result.executionFeeAmount > 0 || result.forwardedExecutionFeeAmount > 0 || result.pendingExecutionFeeAmount > 0 {
@@ -62,14 +62,9 @@ type orderExecutionResult struct {
 	pendingExecutionFeeAmount   int64
 }
 
-func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, maxAmountIn int64, route, sqrtPriceLimitX96 string) (orderExecutionResult, error) {
+func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (orderExecutionResult, error) {
 	now := time.Now().Unix()
 	if err := validateExecution(order, maxAmountIn, now); err != nil {
-		return orderExecutionResult{}, err
-	}
-
-	fee, err := parseOrderRoute(order, route)
-	if err != nil {
 		return orderExecutionResult{}, err
 	}
 
@@ -90,7 +85,7 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, max
 	outputBefore := common.BalanceOf(order.TokenOut(), custody)
 	callback := lo.NewSwapCallback(0, rlm, order.TokenIn(), zeroForOne, maxAmountIn)
 	amount0, amount1 := pool.Swap(
-		cross(rlm), token0, token1, fee, custody, zeroForOne,
+		cross(rlm), token0, token1, poolFee, custody, zeroForOne,
 		strconv.FormatInt(maxAmountIn, 10), limit, callback,
 	)
 

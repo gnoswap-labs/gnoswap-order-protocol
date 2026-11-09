@@ -127,7 +127,7 @@ func partialFillWithDonations(cur realm, state *donationScenarioState) {
 
 	testing.SetRealm(donationKeeperRealm)
 
-	firstInput, firstOutput := h.Execute(0, cur, state.firstOrderID, 400, donationFooPath+":"+donationBarPath+":500", "0")
+	firstInput, firstOutput := h.Execute(0, cur, state.firstOrderID, 400, 500, "0")
 	state.firstOutput = firstOutput
 
 	h.Eq(int64(400), firstInput)
@@ -193,7 +193,7 @@ func finishReverseFillWithDonations(cur realm, state *donationScenarioState) {
 
 	testing.SetRealm(donationKeeperRealm)
 
-	fullInput, fullOutput := h.Execute(0, cur, fullOrderID, 1000, donationBarPath+":"+donationFooPath+":500", "0")
+	fullInput, fullOutput := h.Execute(0, cur, fullOrderID, 1000, 500, "0")
 	h.Eq(int64(1000), fullInput)
 
 	fullFee := h.FeeFor(fullOutput, donationExecutionFeeRate)

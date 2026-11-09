@@ -142,7 +142,7 @@ func prepareCancellationOrders(cur realm, state *crossVersionCancellationState) 
 	state.partialID = h.Create(0, cur, cancelFooPath, cancelBarPath, 1000, 900, 0, time.Now().Unix()+3600)
 
 	testing.SetRealm(testing.NewUserRealm(cancelKeeper))
-	h.Execute(0, cur, state.partialID, 400, cancelFooPath+":"+cancelBarPath+":500", "0")
+	h.Execute(0, cur, state.partialID, 400, 500, "0")
 	state.openOrder = *lo.GetOrder(state.openID)
 	state.partialOrder = *lo.GetOrder(state.partialID)
 	h.Eq(int64(0), state.openOrder.FilledInput())

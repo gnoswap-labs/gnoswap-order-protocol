@@ -54,7 +54,6 @@ var (
 	keeperBarBefore      int64
 	inputEscrowBefore    int64
 	outputEscrowBefore   int64
-	routeArr             string
 	aliceFooAllowance    int64
 	firstOutput          int64
 	firstFee             int64
@@ -106,9 +105,8 @@ func scenarioPartialFillBeforeUpgrade(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	routeArr = fooPath + ":" + barPath + ":500"
 	orderBeforeFill := *lo.GetOrder(orderID)
-	firstInput, output := h.Execute(0, cur, orderID, 400, routeArr, "0")
+	firstInput, output := h.Execute(0, cur, orderID, 400, 500, "0")
 	firstOutput = output
 	firstFee = h.FeeFor(orderBeforeFill.GrossOutput()+firstOutput, orderBeforeFill.ExecutionFeeRate()) - orderBeforeFill.ExecutionFee()
 
@@ -173,7 +171,7 @@ func scenarioCompleteUpgradedOrder(cur realm) {
 	beforeCompletion := *lo.GetOrder(orderID)
 	protocolFeeBeforeCompletion := bar.BalanceOf(protocolFeeAddr)
 	currentConfigRate := lo.GetConfig().ExecutionFeeRate()
-	secondInput, secondOutput := h.Execute(0, cur, orderID, 600, routeArr, "0")
+	secondInput, secondOutput := h.Execute(0, cur, orderID, 600, 500, "0")
 	totalGross := beforeCompletion.GrossOutput() + secondOutput
 	totalFee := h.FeeFor(totalGross, beforeCompletion.ExecutionFeeRate())
 	incrementalFee := totalFee - beforeCompletion.ExecutionFee()

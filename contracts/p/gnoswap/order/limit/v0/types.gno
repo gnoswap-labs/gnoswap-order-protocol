@@ -42,11 +42,11 @@ type ILimitOrderManager interface {
 
 // ILimitOrderExecutor covers keeper-authorized execution and public cleanup.
 type ILimitOrderExecutor interface {
-	// ExecuteOrder swaps at most maxAmountIn through one caller-supplied
-	// pool. A nonzero sqrtPriceLimitX96 permits partial consumption; each fill
+	// ExecuteOrder swaps at most maxAmountIn through the order's token pair
+	// at poolFee. A nonzero sqrtPriceLimitX96 permits partial consumption; each fill
 	// must still satisfy the order's owner-net minimum on its actual input.
 	// Returns actual input and pool output before the order fee.
-	ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (actualInput int64, poolOutput int64)
+	ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (actualInput int64, poolOutput int64)
 
 	// CleanupExpiredOrders examines at most min(maxOrders, MaxCleanupBatchSize)
 	// orders after startAfterOrderID in ID order and refunds expired ones.

@@ -30,9 +30,8 @@ import (
 )
 
 const (
-	tokenIn   = "gno.land/r/onbloc/foo.FOO"
-	tokenOut  = "gno.land/r/onbloc/bar.BAR"
-	routePath = tokenIn + ":" + tokenOut + ":500"
+	tokenIn  = "gno.land/r/onbloc/foo.FOO"
+	tokenOut = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -114,7 +113,7 @@ func fillWithOriginalKeeper(cur realm) {
 	before := *lo.GetOrder(orderID)
 	protocolFeeBefore = bar.BalanceOf(protocolFeeAddr)
 	outputEscrowBefore = bar.BalanceOf(lo.Address())
-	in1, out1 := h.Execute(0, cur, orderID, 200, routePath, "0")
+	in1, out1 := h.Execute(0, cur, orderID, 200, 500, "0")
 	firstFillFee = h.FeeFor(before.GrossOutput()+out1, before.ExecutionFeeRate()) - before.ExecutionFee()
 	h.Ok(firstFillFee > 0, "original keeper role fill must charge a positive execution fee")
 	h.Eq(int64(200), in1)
@@ -144,7 +143,7 @@ func remapSelector(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
 	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
@@ -171,7 +170,7 @@ func fillWithBackupRole(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 
 	before := *lo.GetOrder(orderID)
-	in2, out2 := h.Execute(0, cur, orderID, 200, routePath, "0")
+	in2, out2 := h.Execute(0, cur, orderID, 200, 500, "0")
 	gross := before.GrossOutput() + out2
 	cumulativeFee := h.FeeFor(gross, before.ExecutionFeeRate())
 	secondFee := cumulativeFee - before.ExecutionFee()

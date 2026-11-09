@@ -111,7 +111,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -124,7 +124,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -224,7 +224,7 @@ func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputB
 func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefore int64) (int64, int64) {
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
-	keeperInput, keeperOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "0")
+	keeperInput, keeperOutput := h.Execute(0, cur, orderID, 200, 500, "0")
 	h.Eq(int64(200), keeperInput)
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(800), lo.GetOrder(orderID).RemainingInput())
@@ -237,7 +237,7 @@ func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefo
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 
-	adminInput, adminOutput := h.Execute(0, cur, orderID, 200, fooPath+":"+barPath+":500", "0")
+	adminInput, adminOutput := h.Execute(0, cur, orderID, 200, 500, "0")
 	h.Eq(int64(200), adminInput)
 
 	gross := keeperOutput + adminOutput
@@ -345,7 +345,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), expiringID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
@@ -357,7 +357,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), expiringID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
@@ -514,7 +514,7 @@ func exerciseDCAIsolation(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
-	in, out := h.Execute(0, cur, orderID, 1000, fooPath+":"+barPath+":500", "0")
+	in, out := h.Execute(0, cur, orderID, 1000, 500, "0")
 	fee := h.FeeFor(out, feeRate)
 	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
 
@@ -552,7 +552,7 @@ func exerciseDCAIsolation(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "halted: pool", func() {
-		lo.ExecuteOrder(cross(cur), poolHaltOrderID, 1000, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), poolHaltOrderID, 1000, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(poolHaltOrderID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(poolHaltOrderID).FilledInput())

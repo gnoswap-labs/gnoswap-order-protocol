@@ -30,11 +30,10 @@ import (
 )
 
 const (
-	fooPath         = "gno.land/r/onbloc/foo.FOO"
-	barPath         = "gno.land/r/onbloc/bar.BAR"
-	routePath       = fooPath + ":" + barPath + ":500"
-	making    int64 = 10_000
-	feeRate   int64 = 50
+	fooPath       = "gno.land/r/onbloc/foo.FOO"
+	barPath       = "gno.land/r/onbloc/bar.BAR"
+	making  int64 = 10_000
+	feeRate int64 = 50
 )
 
 var (
@@ -136,7 +135,7 @@ func scenarioLaterFillCompletesOrder(cur realm) {
 	createRemainderOrder(cur)
 	fillLeavingRemainder(cur, 101)
 
-	actual, output := h.Execute(0, cur, orderID, 101, routePath, "0")
+	actual, output := h.Execute(0, cur, orderID, 101, 500, "0")
 	totalOutput += output
 
 	h.Eq(int64(101), actual)
@@ -150,7 +149,7 @@ func scenarioFullFillCompletesOrder(cur realm) {
 	createRemainderOrder(cur)
 	testing.SetRealm(keeperRealm)
 
-	actual, output := h.Execute(0, cur, orderID, making, routePath, "0")
+	actual, output := h.Execute(0, cur, orderID, making, 500, "0")
 	totalOutput = output
 
 	h.Eq(making, actual)
@@ -172,7 +171,7 @@ func createRemainderOrder(cur realm) {
 func fillLeavingRemainder(cur realm, remainder int64) {
 	testing.SetRealm(keeperRealm)
 
-	actual, output := h.Execute(0, cur, orderID, making-remainder, routePath, "0")
+	actual, output := h.Execute(0, cur, orderID, making-remainder, 500, "0")
 	totalOutput = output
 
 	h.Eq(making-remainder, actual)

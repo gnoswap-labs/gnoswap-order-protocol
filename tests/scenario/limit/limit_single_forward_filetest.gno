@@ -52,7 +52,6 @@ var (
 	keeperRealm = testing.NewUserRealm(keeperAddr)
 	fooPath     = "gno.land/r/onbloc/foo.FOO"
 	barPath     = "gno.land/r/onbloc/bar.BAR"
-	route       = fooPath + ":" + barPath + ":500"
 )
 
 func main(cur realm) {
@@ -104,7 +103,7 @@ func runForwardLimit(cur realm) {
 	h.Eq(plimit.OrderStatusOpen, before.Status(time.Now().Unix()))
 
 	limit := gnsmath.TickMathGetSqrtRatioAtTick(priceTick).ToString()
-	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), orderID, maxInput, route, limit)
+	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), orderID, maxInput, fee500, limit)
 
 	h.Ok(actualInput > 0 && actualInput < maxInput, "finite FOO-to-BAR price limit must leave part of the requested input unused")
 	h.Ok(poolOutput > 0, "finite FOO-to-BAR price limit must produce output")
@@ -177,7 +176,7 @@ func completeForwardResidual(cur realm, orderID uint64, ownerFooBefore, ownerBar
 	remaining := before.RemainingInput()
 	protocolFeeBefore := bar.BalanceOf(protocolFee)
 
-	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), orderID, remaining, route, "0")
+	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), orderID, remaining, fee500, "0")
 	h.Eq(remaining, actualInput)
 	h.Ok(poolOutput > 0, "zero price limit must consume the residual and return output")
 
