@@ -176,22 +176,14 @@ executionCount`. That full input amount is transferred into proxy escrow at
 creation; there is no separate token-denominated creation fee. GNOT attached as
 native coin is not accepted.
 
-`DCAOrderCreated` also reports the order's one-off swap baseline: selling the
+`DCAOrderCreated` also reports `referenceAmountOut`: the output of selling the
 whole deposit at once when the order is placed, quoted like a round (DrySwap on
-the best whitelisted direct pool) and split like `DCAGroupExecuted`:
-
-| Key | Value |
-|---|---|
-| `referenceSwapAmountOut` | DrySwap output of the whole deposit, before the execution fee |
-| `referenceExecutionFeeAmount` | `floor(referenceSwapAmountOut * executionFeeRate / 10,000)` |
-| `referenceAmountOut` | `referenceSwapAmountOut - referenceExecutionFeeAmount` |
-| `executionFeeRate` | the execution fee rate in effect at creation, in basis points |
-
-The execution fee is deducted up front so that `referenceAmountOut` bears the
-same fee as the order's fills (`executedAmountOut`) and the two are directly
-comparable. All amounts are `0` when no whitelisted pool can absorb the whole
-deposit. The baseline does not affect execution, and a later
-`SetExecutionFeeRate` does not update it.
+the best whitelisted direct pool), net of the DCA execution fee at the rate in
+effect at creation (`floor(output * executionFeeRate / 10,000)`, rounded like a
+round's fee). The fee is deducted up front so that the baseline bears the same
+fee as the order's fills (`executedAmountOut`) and the two are directly
+comparable. It is `0` when no whitelisted pool can absorb the whole deposit. It
+does not affect execution, and a later `SetExecutionFeeRate` does not update it.
 
 An order joins the group's next round and participates in the next
 `executionCount` rounds: its range is `(startRound, endRound]`, where
