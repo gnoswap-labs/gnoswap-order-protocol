@@ -3,11 +3,11 @@
 // DCA order - two keepers race for the same round. keeper1 and keeper2 both
 // hold the DCA keeper role and quote the same due round. keeper1's swap runs
 // the round; keeper2's swap for the same group, sent right after in the same
-// block with its own quote, reverts with [GNOSWAP-ORDER-DCA-010]: the round
+// block with its own quote, reverts with [GNOSWAP-ORDER-DCA-009]: the round
 // is no longer due, and the schedule is checked before the quoted input, so
-// an unchanged orderAmount never reaches the 032 check. The rejection moves
+// an unchanged orderAmount never reaches the 022 check. The rejection moves
 // nothing, so the round runs exactly once. At the next slot keeper2 runs the
-// round; once keeper1 is revoked it fails with 025 while keeper2 still works.
+// round; once keeper1 is revoked it fails with 016 while keeper2 still works.
 
 package main
 
@@ -99,7 +99,7 @@ func keeper2IsRejectedInTheSameBlock(cur realm) {
 	// The orderAmount is unchanged, so the quote would still match;
 	// the schedule check comes first and rejects the round as not due.
 	h.Eq(quote2.AmountIn, g.OrderAmount())
-	h.RejectStaleRound(0, cur, groupID, quote2.AmountIn, quote2.SwapOut, "[GNOSWAP-ORDER-DCA-010]")
+	h.RejectStaleRound(0, cur, groupID, quote2.AmountIn, quote2.SwapOut, "[GNOSWAP-ORDER-DCA-009]")
 
 	h.Eq(uint64(1), h.ModelGroup(groupID).Round)
 	h.Info(ufmt.Sprintf("Round 1 ran once: escrow %d FOO / %d BAR, protocol_fee %d BAR",
@@ -124,7 +124,7 @@ func keeper2RunsTheNextRound(cur realm) {
 }
 
 func revokedKeeper1IsRejected(cur realm) {
-	println("[SCENARIO] 5. keeper1 revoked: it fails with 025 while keeper2 still runs round 3")
+	println("[SCENARIO] 5. keeper1 revoked: it fails with 016 while keeper2 still runs round 3")
 	testing.SetRealm(h.AdminRealm)
 	h.RevokeKeeper(0, cur, keeper1.Address())
 
@@ -132,7 +132,7 @@ func revokedKeeper1IsRejected(cur realm) {
 	q := h.Quote(groupID)
 
 	testing.SetRealm(keeper1)
-	h.RejectStaleRound(0, cur, groupID, q.AmountIn, q.SwapOut, "[GNOSWAP-ORDER-DCA-025]")
+	h.RejectStaleRound(0, cur, groupID, q.AmountIn, q.SwapOut, "[GNOSWAP-ORDER-DCA-016]")
 
 	testing.SetRealm(keeper2)
 	h.ExecuteWith(0, cur, groupID, q.AmountIn, q.SwapOut)
@@ -178,7 +178,7 @@ func revokedKeeper1IsRejected(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper2
 //     input   : expectedAmountIn 3500, amountOutMin 3497
 //     group   : round 1, orderAmount 3500 FOO, next round at 1234567980, now 1234567920
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //     state   : unchanged: round 1, escrow 10500 FOO / 3492 BAR, protocol_fee 5 BAR, pending execution fee 0 BAR
 // [INFO] Round 1 ran once: escrow 10500 FOO / 3492 BAR, protocol_fee 5 BAR
 //
@@ -191,12 +191,12 @@ func revokedKeeper1IsRejected(cur realm) {
 //     orders  : receive 3491 BAR, next round at 1234568040
 //     escrow  : 7000 FOO, 6983 BAR, pending execution fee 0 FOO / 0 BAR
 //
-// [SCENARIO] 5. keeper1 revoked: it fails with 025 while keeper2 still runs round 3
+// [SCENARIO] 5. keeper1 revoked: it fails with 016 while keeper2 still runs round 3
 // [INFO] RevokeRole DCAKeeperRole from keeper1 by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper1
 //     input   : expectedAmountIn 3500, amountOutMin 3495
 //     group   : round 2, orderAmount 3500 FOO, next round at 1234568040, now 1234568040
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
 //     state   : unchanged: round 2, escrow 7000 FOO / 6983 BAR, protocol_fee 10 BAR, pending execution fee 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper2
 //     input   : expectedAmountIn 3500, amountOutMin 3495

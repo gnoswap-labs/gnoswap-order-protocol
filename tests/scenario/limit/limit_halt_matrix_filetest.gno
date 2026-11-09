@@ -99,7 +99,7 @@ func exerciseExecuteHalt(cur realm) {
 	h.Detail("execute halted", halt.IsHalted(halt.TargetLimit, halt.OperationExecute))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	})
 	h.Eq(1, lo.GetOrders().Size())
@@ -110,7 +110,7 @@ func exerciseExecuteHalt(cur realm) {
 	h.Eq(true, lo.GetOrder(2) == nil)
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
@@ -123,7 +123,7 @@ func exerciseExecuteHalt(cur realm) {
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, executeHaltedID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
@@ -193,7 +193,7 @@ func createWithdrawalHaltOrders(cur realm, inputBefore int64) (uint64, uint64) {
 }
 
 func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputBefore int64) {
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(orderID).Status(time.Now().Unix()))
@@ -208,7 +208,7 @@ func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputB
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(orderID).Status(time.Now().Unix()))
@@ -335,7 +335,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	h.Eq(outputBefore, bar.BalanceOf(alice))
 
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
 	})
 	h.Eq(true, lo.GetOrder(refundableID+1) == nil)
@@ -344,7 +344,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.ExecuteOrder(cross(cur), expiringID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
@@ -356,7 +356,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, expiringID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.ExecuteOrder(cross(cur), expiringID, 100, 500, "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
@@ -402,7 +402,7 @@ func allowCreationDuringGlobalWithdrawalHalt(cur realm, expiringID, refundableID
 }
 
 func rejectGlobalWithdrawalOperations(cur realm, expiringID, withdrawAllowedID uint64, inputBefore int64) plimit.Order {
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CancelOrder(cross(cur), expiringID)
 	})
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
@@ -416,7 +416,7 @@ func rejectGlobalWithdrawalOperations(cur realm, expiringID, withdrawAllowedID u
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 
 	testing.SetRealm(testing.NewUserRealm(outsider))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	})
 	h.Eq(plimit.OrderStatusExpired, lo.GetOrder(expiringID).Status(time.Now().Unix()))
@@ -429,7 +429,7 @@ func rejectGlobalWithdrawalOperations(cur realm, expiringID, withdrawAllowedID u
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, withdrawAllowedID)))
 
 	testing.SetRealm(testing.NewUserRealm(admin))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CleanupExpiredOrders(cross(cur), 0, 10)
 	})
 
@@ -709,9 +709,9 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     pending : 0 FOO / 0 BAR execution fees
 // [INFO] Limit execute halt blocks creation and fills while leaving cancellation available
 //     execute halted: true
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [INFO] keeper and admin fill attempts left the open order unchanged
 //     order   : #1 by owner, FOO -> BAR, OPEN
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
@@ -749,8 +749,8 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 1100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [INFO] withdrawal halt rejected owner cancellation and public cleanup
 //     order   : #2 by owner, FOO -> BAR, OPEN
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
@@ -828,9 +828,9 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [INFO] global execute halt blocks creation and execution but allows cancellation
 //     new order absent: true
 //     order   : #4 by owner, FOO -> BAR, OPEN
@@ -856,9 +856,9 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
 //     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
 //     indexes : 2 global, 2 owner entries
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [INFO] global withdrawal halt blocks owner and public refunds
 //     order   : #4 by owner, FOO -> BAR, EXPIRED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234568190

@@ -126,11 +126,11 @@ func rejectOffSlotOffsets(cur realm) {
 
 	testing.SetRealm(aliceRealm)
 	info("CreateOrder by alice: daily at 09:30 UTC (not a whole hour)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, day, 9*hour+30*minute, 1000, 2) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, day, 9*hour+30*minute, 1000, 2) })
 	info("CreateOrder by alice: every 30 days at 12:00 UTC (not a whole day)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, month, 12*hour, 1000, 2) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, month, 12*hour, 1000, 2) })
 	info("CreateOrder by alice: every 30 days at slot offset 30 days (outside the interval)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, month, month, 1000, 2) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, month, month, 1000, 2) })
 	println()
 }
 
@@ -261,9 +261,9 @@ func rejectInvalidSlotSteps(cur realm) {
 	info("SetSlotStep by admin: interval 120s (not allowed), step 60s")
 	aborts(cur, "[GNOSWAP-ORDER-DCA-003]", func() { dca.SetSlotStep(cross(cur), 120, minute) })
 	info("SetSlotStep by admin: interval 86400s, step 25200s (not a divisor)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), day, 7*hour) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-020]", func() { dca.SetSlotStep(cross(cur), day, 7*hour) })
 	info("SetSlotStep by admin: interval 86400s, step 0")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), day, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-020]", func() { dca.SetSlotStep(cross(cur), day, 0) })
 	eq(hour, dca.GetConfig().SlotStep(day))
 	info(ufmt.Sprintf("Daily slot step stays %ds", dca.GetConfig().SlotStep(day)))
 	println()
@@ -293,7 +293,7 @@ func closeSlotsWithACoarserStep(cur realm) {
 
 	testing.SetRealm(bobRealm)
 	info("CreateOrder by bob: daily at 21:00 UTC (a removed slot)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, day, 21*hour, 1000, 1) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, day, 21*hour, 1000, 1) })
 
 	evening = mustGroup(dca.GetGroup(eveningID))
 	eq(int64(2000), evening.OrderAmount()) // bob's last round
@@ -483,11 +483,11 @@ func treeKeys(tree *rotree.ReadOnlyTree) string {
 // [INFO] Fund bob with 10000 FOO approved to the DCA realm
 // [INFO] Fund carol with 10000 FOO approved to the DCA realm
 // [INFO] CreateOrder by alice: daily at 09:30 UTC (not a whole hour)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 // [INFO] CreateOrder by alice: every 30 days at 12:00 UTC (not a whole day)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 // [INFO] CreateOrder by alice: every 30 days at slot offset 30 days (outside the interval)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 //
 // [SCENARIO] 2. Each slot is its own group
 // [INFO] CreateOrder by alice
@@ -550,9 +550,9 @@ func treeKeys(tree *rotree.ReadOnlyTree) string {
 // [INFO] SetSlotStep by admin: interval 120s (not allowed), step 60s
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
 // [INFO] SetSlotStep by admin: interval 86400s, step 25200s (not a divisor)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-020]"
 // [INFO] SetSlotStep by admin: interval 86400s, step 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-020]"
 // [INFO] Daily slot step stays 3600s
 //
 // [SCENARIO] 10. A finer step opens half-hour slots to new orders
@@ -568,7 +568,7 @@ func treeKeys(tree *rotree.ReadOnlyTree) string {
 //     input   : interval 86400s, step 43200s
 //     result  : daily slot step is 43200s
 // [INFO] CreateOrder by bob: daily at 21:00 UTC (a removed slot)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 // [INFO] ExecuteGroup FOO>BAR:86400:75600 by keeper
 //     round   : 2, sold 2000 FOO, orders receive 1996 BAR
 //     next    : orderAmount 0 FOO, next round at 1234818000

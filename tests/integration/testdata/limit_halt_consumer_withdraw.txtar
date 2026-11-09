@@ -88,9 +88,9 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args
 stdout '\(100 int64\)'
 stdout '"type":"LimitOrderFilled"'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-LIMIT-027'
+stderr 'GNOSWAP-ORDER-LIMIT-022'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrders -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-LIMIT-027'
+stderr 'GNOSWAP-ORDER-LIMIT-022'
 
 # Admin configuration and independent impl/v1 remain usable while withdrawals
 # are halted; read-only state and both indexes stay intact.

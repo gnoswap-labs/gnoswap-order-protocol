@@ -180,7 +180,7 @@ func runLateKeeperRounds(cur realm) {
 	eq(int64(500), in4)
 	info("ExecuteGroup FOO>BAR:60:0 by keeper")
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-DCA-009]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	testing.SkipHeights(6) // reach the next aligned slot
@@ -255,7 +255,7 @@ func pageExecutableGroups(cur realm) {
 	info("GetExecutableGroups after " + label(hourID) + ", count 10: " + label(dayID))
 
 	_, err := dca.GetExecutableGroups("garbage", 1)
-	ok(err != nil && strings.Contains(err.Error(), "[GNOSWAP-ORDER-DCA-020]"), "garbage cursor must fail")
+	ok(err != nil && strings.Contains(err.Error(), "[GNOSWAP-ORDER-DCA-015]"), "garbage cursor must fail")
 	info("GetExecutableGroups after \"garbage\": error, " + err.Error())
 	executeGroup(cur, dayID)
 
@@ -550,7 +550,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     round   : 4, sold 500 FOO, orders receive 498 BAR, next round at 1234568280
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 5, sold 500 FOO, orders receive 498 BAR, next round at 1234568340
@@ -579,7 +579,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234573200
 // [INFO] GetExecutableGroups after FOO>BAR:3600:0, count 10: FOO>BAR:86400:0
-// [INFO] GetExecutableGroups after "garbage": error, [GNOSWAP-ORDER-DCA-020] invalid cursor || garbage
+// [INFO] GetExecutableGroups after "garbage": error, [GNOSWAP-ORDER-DCA-015] invalid cursor || garbage
 // [INFO] ExecuteGroup FOO>BAR:86400:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234656000

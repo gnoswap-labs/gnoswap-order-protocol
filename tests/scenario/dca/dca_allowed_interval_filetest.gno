@@ -145,7 +145,7 @@ func addTwoMinuteInterval(cur realm) {
 	// A new interval starts with a single slot, offset 0.
 	eq(int64(120), dca.GetConfig().SlotStep(120))
 	info(ufmt.Sprintf("Slot step of 120s is %ds: offset 0 only", dca.GetConfig().SlotStep(120)))
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 120, 60, 1000, 1) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 120, 60, 1000, 1) })
 
 	orderID := dca.CreateOrder(cross(cur), fooPath, barPath, 120, 0, 1000, 1)
 	printCreateOrder("bob", orderID, 120, 1000, 1)
@@ -340,7 +340,7 @@ func detail(key string, value string) {
 // [INFO] AddAllowedInterval 120s by admin
 //     allowed : intervals 120s, 3600s, 86400s, 604800s, 2592000s
 // [INFO] Slot step of 120s is 120s: offset 0 only
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 120s, slot offset 0, 1000 FOO per round, 1 rounds
 //     order   : #2 in FOO>BAR:120:0, rounds 1-1, deposit 1000 FOO

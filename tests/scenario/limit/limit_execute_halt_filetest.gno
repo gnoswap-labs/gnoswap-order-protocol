@@ -133,7 +133,7 @@ func equal(want, got any) {
 }
 
 func expectHalt(cur realm, call func()) {
-	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-027]", call) {
+	if !uassert.AbortsContains(t, cur, "[GNOSWAP-ORDER-LIMIT-022]", call) {
 		panic("expected order halt rejection")
 	}
 }

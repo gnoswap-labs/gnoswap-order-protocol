@@ -65,7 +65,7 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_router_rollback -func Capture 
 # The supported fee-3000 pool exists but has no liquidity; execution does not
 # fall back to the order pair's fee-500 pool.
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args 3000 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-030'
+stderr 'invalid swap callback'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_router_rollback.Unchanged()"
 stdout '\(true bool\)'
 

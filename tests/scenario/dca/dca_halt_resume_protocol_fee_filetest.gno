@@ -167,7 +167,7 @@ func stopRoundsDuringTheExecuteHalt(cur realm) {
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Info("ExecuteGroup " + h.Label(minuteGroup) + " by keeper")
-	h.Aborts("[GNOSWAP-ORDER-DCA-031]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-021]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
 
 	h.Eq(pfBefore, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
 	h.Eq(escrowFoo, h.Escrow(h.FooPath))
@@ -198,7 +198,7 @@ func runTheStalledRoundAfterTheResume(cur realm) {
 	printCollected(collected, r.ExecutionFee)
 
 	h.Info("ExecuteGroup " + h.Label(minuteGroup) + " by keeper (same round again)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
 	h.Eq(collected, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr)-pfBefore)
 
 	// Round 4 was alice's last: her final claim completes the order.
@@ -269,7 +269,7 @@ func keepTheFeePendingAfterTheResume(cur realm) {
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Info("ExecuteGroup " + h.Label(minuteGroup) + " by keeper (idle group)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), minuteGroup, 0, 0, 0) })
 
 	h.Eq(pfBefore, h.BalanceOf(h.BarPath, h.ProtocolFeeAddr))
 	h.Eq(finalRound.ExecutionFee, dca.GetPendingExecutionFeeAmount(h.BarPath))
@@ -371,7 +371,7 @@ func amount(v int64) string { return h.Amount(v, h.BarPath) }
 //     halted  : {"execute":true,"withdraw":false}
 // [INFO] GetExecutableGroups: none
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021]"
 // [INFO] Round stays 3; protocol_fee, escrow and pending fees unchanged
 //
 // [SCENARIO] 5. Resume: the stalled round 4 runs once and pays exactly its own fees
@@ -385,7 +385,7 @@ func amount(v int64) string { return h.Amount(v, h.BarPath) }
 // [INFO] protocol_fee received 145 BAR
 //     fees    : execution fee 145 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (same round again)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] Claim order #1 by alice
 //     paid    : 97108 BAR to alice, 393015 BAR claimed in total, completed
 //     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
@@ -420,7 +420,7 @@ func amount(v int64) string { return h.Amount(v, h.BarPath) }
 // [INFO] GnoSwap protocol fee halt false
 // [INFO] GetExecutableGroups: none
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (idle group)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] Pending execution fee is still 143 BAR; protocol_fee unchanged
 //
 // [SCENARIO] 9. Carol's hourly FOO>BAR round forwards the old fee once and is not charged for it

@@ -95,11 +95,11 @@ func scenarioMinimumOrderPolicy(cur realm) {
 	})
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
 	testing.SetRealm(adminRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-018]", func() {
 		lo.SetMinMakingAmount(cross(cur), 0)
 	})
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-018]", func() {
 		lo.SetMinMakingAmount(cross(cur), -1)
 	})
 	h.Eq(int64(100), lo.GetConfig().MinMakingAmount())
@@ -227,8 +227,8 @@ func scenarioNextOrderID(cur realm) {
 // Output:
 // [SCENARIO] 1. Admin configures the minimum order size and rejects invalid values
 // [EXPECT] reverted with "unauthorized"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-018]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-018]"
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 1000 raw units

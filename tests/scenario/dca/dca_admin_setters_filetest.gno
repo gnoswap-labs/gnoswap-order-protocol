@@ -86,24 +86,24 @@ func rejectOutOfBoundValues(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 
 	bad := []badValue{
-		{"SetExecutionFeeRate(-1)", "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate", func() { dca.SetExecutionFeeRate(cross(cur), -1) }},
-		{"SetExecutionFeeRate(1001)", "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate", func() { dca.SetExecutionFeeRate(cross(cur), 1001) }},
-		{"SetOrderLimits(minAmountPerExecution 0, maxExecutionCount 10)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 10) }},
-		{"SetOrderLimits(minAmountPerExecution 1, maxExecutionCount 0)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 0) }},
-		{"SetOrderLimits(minAmountPerExecution 1, maxExecutionCount 10001)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) }},
+		{"SetExecutionFeeRate(-1)", "[GNOSWAP-ORDER-DCA-018] invalid execution fee rate", func() { dca.SetExecutionFeeRate(cross(cur), -1) }},
+		{"SetExecutionFeeRate(1001)", "[GNOSWAP-ORDER-DCA-018] invalid execution fee rate", func() { dca.SetExecutionFeeRate(cross(cur), 1001) }},
+		{"SetOrderLimits(minAmountPerExecution 0, maxExecutionCount 10)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetOrderLimits(cross(cur), 0, 10) }},
+		{"SetOrderLimits(minAmountPerExecution 1, maxExecutionCount 0)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetOrderLimits(cross(cur), 1, 0) }},
+		{"SetOrderLimits(minAmountPerExecution 1, maxExecutionCount 10001)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) }},
 		{"AddAllowedInterval(59s)", "[GNOSWAP-ORDER-DCA-003]", func() { dca.AddAllowedInterval(cross(cur), 59) }},
 		{"AddAllowedInterval(1 year + 1s)", "[GNOSWAP-ORDER-DCA-003]", func() { dca.AddAllowedInterval(cross(cur), 365*h.Day+1) }},
 		{"AddAllowedInterval(3600s, already allowed)", "[GNOSWAP-ORDER-DCA-003]", func() { dca.AddAllowedInterval(cross(cur), h.Hour) }},
 		{"RemoveAllowedInterval(120s, not allowed)", "[GNOSWAP-ORDER-DCA-003]", func() { dca.RemoveAllowedInterval(cross(cur), 120) }},
-		{"SetMinExecutionGapRate(-1)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), -1) }},
-		{"SetMinExecutionGapRate(10001)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), 10_001) }},
-		{"SetMaxClaimBatchSize(0)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMaxClaimBatchSize(cross(cur), 0) }},
-		{"SetMaxClaimBatchSize(501)", "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMaxClaimBatchSize(cross(cur), 501) }},
+		{"SetMinExecutionGapRate(-1)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetMinExecutionGapRate(cross(cur), -1) }},
+		{"SetMinExecutionGapRate(10001)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetMinExecutionGapRate(cross(cur), 10_001) }},
+		{"SetMaxClaimBatchSize(0)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetMaxClaimBatchSize(cross(cur), 0) }},
+		{"SetMaxClaimBatchSize(501)", "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetMaxClaimBatchSize(cross(cur), 501) }},
 		{"SetSlotStep(interval 120s not allowed, step 60s)", "[GNOSWAP-ORDER-DCA-003]", func() { dca.SetSlotStep(cross(cur), 120, 60) }},
-		{"SetSlotStep(interval 1 day, step 0)", "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), h.Day, 0) }},
-		{"SetSlotStep(interval 1 day, step -3600s)", "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), h.Day, -h.Hour) }},
-		{"SetSlotStep(interval 1 day, step 7h, not a divisor)", "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), h.Day, 7*h.Hour) }},
-		{"SetSlotStep(interval 1 day, step 2 days, above the interval)", "[GNOSWAP-ORDER-DCA-029]", func() { dca.SetSlotStep(cross(cur), h.Day, 2*h.Day) }},
+		{"SetSlotStep(interval 1 day, step 0)", "[GNOSWAP-ORDER-DCA-020]", func() { dca.SetSlotStep(cross(cur), h.Day, 0) }},
+		{"SetSlotStep(interval 1 day, step -3600s)", "[GNOSWAP-ORDER-DCA-020]", func() { dca.SetSlotStep(cross(cur), h.Day, -h.Hour) }},
+		{"SetSlotStep(interval 1 day, step 7h, not a divisor)", "[GNOSWAP-ORDER-DCA-020]", func() { dca.SetSlotStep(cross(cur), h.Day, 7*h.Hour) }},
+		{"SetSlotStep(interval 1 day, step 2 days, above the interval)", "[GNOSWAP-ORDER-DCA-020]", func() { dca.SetSlotStep(cross(cur), h.Day, 2*h.Day) }},
 		{"UpgradeImpl(impl/v9, unknown version)", "initializer not found", func() { dca.UpgradeImpl(cross(cur), "gno.land/r/gnoswap/order/dca/impl/v9") }},
 	}
 
@@ -233,15 +233,15 @@ func printConfig(title string) {
 //
 // [SCENARIO] 2. Out-of-bound values are rejected with their error code; the config is unchanged
 // [INFO] SetExecutionFeeRate(-1) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-018] invalid execution fee rate"
 // [INFO] SetExecutionFeeRate(1001) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-018] invalid execution fee rate"
 // [INFO] SetOrderLimits(minAmountPerExecution 0, maxExecutionCount 10) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetOrderLimits(minAmountPerExecution 1, maxExecutionCount 0) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetOrderLimits(minAmountPerExecution 1, maxExecutionCount 10001) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] AddAllowedInterval(59s) by admin
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
 // [INFO] AddAllowedInterval(1 year + 1s) by admin
@@ -251,23 +251,23 @@ func printConfig(title string) {
 // [INFO] RemoveAllowedInterval(120s, not allowed) by admin
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
 // [INFO] SetMinExecutionGapRate(-1) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetMinExecutionGapRate(10001) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetMaxClaimBatchSize(0) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetMaxClaimBatchSize(501) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetSlotStep(interval 120s not allowed, step 60s) by admin
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-003]"
 // [INFO] SetSlotStep(interval 1 day, step 0) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-020]"
 // [INFO] SetSlotStep(interval 1 day, step -3600s) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-020]"
 // [INFO] SetSlotStep(interval 1 day, step 7h, not a divisor) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-020]"
 // [INFO] SetSlotStep(interval 1 day, step 2 days, above the interval) by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-020]"
 // [INFO] UpgradeImpl(impl/v9, unknown version) by admin
 // [EXPECT] reverted with "initializer not found"
 // [INFO] Config unchanged after every rejection

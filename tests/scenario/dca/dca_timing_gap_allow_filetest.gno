@@ -64,7 +64,7 @@ func runThirtySecondsLate(cur realm) {
 	h.Info("Round 2 ran at t0+90 (30s late); the next round is at t0+120")
 	h.SkipTo(t0 + 115)
 	h.Info("ExecuteGroup FOO>BAR:60:0 by keeper at t0+115 (before the slot)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	h.SkipTo(t0 + 120) // 30s after round 2
 	h.Execute(0, cur, groupID)
@@ -155,7 +155,7 @@ func settleTheOrder(cur realm) {
 //     escrow  : 16000 FOO, 3958 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 2 ran at t0+90 (30s late); the next round is at t0+120
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper at t0+115 (before the slot)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1998
 //     round   : 3, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR

@@ -1,5 +1,5 @@
 # DCA order: a round that would credit one of its orders less than one unit
-# of output reverts with DCA-034 on a node, and the whole transaction rolls
+# of output reverts with DCA-024 on a node, and the whole transaction rolls
 # back. Filetests keep the writes made before an abort, so
 # dca_min_order_output_filetest.gno ends at the revert and this test checks
 # what follows it:
@@ -113,11 +113,11 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"g
 stdout 'amountIn\\":\\"1001'
 stdout 'minAmountPerExecution\\":\\"1\\"'
 
-## 1. The round would credit the 1 FOO order 0 BAR: DCA-034 in a delivered tx.
+## 1. The round would credit the 1 FOO order 0 BAR: DCA-024 in a delivered tx.
 ## -simulate=skip delivers the failing tx in a block (nonzero height and a
 ## hash), so the checks below cover a failed DeliverTx, not a simulation.
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-034\] insufficient output per order'
+stderr 'GNOSWAP-ORDER-DCA-024\] insufficient output per order'
 stdout 'HEIGHT:\s+[1-9][0-9]*'
 stdout 'TX HASH:\s+\S+'
 
@@ -143,7 +143,7 @@ stdout 'minAmountPerExecution\\":\\"1000\\"'
 ## 4. The keeper's minOrderAmountOut raises the floor: near 1:1 the 1000 FOO
 ## order cannot receive 1000 BAR, so the round reverts, then runs with 990
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 900 -args 1000 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-034\] insufficient output per order'
+stderr 'GNOSWAP-ORDER-DCA-024\] insufficient output per order'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 900 -args -1 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-DCA-004'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 1000 -args 900 -args 990 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1

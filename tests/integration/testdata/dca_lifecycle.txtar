@@ -89,10 +89,10 @@ stderr 'GNOSWAP-ORDER-DCA-001'
 
 ## Only admin, governance, or DCA keepers manage the whitelist
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func AddWhitelistedPool -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-DCA-025'
+stderr 'GNOSWAP-ORDER-DCA-016'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func AddWhitelistedPool -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-033'
+stderr 'GNOSWAP-ORDER-DCA-023'
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func AddWhitelistedPool -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
@@ -139,7 +139,7 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/keeper.GetTargetFunctionR
 stdout '\(1 '
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-025'
+stderr 'GNOSWAP-ORDER-DCA-016'
 
 ## Only the admin grants the keeper role
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -164,7 +164,7 @@ stdout '\(2000 int64\)'
 stderr 'unauthorized'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "missing" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-DCA-025'
+stderr 'GNOSWAP-ORDER-DCA-016'
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"RoleGranted"'
@@ -173,13 +173,13 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/keeper.HasRole(1, \"$user
 stdout '\(true bool\)'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "missing" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-DCA-009'
+stderr 'GNOSWAP-ORDER-DCA-008'
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func RevokeRole -args 1 -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"RoleRevoked"'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "missing" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-DCA-025'
+stderr 'GNOSWAP-ORDER-DCA-016'
 
 ## A keeper claims the group's orders; output goes to the owner without Claim.
 ## One log covers the order's three rounds, so nothing is released after round 1
@@ -200,7 +200,7 @@ stdout '\(0 int64\)'
 
 ## Only the owner may cancel
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-008'
+stderr 'GNOSWAP-ORDER-DCA-007'
 
 ## Cancel refunds the two unsold rounds
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -228,4 +228,4 @@ stdout '"type":"DCAConfigUpdated"'
 stderr 'unauthorized'
 
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMinExecutionGapRate -args 10001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-012'
+stderr 'GNOSWAP-ORDER-DCA-011'

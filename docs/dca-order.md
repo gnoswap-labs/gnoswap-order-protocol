@@ -271,7 +271,7 @@ full input rather than partially fill. The swap callback comes from the proxy's
 never grants an allowance. Only the escrow's own current realm can create the
 callback, and it pays only when the pool calls it, during a round, once, and
 only a positive input of the sold token with no positive output, at most the
-round input (otherwise `[GNOSWAP-ORDER-DCA-036]`). The keeper receives no input or output token;
+round input (otherwise `invalid swap callback`). The keeper receives no input or output token;
 `ExecuteGroup` returns the actual input traded and output credited to orders.
 
 ## Minimum Output per Order
@@ -281,7 +281,7 @@ minOrderAmountOut)` of output, in the output token's smallest unit, by that
 round. The keeper passes `minOrderAmountOut` to `ExecuteGroup`; `0` keeps the
 floor of one unit, and a negative value reverts with DCA-004. A round that
 would credit an order less is treated as lacking liquidity: `ExecuteGroup`
-reverts with `[GNOSWAP-ORDER-DCA-034] insufficient output per order`, the round
+reverts with `[GNOSWAP-ORDER-DCA-024] insufficient output per order`, the round
 stays due, and a keeper may retry it once the pools can pay more or the order
 leaves. The check runs in the same transaction as the swap, against the
 round's actual orders and execution fee, so it holds even when orders join or
@@ -416,7 +416,7 @@ pointers that could mutate proxy state.
   twice.
 - A stale keeper quote is rejected when aggregate input changes; re-quote after
   any order joins or leaves the group.
-- A round reverts with DCA-034 while it would credit any of its orders less than
+- A round reverts with DCA-024 while it would credit any of its orders less than
   `max(1, minOrderAmountOut)` output units. A tiny `amountPerExecution` in a group whose output token is
   worth more per raw unit than the input holds back every order of the group.
 - The execution-log storage deposit is not part of the input-token amount. Its

@@ -134,7 +134,7 @@ func keepLastAllowedInterval(cur realm) {
 		h.Detail("allowed", "intervals "+h.JoinInt64s(h.Config().AllowedIntervals()))
 	}
 
-	h.Aborts("[GNOSWAP-ORDER-DCA-012]", func() { dca.RemoveAllowedInterval(cross(cur), 30*h.Day) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-011]", func() { dca.RemoveAllowedInterval(cross(cur), 30*h.Day) })
 	h.Eq("[2592000]", h.JoinInt64s(h.Config().AllowedIntervals()))
 	println()
 }
@@ -220,6 +220,6 @@ func keepLastAllowedInterval(cur realm) {
 //     allowed : intervals [604800 2592000]
 // [INFO] RemoveAllowedInterval 604800s by admin
 //     allowed : intervals [2592000]
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 //
 // [SCENARIO] done

@@ -114,7 +114,7 @@ func scenarioWithdrawalHaltKeepsRemainder(cur realm) {
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, true)
 	fillLeavingRemainder(cur, 100)
 	testing.SetRealm(ownerRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CancelOrder(cross(cur), orderID)
 	})
 	h.Eq(int64(100), lo.GetOrder(orderID).RemainingInput())
@@ -291,7 +291,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [INFO] CancelOrder #3 by owner
 //     refund  : 100 FOO
 //     settled : previously filled 9900 FOO, gross 9704 BAR, execution fee 48 BAR

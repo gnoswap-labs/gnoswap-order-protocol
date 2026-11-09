@@ -43,7 +43,7 @@ func Address() address {
 
 func getImplementation() pdca.IDCAOrder {
 	if implementation == nil {
-		panic("implementation is not initialized")
+		panic(errImplNotInitialized)
 	}
 
 	return implementation
@@ -52,12 +52,12 @@ func getImplementation() pdca.IDCAOrder {
 func updateImplementation() error {
 	result := versionManager.GetCurrentImplementation()
 	if result == nil {
-		return errors.New("implementation is not initialized")
+		return errors.New(errImplNotInitialized)
 	}
 
 	impl, ok := result.(pdca.IDCAOrder)
 	if !ok {
-		return errors.New("impl is not an IDCAOrder")
+		return errors.New(errInvalidImpl)
 	}
 
 	implementation = impl

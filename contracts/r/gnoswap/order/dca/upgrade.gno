@@ -22,7 +22,7 @@ func RegisterInitializer(cur realm, initializer func(_ int, rlm realm, dcaStore 
 
 		currentStore, ok := domainStore.(pdca.IDCAOrderStore)
 		if !ok {
-			panic("domainStore is not an IDCAOrderStore")
+			panic(errInvalidDomainStore)
 		}
 
 		return initializer(0, rlm, currentStore)

@@ -129,7 +129,7 @@ func cancelDuringClosure(cur realm) {
 	h.Eq(true, keeper.IsTargetClosed(keeper.LimitTarget))
 
 	testing.SetRealm(testing.NewUserRealm(bob))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(int64(500), lo.GetOrder(orderID).FilledInput())
@@ -246,7 +246,7 @@ func cleanupExpiredDuringClosure(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Owner cancellation refunds the remaining input while execution is closed
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [INFO] closed Limit target rejected keeper execution before owner cancellation
 //     Limit target closed: true
 // [INFO] CancelOrder #1 by owner

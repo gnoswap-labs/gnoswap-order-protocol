@@ -16,7 +16,7 @@ func RegisterInitializer(cur realm, initializer func(_ int, rlm realm, orderStor
 
 		orderStore, ok := domainStore.(plimit.ILimitOrderStore)
 		if !ok {
-			panic("domainStore is not an ILimitOrderStore")
+			panic(errInvalidDomainStore)
 		}
 
 		return initializer(0, rlm, orderStore)

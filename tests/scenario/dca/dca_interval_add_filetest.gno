@@ -117,7 +117,7 @@ func runBothCadences(cur realm) {
 				h.Info(ufmt.Sprintf("At %d the %ds group ran round %d with %d FOO", next, g.Interval, g.Round, in))
 			} else if g.OrderAmount() > 0 {
 				h.Info(ufmt.Sprintf("ExecuteGroup %s by keeper at %d (not due)", h.Label(g.ID), next))
-				h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), g.ID, 0, 0, 0) })
+				h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), g.ID, 0, 0, 0) })
 			}
 		}
 	}
@@ -180,7 +180,7 @@ func payBothOrders(cur realm) {
 //
 // [SCENARIO] 4. Both groups run on their own cadence until the orders end
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper at 1234567890 (not due)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 998
 //     round   : 1, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
@@ -194,7 +194,7 @@ func payBothOrders(cur realm) {
 //     escrow  : 6000 FOO, 2968 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234567920 the 60s group ran round 1 with 2000 FOO
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper at 1234567920 (not due)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1998
 //     round   : 2, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR
@@ -214,7 +214,7 @@ func payBothOrders(cur realm) {
 //     escrow  : 1000 FOO, 7914 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] At 1234568040 the 60s group ran round 3 with 2000 FOO
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper at 1234568040 (not due)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:90:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 998
 //     round   : 3, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR

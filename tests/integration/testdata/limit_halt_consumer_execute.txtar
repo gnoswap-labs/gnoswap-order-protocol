@@ -74,11 +74,11 @@ gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -cha
 # Halt the operation while the real consumer realm is authorized.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/halt -func SetHalted -args limit -args execute -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 ! gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
-stderr 'GNOSWAP-ORDER-LIMIT-027'
+stderr 'GNOSWAP-ORDER-LIMIT-022'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(3) == nil"
 stdout '\(true bool\)'
 ! gnokey maketx call -pkgpath gno.land/r/demo/limit_relay -func ExecuteOrder -args 1 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test user1
-stderr 'GNOSWAP-ORDER-LIMIT-027'
+stderr 'GNOSWAP-ORDER-LIMIT-022'
 
 # A halted execution leaves order terms, both indexes, custody, owner funds,
 # and all zero spender allowances unchanged.

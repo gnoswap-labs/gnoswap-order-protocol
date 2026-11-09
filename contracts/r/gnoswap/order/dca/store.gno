@@ -68,7 +68,7 @@ func (s *dcaOrderStore) getTree(key StoreKey) *bptree.BPTree {
 	}
 
 	if tree == nil {
-		panic(ufmt.Sprintf("%s is nil", key.String()))
+		panic(ufmt.Sprintf(errNilValue, key.String()))
 	}
 
 	return tree
@@ -80,7 +80,7 @@ func (s *dcaOrderStore) setTree(_ int, rlm realm, key StoreKey, tree *bptree.BPT
 	}
 
 	if tree == nil {
-		return ufmt.Errorf("%s is nil", key.String())
+		return ufmt.Errorf(errNilValue, key.String())
 	}
 
 	return s.kvStore.Set(0, rlm, key.String(), tree)
@@ -163,7 +163,7 @@ func (s *dcaOrderStore) GetConfig() *pdca.Config {
 
 	config, ok := result.(*pdca.Config)
 	if !ok || config == nil {
-		panic(ufmt.Sprintf("failed to cast config: %T", result))
+		panic(ufmt.Sprintf(errInvalidConfigType, result))
 	}
 
 	return config
@@ -175,7 +175,7 @@ func (s *dcaOrderStore) SetConfig(_ int, rlm realm, config *pdca.Config) error {
 	}
 
 	if config == nil {
-		return errors.New("config is nil")
+		return errors.New(errNilConfig)
 	}
 
 	return s.kvStore.Set(0, rlm, StoreKeyConfig.String(), config)

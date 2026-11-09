@@ -153,7 +153,7 @@ func rejectClosedTarget(cur realm) {
 	h.Eq(true, keeper.IsTargetClosed(keeper.LimitTarget))
 
 	testing.SetRealm(testing.NewUserRealm(outsider))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
 	})
 	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
@@ -253,7 +253,7 @@ func reopenTargetAndFill(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. A closed target rejects the public selector without changing the order
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [INFO] closed-target rejection preserved the existing partial fill and forwarded fees
 //     Limit target closed: true
 //     ProtocolFee BAR delta: 3

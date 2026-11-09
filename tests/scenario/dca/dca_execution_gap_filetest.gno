@@ -126,7 +126,7 @@ func keepGapAfterLateRound(cur realm) {
 	// The default gap is 50% of the interval, so the round moves to t0+300.
 	eq(t0+300, mustGroup(dca.GetGroup(groupID)).NextExecutionTimestamp())
 	testing.SkipHeights(2)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-DCA-009]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	testing.SkipHeights(12)
@@ -138,7 +138,7 @@ func setZeroGap(cur realm) {
 	println("[SCENARIO] 3. Only admin sets the gap; a zero gap keeps the plain cadence")
 	aborts(cur, "unauthorized", func() { dca.SetMinExecutionGapRate(cross(cur), 0) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), pdca.BasisPointDenominator+1) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetMinExecutionGapRate(cross(cur), pdca.BasisPointDenominator+1) })
 	dca.SetMinExecutionGapRate(cross(cur), 0)
 	eq(int64(0), dca.GetConfig().MinExecutionGapRate())
 	info("SetMinExecutionGapRate 0 bps by admin")
@@ -308,7 +308,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 4 at t0+230, sold 1000 FOO, orders receive 997 BAR
 //     next    : round at t0+300
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 5 at t0+300, sold 1000 FOO, orders receive 997 BAR
@@ -316,7 +316,7 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 3. Only admin sets the gap; a zero gap keeps the plain cadence
 // [EXPECT] reverted with "unauthorized"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetMinExecutionGapRate 0 bps by admin
 //     config  : minExecutionGapRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper

@@ -3,7 +3,7 @@
 // DCA order - every order of a round receives at least one unit of output.
 // A round sells its orders together, and each order is credited its share
 // of the output; a round that would credit its smallest order nothing is
-// treated as lacking liquidity and reverts with DCA-034.
+// treated as lacking liquidity and reverts with DCA-024.
 // GetExecutionQuote reports that smallest order as minAmountPerExecution.
 // Filetests keep the writes made before an abort, so the revert is the last
 // step here; dca_min_order_output_on_node.txtar checks that the round stays
@@ -73,7 +73,7 @@ func runRoundsPayingTheSmallestOrderOneUnit(cur realm) {
 }
 
 func rejectRoundPayingNothingToAnOrder(cur realm) {
-	println("[SCENARIO] 2. A 1 FOO order joins: it would receive 0 BAR, so the round reverts with DCA-034")
+	println("[SCENARIO] 2. A 1 FOO order joins: it would receive 0 BAR, so the round reverts with DCA-024")
 
 	testing.SetRealm(carol)
 	h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 1, 1)
@@ -85,7 +85,7 @@ func rejectRoundPayingNothingToAnOrder(cur realm) {
 	printQuote(r.JSON)
 
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-034] insufficient output per order", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-024] insufficient output per order", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Info(ufmt.Sprintf("The %s FOO round cannot pay its 1 FOO order", h.Field(r.JSON, "amountIn")))
 	println()
 }
@@ -133,7 +133,7 @@ func printQuote(quote string) {
 //     paid    : 3 BAR to bob, 3 BAR claimed in total, completed
 //     escrow  : 1000 FOO, 1995 BAR, pending execution fee 0 FOO / 0 BAR
 //
-// [SCENARIO] 2. A 1 FOO order joins: it would receive 0 BAR, so the round reverts with DCA-034
+// [SCENARIO] 2. A 1 FOO order joins: it would receive 0 BAR, so the round reverts with DCA-024
 // [INFO] CreateOrder by carol
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1 FOO per round, 1 rounds
 //     order   : #3 in FOO>BAR:60:0, rounds 3, deposit 1 FOO, next round at 1234568040
@@ -141,7 +141,7 @@ func printQuote(quote string) {
 //     escrow  : 1001 FOO, 1995 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : amountIn 1001 FOO, minAmountPerExecution 1 FOO, expected order output 998 BAR
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-034] insufficient output per order"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 // [INFO] The 1001 FOO round cannot pay its 1 FOO order
 //
 // [SCENARIO] done

@@ -107,8 +107,8 @@ func setExecutionFeeRate(cur realm) {
 	aborts(cur, "unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), executionFeeRate) })
 	testing.SetRealm(adminRealm)
 	eq(int64(15), dca.GetConfig().ExecutionFeeRate()) // the router's default swap fee
-	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), 1_001) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-018]", func() { dca.SetExecutionFeeRate(cross(cur), 1_001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-018]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
 	dca.SetExecutionFeeRate(cross(cur), pdca.MaxExecutionFeeRate)
 	eq(pdca.MaxExecutionFeeRate, dca.GetConfig().ExecutionFeeRate())
 	printExecutionFeeRate()
@@ -365,8 +365,8 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 1. Only admin or governance sets a valid execution fee rate
 // [INFO] Default execution fee rate is 15 bps, at most 1000 bps
 // [EXPECT] reverted with "unauthorized"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-018]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-018]"
 // [INFO] SetExecutionFeeRate by admin
 //     config  : executionFeeRate 1000 bps
 // [INFO] SetExecutionFeeRate by admin
