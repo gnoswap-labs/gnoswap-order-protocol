@@ -290,7 +290,7 @@ func executeAndCancelFutureOrder(cur realm, state *cleanupCursorState) {
 //     indexes : 1 global, 1 owner entries
 //
 // [SCENARIO] 4. The future order remains executable and cancellable
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to alice, input refund 0 FOO

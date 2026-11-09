@@ -230,7 +230,7 @@ func reverseRouteIntString(value int64) string {
 //     pool path: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100
 //
 // [SCENARIO] 2. Keeper executes the order using the reverse-direction route
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:100, sqrt price limit 0
 //     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 1 BAR
 //     owner   : paid 997 BAR to owner, input refund 0 FOO

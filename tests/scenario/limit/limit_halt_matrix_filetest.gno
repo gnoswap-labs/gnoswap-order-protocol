@@ -111,7 +111,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrderSingle(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -124,7 +124,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrderSingle(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), executeHaltedID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(executeHaltedID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(executeHaltedID).FilledInput())
@@ -345,7 +345,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrderSingle(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
@@ -357,7 +357,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrderSingle(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), expiringID, 100, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(expiringID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(expiringID).FilledInput())
@@ -552,7 +552,7 @@ func exerciseDCAIsolation(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 	h.Aborts(0, cur, "halted: pool", func() {
-		lo.ExecuteOrderSingle(cross(cur), poolHaltOrderID, 1000, fooPath+":"+barPath+":500", "0")
+		lo.ExecuteOrder(cross(cur), poolHaltOrderID, 1000, fooPath+":"+barPath+":500", "0")
 	})
 	h.Eq(plimit.OrderStatusOpen, lo.GetOrder(poolHaltOrderID).Status(time.Now().Unix()))
 	h.Eq(int64(0), lo.GetOrder(poolHaltOrderID).FilledInput())
@@ -759,7 +759,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 1100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #2 by keeper
+// [INFO] ExecuteOrder #2 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 0 BAR
 //     owner   : paid 198 BAR to owner, input refund 0 FOO
@@ -771,7 +771,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 900 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #2 by admin
+// [INFO] ExecuteOrder #2 by admin
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 0 BAR
 //     owner   : paid 198 BAR to owner, input refund 0 FOO
@@ -897,7 +897,7 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #7 by keeper
+// [INFO] ExecuteOrder #7 by keeper
 //     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 1 BAR
 //     owner   : paid 997 BAR to owner, input refund 0 FOO

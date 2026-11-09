@@ -253,7 +253,7 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 // [EXPECT] reverted with "unauthorized: caller"
 //
 // [SCENARIO] 3. Each keeper fill uses its order's snapshotted fee rate
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 2 BAR
 //     owner   : paid 996 BAR to Alice, input refund 0 FOO
@@ -262,7 +262,7 @@ func assertConfig(executionFeeRate int64, minDuration int64, maxDuration int64, 
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 2000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #2 by keeper
+// [INFO] ExecuteOrder #2 by keeper
 //     input   : cap 2000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 2000 FOO, pool output 1998 BAR, execution fee 1 BAR
 //     owner   : paid 1997 BAR to Bob, input refund 0 FOO

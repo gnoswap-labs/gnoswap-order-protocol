@@ -104,7 +104,7 @@ func runReverseLimit(cur realm) {
 	h.Eq(plimit.OrderStatusOpen, before.Status(time.Now().Unix()))
 
 	limit := gnsmath.TickMathGetSqrtRatioAtTick(priceTick).ToString()
-	actualInput, poolOutput := lo.ExecuteOrderSingle(cross(cur), orderID, maxInput, route, limit)
+	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), orderID, maxInput, route, limit)
 
 	h.Ok(actualInput > 0 && actualInput < maxInput, "finite BAR-to-FOO price limit must leave part of the requested input unused")
 	h.Ok(poolOutput > 0, "finite BAR-to-FOO price limit must produce output")
@@ -154,7 +154,7 @@ func runReverseLimit(cur realm) {
 
 	h.Eq(int32(priceTick), poolTick)
 
-	h.Info("ExecuteOrderSingle finite-limit fill by keeper")
+	h.Info("ExecuteOrder finite-limit fill by keeper")
 	h.Detail("cap", h.Amount(maxInput, barPath))
 	h.Detail("actual", h.Amount(actualInput, barPath))
 	h.Detail("remaining", h.Amount(partial.RemainingInput(), barPath))
@@ -177,7 +177,7 @@ func completeReverseResidual(cur realm, orderID uint64, ownerBarBefore, ownerFoo
 	remaining := before.RemainingInput()
 	protocolFeeBefore := foo.BalanceOf(protocolFee)
 
-	actualInput, poolOutput := lo.ExecuteOrderSingle(cross(cur), orderID, remaining, route, "0")
+	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), orderID, remaining, route, "0")
 	h.Eq(remaining, actualInput)
 	h.Ok(poolOutput > 0, "zero price limit must consume the residual and return output")
 
@@ -199,7 +199,7 @@ func completeReverseResidual(cur realm, orderID uint64, ownerBarBefore, ownerFoo
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(false, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, orderID)))
 
-	h.Info("ExecuteOrderSingle zero-limit residual fill by keeper")
+	h.Info("ExecuteOrder zero-limit residual fill by keeper")
 	h.Detail("cap", h.Amount(remaining, barPath))
 	h.Detail("actual", h.Amount(actualInput, barPath))
 	h.Detail("remaining", h.Amount(int64(0), barPath))
@@ -228,7 +228,7 @@ func completeReverseResidual(cur realm, orderID uint64, ownerBarBefore, ownerFoo
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000000 BAR, 0 FOO
 //     pending : 0 BAR / 0 FOO execution fees
-// [INFO] ExecuteOrderSingle finite-limit fill by keeper
+// [INFO] ExecuteOrder finite-limit fill by keeper
 //     cap     : 1000000 BAR
 //     actual  : 127456 BAR
 //     remaining: 872544 BAR
@@ -245,7 +245,7 @@ func completeReverseResidual(cur realm, orderID uint64, ownerBarBefore, ownerFoo
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. Complete the BAR residual with a zero price limit
-// [INFO] ExecuteOrderSingle zero-limit residual fill by keeper
+// [INFO] ExecuteOrder zero-limit residual fill by keeper
 //     cap     : 872544 BAR
 //     actual  : 872544 BAR
 //     remaining: 0 BAR

@@ -187,7 +187,7 @@ func scenarioFlushPendingFee(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO
@@ -225,7 +225,7 @@ func scenarioFlushPendingFee(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 1 BAR
 //     pending : 0 FOO / 1 BAR execution fees
-// [INFO] ExecuteOrderSingle #2 by keeper
+// [INFO] ExecuteOrder #2 by keeper
 //     input   : cap 1000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 1000 FOO, pool output 998 BAR, execution fee 0 BAR
 //     owner   : paid 998 BAR to Alice, input refund 0 FOO

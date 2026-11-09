@@ -38,7 +38,7 @@ func TestExecuteOrderRejectsExpiredAndInvalidInputWithoutChangingState(cur realm
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, caller)
 	// The unit crossing helper runs under the implementation package, not the proxy.
-	keeper.SetTargetFunctionRole(cross(cur), target, keeper.SelectorExecuteOrderSingle, keeper.LimitKeeperRole)
+	keeper.SetTargetFunctionRole(cross(cur), target, keeper.SelectorExecuteOrder, keeper.LimitKeeperRole)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
@@ -92,7 +92,7 @@ func TestExecuteOrderRejectsInactiveOrInvalidStoredOrders(cur realm, t *testing.
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, caller)
 	// The unit crossing helper runs under the implementation package, not the proxy.
-	keeper.SetTargetFunctionRole(cross(cur), target, keeper.SelectorExecuteOrderSingle, keeper.LimitKeeperRole)
+	keeper.SetTargetFunctionRole(cross(cur), target, keeper.SelectorExecuteOrder, keeper.LimitKeeperRole)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
@@ -115,7 +115,7 @@ func TestExecuteOrderRejectsInactiveOrInvalidStoredOrders(cur realm, t *testing.
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, caller)
 }
 
-func TestExecuteOrderSingleSettlesPartialAndFullFillsThroughProxy(cur realm, t *testing.T) {
+func TestExecuteOrderSettlesPartialAndFullFillsThroughProxy(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
 	previousConfig := lo.GetConfig()
@@ -203,7 +203,7 @@ func TestExecuteOrderSingleSettlesPartialAndFullFillsThroughProxy(cur realm, t *
 
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 	uassert.AbortsContains(t, cur, errOrderNotFound, func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 1, unitRoute, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 1, unitRoute, "0")
 	})
 }
 
@@ -339,15 +339,15 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 
 			lo.SetExecutionFeeRate(cross(cur), 0)
 
-			role := keeper.GetTargetFunctionRole(keeper.LimitTarget, keeper.SelectorExecuteOrderSingle)
+			role := keeper.GetTargetFunctionRole(keeper.LimitTarget, keeper.SelectorExecuteOrder)
 
 			closed := keeper.IsTargetClosed(keeper.LimitTarget)
 			defer unitRestoreKeeperPolicy(cur, role, closed)
 
-			keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, keeper.LimitKeeperRole)
+			keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, keeper.LimitKeeperRole)
 
 			if tt.public {
-				keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, manager.PublicRole)
+				keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, manager.PublicRole)
 			}
 
 			if tt.grantDCA {
@@ -364,7 +364,7 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 
 			if !tt.allowed {
 				uassert.AbortsContains(t, cur, errNotKeeper, func() {
-					lo.ExecuteOrderSingle(cross(cur), id, 1000, unitRoute, "0")
+					lo.ExecuteOrder(cross(cur), id, 1000, unitRoute, "0")
 				})
 				uassert.Equal(t, int64(0), lo.GetOrder(id).FilledInput())
 				uassert.Equal(t, ownerIn, foo.BalanceOf(unitAlice))
@@ -376,7 +376,7 @@ func TestLimitKeeperPolicyGuardsRealSettlement(cur realm, t *testing.T) {
 				return
 			}
 
-			input, output := lo.ExecuteOrderSingle(cross(cur), id, 1000, unitRoute, "0")
+			input, output := lo.ExecuteOrder(cross(cur), id, 1000, unitRoute, "0")
 			unitLastPoolTime = time.Now().Unix()
 
 			uassert.Equal(t, int64(1000), input)
@@ -401,7 +401,7 @@ func TestLimitKeeperCheckPrecedesOrderLookup(cur realm, t *testing.T) {
 			unitPrepare(cur)
 			testing.SetRealm(testing.NewUserRealm(tt.caller))
 			uassert.AbortsContains(t, cur, tt.error, func() {
-				lo.ExecuteOrderSingle(cross(cur), ^uint64(0), 0, "", "")
+				lo.ExecuteOrder(cross(cur), ^uint64(0), 0, "", "")
 			})
 		})
 	}
@@ -411,17 +411,17 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 	unitPrepare(cur)
 
 	keeperAddress := testutils.TestAddress("lim-trans-keeper")
-	originalRole := keeper.GetTargetFunctionRole(keeper.LimitTarget, keeper.SelectorExecuteOrderSingle)
+	originalRole := keeper.GetTargetFunctionRole(keeper.LimitTarget, keeper.SelectorExecuteOrder)
 	originalClosed := keeper.IsTargetClosed(keeper.LimitTarget)
 
 	originalMembershipSince := keeper.GetRoleMemberSince(keeper.DCAKeeperRole, keeperAddress)
 	defer unitRestoreKeeperTransitionPolicy(cur, originalRole, originalClosed, keeperAddress, originalMembershipSince)
 
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
-	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, keeper.DCAKeeperRole)
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, keeper.DCAKeeperRole)
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, false)
-	uassert.True(t, keeper.GetTargetFunctionRole(keeper.LimitTarget, keeper.SelectorExecuteOrderSingle) == keeper.DCAKeeperRole, "the Limit execute selector is reassigned to the DCA keeper role")
-	uassert.True(t, !keeper.IsAuthorized(keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, keeperAddress), "ungranted account is denied by the reassigned selector")
+	uassert.True(t, keeper.GetTargetFunctionRole(keeper.LimitTarget, keeper.SelectorExecuteOrder) == keeper.DCAKeeperRole, "the Limit execute selector is reassigned to the DCA keeper role")
+	uassert.True(t, !keeper.IsAuthorized(keeper.LimitTarget, keeper.SelectorExecuteOrder, keeperAddress), "ungranted account is denied by the reassigned selector")
 
 	orderID := unitCreate(cur, unitAlice, 1_000, 500, time.Now().Unix()+3_600)
 	defer unitCancelTransitionOrder(cur, orderID)
@@ -435,11 +435,11 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddress)
 	uassert.True(t, keeper.HasRole(keeper.DCAKeeperRole, keeperAddress), "the granted keeper is an active role member")
-	uassert.True(t, keeper.IsAuthorized(keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, keeperAddress), "the reassigned selector authorizes the granted keeper")
+	uassert.True(t, keeper.IsAuthorized(keeper.LimitTarget, keeper.SelectorExecuteOrder, keeperAddress), "the reassigned selector authorizes the granted keeper")
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 
-	partialInput, partialOutput := lo.ExecuteOrderSingle(cross(cur), orderID, 400, unitRoute, "0")
+	partialInput, partialOutput := lo.ExecuteOrder(cross(cur), orderID, 400, unitRoute, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	uassert.Equal(t, int64(400), partialInput)
@@ -463,7 +463,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 	uassert.AbortsContains(t, cur, errNotKeeper, func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 600, unitRoute, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 600, unitRoute, "0")
 	})
 	unitAssertSettlementUnchanged(t, beforeRejectedFill, orderID, unitAlice)
 
@@ -473,7 +473,7 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(keeperAddress))
 
-	finalInput, finalOutput := lo.ExecuteOrderSingle(cross(cur), orderID, 600, unitRoute, "0")
+	finalInput, finalOutput := lo.ExecuteOrder(cross(cur), orderID, 600, unitRoute, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	uassert.Equal(t, int64(600), finalInput)
@@ -542,7 +542,7 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 			unitSetOrderHalt(cur, target, halt.OperationExecute, true)
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errHalted, func() {
-				lo.ExecuteOrderSingle(cross(cur), orderID, remainingBeforeReject, unitRoute, "0")
+				lo.ExecuteOrder(cross(cur), orderID, remainingBeforeReject, unitRoute, "0")
 			})
 			unitAssertSettlementUnchanged(t, beforeReject, orderID, unitAlice)
 
@@ -572,7 +572,7 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errOrderNotFound, func() {
-				lo.ExecuteOrderSingle(cross(cur), orderID, 1, unitRoute, "0")
+				lo.ExecuteOrder(cross(cur), orderID, 1, unitRoute, "0")
 			})
 		})
 	}
@@ -620,7 +620,7 @@ func TestRouterHaltDoesNotBlockLimitPoolFillAndPoolHaltDoes(cur realm, t *testin
 
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 	uassert.AbortsContains(t, cur, "halted: pool", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 300, unitRoute, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 300, unitRoute, "0")
 	})
 	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
 
@@ -630,7 +630,7 @@ func TestRouterHaltDoesNotBlockLimitPoolFillAndPoolHaltDoes(cur realm, t *testin
 	uassert.Equal(t, int64(300), lo.CancelOrder(cross(cur), orderID))
 }
 
-func TestExecuteOrderSingleRejectsInvalidRouteAndPriceLimit(cur realm, t *testing.T) {
+func TestExecuteOrderRejectsInvalidRouteAndPriceLimit(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
 	previousConfig := lo.GetConfig()
@@ -653,13 +653,13 @@ func TestExecuteOrderSingleRejectsInvalidRouteAndPriceLimit(cur realm, t *testin
 
 	for _, route := range invalidRoutes {
 		uassert.AbortsContains(t, cur, errInvalidRoute, func() {
-			lo.ExecuteOrderSingle(cross(cur), orderID, 100, route, "0")
+			lo.ExecuteOrder(cross(cur), orderID, 100, route, "0")
 		})
 		unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
 	}
 
 	uassert.AbortsContains(t, cur, errInvalidPriceLimit, func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 100, unitRoute, "not-a-decimal")
+		lo.ExecuteOrder(cross(cur), orderID, 100, unitRoute, "not-a-decimal")
 	})
 	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
 

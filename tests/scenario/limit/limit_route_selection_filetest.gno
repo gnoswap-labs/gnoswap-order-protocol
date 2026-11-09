@@ -340,7 +340,7 @@ func intToString(value int64) string {
 //     deep    : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000 -> 9965 FOO
 //
 // [SCENARIO] 2. Keeper selects the lower-output shallow route for the first partial fill
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 10000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, sqrt price limit 0
 //     fill    : sold 10000 BAR, pool output 9563 FOO, execution fee 14 FOO
 //     owner   : paid 9549 FOO to owner, input refund 0 BAR
@@ -360,7 +360,7 @@ func intToString(value int64) string {
 //     previous shallow: gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500 -> 8772 FOO
 //
 // [SCENARIO] 4. Keeper selects the new pool for the second fill and completes the order
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 10000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100, sqrt price limit 0
 //     fill    : sold 10000 BAR, pool output 9994 FOO, execution fee 15 FOO
 //     owner   : paid 9979 FOO to owner, input refund 0 BAR

@@ -57,7 +57,7 @@ func unitFundAndApproveAdmission(cur realm, owner address) {
 
 func unitRestoreKeeperPolicy(cur realm, role manager.RoleId, closed bool) {
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
-	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, role)
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, role)
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, closed)
 }
 
@@ -68,7 +68,7 @@ func unitRevokeDCARole(cur realm) {
 
 func unitRestoreKeeperTransitionPolicy(cur realm, originalRole manager.RoleId, originalClosed bool, account address, originalMembershipSince int64) {
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
-	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, originalRole)
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, originalRole)
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, originalClosed)
 
 	if originalMembershipSince == 0 {
@@ -131,7 +131,7 @@ func unitHaltTransitionAssertOperationBlocked(cur realm, t *testing.T, operation
 	if operation == halt.OperationExecute {
 		testing.SetRealm(testing.NewUserRealm(unitKeeper))
 		uassert.AbortsContains(t, cur, errHalted, func() {
-			lo.ExecuteOrderSingle(cross(cur), orderID, amount, unitRoute, "0")
+			lo.ExecuteOrder(cross(cur), orderID, amount, unitRoute, "0")
 		})
 
 		return

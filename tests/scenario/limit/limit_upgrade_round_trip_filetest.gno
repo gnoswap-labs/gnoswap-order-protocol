@@ -637,7 +637,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to owner, input refund 0 FOO
@@ -677,7 +677,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     pending : 0 FOO / 1 BAR execution fees
 //
 // [SCENARIO] 3. Independent V1 continues the old fee snapshot and creates a new order under changed config
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
@@ -699,7 +699,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     indexes : 3 global, 3 owner entries
 //     escrow  : 2100 FOO, 2 BAR
 //     pending : 0 FOO / 2 BAR execution fees
-// [INFO] ExecuteOrderSingle #3 by keeper
+// [INFO] ExecuteOrder #3 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 3 BAR
 //     owner   : paid 395 BAR to owner, input refund 0 FOO
@@ -767,7 +767,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     pending : 0 FOO / 5 BAR execution fees
 //
 // [SCENARIO] 7. V0 continues both prior fee snapshots and creates order 5 with the new rate
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
@@ -779,7 +779,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     indexes : 3 global, 3 owner entries
 //     escrow  : 1300 FOO, 6 BAR
 //     pending : 0 FOO / 6 BAR execution fees
-// [INFO] ExecuteOrderSingle #3 by keeper
+// [INFO] ExecuteOrder #3 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
@@ -801,7 +801,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     indexes : 4 global, 4 owner entries
 //     escrow  : 2100 FOO, 7 BAR
 //     pending : 0 FOO / 7 BAR execution fees
-// [INFO] ExecuteOrderSingle #5 by keeper
+// [INFO] ExecuteOrder #5 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 0 BAR
 //     owner   : paid 398 BAR to owner, input refund 0 FOO
@@ -841,7 +841,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     pending : 0 FOO / 7 BAR execution fees
 //
 // [SCENARIO] 9. A post-rollback fill forwards every pending fee exactly once
-// [INFO] ExecuteOrderSingle #5 by keeper
+// [INFO] ExecuteOrder #5 by keeper
 //     input   : cap 600 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 600 FOO, pool output 598 BAR, execution fee 1 BAR
 //     owner   : paid 597 BAR to owner, input refund 0 FOO
@@ -853,7 +853,7 @@ func assertNoRoundTripSpenderAllowances() {
 // [INFO] the new fill forwarded both retained pending fees and its own incremental fee
 //
 // [SCENARIO] 10. Final fills settle exact cumulative outputs, fees, indexes, allowances and custody
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
@@ -862,7 +862,7 @@ func assertNoRoundTripSpenderAllowances() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 400 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #3 by keeper
+// [INFO] ExecuteOrder #3 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 3 BAR
 //     owner   : paid 395 BAR to owner, input refund 0 FOO

@@ -139,12 +139,12 @@ func remapSelector(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 
 	backup := keeper.AddRole(cross(cur), "LIMIT_BACKUP_KEEPER")
-	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, backup)
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, backup)
 	keeper.GrantRole(cross(cur), backup, bob)
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 200, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "0")
 	})
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
 	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
@@ -209,7 +209,7 @@ func fillWithBackupRole(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. The original keeper role fills part of the existing order
-// [INFO] ExecuteOrderSingle #1 by alice
+// [INFO] ExecuteOrder #1 by alice
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to alice, input refund 0 FOO
@@ -236,7 +236,7 @@ func fillWithBackupRole(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 4. The remapped backup role continues filling the same order
-// [INFO] ExecuteOrderSingle #1 by bob
+// [INFO] ExecuteOrder #1 by bob
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 2 BAR
 //     owner   : paid 196 BAR to alice, input refund 0 FOO

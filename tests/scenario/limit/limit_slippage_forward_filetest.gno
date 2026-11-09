@@ -305,7 +305,7 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] 2. Execute a partial fill near the fee-adjusted minimum
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 10000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 10000 FOO, pool output 9985 BAR, execution fee 14 BAR
 //     owner   : paid 9971 BAR to owner, input refund 0 FOO

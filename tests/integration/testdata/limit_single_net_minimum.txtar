@@ -71,14 +71,14 @@ stdout '"key":"orderId","value":"2"'
 
 # The +1 order rejects after the price-limited swap; all pre-call state, including allowances and pool state, rolls back.
 gnokey maketx call -pkgpath gno.land/r/demo/limit_single_net_minimum -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrderSingle -args 1 -args 200000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 200000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-016'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_single_net_minimum.Unchanged()"
 stdout '\(true bool\)'
 
 # The exact-threshold order uses the same untouched pool and reaches the finite price limit before its 200000 input cap.
 gnokey maketx call -pkgpath gno.land/r/demo/limit_single_net_minimum -func Capture -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrderSingle -args 2 -args 200000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 200000 -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "79625275426524748796330556128" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"2"'
 stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'

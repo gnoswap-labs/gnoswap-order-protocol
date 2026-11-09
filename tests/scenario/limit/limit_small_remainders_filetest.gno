@@ -214,7 +214,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 9999 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 9999 FOO, pool output 9954 BAR, execution fee 49 BAR
 //     owner   : paid 9905 BAR to owner, input refund 0 FOO
@@ -245,7 +245,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #2 by keeper
+// [INFO] ExecuteOrder #2 by keeper
 //     input   : cap 9901 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 9901 FOO, pool output 9780 BAR, execution fee 48 BAR
 //     owner   : paid 9732 BAR to owner, input refund 0 FOO
@@ -280,7 +280,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #3 by keeper
+// [INFO] ExecuteOrder #3 by keeper
 //     input   : cap 9900 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 9900 FOO, pool output 9704 BAR, execution fee 48 BAR
 //     owner   : paid 9656 BAR to owner, input refund 0 FOO
@@ -312,7 +312,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #4 by keeper
+// [INFO] ExecuteOrder #4 by keeper
 //     input   : cap 9899 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 9899 FOO, pool output 9629 BAR, execution fee 48 BAR
 //     owner   : paid 9581 BAR to owner, input refund 0 FOO
@@ -324,7 +324,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 101 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #4 by keeper
+// [INFO] ExecuteOrder #4 by keeper
 //     input   : cap 101 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 101 FOO, pool output 96 BAR, execution fee 0 BAR
 //     owner   : paid 96 BAR to owner, input refund 0 FOO
@@ -345,7 +345,7 @@ func assertClosedOrder() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #5 by keeper
+// [INFO] ExecuteOrder #5 by keeper
 //     input   : cap 10000 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 10000 FOO, pool output 9651 BAR, execution fee 48 BAR
 //     owner   : paid 9603 BAR to owner, input refund 0 FOO

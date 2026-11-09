@@ -37,7 +37,7 @@ func Execute(_ int, rlm realm, id uint64, maxAmountIn int64, route, sqrtPriceLim
 	ownerIn := common.BalanceOf(o.TokenIn(), o.Owner())
 	ownerOut := common.BalanceOf(o.TokenOut(), o.Owner())
 
-	input, poolOutput := lo.ExecuteOrderSingle(cross(rlm), id, maxAmountIn, route, sqrtPriceLimitX96)
+	input, poolOutput := lo.ExecuteOrder(cross(rlm), id, maxAmountIn, route, sqrtPriceLimitX96)
 	totalPoolOutput := o.GrossOutput() + poolOutput
 	totalFee := FeeFor(totalPoolOutput, o.ExecutionFeeRate())
 	fee := totalFee - o.ExecutionFee()
@@ -53,7 +53,7 @@ func Execute(_ int, rlm realm, id uint64, maxAmountIn int64, route, sqrtPriceLim
 	Eq(poolOutput-fee, paid)
 	Eq(int64(0), refund)
 	Eq(o.RemainingInput(), input+refund+remaining)
-	Info(ufmt.Sprintf("ExecuteOrderSingle #%d by %s", id, Name(rlm.Address())))
+	Info(ufmt.Sprintf("ExecuteOrder #%d by %s", id, Name(rlm.Address())))
 	Detail("input", ufmt.Sprintf("cap %s, route %s, sqrt price limit %s", Amount(maxAmountIn, o.TokenIn()), route, sqrtPriceLimitX96))
 	Detail("fill", ufmt.Sprintf("sold %s, pool output %s, execution fee %s", Amount(input, o.TokenIn()), Amount(poolOutput, o.TokenOut()), Amount(fee, o.TokenOut())))
 	Detail("owner", ufmt.Sprintf("paid %s to %s, input refund %s", Amount(paid, o.TokenOut()), Name(o.Owner()), Amount(refund, o.TokenIn())))

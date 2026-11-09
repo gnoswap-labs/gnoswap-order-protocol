@@ -150,12 +150,12 @@ func rejectClosedTarget(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.SetTargetClosed(cross(cur), keeper.LimitTarget, true)
-	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, manager.PublicRole)
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, manager.PublicRole)
 	h.Eq(true, keeper.IsTargetClosed(keeper.LimitTarget))
 
 	testing.SetRealm(testing.NewUserRealm(outsider))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 100, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "0")
 	})
 	h.Eq(int64(400), lo.GetOrder(orderID).FilledInput())
 	h.Eq(int64(600), lo.GetOrder(orderID).RemainingInput())
@@ -228,7 +228,7 @@ func reopenTargetAndFill(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. The granted Limit keeper establishes the order's partial fill
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO
@@ -240,7 +240,7 @@ func reopenTargetAndFill(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 800 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 2 BAR
 //     owner   : paid 196 BAR to owner, input refund 0 FOO
@@ -267,7 +267,7 @@ func reopenTargetAndFill(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 4. Reopening the target permits another public partial fill
-// [INFO] ExecuteOrderSingle #1 by outsider
+// [INFO] ExecuteOrder #1 by outsider
 //     input   : cap 100 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 100 FOO, pool output 98 BAR, execution fee 1 BAR
 //     owner   : paid 97 BAR to owner, input refund 0 FOO

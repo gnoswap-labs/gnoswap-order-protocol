@@ -74,7 +74,7 @@ func unitCreate(cur realm, owner address, making, taking, expiresAt int64) uint6
 func unitExecute(cur realm, orderID uint64, amount int64) (int64, int64) {
 	testing.SetRealm(testing.NewUserRealm(unitKeeper))
 
-	actualInput, output := lo.ExecuteOrderSingle(cross(cur), orderID, amount, unitRoute, "0")
+	actualInput, output := lo.ExecuteOrder(cross(cur), orderID, amount, unitRoute, "0")
 	unitLastPoolTime = time.Now().Unix()
 
 	return actualInput, output
@@ -121,7 +121,7 @@ func cancelTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint6
 }
 
 func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
-	return implementation.ExecuteOrderSingle(0, cur, orderID, maxAmountIn, route, sqrtPriceLimitX96)
+	return implementation.ExecuteOrder(0, cur, orderID, maxAmountIn, route, sqrtPriceLimitX96)
 }
 
 func createTestOrder(cur realm, implementation plimit.ILimitOrder, tokenIn, tokenOut string, making, taking, slippage, expiresAt int64) uint64 {

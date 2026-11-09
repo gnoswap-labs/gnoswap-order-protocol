@@ -259,7 +259,7 @@ func donationAssertNoSpenderAllowances() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1777 FOO, 888 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to alice, input refund 0 FOO
@@ -298,7 +298,7 @@ func donationAssertNoSpenderAllowances() {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1888 BAR, 777 FOO
 //     pending : 0 BAR / 0 FOO execution fees
-// [INFO] ExecuteOrderSingle #2 by keeper
+// [INFO] ExecuteOrder #2 by keeper
 //     input   : cap 1000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, sqrt price limit 0
 //     fill    : sold 1000 BAR, pool output 996 FOO, execution fee 4 FOO
 //     owner   : paid 992 FOO to alice, input refund 0 BAR

@@ -256,7 +256,7 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 //     pending : 0 LOALPHA / 0 LOBETA execution fees
 //
 // [SCENARIO] 2. Keeper partially fills the order and forwards the execution fee
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 LOALPHA, route gno.land/r/demo/main.LOALPHA:gno.land/r/demo/main.LOBETA:500, sqrt price limit 0
 //     fill    : sold 400 LOALPHA, pool output 398 LOBETA, execution fee 1 LOBETA
 //     owner   : paid 397 LOBETA to owner, input refund 0 LOALPHA

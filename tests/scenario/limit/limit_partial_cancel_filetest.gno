@@ -201,7 +201,7 @@ func scenarioCancelAndRejectRetries(cur realm) {
 	protocolFeeAfterCancel := bar.BalanceOf(protocolFeeAddr)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 100, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, routeArr, "0")
 	})
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(aliceFooBefore-700, foo.BalanceOf(aliceAddr))
@@ -239,7 +239,7 @@ func scenarioCancelAndRejectRetries(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. The first partial fill records cumulative input, output, and fee
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO
@@ -256,7 +256,7 @@ func scenarioCancelAndRejectRetries(cur realm) {
 //     Keeper BAR delta: 0
 //
 // [SCENARIO] 3. With ProtocolFee collection halted, the next fill leaves its incremental fee pending
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 300 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 300 FOO, pool output 298 BAR, execution fee 2 BAR
 //     owner   : paid 296 BAR to Alice, input refund 0 FOO

@@ -175,7 +175,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96
     beforeGross, beforeExecutionFee, executionFeeRate := order.GrossOutput(), order.ExecutionFee(), order.ExecutionFeeRate()
     ownerFooBefore, ownerBarBefore := foo.BalanceOf(owner), bar.BalanceOf(owner)
     escrowFooBefore := foo.BalanceOf(lo.Address())
-    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
     cumulativeExecutionFee := (beforeGross+output)*executionFeeRate/10000
     if actualInput != amount || escrowFooBefore-foo.BalanceOf(lo.Address()) != amount ||
         foo.BalanceOf(owner) != ownerFooBefore ||

@@ -204,7 +204,7 @@ func slippageReverseFeeAccrued(tokenPath string) int64 {
 //     cleanup : at most 100 orders examined per page
 //
 // [SCENARIO] 2. Execute the full reverse-direction input and verify net output after the Limit fee
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 1000 BAR, route gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500, sqrt price limit 0
 //     fill    : sold 1000 BAR, pool output 998 FOO, execution fee 1 FOO
 //     owner   : paid 997 FOO to owner, input refund 0 BAR

@@ -124,7 +124,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96
     savedOwner = order.Owner()
     savedOwnerFoo, savedOwnerBar = foo.BalanceOf(savedOwner), bar.BalanceOf(savedOwner)
     savedProxyFoo, savedProxyBar = foo.BalanceOf(lo.Address()), bar.BalanceOf(lo.Address())
-    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
     savedOutput = output
     if actualInput != amount || foo.BalanceOf(savedOwner) != savedOwnerFoo ||
         bar.BalanceOf(savedOwner)-savedOwnerBar != output ||

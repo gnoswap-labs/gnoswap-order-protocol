@@ -408,7 +408,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96
     owner := order.Owner()
     before := balances(owner)
     beforePending := before.pendingBar
-    input, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    input, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
     cumulativeFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
     feeDelta := cumulativeFee-order.ExecutionFee()
     after := balances(owner)

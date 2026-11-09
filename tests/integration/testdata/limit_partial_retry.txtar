@@ -75,7 +75,7 @@ stdout '\(1 int64\)'
 gnokey maketx call -pkgpath gno.land/r/demo/limit_retry -func Capture -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 # The empty pool aborts the second transaction, not the previous committed fill.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrderSingle -args "1" -args "300" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3000" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args "1" -args "300" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:3000" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-030'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_retry.Unchanged()"
 stdout '\(true bool\)'
@@ -185,7 +185,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, route string) (int64, in
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
     before := balances(order.Owner())
-    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, "0")
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, "0")
     after := balances(order.Owner())
     cumulativeExecutionFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
     incrementalExecutionFee := cumulativeExecutionFee-order.ExecutionFee()

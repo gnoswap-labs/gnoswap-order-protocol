@@ -171,7 +171,7 @@ func scenarioRejectStaleQuantity(cur realm) {
 	pendingFeeBeforeStale := lo.GetPendingExecutionFeeAmount(barPath)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 1000, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 1000, routeArr, "0")
 	})
 
 	staleOrder := lo.GetOrder(orderID)
@@ -270,7 +270,7 @@ func scenarioRejectCancelledOrderExecution(cur realm) {
 	println("[SCENARIO] 5. A cancelled order cannot execute again or pay twice")
 	testing.SetRealm(keeperBRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 400, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 400, routeArr, "0")
 	})
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(ownerFooStart-600, foo.BalanceOf(ownerAddr))
@@ -399,7 +399,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 
 	testing.SetRealm(keeperARealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-010]", func() {
-		lo.ExecuteOrderSingle(cross(cur), cleanupOrderID, 700, routeArr, "0")
+		lo.ExecuteOrder(cross(cur), cleanupOrderID, 700, routeArr, "0")
 	})
 	h.Eq(true, lo.GetOrder(cleanupOrderID) == nil)
 	h.Eq(ownerBeforeCleanup, foo.BalanceOf(ownerAddr))
@@ -440,7 +440,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper A
+// [INFO] ExecuteOrder #1 by keeper A
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to owner, input refund 0 FOO
@@ -466,7 +466,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Keeper B retries with the current quantity
-// [INFO] ExecuteOrderSingle #1 by keeper B
+// [INFO] ExecuteOrder #1 by keeper B
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO

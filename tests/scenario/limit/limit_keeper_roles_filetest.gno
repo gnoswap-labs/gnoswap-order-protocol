@@ -112,13 +112,13 @@ func rejectUnauthorizedCallers(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 200, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "0")
 	})
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 200, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "0")
 	})
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetOrder(orderID).FilledInput())
@@ -171,7 +171,7 @@ func revokeAndRejectKeeper(cur realm) {
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 200, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 200, routePath, "0")
 	})
 	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
 	h.Eq(protocolFeeBefore+firstFillFee, bar.BalanceOf(protocolFeeAddr))
@@ -216,7 +216,7 @@ func revokeAndRejectKeeper(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Granting the Limit keeper role permits a partial fill
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 200 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 200 FOO, pool output 198 BAR, execution fee 1 BAR
 //     owner   : paid 197 BAR to owner, input refund 0 FOO

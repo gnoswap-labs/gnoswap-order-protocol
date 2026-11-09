@@ -105,7 +105,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	h.Eq(plimit.OrderStatusOpen, beforeDefault.Status(time.Now().Unix()))
 
 	ownerBarBefore := bar.BalanceOf(ownerAddr)
-	defaultInput, defaultOutput := lo.ExecuteOrderSingle(cross(cur), defaultID, fillInput, route, "0")
+	defaultInput, defaultOutput := lo.ExecuteOrder(cross(cur), defaultID, fillInput, route, "0")
 	h.Eq(fillInput, defaultInput)
 	h.Ok(defaultOutput > 0, "default Limit keeper must receive a successful single-pool fill")
 	h.Eq(ownerBarBefore+defaultOutput, bar.BalanceOf(ownerAddr))
@@ -118,19 +118,19 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	h.Eq(int64(0), partial.ExecutionFee())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(defaultID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, defaultID)))
-	logFill("ExecuteOrderSingle by default keeper", defaultInput, defaultOutput, ownerAddr)
+	logFill("ExecuteOrder by default keeper", defaultInput, defaultOutput, ownerAddr)
 	h.PrintOrder(defaultID)
 	h.PrintEscrow()
 
 	testing.SetRealm(adminRealm)
 
 	backupRole := keeper.AddRole(cross(cur), "LIMIT_BACKUP_KEEPER")
-	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrderSingle, backupRole)
+	keeper.SetTargetFunctionRole(cross(cur), keeper.LimitTarget, keeper.SelectorExecuteOrder, backupRole)
 	keeper.GrantRole(cross(cur), backupRole, backupAddr)
 
 	testing.SetRealm(defaultRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), defaultID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), defaultID, fillInput, route, "0")
 	})
 	h.Eq(fillInput, lo.GetOrder(defaultID).FilledInput())
 	h.Eq(orderInput-fillInput, lo.GetOrder(defaultID).RemainingInput())
@@ -142,7 +142,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	h.Eq(plimit.OrderStatusOpen, beforeBackup.Status(time.Now().Unix()))
 
 	ownerBarBefore = bar.BalanceOf(ownerAddr)
-	backupInput, backupOutput := lo.ExecuteOrderSingle(cross(cur), backupID, fillInput, route, "0")
+	backupInput, backupOutput := lo.ExecuteOrder(cross(cur), backupID, fillInput, route, "0")
 	h.Eq(fillInput, backupInput)
 	h.Ok(backupOutput > 0, "remapped single-pool role must execute the order")
 	h.Eq(ownerBarBefore+backupOutput, bar.BalanceOf(ownerAddr))
@@ -155,7 +155,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	h.Eq(int64(0), partial.ExecutionFee())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(backupID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, backupID)))
-	logFill("ExecuteOrderSingle by backup keeper", backupInput, backupOutput, ownerAddr)
+	logFill("ExecuteOrder by backup keeper", backupInput, backupOutput, ownerAddr)
 	h.PrintOrder(backupID)
 	h.PrintEscrow()
 	println()
@@ -165,7 +165,7 @@ func rejectUnauthorized(cur realm, orderID uint64) {
 	println("[SCENARIO] 3. A caller outside the mapped role cannot execute")
 	testing.SetRealm(defaultRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, fillInput, route, "0")
 	})
 }
 
@@ -176,7 +176,7 @@ func rejectHalted(cur realm, orderID uint64) {
 
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, fillInput, route, "0")
 	})
 
 	testing.SetRealm(adminRealm)
@@ -187,10 +187,10 @@ func rejectAmounts(cur realm, orderID uint64) {
 	println("[SCENARIO] 5. Zero and over-remaining input are rejected")
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 0, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 0, route, "0")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-014]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, orderInput+1, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, orderInput+1, route, "0")
 	})
 }
 
@@ -201,7 +201,7 @@ func rejectExpired(cur realm, orderID uint64) {
 
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, fillInput, route, "0")
+		lo.ExecuteOrder(cross(cur), orderID, fillInput, route, "0")
 	})
 }
 
@@ -209,16 +209,16 @@ func rejectRoutes(cur realm, guardID, multiRouteID uint64) {
 	println("[SCENARIO] 7. Invalid route shapes and price limits are rejected")
 	testing.SetRealm(backupRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-028]", func() {
-		lo.ExecuteOrderSingle(cross(cur), guardID, fillInput, wrongRoute, "0")
+		lo.ExecuteOrder(cross(cur), guardID, fillInput, wrongRoute, "0")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-028]", func() {
-		lo.ExecuteOrderSingle(cross(cur), multiRouteID, fillInput, multiRoute, "0")
+		lo.ExecuteOrder(cross(cur), multiRouteID, fillInput, multiRoute, "0")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-028]", func() {
-		lo.ExecuteOrderSingle(cross(cur), guardID, fillInput, splitRoute, "0")
+		lo.ExecuteOrder(cross(cur), guardID, fillInput, splitRoute, "0")
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-029]", func() {
-		lo.ExecuteOrderSingle(cross(cur), guardID, fillInput, route, invalidPriceLimit)
+		lo.ExecuteOrder(cross(cur), guardID, fillInput, route, invalidPriceLimit)
 	})
 	h.Eq(int64(0), lo.GetOrder(guardID).FilledInput())
 	h.Eq(orderInput, lo.GetOrder(guardID).RemainingInput())
@@ -241,7 +241,7 @@ func logFill(action string, input, poolOutput int64, owner address) {
 //     expiry  : duration 300-2678400s
 //     cleanup : at most 100 orders examined per page
 // [SCENARIO] 1. The default Limit keeper executes the single-pool selector
-// [INFO] ExecuteOrderSingle by default keeper
+// [INFO] ExecuteOrder by default keeper
 //     actual  : 100 FOO
 //     pool output: 98 BAR
 //     order fee: 0 BAR
@@ -255,7 +255,7 @@ func logFill(action string, input, poolOutput int64, owner address) {
 //     pending : 0 FOO / 0 BAR execution fees
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
 // [SCENARIO] 2. The remapped backup role continues filling another order
-// [INFO] ExecuteOrderSingle by backup keeper
+// [INFO] ExecuteOrder by backup keeper
 //     actual  : 100 FOO
 //     pool output: 98 BAR
 //     order fee: 0 BAR

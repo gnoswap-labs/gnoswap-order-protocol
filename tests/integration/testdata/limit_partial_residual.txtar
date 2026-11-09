@@ -185,7 +185,7 @@ func ExecuteFirst(cur realm, id uint64, amount int64, route, sqrtPriceLimitX96 s
     before := balances(order.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
     after := balances(order.Owner())
     fee := feeFor(output, order.ExecutionFeeRate())
     current := lo.GetOrder(id)
@@ -239,7 +239,7 @@ func ExecuteResidual(cur realm, id uint64, amount int64, route, sqrtPriceLimitX9
     before := balances(firstOrder.Owner())
     globalBefore := lo.GetOrders().Size()
     ownerBefore := lo.GetOrdersByOwner().Size()
-    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, sqrtPriceLimitX96)
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, sqrtPriceLimitX96)
     after := balances(firstOrder.Owner())
     cumulativeOutput := firstOrder.GrossOutput() + output
     cumulativeFee := feeFor(cumulativeOutput, firstOrder.ExecutionFeeRate())

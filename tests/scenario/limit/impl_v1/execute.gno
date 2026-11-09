@@ -12,20 +12,20 @@ import (
 	"gno.land/r/gnoswap/pool"
 )
 
-// ExecuteOrderSingle returns actual input and pool output before the order fee,
+// ExecuteOrder returns actual input and pool output before the order fee,
 // allowing the pool to stop before maxAmountIn at a nonzero price limit.
-func (l *limitOrderImpl) ExecuteOrderSingle(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
+func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, route, sqrtPriceLimitX96 string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
 
 	assertIsNotHalted(halt.OperationExecute)
-	assertIsAuthorizedKeeper(rlm.PkgPath(), keeper.SelectorExecuteOrderSingle, prev.Address())
+	assertIsAuthorizedKeeper(rlm.PkgPath(), keeper.SelectorExecuteOrder, prev.Address())
 
 	order, err := l.getOrder(orderID)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	result, err := l.executeOrderSingle(0, rlm, order, maxAmountIn, route, sqrtPriceLimitX96)
+	result, err := l.executeOrder(0, rlm, order, maxAmountIn, route, sqrtPriceLimitX96)
 	if err != nil {
 		panic(realmError(err).Error())
 	}
@@ -62,7 +62,7 @@ type orderExecutionResult struct {
 	pendingExecutionFeeAmount   int64
 }
 
-func (l *limitOrderImpl) executeOrderSingle(_ int, rlm realm, order *plimit.Order, maxAmountIn int64, route, sqrtPriceLimitX96 string) (orderExecutionResult, error) {
+func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, maxAmountIn int64, route, sqrtPriceLimitX96 string) (orderExecutionResult, error) {
 	now := time.Now().Unix()
 	if err := validateExecution(order, maxAmountIn, now); err != nil {
 		return orderExecutionResult{}, err

@@ -134,7 +134,7 @@ func scenarioExpiredFillRejected(cur realm) {
 	protocolFeeAfterPartial := bar.BalanceOf(protocolFeeAddr)
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-012]", func() {
-		lo.ExecuteOrderSingle(cross(cur), orderID, 100, routePath, "0")
+		lo.ExecuteOrder(cross(cur), orderID, 100, routePath, "0")
 	})
 
 	orderAfterRejection := lo.GetOrder(orderID)
@@ -228,7 +228,7 @@ func scenarioExpiredCleanup(cur realm) {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 1000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] ExecuteOrderSingle #1 by keeper
+// [INFO] ExecuteOrder #1 by keeper
 //     input   : cap 400 FOO, route gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500, sqrt price limit 0
 //     fill    : sold 400 FOO, pool output 398 BAR, execution fee 1 BAR
 //     owner   : paid 397 BAR to Alice, input refund 0 FOO

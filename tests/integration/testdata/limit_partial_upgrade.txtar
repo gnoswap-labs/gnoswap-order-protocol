@@ -110,7 +110,7 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8w
 stdout '\(4 int64\)'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_upgrade.Settled()"
 stdout '\(true bool\)'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrderSingle -args "2" -args "1000" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args "2" -args "1000" -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'GNOSWAP-ORDER-LIMIT-010'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(4 int64\)'
@@ -203,7 +203,7 @@ func ExecuteChecked(cur realm, id uint64, amount int64, route string) (int64, in
     order := lo.GetOrder(id)
     if order == nil { panic("execution requires an existing order") }
     before := balances(order.Owner())
-    actualInput, output := lo.ExecuteOrderSingle(cross(cur), id, amount, route, "0")
+    actualInput, output := lo.ExecuteOrder(cross(cur), id, amount, route, "0")
     after := balances(order.Owner())
     cumulativeExecutionFee := (order.GrossOutput()+output)*order.ExecutionFeeRate()/10000
     incrementalExecutionFee := cumulativeExecutionFee-order.ExecutionFee()
