@@ -2,7 +2,7 @@
 
 // DCA order - ExecuteGroup when no pool can fill the round. With two pools
 // of the pair (both quoted), an empty or too-thin pool set fails with
-// [GNOSWAP-ORDER-DCA-026] before any write: escrow, round, schedule, and
+// [GNOSWAP-ORDER-DCA-017] before any write: escrow, round, schedule, and
 // logs stay intact, and the round runs once a pool can fill it.
 // A pair with a single pool is not quoted: its pool swap reverts mid-round.
 // A chain reverts that whole transaction (see
@@ -65,7 +65,7 @@ func rejectRoundWithEmptyPools(cur realm) {
 	printQuote(quote)
 
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-026] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-017] no eligible pool", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Eq(int64(150_000), h.Escrow(h.FooPath))
 	h.Eq(int64(0), h.BalanceOf(h.BarPath, h.KeeperAddr))
 	h.Eq(groupID, h.DueIDs(dca.GetExecutableGroups("", 10))) // still due
@@ -87,7 +87,7 @@ func rejectRoundWithThinPools(cur realm) {
 	h.Ok(strings.Count(quote, "of 50000 input") == 2, quote) // both pools consume part only
 	printQuote(quote)
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	println()
 }
@@ -136,7 +136,7 @@ func printQuote(quote string) {
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
 //     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"}]}
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026] no eligible pool"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017] no eligible pool"
 // [INFO] The round stays due with 150000 FOO in escrow
 //
 // [SCENARIO] 2. Thin liquidity in both pools: still 026, nothing changes
@@ -146,7 +146,7 @@ func printQuote(quote string) {
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
 //     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
 //
 // [SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts
 // [INFO] Mint by admin

@@ -4,7 +4,7 @@
 // targets dca and all, operations execute and withdraw. For each switch
 // every DCA entry point (CreateOrder, ExecuteGroup, Claim, CancelOrder,
 // ClaimGroupOrders) is either rejected with
-// [GNOSWAP-ORDER-DCA-031] and no state change, or runs with exact amounts.
+// [GNOSWAP-ORDER-DCA-021] and no state change, or runs with exact amounts.
 // Halting the limit target has no effect; lifting a halt resumes rounds.
 
 package main
@@ -117,7 +117,7 @@ func runHaltCase(cur realm, n int, c haltCase) {
 		h.Info("GetExecutableGroups: " + h.Label(groupID) + " is due")
 	}
 
-	msg := "[GNOSWAP-ORDER-DCA-031] operation halted || operation(" + c.operation + ")"
+	msg := "[GNOSWAP-ORDER-DCA-021] operation halted || operation(" + c.operation + ")"
 
 	for _, op := range every {
 		if blocked[op] {
@@ -147,7 +147,7 @@ func runHaltCase(cur realm, n int, c haltCase) {
 		h.Eq(before+1, h.ModelGroup(groupID).Round)
 		h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 		h.Detail("input", "expectedAmountIn 0, amountOutMin 0")
-		h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+		h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	}
 
 	println()
@@ -285,10 +285,10 @@ func runAllowed(cur realm, op string) {
 // [INFO] GetExecutableGroups: none; GetExecutionQuote reports executable false
 // [INFO] CreateOrder by user0
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 2 rounds
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(execute)"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(execute)"
 // [INFO] Claim order #1 by user0
 //     paid    : 989 BAR to user0, 989 BAR claimed in total, active
 //     logs    : rounds 1-3, 4-6
@@ -315,7 +315,7 @@ func runAllowed(cur realm, op string) {
 //     escrow  : 14424 FOO, 3568 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 2. halt dca/withdraw blocks [claim,cancel,claimGroup]
 // [INFO] SetHalted dca/withdraw true by admin
@@ -332,12 +332,12 @@ func runAllowed(cur realm, op string) {
 //     orders  : receive 4952 BAR, next round at 1234568100
 //     escrow  : 17838 FOO, 8520 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #2 by user1
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] CancelOrder order #2 by user1
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] Group state: round 3, 4 active orders, escrow 17838 FOO / 8520 BAR
 // [INFO] SetHalted dca/withdraw false by admin
 //     dca     : {"execute":false,"withdraw":false}
@@ -348,10 +348,10 @@ func runAllowed(cur realm, op string) {
 // [INFO] GetExecutableGroups: none; GetExecutionQuote reports executable false
 // [INFO] CreateOrder by user0
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 2 rounds
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(execute)"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(execute)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(execute)"
 // [INFO] Claim order #2 by user1
 //     paid    : 2177 BAR to user1, 3266 BAR claimed in total, active
 //     logs    : rounds 4-6
@@ -378,7 +378,7 @@ func runAllowed(cur realm, op string) {
 //     escrow  : 10626 FOO, 3867 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 4. halt all/withdraw blocks [claim,cancel,claimGroup]
 // [INFO] SetHalted all/withdraw true by admin
@@ -395,12 +395,12 @@ func runAllowed(cur realm, op string) {
 //     orders  : receive 5348 BAR, next round at 1234568220
 //     escrow  : 14242 FOO, 9215 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by user2
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] CancelOrder order #3 by user2
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-031] operation halted || operation(withdraw)"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] Group state: round 5, 4 active orders, escrow 14242 FOO / 9215 BAR
 // [INFO] SetHalted all/withdraw false by admin
 //     dca     : {"execute":false,"withdraw":false}

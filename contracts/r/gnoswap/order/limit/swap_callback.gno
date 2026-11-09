@@ -9,8 +9,6 @@ import (
 	"gno.land/r/gnoswap/pool"
 )
 
-const errInvalidSwapCallback = "[GNOSWAP-ORDER-LIMIT-030] invalid swap callback"
-
 // NewSwapCallback binds payment to this proxy's custody, the order's input
 // token and its input budget. Only code already executing in the proxy's current
 // realm context can create it. The closure is declared here so pool callbacks

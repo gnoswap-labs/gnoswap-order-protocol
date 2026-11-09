@@ -110,13 +110,13 @@ func rejectUnauthorizedCallers(cur realm) {
 	println("[SCENARIO] 2. Ungranted and DCA-only callers are rejected without moving escrow")
 
 	testing.SetRealm(testing.NewUserRealm(bob))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
@@ -169,7 +169,7 @@ func revokeAndRejectKeeper(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, bob)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(ownerOutputBefore+firstFillOutput-firstFillFee, bar.BalanceOf(alice))
@@ -203,8 +203,8 @@ func revokeAndRejectKeeper(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 2. Ungranted and DCA-only callers are rejected without moving escrow
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [INFO] ungranted and DCA-only callers left the order untouched
 //     order   : #1 by owner, FOO -> BAR, OPEN
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 100 bps, expires at 1234571490
@@ -231,7 +231,7 @@ func revokeAndRejectKeeper(cur realm) {
 //     ProtocolFee BAR delta: 1
 //
 // [SCENARIO] 4. Revoking the role rejects later fills while preserving prior settlement
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [INFO] revoked keeper attempt preserved prior settlement and fee forwarding
 //     ProtocolFee BAR delta: 1
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED

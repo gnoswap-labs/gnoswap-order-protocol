@@ -5,7 +5,7 @@
 # nothing. The rate in effect when the round executes applies: the quote at
 # 200 bps is replaced by the quote at 50 bps after SetExecutionFeeRate, and
 # the round pays exactly the 50 bps quote.
-# Rates above 1000 bps fail with GNOSWAP-ORDER-DCA-027, and
+# Rates above 1000 bps fail with GNOSWAP-ORDER-DCA-018, and
 # SetProtocolFeeRate no longer exists.
 #
 # protocol_fee g1r340tuven27z8wq50u8d20eqrsj470082682tp starts with no BAR.
@@ -88,7 +88,7 @@ stdout '"type":"RoleGranted"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 200 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"DCAExecutionFeeRateChanged"'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 1001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-DCA-027'
+stderr 'GNOSWAP-ORDER-DCA-018'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'unauthorized'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetProtocolFeeRate -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1

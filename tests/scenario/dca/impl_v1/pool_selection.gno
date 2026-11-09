@@ -29,10 +29,6 @@ import (
 // A single pool is used directly; the round reverts
 // if that pool cannot absorb the full input.
 
-// reasonNoActiveLiquidity is the ineligibility reason of a pool without active
-// liquidity at its current price.
-const reasonNoActiveLiquidity = "no active liquidity at the current price"
-
 // poolCandidate is one pool of the pair and its evaluation for a round.
 type poolCandidate struct {
 	poolPath         string
@@ -165,7 +161,7 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn in
 	}
 
 	if consumedAmountIn != amountIn {
-		return 0, ufmt.Errorf("quote consumed %d of %d input", consumedAmountIn, amountIn)
+		return 0, ufmt.Errorf(reasonQuotePartialFill, consumedAmountIn, amountIn)
 	}
 
 	amountOut, err := strconv.ParseInt(outputAmount, 10, 64)
@@ -174,7 +170,7 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, amountIn in
 	}
 
 	if amountOut >= 0 {
-		return 0, errors.New("quote returned no output")
+		return 0, errors.New(reasonQuoteNoOutput)
 	}
 
 	return -amountOut, nil

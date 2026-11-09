@@ -59,9 +59,9 @@ func rejectInvalidRatesAndCallers(cur realm) {
 	println("[SCENARIO] 1. Invalid rates and non-admin callers are rejected")
 	testing.SetRealm(h.AdminRealm)
 	h.Info("SetExecutionFeeRate 1001 bps by admin (above the 1000 bps maximum)")
-	h.Aborts("[GNOSWAP-ORDER-DCA-027] invalid execution fee rate", func() { dca.SetExecutionFeeRate(cross(cur), 1001) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-018] invalid execution fee rate", func() { dca.SetExecutionFeeRate(cross(cur), 1001) })
 	h.Info("SetExecutionFeeRate -1 bps by admin")
-	h.Aborts("[GNOSWAP-ORDER-DCA-027]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-018]", func() { dca.SetExecutionFeeRate(cross(cur), -1) })
 	testing.SetRealm(alice)
 	h.Info("SetExecutionFeeRate 100 bps by alice (not admin)")
 	h.Aborts("unauthorized", func() { dca.SetExecutionFeeRate(cross(cur), 100) })
@@ -178,9 +178,9 @@ func claimNetOutput(cur realm) {
 //
 // [SCENARIO] 1. Invalid rates and non-admin callers are rejected
 // [INFO] SetExecutionFeeRate 1001 bps by admin (above the 1000 bps maximum)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027] invalid execution fee rate"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-018] invalid execution fee rate"
 // [INFO] SetExecutionFeeRate -1 bps by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-018]"
 // [INFO] SetExecutionFeeRate 100 bps by alice (not admin)
 // [EXPECT] reverted with "unauthorized"
 // [INFO] Execution fee rate stays 15 bps

@@ -188,7 +188,7 @@ func executeGroup(cur realm, caller string) {
 func tryExecuteGroup(cur realm, caller string) {
 	info("ExecuteGroup FOO>BAR:60:0 by " + caller)
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-016]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 }
 
 // skipToSlot skips blocks (5s each) until the group's next round is due:
@@ -291,13 +291,13 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 2. Without the DCA keeper role, callers cannot run rounds
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
 //
 // [SCENARIO] 3. A DCA keeper runs the round; a limit keeper cannot
 // [INFO] GrantRole LimitKeeperRole to keeper by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
 // [INFO] GrantRole DCAKeeperRole to keeper by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
@@ -309,7 +309,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GrantRole DCA_BACKUP_KEEPER to bob by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     result  : sold 1000 FOO, orders receive 997 BAR
@@ -318,7 +318,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] RevokeRole DCA_BACKUP_KEEPER from bob by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
 // [INFO] SetTargetFunctionRole dca/ExecuteGroup to PublicRole by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0

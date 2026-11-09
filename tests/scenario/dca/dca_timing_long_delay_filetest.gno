@@ -69,7 +69,7 @@ func skipTo(seconds int64) {
 func expectNotDue(cur realm) {
 	h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
 	h.Detail("input", "expectedAmountIn 0, amountOutMin 0")
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 }
 
 func runTwoAndAHalfIntervalsLate(cur realm) {
@@ -189,7 +189,7 @@ func claimEachOrder(cur realm) {
 //     escrow  : 3500 FOO, 2968 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 2. Exactly two intervals late, on a slot
 // [INFO] Clock at 1234568280, 360 s after the first round
@@ -209,7 +209,7 @@ func claimEachOrder(cur realm) {
 //     escrow  : 1000 FOO, 5441 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 4. A day late; the last round still sells only 1000
 // [INFO] Clock at 1234655415, 87495 s after the first round

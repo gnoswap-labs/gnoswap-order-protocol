@@ -2,7 +2,7 @@
 
 // DCA order - keeper-only rounds. From deployment ExecuteGroup is assigned to
 // the DCA keeper role: any caller without it, the admin and the order owner
-// included, fails with [GNOSWAP-ORDER-DCA-025] and changes nothing. A
+// included, fails with [GNOSWAP-ORDER-DCA-016] and changes nothing. A
 // granted keeper runs the round but earns no tokens in either token: the
 // round's single execution fee goes to protocol_fee. (A keeper's reward is
 // the storage deposit refunded when it releases execution logs, checked on a
@@ -124,7 +124,7 @@ func rejected(cur realm, callers ...runtime.Realm) {
 		bar := h.BalanceOf(h.BarPath, caller.Address())
 
 		h.Info("ExecuteGroup FOO>BAR:60:0 by " + h.Name(caller.Address()))
-		h.Aborts("[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper", func() {
+		h.Aborts("[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper", func() {
 			dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 		})
 		h.Eq(foo, h.BalanceOf(h.FooPath, caller.Address()))
@@ -161,24 +161,24 @@ func run(cur realm, caller runtime.Realm) {
 // [SCENARIO] 1. Rounds are keeper-only from deployment; nobody holds the role yet
 // [INFO] GetTargetFunctionRole of DCA ExecuteGroup: role 1 (DCAKeeperRole)
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by stranger
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by alice
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by admin
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 //
 // [SCENARIO] 2. Keeper A is granted and runs the round; the fee goes to protocol_fee, not to A
 // [INFO] GrantRole DCAKeeperRole to keeperA
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by stranger
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by alice
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
 //     input   : expectedAmountIn 12345, amountOutMin 12332
 //     round   : 1, sold 12345 FOO, swap out 12332 BAR, execution fee 18 BAR
@@ -190,9 +190,9 @@ func run(cur realm, caller runtime.Realm) {
 // [INFO] RevokeRole DCAKeeperRole from keeperA by admin
 // [INFO] GrantRole DCAKeeperRole to keeperB
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by stranger
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-025] caller is not an authorized keeper"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016] caller is not an authorized keeper"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
 //     input   : expectedAmountIn 12345, amountOutMin 12320
 //     round   : 2, sold 12345 FOO, swap out 12320 BAR, execution fee 18 BAR

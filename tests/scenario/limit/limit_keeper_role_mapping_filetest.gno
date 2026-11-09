@@ -142,7 +142,7 @@ func remapSelector(cur realm) {
 	keeper.GrantRole(cross(cur), backup, bob)
 
 	testing.SetRealm(testing.NewUserRealm(alice))
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
 	})
 	h.Eq(int64(200), lo.GetOrder(orderID).FilledInput())
@@ -222,7 +222,7 @@ func fillWithBackupRole(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. Remapping the selector rejects the old role before backup-role fills
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [INFO] Alice's original Limit role was rejected after selector remapping
 //     ProtocolFee BAR delta: 1
 //     selector role: LIMIT_BACKUP_KEEPER

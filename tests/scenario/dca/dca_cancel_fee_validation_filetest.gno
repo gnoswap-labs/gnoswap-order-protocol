@@ -108,10 +108,10 @@ func validateInputs(cur realm) {
 	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 0) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-005]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 1000, 1_001) }) // default max 1000
 	// Daily orders pick an hour; other offsets are rejected.
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 30, 1000, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 1800, 1000, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 86400, 1000, 3) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-028]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, -3600, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 30, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 1800, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, 86400, 1000, 3) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-019]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, 86400, -3600, 1000, 3) })
 	aborts(cur, "int64 multiplication overflow", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 9_000_000_000_000_000_000, 2) })
 	eq(0, dca.GetGroups().Size())
 	info("No group was created by the rejected orders")
@@ -123,9 +123,9 @@ func configureAsAdmin(cur realm) {
 	aborts(cur, "unauthorized", func() { dca.SetMinExecutionGapRate(cross(cur), 2_500) })
 	aborts(cur, "unauthorized", func() { dca.SetOrderLimits(cross(cur), 1, 100) })
 	testing.SetRealm(adminRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetMinExecutionGapRate(cross(cur), 10_001) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-012]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetMinExecutionGapRate(cross(cur), 10_001) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetOrderLimits(cross(cur), 0, 100) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-011]", func() { dca.SetOrderLimits(cross(cur), 1, 10_001) })
 	dca.SetOrderLimits(cross(cur), 100, 20)
 	config := dca.GetConfig()
 	eq(int64(5_000), config.MinExecutionGapRate()) // unchanged by the rejected calls
@@ -175,7 +175,7 @@ func cancelAfterTwoRounds(cur realm) {
 	// so the keeper quotes the 3000 round again.
 	// (A failing floor is not exercised here: filetest revive keeps the
 	// partial state of a call that aborts mid-swap, which a chain reverts.)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-032]", func() { dca.ExecuteGroup(cross(cur), groupID, 2000, 1940, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-022]", func() { dca.ExecuteGroup(cross(cur), groupID, 2000, 1940, 0) })
 
 	var in1 int64
 
@@ -187,7 +187,7 @@ func cancelAfterTwoRounds(cur realm) {
 	_, out2 = executeGroup(cur, 0, 0)
 
 	testing.SetRealm(bobRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-008]", func() { dca.CancelOrder(cross(cur), aliceID) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-007]", func() { dca.CancelOrder(cross(cur), aliceID) })
 
 	testing.SetRealm(aliceRealm)
 
@@ -217,7 +217,7 @@ func runBobsRounds(cur realm) {
 		in, _ := executeGroup(cur, 0, 0)
 		eq(int64(2000), in)
 		// A second executor learns the round already ran.
-		aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1, 0) })
+		aborts(cur, "[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1, 0) })
 	}
 
 	eq(int64(0), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group idle after bob's last round
@@ -419,19 +419,19 @@ func setupPoolAndLiquidity(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-005]"
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-005]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 // [EXPECT] reverted with "int64 multiplication overflow"
 // [INFO] No group was created by the rejected orders
 //
 // [SCENARIO] 2. Admin-only configuration
 // [EXPECT] reverted with "unauthorized"
 // [EXPECT] reverted with "unauthorized"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-012]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-011]"
 // [INFO] SetOrderLimits by admin
 //     input   : minAmountPerExecution 100, maxExecutionCount 20
 //     config  : minExecutionGapRate 5000 bps, minAmountPerExecution 100, maxExecutionCount 20
@@ -450,14 +450,14 @@ func setupPoolAndLiquidity(cur realm) {
 //     group   : FOO>BAR:60:0: [1,2]
 //
 // [SCENARIO] 4. Two rounds execute, then Alice cancels
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 3000, amountOutMin 2910
 //     round   : 1, sold 3000 FOO, orders receive 2993 BAR, next round at 1234567980
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 2, sold 3000 FOO, orders receive 2992 BAR, next round at 1234568040
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-008]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-007]"
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 3000 FOO
 //     paid    : 1994 BAR to alice, order deleted
@@ -468,15 +468,15 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 3, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568100
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 4, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568160
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 5, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568220
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] The group is idle: orderAmount 0
 //
 // [SCENARIO] 6. Cancelling a fully executed order completes it with no refund

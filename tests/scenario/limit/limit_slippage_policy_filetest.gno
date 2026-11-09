@@ -87,7 +87,7 @@ func raiseSlippagePolicy(cur realm, state *slippagePolicyState) {
 
 	for _, invalid := range []int64{-1, 10001} {
 		h.Detail("rejected cap bps", invalid)
-		h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() { lo.SetMaxSlippageBps(cross(cur), invalid) })
+		h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-018]", func() { lo.SetMaxSlippageBps(cross(cur), invalid) })
 		h.Eq(int64(2000), lo.GetConfig().MaxSlippageBps())
 	}
 
@@ -209,9 +209,9 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 // [INFO] Admin updates the cap
 //     maximum slippage bps: 2000
 //     rejected cap bps: -1
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-018]"
 //     rejected cap bps: 10001
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-018]"
 // [EXPECT] reverted with "max 2000 bps, got 2001 bps"
 // [INFO] Rejected creation preserves owner funds and approval
 //     owner input delta: 0

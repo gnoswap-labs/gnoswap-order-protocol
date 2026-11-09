@@ -23,12 +23,12 @@ const (
 	errAmountOverflow          = "[GNOSWAP-ORDER-LIMIT-015] amount exceeds int64"
 	errSlippageExceeded        = "[GNOSWAP-ORDER-LIMIT-016] slippage exceeded, output less than minimum"
 	errNotOrderOwner           = "[GNOSWAP-ORDER-LIMIT-017] unauthorized caller"
-	errInvalidConfig           = "[GNOSWAP-ORDER-LIMIT-021] invalid config"
-	errInvalidState            = "[GNOSWAP-ORDER-LIMIT-022] invalid accounting state"
-	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-LIMIT-023] invalid execution fee rate"
-	errNotKeeper               = "[GNOSWAP-ORDER-LIMIT-026] caller is not an authorized keeper"
-	errHalted                  = "[GNOSWAP-ORDER-LIMIT-027] operation halted"
-	errInvalidPriceLimit       = "[GNOSWAP-ORDER-LIMIT-029] invalid sqrt price limit"
+	errInvalidConfig           = "[GNOSWAP-ORDER-LIMIT-018] invalid config"
+	errInvalidState            = "[GNOSWAP-ORDER-LIMIT-019] invalid accounting state"
+	errInvalidExecutionFeeRate = "[GNOSWAP-ORDER-LIMIT-020] invalid execution fee rate"
+	errNotKeeper               = "[GNOSWAP-ORDER-LIMIT-021] caller is not an authorized keeper"
+	errHalted                  = "[GNOSWAP-ORDER-LIMIT-022] operation halted"
+	errInvalidPriceLimit       = "[GNOSWAP-ORDER-LIMIT-023] invalid sqrt price limit"
 )
 
 func makeErrorWithDetails(message string, details string) error {

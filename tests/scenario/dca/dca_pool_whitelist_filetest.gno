@@ -77,15 +77,15 @@ func main(cur realm) {
 	eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorAddWhitelistedPool).Uint64())
 	eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorRemoveWhitelistedPool).Uint64())
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-016]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
 
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 	dca.AddWhitelistedPool(cross(cur), shallowPool)
 
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-033]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-033]", func() { dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, 100)) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, 100)) })
 	ok(dca.IsWhitelistedPool(shallowPool), "admin whitelisted the shallow pool")
 	ok(!dca.IsWhitelistedPool(deepPool), "the deep pool is not whitelisted yet")
 
@@ -112,11 +112,11 @@ func main(cur realm) {
 	println("[SCENARIO] 5. Removing every pool of the pair blocks new orders and reverts rounds")
 	dca.RemoveWhitelistedPool(cross(cur), deepPool)
 	dca.RemoveWhitelistedPool(cross(cur), shallowPool)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-033]", func() { dca.RemoveWhitelistedPool(cross(cur), shallowPool) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.RemoveWhitelistedPool(cross(cur), shallowPool) })
 	eq(0, dca.GetWhitelistedPools().Size())
 
 	skipToSlot(groupID)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-026]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-017]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 
 	testing.SetRealm(aliceRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-001]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 1) })
@@ -126,7 +126,7 @@ func main(cur realm) {
 	keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-025]", func() { dca.AddWhitelistedPool(cross(cur), deepPool) })
+	aborts(cur, "[GNOSWAP-ORDER-DCA-016]", func() { dca.AddWhitelistedPool(cross(cur), deepPool) })
 
 	testing.SetRealm(adminRealm)
 	dca.AddWhitelistedPool(cross(cur), deepPool)

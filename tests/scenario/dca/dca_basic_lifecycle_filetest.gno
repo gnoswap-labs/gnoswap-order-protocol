@@ -149,7 +149,7 @@ func executeFirstRound(cur realm) {
 func rejectEarlyExecution(cur realm) {
 	println("[SCENARIO] 3. Executing again before the interval reverts")
 	info("ExecuteGroup FOO>BAR:60:0 by keeper (before the next slot)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-DCA-009]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	println()
@@ -208,7 +208,7 @@ func rejectIdleGroup(cur realm) {
 	println("[SCENARIO] 6. A group without active order amount cannot execute")
 	testing.SkipHeights(minute / 5)
 	info("ExecuteGroup FOO>BAR:60:0 by keeper (no active order amount)")
-	aborts(cur, "[GNOSWAP-ORDER-DCA-010]", func() {
+	aborts(cur, "[GNOSWAP-ORDER-DCA-009]", func() {
 		dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 	})
 	println()
@@ -465,7 +465,7 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 3. Executing again before the interval reverts
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (before the next slot)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 4. Anyone can claim; output always goes to the owner
 // [INFO] Claim order #1 by keeper
@@ -485,7 +485,7 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 6. A group without active order amount cannot execute
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (no active order amount)
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 7. Final claim completes the order and deletes it
 // [INFO] GetOrder #1

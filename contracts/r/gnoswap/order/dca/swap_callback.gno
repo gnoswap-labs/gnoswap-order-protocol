@@ -1,8 +1,6 @@
 package dca
 
 import (
-	"errors"
-
 	prbac "gno.land/p/gnoswap/rbac/v1"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
@@ -43,11 +41,11 @@ func NewSwapCallback(_ int, rlm realm, tokenIn string, zeroForOne bool, maxAmoun
 	// proves nothing about the caller. The caller check below does.
 	return func(cur realm, amount0Delta, amount1Delta int64, _ *pool.CallbackMarker) error {
 		if cur.Previous().Address() != poolAddress {
-			return errors.New(ErrInvalidSwapCallback + " || caller is not the pool")
+			return makeErrorWithDetails(ErrInvalidSwapCallback, "caller is not the pool")
 		}
 
 		if paid || !NewDCAOrderStore(kvStore).IsExecuting() {
-			return errors.New(ErrInvalidSwapCallback + " || no round swap awaits payment")
+			return makeErrorWithDetails(ErrInvalidSwapCallback, "no round swap awaits payment")
 		}
 
 		input, output := amount0Delta, amount1Delta
@@ -66,8 +64,4 @@ func NewSwapCallback(_ int, rlm realm, tokenIn string, zeroForOne bool, maxAmoun
 
 		return common.Transfer(0, cur, tokenIn, poolAddress, input)
 	}
-}
-
-func makeErrorWithDetails(message string, details string) error {
-	return ufmt.Errorf("%s || %s", message, details)
 }

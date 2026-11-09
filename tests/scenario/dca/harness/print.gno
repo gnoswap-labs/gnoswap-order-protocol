@@ -22,7 +22,7 @@ import (
 //	    order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO, next round at 1234567920
 //	    logs    : rounds 1-3
 //	    escrow  : 3000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
-//	[EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+//	[EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // A filetest's `// Output:` golden pins these values on top of the
 // assertions. Values are deterministic: the filetest clock and test

@@ -1,7 +1,7 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - the keeper's amountOutMin. A floor is quoted for
-// expectedAmountIn, and the round reverts with [GNOSWAP-ORDER-DCA-032]
+// expectedAmountIn, and the round reverts with [GNOSWAP-ORDER-DCA-022]
 // unless the group orderAmount still equals it at inclusion: after a join
 // (larger round) or a cancel (smaller round) the keeper quotes again.
 // The check runs before any write, so the group and escrow are unchanged.
@@ -90,7 +90,7 @@ func revertStaleQuoteAfterJoin(cur realm) {
 	h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 100_000, 3) // round is now 300_000
 
 	testing.SetRealm(h.KeeperRealm)
-	tryExecute(cur, q.AmountIn, floor, "[GNOSWAP-ORDER-DCA-032]")
+	tryExecute(cur, q.AmountIn, floor, "[GNOSWAP-ORDER-DCA-022]")
 	h.CheckAll()
 
 	r := h.Quote(groupID)
@@ -118,7 +118,7 @@ func revertStaleQuoteAfterCancel(cur realm) {
 	// Rescaled to 300_000, the 450_000 floor would keep the larger trade's
 	// price impact and leave room below the smaller round's own quote.
 	testing.SetRealm(h.KeeperRealm)
-	tryExecute(cur, q.AmountIn, q.SwapOut, "[GNOSWAP-ORDER-DCA-032]")
+	tryExecute(cur, q.AmountIn, q.SwapOut, "[GNOSWAP-ORDER-DCA-022]")
 	h.CheckAll()
 
 	r := h.Quote(groupID)
@@ -136,7 +136,7 @@ func requireQuotedInputForFloor(cur realm) {
 
 	r := h.Quote(groupID)
 	printQuote(r)
-	tryExecute(cur, 0, r.SwapOut, "[GNOSWAP-ORDER-DCA-032]")
+	tryExecute(cur, 0, r.SwapOut, "[GNOSWAP-ORDER-DCA-022]")
 	h.CheckAll()
 	h.ExecuteWith(0, cur, groupID, r.AmountIn, r.SwapOut)
 	h.SkipToNext(groupID)
@@ -172,7 +172,7 @@ func requireQuotedInputForFloor(cur realm) {
 //     escrow  : 1100000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 200000, amountOutMin 196356
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     quote   : amountIn 300000 FOO, swap out 296353 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
@@ -195,7 +195,7 @@ func requireQuotedInputForFloor(cur realm) {
 //     escrow  : 800000 FOO, 293390 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 450000, amountOutMin 431795
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     quote   : amountIn 300000 FOO, swap out 289522 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
@@ -209,7 +209,7 @@ func requireQuotedInputForFloor(cur realm) {
 //     quote   : amountIn 300000 FOO, swap out 282924 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 282924
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 300000, amountOutMin 282924
 //     round   : 3, sold 300000 FOO, swap out 282924 BAR, execution fee 2829 BAR

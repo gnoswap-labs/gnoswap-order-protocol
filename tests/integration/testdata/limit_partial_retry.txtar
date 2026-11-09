@@ -76,7 +76,7 @@ gnokey maketx call -pkgpath gno.land/r/demo/limit_retry -func Capture -args "1" 
 
 # The empty pool aborts the second transaction, not the previous committed fill.
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args "1" -args "300" -args 3000 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-030'
+stderr 'invalid swap callback'
 gnokey query vm/qeval --data "gno.land/r/demo/limit_retry.Unchanged()"
 stdout '\(true bool\)'
 

@@ -143,7 +143,7 @@ stdout '\(9900 int64\)'
 stderr 'unauthorized'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageBps -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageBps -args 10001 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stderr 'GNOSWAP-ORDER-LIMIT-021'
+stderr 'GNOSWAP-ORDER-LIMIT-018'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().MaxSlippageBps()"
 stdout '\(0 int64\)'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1

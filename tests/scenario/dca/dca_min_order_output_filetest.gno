@@ -85,7 +85,7 @@ func rejectRoundPayingNothingToAnOrder(cur realm) {
 	printQuote(r.JSON)
 
 	testing.SetRealm(h.KeeperRealm)
-	h.Aborts("[GNOSWAP-ORDER-DCA-034] insufficient output per order", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-024] insufficient output per order", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.Info(ufmt.Sprintf("The %s FOO round cannot pay its 1 FOO order", h.Field(r.JSON, "amountIn")))
 	println()
 }
@@ -141,7 +141,7 @@ func printQuote(quote string) {
 //     escrow  : 1001 FOO, 1995 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : amountIn 1001 FOO, minAmountPerExecution 1 FOO, expected order output 998 BAR
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-034] insufficient output per order"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 // [INFO] The 1001 FOO round cannot pay its 1 FOO order
 //
 // [SCENARIO] done

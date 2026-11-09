@@ -3,7 +3,7 @@
 // DCA order - minimum execution gap (default minExecutionGapRate 5000, half
 // an interval). After a late round, an ExecuteGroup sooner than the gap, or
 // before the next slot at least a gap away, fails with
-// [GNOSWAP-ORDER-DCA-010] and changes nothing. A full-interval gap skips the
+// [GNOSWAP-ORDER-DCA-009] and changes nothing. A full-interval gap skips the
 // slot after any late round. Skipped slots do not cost the order a round.
 
 package main
@@ -79,7 +79,7 @@ func skipSlotInsideGap(cur realm) {
 		h.Eq("", h.DueIDs(dca.GetExecutableGroups("", 10)))
 		h.Ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "not executable before the slot")
 
-		msg := ufmt.Sprintf("[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(%s) next execution at %d, now %d", groupID, t0+240, at)
+		msg := ufmt.Sprintf("[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(%s) next execution at %d, now %d", groupID, t0+240, at)
 		h.Aborts(msg, func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 		h.CheckAll()
 		h.Info(ufmt.Sprintf("At t0+%d (%ds after round 3) the group is not executable: ExecuteGroup rejected with 010", at-t0, at-(t0+155)))
@@ -111,7 +111,7 @@ func skipSlotWithFullIntervalGap(cur realm) {
 	h.Execute(0, cur, groupID)
 	h.Eq(t0+420, g.Next) // t0+360 is only 55s away
 	h.SkipTo(t0 + 360)
-	h.Aborts("[GNOSWAP-ORDER-DCA-010]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Aborts("[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
 	h.CheckAll()
 	h.SkipTo(t0 + 420)
 	h.Execute(0, cur, groupID)
@@ -160,11 +160,11 @@ func keepAllRounds(cur realm) {
 //     round   : 3, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
 //     orders  : receive 997 BAR, next round at 1234568160
 //     escrow  : 7000 FOO, 2991 BAR, pending execution fee 0 FOO / 0 BAR
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568100"
 // [INFO] At t0+180 (25s after round 3) the group is not executable: ExecuteGroup rejected with 010
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568105"
 // [INFO] At t0+185 (30s after round 3) the group is not executable: ExecuteGroup rejected with 010
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009] group is not executable || groupId(gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0) next execution at 1234568160, now 1234568155"
 // [INFO] At t0+235 (80s after round 3) the group is not executable: ExecuteGroup rejected with 010
 //
 // [SCENARIO] 3. At the next slot the round executes
@@ -181,7 +181,7 @@ func keepAllRounds(cur realm) {
 //     round   : 5, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
 //     orders  : receive 997 BAR, next round at 1234568340
 //     escrow  : 5000 FOO, 4985 BAR, pending execution fee 0 FOO / 0 BAR
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 998
 //     round   : 6, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR

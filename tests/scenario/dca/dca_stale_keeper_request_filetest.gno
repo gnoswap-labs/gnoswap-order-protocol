@@ -3,12 +3,12 @@
 // DCA order - stale keeper requests. A keeper quotes a due round
 // (expectedAmountIn, amountOutMin), then an owner adds an order to the group,
 // or cancels one, before the request lands. The stale request reverts with
-// [GNOSWAP-ORDER-DCA-032]: the round input no longer matches the quote, and
+// [GNOSWAP-ORDER-DCA-022]: the round input no longer matches the quote, and
 // the contract does not rescale amountOutMin to a changed orderAmount. The
 // rejection moves no token and leaves the round, the schedule, and the
 // pending execution fees unchanged. A second keeper then quotes again and
 // runs the round, and the original stale request, retried, reverts with
-// [GNOSWAP-ORDER-DCA-010], so each round executes at most once.
+// [GNOSWAP-ORDER-DCA-009], so each round executes at most once.
 
 package main
 
@@ -77,7 +77,7 @@ func rejectARequestQuotedBeforeAnAddedOrder(cur realm) {
 	h.Eq(int64(2_200), h.ModelGroup(groupID).OrderAmount())
 
 	testing.SetRealm(keeperA)
-	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-032]")
+	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-022]")
 	h.Eq(uint64(0), h.ModelGroup(groupID).Round)
 	println()
 }
@@ -97,7 +97,7 @@ func runTheRoundWithAFreshQuote(cur realm) {
 
 	// The round already ran: the schedule check rejects the retry first.
 	testing.SetRealm(keeperA)
-	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-010]")
+	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-009]")
 	h.Eq(uint64(1), h.ModelGroup(groupID).Round)
 	println()
 }
@@ -120,7 +120,7 @@ func rejectARequestQuotedBeforeACancel(cur realm) {
 	h.Eq(int64(1_500), h.ModelGroup(groupID).OrderAmount())
 
 	testing.SetRealm(keeperA)
-	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-032]")
+	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-022]")
 	h.Eq(uint64(1), h.ModelGroup(groupID).Round)
 	println()
 }
@@ -137,7 +137,7 @@ func runTheNextRoundWithAFreshQuote(cur realm) {
 	h.ExecuteWith(0, cur, groupID, q.AmountIn, q.SwapOut)
 
 	testing.SetRealm(keeperA)
-	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-010]")
+	h.RejectStaleRound(0, cur, groupID, staleIn, staleMin, "[GNOSWAP-ORDER-DCA-009]")
 	h.Eq(uint64(2), h.ModelGroup(groupID).Round)
 
 	// The cancelled order took part in round 1 only.
@@ -192,7 +192,7 @@ func settleEveryOrder(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
 //     input   : expectedAmountIn 1700, amountOutMin 1698
 //     group   : round 0, orderAmount 2200 FOO, next round at 1234567920, now 1234567920
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 //     state   : unchanged: round 0, escrow 6100 FOO / 0 BAR, protocol_fee 0 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 2. keeperB quotes again and runs round 1; keeperA's retry reverts with 010
@@ -206,7 +206,7 @@ func settleEveryOrder(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
 //     input   : expectedAmountIn 1700, amountOutMin 1698
 //     group   : round 1, orderAmount 2200 FOO, next round at 1234567980, now 1234567920
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //     state   : unchanged: round 1, escrow 3900 FOO / 2194 BAR, protocol_fee 3 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 3. keeperA quotes round 2, carol cancels, keeperA's stale request reverts with 032
@@ -219,7 +219,7 @@ func settleEveryOrder(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
 //     input   : expectedAmountIn 2200, amountOutMin 2197
 //     group   : round 1, orderAmount 1500 FOO, next round at 1234567980, now 1234567980
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-032]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 //     state   : unchanged: round 1, escrow 2500 FOO / 1496 BAR, protocol_fee 3 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 4. keeperB quotes again and runs round 2 without carol; keeperA's retry reverts with 010
@@ -233,7 +233,7 @@ func settleEveryOrder(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperA
 //     input   : expectedAmountIn 2200, amountOutMin 2197
 //     group   : round 2, orderAmount 1000 FOO, next round at 1234568040, now 1234567980
-// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-010]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //     state   : unchanged: round 2, escrow 1000 FOO / 2992 BAR, protocol_fee 5 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] 5. The last round runs once and every order settles

@@ -63,10 +63,10 @@ func scenarioExecutionFeePolicy(cur realm) {
 	h.Eq(int64(0), lo.GetConfig().ExecutionFeeRate())
 	lo.SetExecutionFeeRate(cross(cur), 1000)
 	h.Eq(int64(1000), lo.GetConfig().ExecutionFeeRate())
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-023]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-020]", func() {
 		lo.SetExecutionFeeRate(cross(cur), 1001)
 	})
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-023]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-020]", func() {
 		lo.SetExecutionFeeRate(cross(cur), -1)
 	})
 	h.Eq(int64(1000), lo.GetConfig().ExecutionFeeRate())
@@ -134,8 +134,8 @@ func scenarioUnauthorizedAttempts(cur realm) {
 
 // Output:
 // [SCENARIO] 1. Admin sets the execution-fee policy and rejects rates outside its bounds
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-023]"
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-023]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-020]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-020]"
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units

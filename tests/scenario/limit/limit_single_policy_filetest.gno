@@ -124,7 +124,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 	keeper.GrantRole(cross(cur), backupRole, backupAddr)
 
 	testing.SetRealm(defaultRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), defaultID, fillInput, fee500, "0")
 	})
 	h.Eq(fillInput, lo.GetOrder(defaultID).FilledInput())
@@ -159,7 +159,7 @@ func exerciseRoles(cur realm, defaultID, backupID uint64) {
 func rejectUnauthorized(cur realm, orderID uint64) {
 	println("[SCENARIO] 3. A caller outside the mapped role cannot execute")
 	testing.SetRealm(defaultRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-026]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-021]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, fillInput, fee500, "0")
 	})
 }
@@ -170,7 +170,7 @@ func rejectHalted(cur realm, orderID uint64) {
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationExecute, true)
 
 	testing.SetRealm(backupRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-027]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.ExecuteOrder(cross(cur), orderID, fillInput, fee500, "0")
 	})
 
@@ -203,7 +203,7 @@ func rejectExpired(cur realm, orderID uint64) {
 func rejectInvalidPrice(cur realm, guardID uint64) {
 	println("[SCENARIO] 7. Invalid price limits are rejected")
 	testing.SetRealm(backupRealm)
-	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-029]", func() {
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-023]", func() {
 		lo.ExecuteOrder(cross(cur), guardID, fillInput, fee500, invalidPriceLimit)
 	})
 	h.Eq(int64(0), lo.GetOrder(guardID).FilledInput())
@@ -237,7 +237,7 @@ func logFill(action string, input, poolOutput int64, owner address) {
 //     indexes : 5 global, 5 owner entries
 //     escrow  : 4900 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [SCENARIO] 2. The remapped backup role continues filling another order
 // [INFO] ExecuteOrder by backup keeper
 //     actual  : 100 FOO
@@ -253,14 +253,14 @@ func logFill(action string, input, poolOutput int64, owner address) {
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] 3. A caller outside the mapped role cannot execute
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-026]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-021]"
 // [SCENARIO] 4. Halt blocks the mapped single-pool executor
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-027]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [SCENARIO] 5. Zero and over-remaining input are rejected
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-014]"
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-014]"
 // [SCENARIO] 6. Expired orders cannot be executed
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-012]"
 // [SCENARIO] 7. Invalid price limits are rejected
-// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-029]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-023]"
 // [SCENARIO] done
