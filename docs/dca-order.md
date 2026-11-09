@@ -266,10 +266,12 @@ the new group size. The keeper must quote again. A request for a round already
 executed fails the due-time check, preventing a retry from running it twice.
 
 The round calls `pool.Swap` with no binding price limit, so it must spend its
-full input rather than partially fill. The escrow approves the implementation
-realm for exactly the round input; the pool's swap callback, which only the pool
-may invoke, transfers that input from the escrow to the pool, and the allowance
-is reset to zero after the swap. The keeper receives no input or output token;
+full input rather than partially fill. The swap callback comes from the proxy's
+`NewSwapCallback`, so it transfers the input as the escrow itself and the escrow
+never grants an allowance. Only the escrow's own current realm can create the
+callback, and it pays only when the pool calls it, during a round, once, and
+only a positive input of the sold token with no positive output, at most the
+round input (otherwise `[GNOSWAP-ORDER-DCA-036]`). The keeper receives no input or output token;
 `ExecuteGroup` returns the actual input traded and output credited to orders.
 
 ## Minimum Output per Order
