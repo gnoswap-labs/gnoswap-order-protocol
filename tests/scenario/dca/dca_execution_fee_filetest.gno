@@ -99,7 +99,7 @@ func setup(cur realm) {
 
 func setExecutionFeeRate(cur realm) {
 	println("[SCENARIO] 1. Only admin or governance sets a valid execution fee rate")
-	// The fee follows the router's swap fee: 15 bps by default, at most 10%.
+	// The fee is 15 bps by default, at most 10%.
 	eq(int64(15), dca.GetConfig().ExecutionFeeRate())
 	eq(int64(1_000), pdca.MaxExecutionFeeRate)
 	info(ufmt.Sprintf("Default execution fee rate is %d bps, at most %d bps", dca.GetConfig().ExecutionFeeRate(), pdca.MaxExecutionFeeRate))

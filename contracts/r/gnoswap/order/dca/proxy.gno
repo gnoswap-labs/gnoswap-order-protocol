@@ -107,7 +107,7 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 }
 
 // SetExecutionFeeRate sets the share of each execution's output,
-// in basis points (0 to 1000, the router's swap fee bound),
+// in basis points (0 to 1000, at most 10%),
 // sent to the protocol fee realm.
 //
 // Admin or governance only.

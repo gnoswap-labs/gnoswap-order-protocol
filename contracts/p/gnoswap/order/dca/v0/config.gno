@@ -4,8 +4,8 @@ package dca
 // rate in basis points: executionFeeRate and minExecutionGapRate.
 const BasisPointDenominator int64 = 10_000
 
-// MaxExecutionFeeRate is the largest execution fee rate, in basis points (10%),
-// the same bound as the router's swap fee.
+// MaxExecutionFeeRate is the largest execution fee rate: 1000 basis points
+// (10%).
 const MaxExecutionFeeRate int64 = 1_000
 
 // Config holds governance-controlled DCA parameters.

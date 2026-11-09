@@ -106,7 +106,7 @@ func roundFeeDown(cur realm) {
 }
 
 func boundRateLikeRouterSwapFee(cur realm) {
-	println("[SCENARIO] 4. The bound matches the router's swap fee: 1000 bps accepted, 1001 rejected")
+	println("[SCENARIO] 4. The bound is 10%: 1000 bps accepted, 1001 rejected")
 
 	h.Eq(int64(1000), pdca.MaxExecutionFeeRate)
 	testing.SetRealm(h.AdminRealm)
@@ -245,7 +245,7 @@ func round(cur realm, gid string) h.RoundQuote {
 //     escrow  : 340653 FOO, 338667 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] protocol_fee received 49 FOO from round 2 of BAR>FOO:60:0 (execution fee only); the keeper received nothing
 //
-// [SCENARIO] 4. The bound matches the router's swap fee: 1000 bps accepted, 1001 rejected
+// [SCENARIO] 4. The bound is 10%: 1000 bps accepted, 1001 rejected
 // [INFO] SetExecutionFeeRate 1001 bps by admin
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-027]"
 // [INFO] router.SetSwapFee 1000 bps by admin: router swap fee is now 1000 bps
