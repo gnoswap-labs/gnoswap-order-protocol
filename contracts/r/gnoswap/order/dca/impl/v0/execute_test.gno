@@ -648,7 +648,6 @@ func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
 	uassert.Equal(t, quotedAmountOut-executionFeeAmount, executedAmountOut)
 	uassert.Equal(t, int64(-1_000), foo.BalanceOf(testEscrowAddr)-escrowInputBefore)
 	uassert.True(t, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore >= executedAmountOut, "the escrow receives the pool output")
-
 }
 
 func TestExecuteGroupRejectsOutputBelowAmountOutMinAfterSwap(cur realm, t *testing.T) {

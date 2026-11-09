@@ -52,6 +52,7 @@ func TestNewSwapCallbackRejectsANonPositiveMaximum(cur realm, t *testing.T) {
 
 func TestSwapCallbackPaysOnlyThePool(cur realm, t *testing.T) {
 	resetTestState(cur, t)
+
 	setTestExecuting(cur, t, true)
 	defer setTestExecuting(cur, t, false)
 
@@ -88,6 +89,7 @@ func TestSwapCallbackRejectsDeltasOtherThanTheRoundInput(cur realm, t *testing.T
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			resetTestState(cur, t)
+
 			setTestExecuting(cur, t, true)
 			defer setTestExecuting(cur, t, false)
 
@@ -101,6 +103,7 @@ func TestSwapCallbackRejectsDeltasOtherThanTheRoundInput(cur realm, t *testing.T
 
 func TestSwapCallbackPaysOnce(cur realm, t *testing.T) {
 	resetTestState(cur, t)
+
 	setTestExecuting(cur, t, true)
 	defer setTestExecuting(cur, t, false)
 
