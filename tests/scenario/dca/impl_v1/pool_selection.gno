@@ -116,6 +116,7 @@ func selectPool(
 		if err != nil {
 			candidate.ineligibleCode = code
 			candidate.ineligibleReason = err.Error()
+
 			continue
 		}
 
