@@ -31,14 +31,6 @@ func GetExecutionFeeRate() int64 {
 	return GetConfig().ExecutionFeeRate()
 }
 
-// GetMinAmountPerExecution returns the minimum input per execution of new orders.
-//
-// Returns:
-//   - int64: minimum amountPerExecution, in raw token units
-func GetMinAmountPerExecution() int64 {
-	return GetConfig().MinAmountPerExecution()
-}
-
 // GetMaxExecutionCount returns the maximum executions of a new order.
 //
 // Returns:
@@ -360,6 +352,44 @@ func IsWhitelistedPool(poolPath string) bool {
 //   - *rotree.ReadOnlyTree: poolPath -> true
 func GetWhitelistedPools() *rotree.ReadOnlyTree {
 	return getImplementation().GetWhitelistedPools()
+}
+
+// ==================================
+// Manager Setting Getters
+// ==================================
+
+// GetTokenMinAmountPerExecution returns the minimum input per execution the
+// manager set for tokenPath (see SetTokenMinAmountPerExecution).
+//
+// Parameters:
+//   - tokenPath: input token path
+//
+// Returns:
+//   - int64: minimum in raw token units; 0 when none is set
+func GetTokenMinAmountPerExecution(tokenPath string) int64 {
+	return getImplementation().GetTokenMinAmountPerExecution(tokenPath)
+}
+
+// GetMinAmountPerExecution returns the minimum input per execution a new
+// order selling tokenPath needs: the larger of GetConfig().MinAmountPerExecution()
+// and GetTokenMinAmountPerExecution(tokenPath).
+//
+// Parameters:
+//   - tokenPath: input token path
+//
+// Returns:
+//   - int64: effective minimum, in raw token units
+func GetMinAmountPerExecution(tokenPath string) int64 {
+	return getImplementation().GetMinAmountPerExecution(tokenPath)
+}
+
+// GetTokenMinAmountsPerExecution returns the read-only index of per-token
+// minimums, in key order.
+//
+// Returns:
+//   - *rotree.ReadOnlyTree: tokenPath -> int64
+func GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree {
+	return getImplementation().GetTokenMinAmountsPerExecution()
 }
 
 // ==================================

@@ -37,6 +37,7 @@ func (s StoreKey) String() string {
 //	executionLogs        ExecutionLogKey -> lastRound uint64, unreleased logs of active orders
 //	whitelistedPools     poolPath -> true, pools rounds may trade on
 //	orderAmountsByGroup  GroupOrderAmountKey -> endRound, orders by amountPerExecution
+//	tokenMinAmountsPerExecution  tokenPath -> int64, per-token minimum input per execution
 const (
 	StoreKeyOrders               StoreKey = "orders"
 	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
@@ -50,6 +51,8 @@ const (
 	StoreKeyExecutionLogs        StoreKey = "executionLogs"
 	StoreKeyWhitelistedPools     StoreKey = "whitelistedPools"
 	StoreKeyOrderAmountsByGroup  StoreKey = "orderAmountsByGroup"
+
+	StoreKeyTokenMinAmountsPerExecution StoreKey = "tokenMinAmountsPerExecution"
 )
 
 type dcaOrderStore struct {
@@ -251,4 +254,16 @@ func (s *dcaOrderStore) GetOrderAmountsByGroup() *bptree.BPTree {
 
 func (s *dcaOrderStore) SetOrderAmountsByGroup(_ int, rlm realm, orderAmountsByGroup *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyOrderAmountsByGroup, orderAmountsByGroup)
+}
+
+func (s *dcaOrderStore) HasTokenMinAmountsPerExecution() bool {
+	return s.kvStore.Has(StoreKeyTokenMinAmountsPerExecution.String())
+}
+
+func (s *dcaOrderStore) GetTokenMinAmountsPerExecution() *bptree.BPTree {
+	return s.getTree(StoreKeyTokenMinAmountsPerExecution)
+}
+
+func (s *dcaOrderStore) SetTokenMinAmountsPerExecution(_ int, rlm realm, tokenMinAmounts *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyTokenMinAmountsPerExecution, tokenMinAmounts)
 }

@@ -100,6 +100,11 @@ type IDCAOrderAdmin interface {
 	// Admin, governance, or the keeper role assigned to the selector.
 	AddWhitelistedPool(_ int, rlm realm, poolPath string)
 	RemoveWhitelistedPool(_ int, rlm realm, poolPath string)
+
+	// SetTokenMinAmountPerExecution sets the minimum input per execution of
+	// orders selling tokenPath, on top of the global minimum; 0 removes it.
+	// Admin, governance, or the manager role assigned to the selector.
+	SetTokenMinAmountPerExecution(_ int, rlm realm, tokenPath string, minAmountPerExecution int64)
 }
 
 // IDCAOrderGetter covers read-only queries.
@@ -132,6 +137,10 @@ type IDCAOrderGetter interface {
 
 	IsWhitelistedPool(poolPath string) bool
 	GetWhitelistedPools() *rotree.ReadOnlyTree
+
+	GetTokenMinAmountPerExecution(tokenPath string) int64
+	GetMinAmountPerExecution(tokenPath string) int64
+	GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree
 
 	GetPendingExecutionFeeAmount(tokenPath string) int64
 	GetPendingExecutionFees() *rotree.ReadOnlyTree
@@ -185,4 +194,8 @@ type IDCAOrderStore interface {
 	HasOrderAmountsByGroup() bool
 	GetOrderAmountsByGroup() *bptree.BPTree
 	SetOrderAmountsByGroup(_ int, rlm realm, orderAmountsByGroup *bptree.BPTree) error
+
+	HasTokenMinAmountsPerExecution() bool
+	GetTokenMinAmountsPerExecution() *bptree.BPTree
+	SetTokenMinAmountsPerExecution(_ int, rlm realm, tokenMinAmounts *bptree.BPTree) error
 }

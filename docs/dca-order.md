@@ -25,6 +25,7 @@ active.
 | [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execute.gno) | Due-round execution, swap, accumulator update, and output accounting |
 | [`impl/v0/pool_selection.gno`](../contracts/r/gnoswap/order/dca/impl/v0/pool_selection.gno) | Direct-pool discovery, quote ranking, and execution selection |
 | [`impl/v0/whitelist.gno`](../contracts/r/gnoswap/order/dca/impl/v0/whitelist.gno) | Pool whitelist management |
+| [`impl/v0/manager.gno`](../contracts/r/gnoswap/order/dca/impl/v0/manager.gno) | Per-token minimum order sizes |
 | [`impl/v0/claim_group_orders.gno`](../contracts/r/gnoswap/order/dca/impl/v0/claim_group_orders.gno) | Bounded group claims and order-ID cursor paging |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execution_fee.gno) | DCA execution-fee rate and protocol-fee forwarding |
 | [`impl/v0/config.gno`](../contracts/r/gnoswap/order/dca/impl/v0/config.gno) / [`consts.gno`](../contracts/r/gnoswap/order/dca/impl/v0/consts.gno) | Configuration validation and v0 defaults |
@@ -65,12 +66,13 @@ SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
-Admin, governance, or DCA manager pool whitelist entry points (see
-[Pool Whitelist](#pool-whitelist)):
+Admin, governance, or DCA manager entry points (see
+[Manager Settings](#manager-settings)):
 
 ```go
 AddWhitelistedPool(cur realm, poolPath string)
 RemoveWhitelistedPool(cur realm, poolPath string)
+SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64)
 ```
 
 ### Queries
@@ -82,7 +84,6 @@ GetImplementationPackagePath() string
 // Configuration
 GetConfig() *pdca.Config
 GetExecutionFeeRate() int64
-GetMinAmountPerExecution() int64
 GetMaxExecutionCount() int64
 GetAllowedIntervals() []int64
 IsAllowedInterval(interval int64) bool
@@ -116,6 +117,11 @@ GetExecutionQuote(groupID string) string
 // Pool whitelist
 IsWhitelistedPool(poolPath string) bool
 GetWhitelistedPools() *rotree.ReadOnlyTree
+
+// Manager settings
+GetTokenMinAmountPerExecution(tokenPath string) int64
+GetMinAmountPerExecution(tokenPath string) int64
+GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree
 
 // Execution fees
 GetPendingExecutionFeeAmount(tokenPath string) int64
@@ -151,6 +157,7 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, amountPerExecution, orderID)` | `uint64` end round |
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
 | `GetWhitelistedPools` | pool path | `true` |
+| `GetTokenMinAmountsPerExecution` | token path | `int64` minimum |
 | `GetPendingExecutionFees` | token path | `int64` amount |
 
 ### Implementation Management
@@ -172,8 +179,10 @@ reverse-direction orders or orders at another slot are separate groups. Each
 round swaps the sum of active orders' `amountPerExecution` in one trade.
 
 `CreateOrder` requires distinct tokens with at least one whitelisted direct pool,
-an allowed interval and slot, `amountPerExecution` at least the configured
-minimum, and an execution count in `[1, maxExecutionCount]`. It also requires
+an allowed interval and slot, `amountPerExecution` of at least
+`GetMinAmountPerExecution(inputToken)`
+(the larger of the global and the token minimum), and an execution count in
+`[1, maxExecutionCount]`. It also requires
 approval of the DCA proxy's `Address()` for `amountPerExecution *
 executionCount`. That full input amount is transferred into proxy escrow at
 creation; there is no separate token-denominated creation fee. GNOT attached as
@@ -305,8 +314,9 @@ orders it passes, as they no longer sell.
 (`0` when the group has no input). It is the same order the round checks, so a
 keeper can skip a round whose `expectedOrderAmountOut` cannot pay it its minimum.
 One small order holds back the whole group's rounds, larger orders included,
-until it is cancelled or the price moves; `MinAmountPerExecution` is a single
-raw-unit floor for every token and does not prevent this.
+until it is cancelled or the price moves. The DCA manager sets a per-token
+minimum from an oracle price so that new orders are worth a set value per round
+whatever the token's decimals.
 
 ## Pool Whitelist
 
@@ -323,6 +333,21 @@ Removing a pool does not touch existing orders. Their rounds keep trading on the
 pair's other whitelisted pools and revert while the pair has none, until a pool
 is whitelisted again. `GetExecutableGroups` does not check the whitelist, so it
 can list such a group. `GetWhitelistedPools` exposes the paths in key order.
+
+## Manager Settings
+
+The DCA manager (`DCA_ORDER_MANAGER`, role 3, at deployment; admin and governance
+too) manages the pool whitelist and derives the per-token minimum order sizes
+from an off-chain oracle price. The role is kept apart from the keeper role
+(`DCA_ORDER_KEEPER`), so one leaked key cannot both pick a round's pool and run
+it.
+
+`SetTokenMinAmountPerExecution(tokenPath, amount)` sets the minimum input per
+execution of new orders selling a registered token, in raw units; `0` removes
+it. `CreateOrder` applies the larger of it and the global
+`Config.MinAmountPerExecution()`, so a token minimum cannot lower the global
+one. Existing orders are unaffected. Changes emit
+`DCATokenMinAmountPerExecutionUpdated`.
 
 ## Net Accounting, Claims, and Cancellation
 
@@ -385,9 +410,8 @@ only this DCA execution-fee balance.
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
 to the owner. Only the owner may cancel. Only DCA keepers may execute groups.
 Admin or governance controls configuration and `UpgradeImpl`.
-Admin, governance, and DCA managers manage the pool whitelist. The DCA manager
-role (`DCA_ORDER_MANAGER`, role 3) is kept apart from the keeper role, so the
-key that runs rounds is not the key that picks the pools they trade on.
+Admin, governance, and DCA managers manage the pool whitelist and the token
+minimums.
 
 The shared halt controls apply to DCA operations as follows:
 
@@ -441,6 +465,7 @@ pointers that could mutate proxy state.
 - [Late rounds](../tests/scenario/dca/dca_timing_long_delay_filetest.gno)
 - [Pool selection](../tests/scenario/dca/dca_pool_selection_filetest.gno)
 - [Pool whitelist](../tests/scenario/dca/dca_pool_whitelist_filetest.gno)
+- [Manager settings](../tests/scenario/dca/dca_manager_settings_filetest.gno)
 - [Stale keeper
   requests](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno)
 - [Execution fees](../tests/scenario/dca/dca_execution_fee_filetest.gno)

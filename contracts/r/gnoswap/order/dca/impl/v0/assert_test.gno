@@ -178,7 +178,9 @@ func TestAssertIsValidOrderSize(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			config := getTestConfig(cur)
-			call := func() { assertIsValidOrderSize(config, tt.amountPerExecution, tt.executionCount) }
+			call := func() {
+				assertIsValidOrderSize(config, config.MinAmountPerExecution(), tt.amountPerExecution, tt.executionCount)
+			}
 
 			if tt.expectedPanic != "" {
 				uassert.PanicsContains(t, cur, tt.expectedPanic, call)

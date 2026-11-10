@@ -35,6 +35,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "execution logs", has: func(s pdca.IDCAOrderStore) bool { return s.HasExecutionLogs() }},
 		{name: "whitelisted pools", has: func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() }},
 		{name: "order amounts by group", has: func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() }},
+		{name: "token min amounts", has: func(s pdca.IDCAOrderStore) bool { return s.HasTokenMinAmountsPerExecution() }},
 	}
 
 	for _, tt := range tests {
@@ -104,6 +105,14 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetOrderAmountsByGroup(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() },
 			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetOrderAmountsByGroup() },
+		},
+		{
+			name: "token min amounts",
+			set: func(s pdca.IDCAOrderStore, rlm realm) error {
+				return s.SetTokenMinAmountsPerExecution(0, rlm, newTree())
+			},
+			has: func(s pdca.IDCAOrderStore) bool { return s.HasTokenMinAmountsPerExecution() },
+			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetTokenMinAmountsPerExecution() },
 		},
 	}
 
@@ -241,6 +250,13 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 			name: "order amounts by group",
 			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetOrderAmountsByGroup(0, rlm, newTree()) },
 			has:  func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() },
+		},
+		{
+			name: "token min amounts",
+			set: func(s pdca.IDCAOrderStore, rlm realm) error {
+				return s.SetTokenMinAmountsPerExecution(0, rlm, newTree())
+			},
+			has: func(s pdca.IDCAOrderStore) bool { return s.HasTokenMinAmountsPerExecution() },
 		},
 	}
 

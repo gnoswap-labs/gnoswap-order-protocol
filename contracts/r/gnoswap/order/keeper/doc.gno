@@ -15,9 +15,10 @@
 //   - DCAManagerRole (3): DCA order managers
 //
 // DCA ExecuteGroup is assigned to DCAKeeperRole at deployment, so only
-// granted keepers run DCA rounds. AddWhitelistedPool and RemoveWhitelistedPool
-// are assigned to DCAManagerRole, so only granted managers pick the pools
-// rounds trade on (admin and governance may call them too). Keeping the two roles on separate
+// granted keepers run DCA rounds. AddWhitelistedPool, RemoveWhitelistedPool,
+// and SetTokenMinAmountPerExecution are assigned to DCAManagerRole, so only
+// granted managers pick the pools rounds trade on and the minimum order sizes
+// (admin and governance may call them too). Keeping the two roles on separate
 // accounts means a single leaked key cannot both choose a round's pool and
 // run it.
 //

@@ -18,6 +18,7 @@
 //   - pool_selection.gno: choosing the pool of a round
 //   - swap.gno: the pool swap of a round and its callback
 //   - whitelist.gno: the pools rounds may trade on
+//   - manager.gno: per-token minimum order sizes
 //   - claim_group_orders.gno: ClaimGroupOrders
 //   - config.gno: admin configuration and slot steps
 //   - getter.gno: read-only queries
@@ -31,7 +32,7 @@
 // minOrderAmountOut, and never less than one unit, of output; the smallest
 // order of the round, found in the order amount index, bounds them all.
 // Roles: gno.land/r/gnoswap/order/keeper restricts executions to
-// DCAKeeperRole, and the whitelist to
+// DCAKeeperRole, and the whitelist and token minimums to
 // DCAManagerRole, at deployment.
 //
 // Keepers earn storage deposits: each order stores one execution log per

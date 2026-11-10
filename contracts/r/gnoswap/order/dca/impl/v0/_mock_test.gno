@@ -24,6 +24,7 @@ type mockDCAOrderStore struct {
 	executionLogs        *bptree.BPTree
 	whitelistedPools     *bptree.BPTree
 	orderAmountsByGroup  *bptree.BPTree
+	tokenMinAmounts      *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
@@ -132,6 +133,16 @@ func (s *mockDCAOrderStore) GetOrderAmountsByGroup() *bptree.BPTree {
 
 func (s *mockDCAOrderStore) SetOrderAmountsByGroup(_ int, _ realm, v *bptree.BPTree) error {
 	s.orderAmountsByGroup = v
+	return nil
+}
+
+func (s *mockDCAOrderStore) HasTokenMinAmountsPerExecution() bool { return s.tokenMinAmounts != nil }
+func (s *mockDCAOrderStore) GetTokenMinAmountsPerExecution() *bptree.BPTree {
+	return s.tokenMinAmounts
+}
+
+func (s *mockDCAOrderStore) SetTokenMinAmountsPerExecution(_ int, _ realm, v *bptree.BPTree) error {
+	s.tokenMinAmounts = v
 	return nil
 }
 

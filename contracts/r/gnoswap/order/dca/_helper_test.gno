@@ -136,6 +136,25 @@ func (m *mockDCAOrder) RemoveWhitelistedPool(_ int, rlm realm, poolPath string) 
 	m.record("RemoveWhitelistedPool(%s)", poolPath)
 }
 
+func (m *mockDCAOrder) SetTokenMinAmountPerExecution(_ int, rlm realm, tokenPath string, minAmountPerExecution int64) {
+	m.record("SetTokenMinAmountPerExecution(%s,%d)", tokenPath, minAmountPerExecution)
+}
+
+func (m *mockDCAOrder) GetTokenMinAmountPerExecution(tokenPath string) int64 {
+	m.record("GetTokenMinAmountPerExecution(%s)", tokenPath)
+	return 23
+}
+
+func (m *mockDCAOrder) GetMinAmountPerExecution(tokenPath string) int64 {
+	m.record("GetMinAmountPerExecution(%s)", tokenPath)
+	return 24
+}
+
+func (m *mockDCAOrder) GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree {
+	m.record("GetTokenMinAmountsPerExecution()")
+	return mockTree(10)
+}
+
 func (m *mockDCAOrder) GetOrder(orderID uint64) (*pdca.Order, error) {
 	m.record("GetOrder(%d)", orderID)
 	return nil, ufmt.Errorf("order %d", orderID)

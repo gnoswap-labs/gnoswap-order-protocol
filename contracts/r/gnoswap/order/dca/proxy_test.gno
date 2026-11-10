@@ -97,6 +97,15 @@ func proxyCalls() []proxyCall {
 			expectedCall: "RemoveWhitelistedPool(a:b:500)",
 		},
 		{
+			name:     "SetTokenMinAmountPerExecution",
+			crossing: true,
+			call: func(cur realm) string {
+				SetTokenMinAmountPerExecution(cross(cur), "a", 5)
+				return ""
+			},
+			expectedCall: "SetTokenMinAmountPerExecution(a,5)",
+		},
+		{
 			name:     "SetSlotStep",
 			crossing: true,
 			call: func(cur realm) string {
@@ -187,12 +196,6 @@ func proxyCalls() []proxyCall {
 			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetExecutionFeeRate()) },
 			expectedCall:   "GetConfig()",
 			expectedResult: "0",
-		},
-		{
-			name:           "GetMinAmountPerExecution",
-			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMinAmountPerExecution()) },
-			expectedCall:   "GetConfig()",
-			expectedResult: "3",
 		},
 		{
 			name:           "GetMaxExecutionCount",
@@ -359,6 +362,24 @@ func proxyCalls() []proxyCall {
 			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetWhitelistedPools().Size()) },
 			expectedCall:   "GetWhitelistedPools()",
 			expectedResult: "9",
+		},
+		{
+			name:           "GetTokenMinAmountPerExecution",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetTokenMinAmountPerExecution("a")) },
+			expectedCall:   "GetTokenMinAmountPerExecution(a)",
+			expectedResult: "23",
+		},
+		{
+			name:           "GetMinAmountPerExecution",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMinAmountPerExecution("a")) },
+			expectedCall:   "GetMinAmountPerExecution(a)",
+			expectedResult: "24",
+		},
+		{
+			name:           "GetTokenMinAmountsPerExecution",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetTokenMinAmountsPerExecution().Size()) },
+			expectedCall:   "GetTokenMinAmountsPerExecution()",
+			expectedResult: "10",
 		},
 	}
 }

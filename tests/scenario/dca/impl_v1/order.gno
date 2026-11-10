@@ -44,7 +44,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	assertIsValidPair(d.store.GetWhitelistedPools(), inputToken, outputToken)
 	assertIsAllowedInterval(config, interval)
 	assertIsAllowedSlot(config, interval, slotOffset)
-	assertIsValidOrderSize(config, amountPerExecution, executionCount)
+	assertIsValidOrderSize(config, d.minAmountPerExecution(inputToken), amountPerExecution, executionCount)
 
 	order, group, isNewGroup, depositAmount, err := d.createOrder(
 		0, rlm, caller, inputToken, outputToken, interval, slotOffset, amountPerExecution, executionCount,

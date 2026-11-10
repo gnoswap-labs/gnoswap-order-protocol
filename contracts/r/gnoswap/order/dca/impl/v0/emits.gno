@@ -243,3 +243,20 @@ func emitWhitelistedPoolUpdated(prevAddr address, prevRealm string, poolPath str
 		"whitelisted", utils.FormatBool(whitelisted),
 	)
 }
+
+func emitTokenMinAmountPerExecutionUpdated(
+	prevAddr address,
+	prevRealm string,
+	tokenPath string,
+	previousMinAmountPerExecution int64,
+	minAmountPerExecution int64,
+) {
+	chain.Emit(
+		"DCATokenMinAmountPerExecutionUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"tokenPath", tokenPath,
+		"prevMinAmountPerExecution", utils.FormatInt(previousMinAmountPerExecution),
+		"minAmountPerExecution", utils.FormatInt(minAmountPerExecution),
+	)
+}
