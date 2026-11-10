@@ -55,6 +55,8 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 		result.nextCursor,
 	)
 
+	emitPayoutExecutionFee(prev.Address(), prev.PkgPath(), group, result.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+
 	return result.claimedOrderCount, result.nextCursor
 }
 
@@ -63,6 +65,7 @@ type groupOrdersClaimResult struct {
 	examinedOrderCount        int
 	claimedOrderCount         int    // orders paid or completed
 	releasedExecutionLogCount int64  // order logs freed for the caller
+	executionFeeAmount        int64  // execution fee the payouts kept as pending
 	nextCursor                uint64 // last examined order ID, 0 when the group is done
 }
 
@@ -90,10 +93,12 @@ func (d *dcaOrderImpl) claimGroupOrders(
 			return groupOrdersClaimResult{}, err
 		}
 
-		_, releasedCount, isUpdated, err := d.claimOrder(0, rlm, prevAddr, prevRealm, order, group)
+		payout, releasedCount, isUpdated, err := d.claimOrder(0, rlm, prevAddr, prevRealm, order, group)
 		if err != nil {
 			return groupOrdersClaimResult{}, err
 		}
+
+		result.executionFeeAmount = gnsmath.SafeAddInt64(result.executionFeeAmount, payout.executionFeeAmount)
 
 		result.releasedExecutionLogCount = gnsmath.SafeAddInt64(result.releasedExecutionLogCount, releasedCount)
 

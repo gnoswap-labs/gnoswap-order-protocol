@@ -13,8 +13,8 @@
 //
 // Files:
 //   - order.gno: CreateOrder, CancelOrder, Claim, ForceCancelOrder
-//   - execute.gno: ExecuteGroup, the pool swap, and the execution fee deduction
-//   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
+//   - execute.gno: ExecuteGroup and the pool swap; rounds credit gross output
+//   - execution_fee.gno: SetExecutionFeeRate, pending payout fees, and forwarding them to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
 //   - swap.gno: the pool swap of a round and its callback
 //   - whitelist.gno: the pools rounds may trade on

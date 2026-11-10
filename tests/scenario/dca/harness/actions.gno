@@ -66,9 +66,14 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 		g.Next = firstSlot(now, interval, slotOffset) // a new or idle group waits for its slot
 	}
 
+	// With no order selling, the joining order's rate restarts the bound.
+	if g.OrderAmount() == 0 || executionRate > g.MaxRate {
+		g.MaxRate = executionRate
+	}
+
 	o := &Order{
 		ID: id, Owner: owner, GroupID: gid, Ape: ape, Start: g.Round, End: g.Round + uint64(count),
-		Released: g.Round, Active: true, debt: g.Acc(),
+		Released: g.Round, Rate: executionRate, Active: true, debt: g.Acc(),
 	}
 	g.Orders = append(g.Orders, o)
 	orders[id] = o
@@ -81,6 +86,7 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 	Eq(count, order.ExecutionCount())
 	Eq(g.Round, order.StartRound())
 	Eq(o.End, order.EndRound())
+	Eq(executionRate, order.ExecutionFeeRate())
 	Eq(int64(0), dca.GetClaimableAmount(id))
 
 	for oid, amount := range before {
@@ -90,7 +96,7 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 	CheckAll()
 	Info("CreateOrder by " + Name(owner))
 	Detail("input", symbol(inputToken)+" -> "+symbol(outputToken)+", interval "+itoa(interval)+"s, slot offset "+itoa(slotOffset)+
-		", "+Amount(ape, inputToken)+" per round, "+itoa(count)+" rounds")
+		", "+Amount(ape, inputToken)+" per round, "+itoa(count)+" rounds, execution fee "+itoa(executionRate)+" bps")
 	Detail("order", "#"+utoa(id)+" in "+Label(gid)+", rounds "+roundRange(o.Start+1, o.End)+
 		", deposit "+Amount(deposit, inputToken)+", next round at "+itoa(g.Next))
 	PrintLogs(id)
@@ -103,9 +109,10 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 // independent pool dry swap.
 type RoundQuote struct {
 	AmountIn     int64 // the whole round input, all of it swapped
-	SwapOut      int64 // pool output of the round
-	ExecutionFee int64 // floor(SwapOut * executionFeeRate / 10000), the round's only fee, to protocol_fee
-	OrderOut     int64 // SwapOut - ExecutionFee, to the orders
+	SwapOut      int64 // pool output of the round, all of it credited to the orders
+	MaxFeeRate   int64 // the group's maximum order execution fee rate
+	ExecutionFee int64 // the most the orders' execution fees take: SwapOut - OrderOut
+	OrderOut     int64 // floor(SwapOut * (10000 - MaxFeeRate) / 10000), the least left to the orders
 	PoolFee      uint32
 	JSON         string
 }
@@ -119,13 +126,15 @@ func Quote(groupID string) RoundQuote {
 	r := RoundQuote{JSON: q}
 	r.AmountIn = ParseInt(Field(q, "amountIn"))
 	r.SwapOut = ParseInt(Field(q, "expectedAmountOut"))
+	r.MaxFeeRate = ParseInt(Field(q, "maxExecutionFeeRate"))
 	r.ExecutionFee = ParseInt(Field(q, "expectedExecutionFeeAmount"))
 	r.OrderOut = ParseInt(Field(q, "expectedOrderAmountOut"))
 
 	Eq(g.OrderAmount(), r.AmountIn)
-	Eq(executionRate, ParseInt(Field(q, "executionFeeRate")))
-	Eq(r.SwapOut*executionRate/BPS, r.ExecutionFee)
-	Eq(r.SwapOut-r.ExecutionFee, r.OrderOut)
+	Eq(g.MaxRate, r.MaxFeeRate)
+	Eq(r.MaxFeeRate, ParseInt(Field(q, "executionFeeRate")))
+	Eq(r.SwapOut*(BPS-r.MaxFeeRate)/BPS, r.OrderOut)
+	Eq(r.SwapOut-r.OrderOut, r.ExecutionFee)
 	Ok(!strings.Contains(q, "protocolFee"), "the quote has no separate protocol fee")
 
 	selected := Field(q, "selectedPool")
@@ -148,10 +157,11 @@ func Execute(_ int, rlm realm, groupID string) (int64, int64) {
 }
 
 // ExecuteWith, called as the executor, runs the group's next round and
-// checks every transfer: the whole input sold, the round's single
-// execution fee to protocol_fee (pending while GnoSwap halts
-// protocol fee collection), and the output credited to orders. The
-// executor earns no tokens: its balances of both tokens must not move.
+// checks every transfer: the whole input sold, the whole output credited
+// to the orders, and the execution fee earlier payouts left pending to
+// protocol_fee (still pending while GnoSwap halts protocol fee
+// collection). The round charges no fee. The executor earns no tokens:
+// its balances of both tokens must not move.
 func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amountOutMin int64) (int64, int64) {
 	g := ModelGroup(groupID)
 	r := Quote(groupID)
@@ -169,18 +179,21 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	executedIn, executedOut := dca.ExecuteGroup(cross(rlm), groupID, expectedAmountIn, amountOutMin, 0)
 
 	Eq(r.AmountIn, executedIn)
-	Eq(r.OrderOut, executedOut)
+	Eq(r.SwapOut, executedOut)
 	Eq(executorIn, BalanceOf(in, executor))
 	Eq(executorOut, BalanceOf(out, executor))
 	Eq(escrowIn-executedIn, Escrow(in))
 
+	forwardedFee := int64(0)
+
 	if pfHalted {
 		Eq(pfOut, BalanceOf(out, ProtocolFeeAddr))
-		Eq(escrowOut+executedOut+r.ExecutionFee, Escrow(out))
-		pendingPF[out] += r.ExecutionFee
+		Eq(escrowOut+executedOut, Escrow(out))
 	} else {
-		Eq(pfOut+r.ExecutionFee+pendingPF[out], BalanceOf(out, ProtocolFeeAddr))
-		Eq(escrowOut+executedOut-pendingPF[out], Escrow(out))
+		forwardedFee = pendingPF[out]
+		Eq(pfOut+forwardedFee, BalanceOf(out, ProtocolFeeAddr))
+		Eq(escrowOut+executedOut-forwardedFee, Escrow(out))
+		forwarded[out] += forwardedFee
 		pendingPF[out] = 0
 	}
 
@@ -205,8 +218,8 @@ func ExecuteWith(_ int, rlm realm, groupID string, expectedAmountIn int64, amoun
 	Info("ExecuteGroup " + Label(groupID) + " by " + Name(executor))
 	Detail("input", "expectedAmountIn "+itoa(expectedAmountIn)+", amountOutMin "+itoa(amountOutMin))
 	Detail("round", utoa(g.Round)+", sold "+Amount(executedIn, in)+", swap out "+Amount(r.SwapOut, out)+
-		", execution fee "+Amount(r.ExecutionFee, out))
-	Detail("orders", "receive "+Amount(executedOut, out)+", next round at "+itoa(g.Next))
+		", max order fee rate "+itoa(r.MaxFeeRate)+" bps, pending execution fee forwarded "+Amount(forwardedFee, out))
+	Detail("orders", "receive "+Amount(executedOut, out)+" before their execution fees, next round at "+itoa(g.Next))
 	PrintEscrow()
 
 	return executedIn, executedOut
@@ -250,8 +263,7 @@ func Cancel(_ int, rlm realm, o *Order) (int64, int64) {
 		wantRefund = o.Ape * int64(o.End-g.Round)
 	}
 
-	wantClaim := o.Owed()
-	o.settle(wantClaim)
+	wantClaim := o.settle()
 	o.Refunded = wantRefund
 	o.finalize()
 
@@ -392,4 +404,38 @@ func DryPoolOut(inputToken string, outputToken string, fee uint32, amountIn int6
 	Eq(amountIn, ParseInt(consumed))
 
 	return -ParseInt(output)
+}
+
+// CollectPending, called by anyone, runs CollectPendingExecutionFee for a
+// token and checks that the whole pending execution fee moves to
+// protocol_fee, or stays pending while GnoSwap halts protocol fee
+// collection. The caller earns nothing.
+func CollectPending(_ int, rlm realm, token string) (int64, int64) {
+	caller := rlm.Address()
+	callerBalance := BalanceOf(token, caller)
+	pfBalance := BalanceOf(token, ProtocolFeeAddr)
+	escrow := Escrow(token)
+
+	wantForwarded, wantPending := pendingPF[token], int64(0)
+	if pfHalted {
+		wantForwarded, wantPending = 0, pendingPF[token]
+	}
+
+	forwardedFee, pendingFee := dca.CollectPendingExecutionFee(cross(rlm), token)
+
+	Eq(wantForwarded, forwardedFee)
+	Eq(wantPending, pendingFee)
+	Eq(pfBalance+wantForwarded, BalanceOf(token, ProtocolFeeAddr))
+	Eq(escrow-wantForwarded, Escrow(token))
+	Eq(callerBalance, BalanceOf(token, caller))
+
+	forwarded[token] += wantForwarded
+	pendingPF[token] = wantPending
+
+	CheckAll()
+	Info("CollectPendingExecutionFee " + symbol(token) + " by " + Name(caller))
+	Detail("fee", "forwarded "+Amount(forwardedFee, token)+", pending "+Amount(pendingFee, token))
+	PrintEscrow()
+
+	return forwardedFee, pendingFee
 }

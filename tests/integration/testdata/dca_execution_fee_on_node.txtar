@@ -1,12 +1,20 @@
-# The DCA execution fee on an in-process node, one round. A round charges
-# one fee, floor(swapAmountOut * executionFeeRate / 10000) of the pool
-# output, forwarded to the GnoSwap protocol_fee realm; the round swaps on the
-# pool directly, so no router fee is charged, and the keeper receives
-# nothing. The rate in effect when the round executes applies: the quote at
-# 200 bps is replaced by the quote at 50 bps after SetExecutionFeeRate, and
-# the round pays exactly the 50 bps quote.
-# Rates above 1000 bps fail with GNOSWAP-ORDER-DCA-018, and
-# SetProtocolFeeRate no longer exists.
+# The DCA execution fee on an in-process node, one round. Each order
+# snapshots the execution fee rate when it is created: user1's order is
+# created at 200 bps and keeps 200 after SetExecutionFeeRate 50, while an
+# order created after the change snapshots 50. The quote still reports 200,
+# the group's maximum order rate: expectedOrderAmountOut is
+# floor(expectedAmountOut * (10000 - 200) / 10000) and expectedExecutionFeeAmount
+# the rest.
+#
+# The round charges no fee: it credits the whole swap output to the order
+# (executedAmountOut == swapAmountOut) and, with nothing pending, forwards
+# nothing to protocol_fee. The round swaps on the pool directly, so no
+# router fee is charged, and the keeper receives nothing. The Claim pays the
+# order's gross output less floor(gross * 200 / 10000) and keeps that fee
+# pending in the DCA realm; CollectPendingExecutionFee then forwards exactly
+# that fee to protocol_fee and nothing stays pending.
+# Rates above 1000 bps fail with GNOSWAP-ORDER-DCA-018, only admin sets the
+# rate, and SetProtocolFeeRate no longer exists.
 #
 # protocol_fee g1r340tuven27z8wq50u8d20eqrsj470082682tp starts with no BAR.
 #
@@ -100,39 +108,56 @@ stderr 'GNOSWAP-ORDER-DCA-018'
 stderr 'unauthorized'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetProtocolFeeRate -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
-## user1 sells 100000 FOO in one round
+## user1 sells 100000 FOO in one round; the order snapshots 200 bps
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 100000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 100000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 100000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(1 uint64\)'
+stdout '"type":"DCAOrderCreated"'
+stdout '"key":"executionFeeRate","value":"200"'
+stdout '"key":"groupMaxExecutionFeeRate","value":"200"'
+
+## The rate changes to 50 bps: only orders created afterwards snapshot it
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"key":"previousExecutionFeeRate","value":"200"'
+stdout '"key":"executionFeeRate","value":"50"'
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 100000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 60 -args 0 -args 100000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(2 uint64\)'
+stdout '"key":"executionFeeRate","value":"50"'
+stdout '"key":"groupMaxExecutionFeeRate","value":"50"'
+# test1 takes it back before any round: the whole deposit is refunded
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(100000 int64\)'
+stdout '\(0 int64\)'
+
+## The slot passes; the quote still applies user1's 200 bps, the group maximum
 exec sleep 61
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
+stdout 'expectedAmountOut\\":\\"99558\\"'
 stdout 'executionFeeRate\\":\\"200\\"'
-stdout 'expectedExecutionFeeAmount\\":\\"1991\\"'
+stdout 'maxExecutionFeeRate\\":\\"200\\"'
+stdout 'expectedExecutionFeeAmount\\":\\"1992\\"'
+stdout 'expectedOrderAmountOut\\":\\"97566\\"'
 ! stdout 'protocolFee'
 
-## The rate changes before the round executes; the new quote applies
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stdout 'OK!'
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
-stdout 'expectedAmountOut\\":\\"99558\\"'
-stdout 'executionFeeRate\\":\\"50\\"'
-stdout 'expectedExecutionFeeAmount\\":\\"497\\"'
-stdout 'expectedOrderAmountOut\\":\\"99061\\"'
+## The round credits the whole swap output and charges no fee
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
-stdout '\(99061 int64\)'
+stdout '\(99558 int64\)'
 stdout '"type":"DCAGroupExecuted"'
-stdout '"type":"DCAExecutionFeeCollected"'
-stdout '"key":"executionFeeAmount","value":"497"'
+stdout '"key":"swapAmountOut","value":"99558"'
+stdout '"key":"executedAmountOut","value":"99558"'
+stdout '"key":"maxExecutionFeeRate","value":"200"'
+! stdout 'DCAExecutionFeeCollected'
 
-## protocol_fee got exactly the execution fee (no router fee); the keeper got nothing
+## Nothing reached protocol_fee; the keeper got nothing; the DCA realm holds the whole output
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
-stdout '\(497 int64\)'
+stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$keeper1_user_addr\")"
@@ -140,10 +165,41 @@ stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
-stdout '\(99061 int64\)'
+stdout '\(99558 int64\)'
 
-## user1 is paid the round net of the execution fee
+## user1 is paid the gross 99557 (Q128 floor) less floor(99557 * 200 / 10000) = 1991; the fee stays pending
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
+stdout '\(97566 int64\)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(99060 int64\)'
+stdout '\(97566 int64\)'
+stdout '"type":"DCAOrderClaimed"'
+stdout '"key":"grossAmount","value":"99557"'
+stdout '"key":"executionFeeRate","value":"200"'
+stdout '"key":"executionFeeAmount","value":"1991"'
+stdout '"key":"claimedAmount","value":"97566"'
+stdout '"type":"DCAExecutionFeeCollected"'
+stdout '"key":"forwardedAmount","value":"0"'
+stdout '"key":"pendingAmount","value":"1991"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
-stdout '\(99060 int64\)'
+stdout '\(97566 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(1991 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(0 int64\)'
+
+## CollectPendingExecutionFee forwards exactly the fee to protocol_fee; only dust remains
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CollectPendingExecutionFee -args "gno.land/r/onbloc/bar.BAR" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
+stdout '\(1991 int64\)'
+stdout '\(0 int64\)'
+stdout '"type":"DCAExecutionFeeCollected"'
+stdout '"key":"executionFeeAmount","value":"0"'
+stdout '"key":"forwardedAmount","value":"1991"'
+stdout '"key":"pendingAmount","value":"0"'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(1991 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(1 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"
+stdout '\(0 int64\)'

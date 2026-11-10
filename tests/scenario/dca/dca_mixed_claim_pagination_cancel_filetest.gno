@@ -8,6 +8,8 @@
 // deleted order. Every owner is paid exactly once, refunds cover only the
 // remaining round, cancelled orders leave the next round, execution logs
 // are released once, and the other orders' claimable output never moves.
+// Each payout is net of the order's 30 bps execution fee on its lifetime
+// gross output; round 4 forwards the fees the earlier payouts left pending.
 
 package main
 
@@ -208,24 +210,38 @@ func runFinalRoundAndSettle(cur realm) {
 
 	h.ClaimGroupAll(0, cur, groupID, 0, pageSize)
 
-	// Each owner was paid once for every round its order took part in.
-	wantPaid := []int64{3978, 4974, 4478, 6964, 7958, 6718}
+	// Each owner was paid once for every round its order took part in, net
+	// of floor(gross * 30 / 10000) on its lifetime gross output.
+	wantPaid := []int64{3979, 4975, 4479, 6965, 7959, 6718}
+	wantFee := []int64{11, 14, 13, 20, 23, 20}
 	wantRefunded := []int64{0, 0, 1500, 0, 0, 2250}
 
 	for i, o := range orders {
 		h.Eq(wantPaid[i], o.Paid)
+		h.Eq(wantFee[i], o.Fee)
+		h.Eq(int64(30), o.Rate)
+		h.Eq((wantPaid[i]+wantFee[i])*30/10_000, wantFee[i])
 		h.Eq(wantRefunded[i], o.Refunded)
 		h.Ok(!h.OrderExists(o.ID), "settled and deleted")
 		h.Eq(o.Paid, h.BalanceOf(h.BarPath, o.Owner))
 		h.Eq(int64(roundCount)*o.Ape-o.Refunded, int64(o.Rounds)*o.Ape)
-		h.Info(ufmt.Sprintf("Order #%d of user%d: %d rounds, paid %d BAR, refunded %d FOO", o.ID, i, o.Rounds, o.Paid, o.Refunded))
+		h.Info(ufmt.Sprintf("Order #%d of user%d: %d rounds, paid %d BAR, execution fee %d BAR, refunded %d FOO", o.ID, i, o.Rounds, o.Paid, o.Fee, o.Refunded))
 	}
 
-	h.Eq(int64(35070), h.TotalPaid(h.BarPath))
+	// Round 4 forwarded the fees of the payouts after round 3; the payouts
+	// after round 4 keep theirs pending.
+	h.Eq(int64(35075), h.TotalPaid(h.BarPath))
+	h.Eq(int64(101), h.TotalCharged(h.BarPath))
+	h.Eq(int64(84), h.TotalForwarded(h.BarPath))
+	h.Eq(int64(17), h.PendingExecutionFee(h.BarPath))
 	h.Eq(int64(0), h.Escrow(h.FooPath))
-	h.Eq(h.ModelGroup(groupID).TotalOut-h.TotalPaid(h.BarPath), h.Escrow(h.BarPath))
-	h.Info(ufmt.Sprintf("Total: orders received %d BAR, owners were paid %d BAR, %d BAR dust stays in escrow",
-		h.ModelGroup(groupID).TotalOut, h.TotalPaid(h.BarPath), h.Escrow(h.BarPath)))
+
+	totalOut := h.ModelGroup(groupID).TotalOut
+	h.Eq(totalOut-h.TotalPaid(h.BarPath)-h.TotalForwarded(h.BarPath), h.Escrow(h.BarPath))
+	dust := h.Escrow(h.BarPath) - h.PendingExecutionFee(h.BarPath)
+	h.Ok(dust >= 0 && dust <= int64(orderCount), "only rounding dust stays besides the pending fee")
+	h.Info(ufmt.Sprintf("Total: orders received %d BAR, owners were paid %d BAR, execution fees %d BAR (%d forwarded, %d pending), %d BAR dust stays in escrow",
+		totalOut, h.TotalPaid(h.BarPath), h.TotalCharged(h.BarPath), h.TotalForwarded(h.BarPath), h.PendingExecutionFee(h.BarPath), dust))
 	println()
 }
 
@@ -274,32 +290,32 @@ func contains(values []int, value int) bool {
 //
 // [SCENARIO] 1. Six owners create four-round orders in one group
 // [INFO] CreateOrder by user0
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds, execution fee 30 bps
 //     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 4000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 4000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user1
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1250 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1250 FOO per round, 4 rounds, execution fee 30 bps
 //     order   : #2 in FOO>BAR:60:0, rounds 1-4, deposit 5000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 9000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user2
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1500 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1500 FOO per round, 4 rounds, execution fee 30 bps
 //     order   : #3 in FOO>BAR:60:0, rounds 1-4, deposit 6000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 15000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user3
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1750 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1750 FOO per round, 4 rounds, execution fee 30 bps
 //     order   : #4 in FOO>BAR:60:0, rounds 1-4, deposit 7000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 22000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user4
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 2000 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2000 FOO per round, 4 rounds, execution fee 30 bps
 //     order   : #5 in FOO>BAR:60:0, rounds 1-4, deposit 8000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 30000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by user5
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 2250 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2250 FOO per round, 4 rounds, execution fee 30 bps
 //     order   : #6 in FOO>BAR:60:0, rounds 1-4, deposit 9000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 39000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
@@ -308,83 +324,83 @@ func contains(values []int, value int) bool {
 // [SCENARIO] 2. Rounds 1-3 run; every order's first log (rounds 1-3) is ready to release
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 9750, amountOutMin 9741
-//     round   : 1, sold 9750 FOO, swap out 9741 BAR, execution fee 29 BAR
-//     orders  : receive 9712 BAR, next round at 1234567980
-//     escrow  : 29250 FOO, 9712 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 1, sold 9750 FOO, swap out 9741 BAR, max order fee rate 30 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 9741 BAR before their execution fees, next round at 1234567980
+//     escrow  : 29250 FOO, 9741 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 9750, amountOutMin 9733
-//     round   : 2, sold 9750 FOO, swap out 9733 BAR, execution fee 29 BAR
-//     orders  : receive 9704 BAR, next round at 1234568040
-//     escrow  : 19500 FOO, 19416 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 2, sold 9750 FOO, swap out 9733 BAR, max order fee rate 30 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 9733 BAR before their execution fees, next round at 1234568040
+//     escrow  : 19500 FOO, 19474 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 9750, amountOutMin 9726
-//     round   : 3, sold 9750 FOO, swap out 9726 BAR, execution fee 29 BAR
-//     orders  : receive 9697 BAR, next round at 1234568100
-//     escrow  : 9750 FOO, 29113 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 3, sold 9750 FOO, swap out 9726 BAR, max order fee rate 30 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 9726 BAR before their execution fees, next round at 1234568100
+//     escrow  : 9750 FOO, 29200 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Every order holds 2 execution logs (rounds 1-3 and 4) and accrued output
 //
 // [SCENARIO] 3. user1 and user4 claim directly; the other orders keep their entitlement
 // [INFO] Claim order #2 by user1
-//     paid    : 3732 BAR to user1, 3732 BAR claimed in total, active
+//     paid    : 3732 BAR to user1, 3732 BAR claimed in total, execution fee 11 BAR at 30 bps, active
 //     logs    : rounds 4
-//     escrow  : 9750 FOO, 25381 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 9750 FOO, 25468 BAR, pending execution fee 0 FOO / 11 BAR
 // [INFO] Claim order #5 by user4
-//     paid    : 5971 BAR to user4, 5971 BAR claimed in total, active
+//     paid    : 5972 BAR to user4, 5972 BAR claimed in total, execution fee 17 BAR at 30 bps, active
 //     logs    : rounds 4
-//     escrow  : 9750 FOO, 19410 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 9750 FOO, 19496 BAR, pending execution fee 0 FOO / 28 BAR
 //
 // [SCENARIO] 4. The keeper claims the first page of three orders (#1-#3)
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 3
 //     result  : examined 3, claimed 2, next cursor 3
-//     order #1: 2985 BAR to user0, 2985 BAR claimed in total, active, logs rounds 4
-//     order #3: 4478 BAR to user2, 4478 BAR claimed in total, active, logs rounds 4
-//     escrow  : 9750 FOO, 11947 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #1: 2986 BAR to user0, 2986 BAR claimed in total, execution fee 8 BAR at 30 bps, active, logs rounds 4
+//     order #3: 4479 BAR to user2, 4479 BAR claimed in total, execution fee 13 BAR at 30 bps, active, logs rounds 4
+//     escrow  : 9750 FOO, 12031 BAR, pending execution fee 0 FOO / 49 BAR
 // [INFO] The page claimed 2 orders and stopped at cursor #3
 //
 // [SCENARIO] 5. Cancel #3 (claimed by the page, the cursor) and #6 (not reached by any page)
 // [INFO] CancelOrder order #3 by user2
 //     refund  : 1500 FOO
-//     paid    : 0 BAR to user2, 4478 BAR claimed in total, completed
-//     escrow  : 8250 FOO, 11947 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 0 BAR to user2, 4479 BAR claimed in total, execution fee 13 BAR at 30 bps, completed
+//     escrow  : 8250 FOO, 12031 BAR, pending execution fee 0 FOO / 49 BAR
 // [INFO] CancelOrder order #6 by user5
 //     refund  : 2250 FOO
-//     paid    : 6718 BAR to user5, 6718 BAR claimed in total, completed
-//     escrow  : 6000 FOO, 5229 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 6718 BAR to user5, 6718 BAR claimed in total, execution fee 20 BAR at 30 bps, completed
+//     escrow  : 6000 FOO, 5313 BAR, pending execution fee 0 FOO / 69 BAR
 // [INFO] Group orderAmount 9750 FOO -> 6000 FOO (minus #3 1500 FOO and #6 2250 FOO), 4 active orders
 //
 // [SCENARIO] 6. Pagination resumes after the deleted order #3
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 3, maxCount 3
 //     result  : examined 2, claimed 1, next cursor 0
-//     order #4: 5225 BAR to user3, 5225 BAR claimed in total, active, logs rounds 4
-//     escrow  : 6000 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #4: 5226 BAR to user3, 5226 BAR claimed in total, execution fee 15 BAR at 30 bps, active, logs rounds 4
+//     escrow  : 6000 FOO, 87 BAR, pending execution fee 0 FOO / 84 BAR
 // [INFO] The page from #3 claimed 1 order and returned cursor 0
 //
 // [SCENARIO] 7. Round 4 sells only the four remaining orders; everyone settles once
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 6000, amountOutMin 5981
-//     round   : 4, sold 6000 FOO, swap out 5981 BAR, execution fee 17 BAR
-//     orders  : receive 5964 BAR, next round at 1234568160
-//     escrow  : 0 FOO, 5968 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 4, sold 6000 FOO, swap out 5981 BAR, max order fee rate 30 bps, pending execution fee forwarded 84 BAR
+//     orders  : receive 5981 BAR before their execution fees, next round at 1234568160
+//     escrow  : 0 FOO, 5984 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 3
 //     result  : examined 3, claimed 3, next cursor 4
-//     order #1: 993 BAR to user0, 3978 BAR claimed in total, completed
-//     order #2: 1242 BAR to user1, 4974 BAR claimed in total, completed
-//     order #4: 1739 BAR to user3, 6964 BAR claimed in total, completed
-//     escrow  : 0 FOO, 1994 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #1: 993 BAR to user0, 3979 BAR claimed in total, execution fee 11 BAR at 30 bps, completed
+//     order #2: 1243 BAR to user1, 4975 BAR claimed in total, execution fee 14 BAR at 30 bps, completed
+//     order #4: 1739 BAR to user3, 6965 BAR claimed in total, execution fee 20 BAR at 30 bps, completed
+//     escrow  : 0 FOO, 2009 BAR, pending execution fee 0 FOO / 11 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 4, maxCount 3
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #5: 1987 BAR to user4, 7958 BAR claimed in total, completed
-//     escrow  : 0 FOO, 7 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1 of user0: 4 rounds, paid 3978 BAR, refunded 0 FOO
-// [INFO] Order #2 of user1: 4 rounds, paid 4974 BAR, refunded 0 FOO
-// [INFO] Order #3 of user2: 3 rounds, paid 4478 BAR, refunded 1500 FOO
-// [INFO] Order #4 of user3: 4 rounds, paid 6964 BAR, refunded 0 FOO
-// [INFO] Order #5 of user4: 4 rounds, paid 7958 BAR, refunded 0 FOO
-// [INFO] Order #6 of user5: 3 rounds, paid 6718 BAR, refunded 2250 FOO
-// [INFO] Total: orders received 35077 BAR, owners were paid 35070 BAR, 7 BAR dust stays in escrow
+//     order #5: 1987 BAR to user4, 7959 BAR claimed in total, execution fee 23 BAR at 30 bps, completed
+//     escrow  : 0 FOO, 22 BAR, pending execution fee 0 FOO / 17 BAR
+// [INFO] Order #1 of user0: 4 rounds, paid 3979 BAR, execution fee 11 BAR, refunded 0 FOO
+// [INFO] Order #2 of user1: 4 rounds, paid 4975 BAR, execution fee 14 BAR, refunded 0 FOO
+// [INFO] Order #3 of user2: 3 rounds, paid 4479 BAR, execution fee 13 BAR, refunded 1500 FOO
+// [INFO] Order #4 of user3: 4 rounds, paid 6965 BAR, execution fee 20 BAR, refunded 0 FOO
+// [INFO] Order #5 of user4: 4 rounds, paid 7959 BAR, execution fee 23 BAR, refunded 0 FOO
+// [INFO] Order #6 of user5: 3 rounds, paid 6718 BAR, execution fee 20 BAR, refunded 2250 FOO
+// [INFO] Total: orders received 35181 BAR, owners were paid 35075 BAR, execution fees 101 BAR (84 forwarded, 17 pending), 5 BAR dust stays in escrow
 //
 // [SCENARIO] done

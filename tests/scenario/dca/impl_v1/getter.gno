@@ -291,7 +291,9 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	executionFeeRate := config.ExecutionFeeRate()
+	// The round checks every order's output after the group's maximum
+	// order fee rate, so the quote's fee and order output assume it too.
+	executionFeeRate := group.MaxExecutionFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
 	expectedExecutionFeeAmount := int64(0)
@@ -316,10 +318,12 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath
 
-			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
+			expectedOrderAmountOut, err := pdca.CalculateMinNetAmountOut(expectedAmountOut, executionFeeRate)
 			if err != nil {
 				panic(err.Error())
 			}
+
+			expectedExecutionFeeAmount = expectedAmountOut - expectedOrderAmountOut
 		}
 
 		for _, candidate := range candidates {
@@ -348,6 +352,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"selectedPool":               json.StringNode("", selectedPoolPath),
 		"expectedAmountOut":          intNode(expectedAmountOut),
 		"executionFeeRate":           intNode(executionFeeRate),
+		"maxExecutionFeeRate":        intNode(executionFeeRate),
 		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
 		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
 		"minOutputPerInputX128":      json.StringNode("", minOutputPerInputX128),
@@ -356,16 +361,20 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	})
 }
 
-// calculateClaimableAmount returns what the next Claim pays.
+// calculateClaimableAmount returns what the next Claim pays the owner,
+// net of the order's execution fee.
 func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {
 	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
 		return 0, err
 	}
 
-	payoutAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	payout, err := calculateOrderPayout(order, endAccumulatedX128)
+	if err != nil {
+		return 0, err
+	}
 
-	return payoutAmount, err
+	return payout.claimedAmount, nil
 }
 
 // isGroupExecutable reports whether the schedule and the halts allow

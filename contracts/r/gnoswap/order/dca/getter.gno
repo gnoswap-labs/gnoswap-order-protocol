@@ -22,8 +22,9 @@ func GetConfig() *pdca.Config {
 	return getImplementation().GetConfig()
 }
 
-// GetExecutionFeeRate returns the share of each execution's output sent to
-// the protocol fee realm.
+// GetExecutionFeeRate returns the execution fee rate new orders snapshot:
+// the share of an order's output sent to the protocol fee realm.
+// An existing order's rate is pdca.Order.ExecutionFeeRate (see GetOrder).
 //
 // Returns:
 //   - int64: execution fee rate, in basis points
@@ -166,13 +167,14 @@ func GetOrderIDsByOwner(owner address, startAfterID uint64, count int) []uint64 
 	return getImplementation().GetOrderIDsByOwner(owner, startAfterID, count)
 }
 
-// GetClaimableAmount returns the output an order can claim now.
+// GetClaimableAmount returns the output an order can claim now,
+// net of the order's execution fee.
 //
 // Parameters:
 //   - orderID: order to look up
 //
 // Returns:
-//   - int64: output the next Claim pays; 0 when the order is not active
+//   - int64: output the next Claim pays the owner; 0 when the order is not active
 func GetClaimableAmount(orderID uint64) int64 {
 	return getImplementation().GetClaimableAmount(orderID)
 }
@@ -323,12 +325,15 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 }
 
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the selected pool, the expected pool output, the
-// execution fee taken from that output, the output left for the orders, and
-// every candidate pool's quote or ineligibility reason.
+// now: its input, the selected pool, the expected pool output, the most the
+// orders' execution fees take from that output, the least left for the
+// orders, and every candidate pool's quote or ineligibility reason.
+// Orders pay their own snapshotted fee rates when paid out; the quote
+// assumes the group's maximum order fee rate, maxExecutionFeeRate (also
+// reported as executionFeeRate), as the round's per-order check does.
 // minAmountPerExecution is the smallest order of the round:
 // the round reverts unless that order is credited at least
-// max(1, minOrderAmountOut) of output.
+// max(1, minOrderAmountOut) of output after maxExecutionFeeRate.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 //
@@ -434,8 +439,9 @@ func GetPairPriceLimits() *rotree.ReadOnlyTree {
 // ==================================
 
 // GetPendingExecutionFeeAmount returns the execution fee of tokenPath held
-// by this realm because the protocol fee realm could not accept it yet.
-// It is forwarded by the next execution that collects the same token.
+// by this realm: fees payouts charged, and fees the protocol fee realm could
+// not accept yet. It is forwarded by the next round whose output token is
+// tokenPath, or by CollectPendingExecutionFee.
 //
 // Parameters:
 //   - tokenPath: fee token path
@@ -447,6 +453,7 @@ func GetPendingExecutionFeeAmount(tokenPath string) int64 {
 }
 
 // GetPendingExecutionFees returns the read-only index of pending execution fees.
+// A token whose pending fee was forwarded keeps its entry at 0.
 //
 // Returns:
 //   - *rotree.ReadOnlyTree: tokenPath -> int64 pending amount

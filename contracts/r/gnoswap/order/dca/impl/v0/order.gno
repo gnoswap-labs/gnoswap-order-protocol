@@ -6,7 +6,6 @@ import (
 
 	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
-	u256 "gno.land/p/gnoswap/uint256/v1"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -20,6 +19,8 @@ import (
 // The group runs at the slotOffset of each interval, see pdca.Group.
 // The order takes part in the group's next executionCount rounds only;
 // the caller pays for the order's execution logs, one per three rounds.
+// The order snapshots the execution fee rate in effect, charged on its
+// output when it is paid out; later rate changes leave it unchanged.
 func (d *dcaOrderImpl) CreateOrder(
 	_ int,
 	rlm realm,
@@ -61,8 +62,8 @@ func (d *dcaOrderImpl) CreateOrder(
 
 	// The escrow transfer does not touch the pools, so this quotes the state
 	// the order was placed in.
-	// The execution fee is deducted up front, like a round's, so the reference
-	// is comparable with the order's fills.
+	// The order's execution fee is deducted up front, as its payouts deduct
+	// it, so the reference is comparable with the output the owner receives.
 	referenceSwapAmountOut := quoteReferenceAmountOut(
 		d.store.GetWhitelistedPools(),
 		getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken),
@@ -72,7 +73,7 @@ func (d *dcaOrderImpl) CreateOrder(
 		depositAmount,
 	)
 
-	referenceExecutionFeeAmount, err := pdca.CalculateExecutionFeeAmount(referenceSwapAmountOut, config.ExecutionFeeRate())
+	referenceExecutionFeeAmount, err := pdca.CalculateExecutionFeeAmount(referenceSwapAmountOut, order.ExecutionFeeRate())
 	if err != nil {
 		panic(err.Error())
 	}
@@ -133,9 +134,17 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, err
 	}
 
-	order, err := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, currentTimestamp, runtime.ChainHeight())
+	executionFeeRate := d.store.GetConfig().ExecutionFeeRate()
+
+	order, err := pdca.NewOrder(orderID, owner, group, amountPerExecution, executionCount, executionFeeRate, currentTimestamp, runtime.ChainHeight())
 	if err != nil {
 		return nil, nil, false, 0, makeErrorWithDetails(errInvalidExecutionCount, err.Error())
+	}
+
+	// A round checks every selling order's output after the group's maximum
+	// fee rate. With no order selling, the bound restarts from this order's rate.
+	if group.OrderAmount() == 0 || executionFeeRate > group.MaxExecutionFeeRate() {
+		group.SetMaxExecutionFeeRate(executionFeeRate)
 	}
 
 	// Store the order's execution logs now,
@@ -184,19 +193,21 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 
 	assertIsOrderOwner(order, caller)
 
-	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
+	result, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	if isCompleted {
+	if result.isCompleted {
 		// Every round already executed: a completion, not a cancellation.
-		emitOrderClaimed(caller, prev.PkgPath(), order, group, claimedAmount, pdca.OrderStatusCompleted)
+		emitOrderClaimed(caller, prev.PkgPath(), order, group, result.payout, pdca.OrderStatusCompleted)
 	} else {
-		emitOrderCancelled(caller, prev.PkgPath(), order, group, claimedAmount, refundedAmount)
+		emitOrderCancelled(caller, prev.PkgPath(), order, group, result.payout, result.refundedAmount)
 	}
 
-	return refundedAmount, claimedAmount
+	emitPayoutExecutionFee(caller, prev.PkgPath(), group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+
+	return result.refundedAmount, result.payout.claimedAmount
 }
 
 // ForceCancelOrder closes an order that blocks its group's rounds,
@@ -226,24 +237,32 @@ func (d *dcaOrderImpl) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64
 		panic(err.Error())
 	}
 
-	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
+	result, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	if isCompleted {
+	if result.isCompleted {
 		// Every round already executed: a completion, not a force cancellation.
-		emitOrderClaimed(caller, prev.PkgPath(), order, group, claimedAmount, pdca.OrderStatusCompleted)
+		emitOrderClaimed(caller, prev.PkgPath(), order, group, result.payout, pdca.OrderStatusCompleted)
 	} else {
-		emitOrderForceCancelled(caller, prev.PkgPath(), order, group, claimedAmount, refundedAmount)
+		emitOrderForceCancelled(caller, prev.PkgPath(), order, group, result.payout, result.refundedAmount)
 	}
 
-	return refundedAmount, claimedAmount
+	emitPayoutExecutionFee(caller, prev.PkgPath(), group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+
+	return result.refundedAmount, result.payout.claimedAmount
+}
+
+// orderCancelResult describes a closed order.
+type orderCancelResult struct {
+	payout         orderPayout
+	refundedAmount int64 // unsold input returned to the owner
+	isCompleted    bool  // every round had already executed
 }
 
 // cancelOrder closes an active order and transfers its output and refund.
-// It returns the refunded input, the output paid, and whether every round
-// had already executed.
+// The order's execution fee on its output is kept as pending.
 func (d *dcaOrderImpl) cancelOrder(
 	_ int,
 	rlm realm,
@@ -251,15 +270,15 @@ func (d *dcaOrderImpl) cancelOrder(
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
-) (int64, int64, bool, error) {
+) (orderCancelResult, error) {
 	endAccumulatedX128, isLastRoundExecuted, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
-		return 0, 0, false, err
+		return orderCancelResult{}, err
 	}
 
-	claimedAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	payout, err := calculateOrderPayout(order, endAccumulatedX128)
 	if err != nil {
-		return 0, 0, false, err
+		return orderCancelResult{}, err
 	}
 
 	refundedAmount := int64(0)
@@ -270,35 +289,36 @@ func (d *dcaOrderImpl) cancelOrder(
 
 		groupOrderAmount := gnsmath.SafeSubInt64(group.OrderAmount(), order.AmountPerExecution())
 		if err := d.rescheduleGroup(group, groupOrderAmount, group.NextExecutionTimestamp()); err != nil {
-			return 0, 0, false, err
+			return orderCancelResult{}, err
 		}
 
 		roundMark := group.GetRoundMark(order.EndRound())
 		if roundMark == nil {
-			return 0, 0, false, makeErrorWithDetails(errInvalidState, ufmt.Sprintf("missing mark for round %d", order.EndRound()))
+			return orderCancelResult{}, makeErrorWithDetails(errInvalidState, ufmt.Sprintf("missing mark for round %d", order.EndRound()))
 		}
 
 		roundMark.SetOrderAmount(gnsmath.SafeSubInt64(roundMark.OrderAmount(), order.AmountPerExecution()))
 	}
 
 	order.SetDebtX128(endAccumulatedX128)
-	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
+	recordOrderPayout(order, payout)
+	d.addPendingExecutionFee(group.OutputToken(), payout.executionFeeAmount)
 
 	d.releaseExecutionLogs(prevAddr, prevRealm, order, group, true)
 
 	if err := d.finalizeOrder(order, group); err != nil {
-		return 0, 0, false, err
+		return orderCancelResult{}, err
 	}
 
-	if claimedAmount > 0 {
-		common.SafeGRC20Transfer(0, rlm, group.OutputToken(), order.Owner(), claimedAmount)
+	if payout.claimedAmount > 0 {
+		common.SafeGRC20Transfer(0, rlm, group.OutputToken(), order.Owner(), payout.claimedAmount)
 	}
 
 	if refundedAmount > 0 {
 		common.SafeGRC20Transfer(0, rlm, group.InputToken(), order.Owner(), refundedAmount)
 	}
 
-	return refundedAmount, claimedAmount, isLastRoundExecuted, nil
+	return orderCancelResult{payout: payout, refundedAmount: refundedAmount, isCompleted: isLastRoundExecuted}, nil
 }
 
 // Claim pays the order's accrued output to its owner,
@@ -318,18 +338,21 @@ func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 		panic(err.Error())
 	}
 
-	claimedAmount, _, _, err := d.claimOrder(0, rlm, prev.Address(), prev.PkgPath(), order, group)
+	payout, _, _, err := d.claimOrder(0, rlm, prev.Address(), prev.PkgPath(), order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	return claimedAmount
+	emitPayoutExecutionFee(prev.Address(), prev.PkgPath(), group, payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+
+	return payout.claimedAmount
 }
 
-// claimOrder pays an active order's accrued output to its owner,
-// completing the order once its last round ran,
+// claimOrder pays an active order's accrued output, net of its execution
+// fee, to its owner, completing the order once its last round ran,
 // and releases its execution logs whose rounds all executed.
-// It returns the amount paid, the number of logs released,
+// The execution fee is kept as pending for the protocol fee realm.
+// It returns the payout, the number of logs released,
 // and whether anything was paid or completed.
 func (d *dcaOrderImpl) claimOrder(
 	_ int,
@@ -338,26 +361,27 @@ func (d *dcaOrderImpl) claimOrder(
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
-) (int64, int64, bool, error) {
+) (orderPayout, int64, bool, error) {
 	endAccumulatedX128, isLastRoundExecuted, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
-		return 0, 0, false, err
+		return orderPayout{}, 0, false, err
 	}
 
-	claimedAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	payout, err := calculateOrderPayout(order, endAccumulatedX128)
 	if err != nil {
-		return 0, 0, false, err
+		return orderPayout{}, 0, false, err
 	}
 
-	// Nothing to pay or finalize: skip the payout writes and events,
+	// Nothing accrued or to finalize: skip the payout writes and events,
 	// so anyone calling Claim cannot spam the owner's event history.
-	if claimedAmount == 0 && !isLastRoundExecuted {
+	if payout.grossAmount == 0 && !isLastRoundExecuted {
 		releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, false)
-		return 0, releasedCount, false, nil
+		return orderPayout{}, releasedCount, false, nil
 	}
 
 	order.SetDebtX128(endAccumulatedX128)
-	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
+	recordOrderPayout(order, payout)
+	d.addPendingExecutionFee(group.OutputToken(), payout.executionFeeAmount)
 
 	releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, isLastRoundExecuted)
 
@@ -366,17 +390,17 @@ func (d *dcaOrderImpl) claimOrder(
 		status = pdca.OrderStatusCompleted
 
 		if err := d.finalizeOrder(order, group); err != nil {
-			return 0, 0, false, err
+			return orderPayout{}, 0, false, err
 		}
 	}
 
-	if claimedAmount > 0 {
-		common.SafeGRC20Transfer(0, rlm, group.OutputToken(), order.Owner(), claimedAmount)
+	if payout.claimedAmount > 0 {
+		common.SafeGRC20Transfer(0, rlm, group.OutputToken(), order.Owner(), payout.claimedAmount)
 	}
 
-	emitOrderClaimed(prevAddr, prevRealm, order, group, claimedAmount, status)
+	emitOrderClaimed(prevAddr, prevRealm, order, group, payout, status)
 
-	return claimedAmount, releasedCount, true, nil
+	return payout, releasedCount, true, nil
 }
 
 // releaseExecutionLogs releases the order's logs whose rounds all executed,

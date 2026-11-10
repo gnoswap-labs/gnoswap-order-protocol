@@ -1,7 +1,9 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - cancellation refunds, exact escrow of the order input,
-// admin-only configuration, and input validation.
+// admin-only configuration, and input validation. A cancellation pays the
+// order's output net of its snapshotted 15 bps execution fee and keeps the
+// fee pending until the next round forwards it to protocol_fee.
 
 package main
 
@@ -42,6 +44,8 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
+	bps        int64  = 10_000
+	feeRate    int64  = 15 // the default execution fee rate, snapshotted by every order
 )
 
 var t = &testing.T{}
@@ -67,6 +71,9 @@ var (
 
 	aliceID, bobID uint64
 	out1, out2     int64
+	bobOut         int64 // output of bob's own rounds 3-5
+	aliceClaimed   int64
+	aliceFee       int64
 )
 
 func main(cur realm) {
@@ -193,15 +200,25 @@ func cancelAfterTwoRounds(cur realm) {
 
 	aliceFooBefore := foo.BalanceOf(aliceAddr)
 	expectedAliceOut := dca.GetClaimableAmount(aliceID)
+	eq(feeRate, mustOrder(dca.GetOrder(aliceID)).ExecutionFeeRate())
+	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 	refund, claimed := dca.CancelOrder(cross(cur), aliceID)
 	eq(int64(3*1000), refund)
 	eq(expectedAliceOut, claimed)
-	ok(claimed*3 <= out1+out2 && out1+out2-claimed*3 <= 3*2, "alice owns one third of rounds 1-2")
+	// The cancellation keeps alice's execution fee pending.
+	aliceFee = dca.GetPendingExecutionFeeAmount(barPath)
+	aliceGross := claimed + aliceFee
+	ok(aliceGross*3 <= out1+out2 && out1+out2-aliceGross*3 <= 3*2, "alice owns one third of rounds 1-2")
+	eq(feeOf(aliceGross), aliceFee)
+	ok(aliceFee > 0, "the cancellation must charge an execution fee")
+
+	aliceClaimed = claimed
+
 	eq(aliceFooBefore+3000, foo.BalanceOf(aliceAddr))
 	eq(claimed, bar.BalanceOf(aliceAddr))
 	ok(!orderExists(aliceID), "cancelled orders are deleted")
 	eq(int64(2000), mustGroup(dca.GetGroup(groupID)).OrderAmount()) // group order amount drops to bob only
-	printCancelOrder("alice", aliceID, refund, claimed)
+	printCancelOrder("alice", aliceID, refund, claimed, aliceFee)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.CancelOrder(cross(cur), aliceID) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-006]", func() { dca.Claim(cross(cur), aliceID) })
 	println()
@@ -214,8 +231,12 @@ func runBobsRounds(cur realm) {
 	for i := 0; i < 3; i++ {
 		testing.SkipHeights(minute / 5)
 
-		in, _ := executeGroup(cur, 0, 0)
+		in, out := executeGroup(cur, 0, 0)
 		eq(int64(2000), in)
+
+		bobOut += out
+		// Round 3 forwards alice's pending fee; nothing stays pending.
+		eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 		// A second executor learns the round already ran.
 		aborts(cur, "[GNOSWAP-ORDER-DCA-009]", func() { dca.ExecuteGroup(cross(cur), groupID, 1234, 1, 0) })
 	}
@@ -233,13 +254,26 @@ func cancelCompletedOrder(cur realm) {
 	eq(int64(0), bobRefund)
 	ok(bobClaimed > 0, "bob receives output")
 	ok(!orderExists(bobID), "completed orders are deleted")
-	printCancelOrder("bob", bobID, bobRefund, bobClaimed)
 
-	// Every input was sold or refunded; only output rounding dust remains.
+	// Bob owns two thirds of rounds 1-2 and all of rounds 3-5; his single
+	// payout is charged the fee of that gross output.
+	bobFee := dca.GetPendingExecutionFeeAmount(barPath)
+	bobGross := bobClaimed + bobFee
+	bobShare := (out1+out2)*2/3 + bobOut
+	ok(bobGross <= bobShare+1 && bobShare-bobGross <= 5, "bob owns two thirds of rounds 1-2 and rounds 3-5")
+	eq(feeOf(bobGross), bobFee)
+	printCancelOrder("bob", bobID, bobRefund, bobClaimed, bobFee)
+
+	// Every input was sold or refunded; only bob's pending fee and output
+	// rounding dust remain.
 	eq(int64(0), foo.BalanceOf(dca.Address()))
-	ok(bar.BalanceOf(dca.Address()) <= 5, "only rounding dust remains")
+	// Alice's fee was forwarded by round 3; bob's stays pending.
+	eq(out1+out2+bobOut-aliceClaimed-aliceFee-bobClaimed, bar.BalanceOf(dca.Address()))
+	dust := bar.BalanceOf(dca.Address()) - bobFee
+	ok(dust >= 0 && dust <= 5, "only rounding dust remains besides the pending fee")
 	info("Escrow after every order")
-	detail("escrow", ufmt.Sprintf("%d FOO, %d BAR rounding dust", foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address())))
+	detail("escrow", ufmt.Sprintf("%d FOO, %d BAR: %d BAR pending execution fee, %d BAR rounding dust",
+		foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address()), bobFee, dust))
 	println()
 }
 
@@ -264,11 +298,14 @@ func printCreateOrder(owner string, orderID uint64, amountPerExecution int64, ex
 		orderID, order.StartRound()+1, order.EndRound(), amountPerExecution*executionCount, foo.BalanceOf(dca.Address())))
 }
 
-func printCancelOrder(owner string, orderID uint64, refund int64, claimed int64) {
+func printCancelOrder(owner string, orderID uint64, refund int64, claimed int64, fee int64) {
 	info(ufmt.Sprintf("CancelOrder order #%d by %s", orderID, owner))
 	detail("refund", ufmt.Sprintf("%d FOO", refund))
-	detail("paid", ufmt.Sprintf("%d BAR to %s, order deleted", claimed, owner))
+	detail("paid", ufmt.Sprintf("%d BAR to %s, execution fee %d BAR at %d bps pending, order deleted", claimed, owner, fee, feeRate))
 }
+
+// feeOf is the execution fee of a gross output at the default rate.
+func feeOf(gross int64) int64 { return gross * feeRate / bps }
 
 func fund(cur realm, userRealm runtime.Realm, user address, amount int64) {
 	testing.SetRealm(adminRealm)
@@ -457,37 +494,37 @@ func setupPoolAndLiquidity(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-022]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 3000, amountOutMin 2910
-//     round   : 1, sold 3000 FOO, orders receive 2993 BAR, next round at 1234567980
+//     round   : 1, sold 3000 FOO, orders receive 2997 BAR, next round at 1234567980
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 3000 FOO, orders receive 2992 BAR, next round at 1234568040
+//     round   : 2, sold 3000 FOO, orders receive 2996 BAR, next round at 1234568040
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-007]"
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 3000 FOO
-//     paid    : 1994 BAR to alice, order deleted
+//     paid    : 1995 BAR to alice, execution fee 2 BAR at 15 bps pending, order deleted
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-006]"
 //
 // [SCENARIO] 5. Bob's remaining rounds sell only his input
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568100
+//     round   : 3, sold 2000 FOO, orders receive 1997 BAR, next round at 1234568100
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 4, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568160
+//     round   : 4, sold 2000 FOO, orders receive 1997 BAR, next round at 1234568160
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 5, sold 2000 FOO, orders receive 1995 BAR, next round at 1234568220
+//     round   : 5, sold 2000 FOO, orders receive 1997 BAR, next round at 1234568220
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] The group is idle: orderAmount 0
 //
 // [SCENARIO] 6. Cancelling a fully executed order completes it with no refund
 // [INFO] CancelOrder order #2 by bob
 //     refund  : 0 FOO
-//     paid    : 9974 BAR to bob, order deleted
+//     paid    : 9972 BAR to bob, execution fee 14 BAR at 15 bps pending, order deleted
 // [INFO] Escrow after every order
-//     escrow  : 0 FOO, 2 BAR rounding dust
+//     escrow  : 0 FOO, 15 BAR: 14 BAR pending execution fee, 1 BAR rounding dust
 //
 // [SCENARIO] done

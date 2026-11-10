@@ -8,10 +8,14 @@ import (
 )
 
 // Events carry the accumulator state
-// (accumulatedOutputPerAmountX128, round, orderAmount),
-// so indexers can compute claimable amounts without querying state:
+// (accumulatedOutputPerAmountX128, round, orderAmount) and each order's
+// payout state, so indexers can compute claimable amounts without querying
+// state. The accumulator is gross of execution fees:
 //
-//	amountPerExecution * (acc(min(round, endRound)) - debtX128) / 2^128
+//	gross = amountPerExecution * (acc(min(round, endRound)) - debtX128) / 2^128
+//	paid  = totalClaimedAmount + totalExecutionFeeAmount
+//	fee   = floor((paid + gross) * executionFeeRate / 10000) - floor(paid * executionFeeRate / 10000)
+//	claimable = gross - fee
 
 func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 	chain.Emit(
@@ -27,10 +31,10 @@ func emitGroupCreated(prevAddr address, prevRealm string, group *pdca.Group) {
 	)
 }
 
-// emitOrderCreated reports a new order. referenceAmountOut is the output of
-// selling the whole deposit at once when the order was placed, net of the
-// execution fee at the rate then in effect (see quoteReferenceAmountOut),
-// 0 when no pool could absorb it.
+// emitOrderCreated reports a new order. executionFeeRate is the rate the
+// order snapshotted. referenceAmountOut is the output of selling the whole
+// deposit at once when the order was placed, net of the order's execution
+// fee (see quoteReferenceAmountOut), 0 when no pool could absorb it.
 func emitOrderCreated(
 	prevAddr address,
 	prevRealm string,
@@ -52,6 +56,7 @@ func emitOrderCreated(
 		"slotOffset", utils.FormatInt(group.SlotOffset()),
 		"amountPerExecution", utils.FormatInt(order.AmountPerExecution()),
 		"executionCount", utils.FormatInt(order.ExecutionCount()),
+		"executionFeeRate", utils.FormatInt(order.ExecutionFeeRate()),
 		"depositAmount", utils.FormatInt(depositAmount),
 		"startRound", utils.FormatUint(order.StartRound()),
 		"endRound", utils.FormatUint(order.EndRound()),
@@ -59,10 +64,15 @@ func emitOrderCreated(
 		"executionLogCount", utils.FormatInt(order.ExecutionLogCount()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"groupNextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
+		"groupMaxExecutionFeeRate", utils.FormatInt(group.MaxExecutionFeeRate()),
 		"referenceAmountOut", utils.FormatInt(referenceAmountOut),
 	)
 }
 
+// emitGroupExecuted reports a round. executedAmountOut, the output credited
+// to the orders, equals swapAmountOut: orders pay their execution fees when
+// paid out. maxExecutionFeeRate is the fee rate the per-order output check
+// assumed.
 func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, result groupRoundResult) {
 	chain.Emit(
 		"DCAGroupExecuted",
@@ -75,9 +85,8 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"round", utils.FormatUint(group.Round()),
 		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
 		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
-		"executionFeeAmount", utils.FormatInt(result.executionFeeAmount),
 		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
-		"executionFeeRate", utils.FormatInt(result.executionFeeRate),
+		"maxExecutionFeeRate", utils.FormatInt(group.MaxExecutionFeeRate()),
 		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
 		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
 		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),
@@ -108,12 +117,15 @@ func emitGroupOrdersClaimed(
 	)
 }
 
+// emitOrderClaimed reports a payout. grossAmount is the accrued output paid
+// out, executionFeeAmount the order's fee on it, and claimedAmount the rest,
+// sent to the owner; the totals are the order's lifetime values.
 func emitOrderClaimed(
 	prevAddr address,
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
-	claimedAmount int64,
+	payout orderPayout,
 	status pdca.OrderStatus,
 ) {
 	chain.Emit(
@@ -124,8 +136,12 @@ func emitOrderClaimed(
 		"owner", order.Owner().String(),
 		"groupId", order.GroupID(),
 		"outputToken", group.OutputToken(),
-		"claimedAmount", utils.FormatInt(claimedAmount),
+		"grossAmount", utils.FormatInt(payout.grossAmount),
+		"executionFeeRate", utils.FormatInt(order.ExecutionFeeRate()),
+		"executionFeeAmount", utils.FormatInt(payout.executionFeeAmount),
+		"claimedAmount", utils.FormatInt(payout.claimedAmount),
 		"totalClaimedAmount", order.ClaimedAmount().ToString(),
+		"totalExecutionFeeAmount", order.ExecutionFeeAmount().ToString(),
 		"debtX128", order.DebtX128().ToString(),
 		"status", status.String(),
 	)
@@ -136,7 +152,7 @@ func emitOrderCancelled(
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
-	claimedAmount int64,
+	payout orderPayout,
 	refundedAmount int64,
 ) {
 	chain.Emit(
@@ -149,8 +165,12 @@ func emitOrderCancelled(
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
 		"refundedAmount", utils.FormatInt(refundedAmount),
-		"claimedAmount", utils.FormatInt(claimedAmount),
+		"grossAmount", utils.FormatInt(payout.grossAmount),
+		"executionFeeRate", utils.FormatInt(order.ExecutionFeeRate()),
+		"executionFeeAmount", utils.FormatInt(payout.executionFeeAmount),
+		"claimedAmount", utils.FormatInt(payout.claimedAmount),
 		"totalClaimedAmount", order.ClaimedAmount().ToString(),
+		"totalExecutionFeeAmount", order.ExecutionFeeAmount().ToString(),
 		"debtX128", order.DebtX128().ToString(),
 		"status", pdca.OrderStatusCancelled.String(),
 		"cancelRound", utils.FormatUint(group.Round()),
@@ -158,10 +178,27 @@ func emitOrderCancelled(
 	)
 }
 
+// emitPayoutExecutionFee reports the execution fee a payout of the group's
+// orders charged and kept as pending, if any.
+func emitPayoutExecutionFee(prevAddr address, prevRealm string, group *pdca.Group, executionFeeAmount int64, pendingAmount int64) {
+	if executionFeeAmount <= 0 {
+		return
+	}
+
+	emitExecutionFeeCollected(prevAddr, prevRealm, group.ID(), group.OutputToken(), group.Round(), executionFeeAmount, 0, pendingAmount)
+}
+
+// emitExecutionFeeCollected reports execution fees of tokenPath.
+// executionFeeAmount is the fee payouts charged (0 for a round or
+// CollectPendingExecutionFee), forwardedAmount what was sent to the protocol
+// fee realm, and pendingAmount what this realm still holds.
+// groupId is empty and round 0 for CollectPendingExecutionFee.
 func emitExecutionFeeCollected(
 	prevAddr address,
 	prevRealm string,
-	group *pdca.Group,
+	groupID string,
+	tokenPath string,
+	round uint64,
 	executionFeeAmount int64,
 	forwardedAmount int64,
 	pendingAmount int64,
@@ -170,9 +207,9 @@ func emitExecutionFeeCollected(
 		"DCAExecutionFeeCollected",
 		"prevAddr", prevAddr.String(),
 		"prevRealm", prevRealm,
-		"groupId", group.ID(),
-		"tokenPath", group.OutputToken(),
-		"round", utils.FormatUint(group.Round()),
+		"groupId", groupID,
+		"tokenPath", tokenPath,
+		"round", utils.FormatUint(round),
 		"executionFeeAmount", utils.FormatInt(executionFeeAmount),
 		"forwardedAmount", utils.FormatInt(forwardedAmount),
 		"pendingAmount", utils.FormatInt(pendingAmount),
@@ -252,7 +289,7 @@ func emitOrderForceCancelled(
 	prevRealm string,
 	order *pdca.Order,
 	group *pdca.Group,
-	claimedAmount int64,
+	payout orderPayout,
 	refundedAmount int64,
 ) {
 	chain.Emit(
@@ -265,8 +302,12 @@ func emitOrderForceCancelled(
 		"inputToken", group.InputToken(),
 		"outputToken", group.OutputToken(),
 		"refundedAmount", utils.FormatInt(refundedAmount),
-		"claimedAmount", utils.FormatInt(claimedAmount),
+		"grossAmount", utils.FormatInt(payout.grossAmount),
+		"executionFeeRate", utils.FormatInt(order.ExecutionFeeRate()),
+		"executionFeeAmount", utils.FormatInt(payout.executionFeeAmount),
+		"claimedAmount", utils.FormatInt(payout.claimedAmount),
 		"totalClaimedAmount", order.ClaimedAmount().ToString(),
+		"totalExecutionFeeAmount", order.ExecutionFeeAmount().ToString(),
 		"debtX128", order.DebtX128().ToString(),
 		"status", pdca.OrderStatusCancelled.String(),
 		"cancelRound", utils.FormatUint(group.Round()),

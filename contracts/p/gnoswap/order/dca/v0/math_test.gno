@@ -170,6 +170,124 @@ func TestCalculateExecutionFeeAmount(t *testing.T) {
 	}
 }
 
+func TestCalculatePayoutExecutionFeeAmount(t *testing.T) {
+	maxU256 := u256.Zero().Sub(u256.Zero(), u256.One())
+
+	tests := []struct {
+		name             string
+		paidGrossAmount  *u256.Uint
+		grossAmount      int64
+		executionFeeRate int64
+		expected         int64
+		expectedError    error
+	}{
+		{name: "first payout", paidGrossAmount: u256.Zero(), grossAmount: 10_000, executionFeeRate: 15, expected: 15},
+		{name: "first payout rounds down", paidGrossAmount: u256.Zero(), grossAmount: 999, executionFeeRate: 15, expected: 1},
+		{name: "small payout below one unit of fee", paidGrossAmount: u256.Zero(), grossAmount: 600, executionFeeRate: 15, expected: 0},
+		// fee(1200) - fee(600) = 1 - 0: the remainder of earlier payouts is charged.
+		{name: "later payout charges the carried remainder", paidGrossAmount: u256.NewUint(600), grossAmount: 600, executionFeeRate: 15, expected: 1},
+		// fee(2) - fee(1) = 1 - 0 at 10%: up to ceil of this payout's share.
+		{name: "one unit at the maximum rate after the boundary", paidGrossAmount: u256.NewUint(9), grossAmount: 1, executionFeeRate: MaxExecutionFeeRate, expected: 1},
+		{name: "zero gross amount", paidGrossAmount: u256.NewUint(600), grossAmount: 0, executionFeeRate: 15, expected: 0},
+		{name: "zero rate", paidGrossAmount: u256.NewUint(600), grossAmount: 10_000, executionFeeRate: 0, expected: 0},
+		{name: "maximum rate", paidGrossAmount: u256.Zero(), grossAmount: 1_000, executionFeeRate: MaxExecutionFeeRate, expected: 100},
+		{name: "largest payout at the maximum rate", paidGrossAmount: u256.Zero(), grossAmount: math.MaxInt64, executionFeeRate: MaxExecutionFeeRate, expected: math.MaxInt64 / 10},
+		{name: "paid amount above int64", paidGrossAmount: u256.NewUint(math.MaxUint64), grossAmount: 10_000, executionFeeRate: 15, expected: 15},
+		{name: "negative gross amount", paidGrossAmount: u256.Zero(), grossAmount: -1, executionFeeRate: 15, expectedError: ErrInvalidInput},
+		{name: "negative rate", paidGrossAmount: u256.Zero(), grossAmount: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "rate above the maximum", paidGrossAmount: u256.Zero(), grossAmount: 1_000, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidInput},
+		{name: "paid amount overflows", paidGrossAmount: maxU256, grossAmount: 1, executionFeeRate: 15, expectedError: ErrOverflow},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			executionFeeAmount, err := CalculatePayoutExecutionFeeAmount(tt.paidGrossAmount, tt.grossAmount, tt.executionFeeRate)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, executionFeeAmount)
+		})
+	}
+}
+
+// TestCalculatePayoutExecutionFeeAmountIsCumulative splits one gross output
+// into payouts of various sizes: the fees always sum to the fee of the total,
+// and each payout keeps at least CalculateMinNetAmountOut of its gross amount.
+func TestCalculatePayoutExecutionFeeAmountIsCumulative(t *testing.T) {
+	tests := []struct {
+		name             string
+		grossAmounts     []int64
+		executionFeeRate int64
+	}{
+		{name: "many payouts below one unit of fee", grossAmounts: []int64{600, 600, 600, 600, 600, 600, 600, 600, 600, 600}, executionFeeRate: 15},
+		{name: "single units at the maximum rate", grossAmounts: []int64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, executionFeeRate: MaxExecutionFeeRate},
+		{name: "mixed sizes", grossAmounts: []int64{7, 12_345, 1, 999, 0, 66_667, 3}, executionFeeRate: 333},
+		{name: "one-basis-point rate", grossAmounts: []int64{9_999, 1, 9_999, 1}, executionFeeRate: 1},
+		{name: "large payouts", grossAmounts: []int64{math.MaxInt64 / 4, math.MaxInt64 / 4, math.MaxInt64 / 4}, executionFeeRate: 999},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			paidGrossAmount := u256.Zero()
+			totalFeeAmount := int64(0)
+
+			for _, grossAmount := range tt.grossAmounts {
+				executionFeeAmount, err := CalculatePayoutExecutionFeeAmount(paidGrossAmount, grossAmount, tt.executionFeeRate)
+				urequire.NoError(t, err)
+
+				minNetAmountOut, err := CalculateMinNetAmountOut(grossAmount, tt.executionFeeRate)
+				urequire.NoError(t, err)
+				uassert.True(t, grossAmount-executionFeeAmount >= minNetAmountOut)
+				uassert.True(t, executionFeeAmount >= 0 && executionFeeAmount <= grossAmount)
+
+				totalFeeAmount += executionFeeAmount
+				paidGrossAmount = u256.Zero().Add(paidGrossAmount, u256.NewUint(uint64(grossAmount)))
+			}
+
+			expectedFeeAmount, err := toInt64(calculateExecutionFeeAmountU256(paidGrossAmount, tt.executionFeeRate))
+			urequire.NoError(t, err)
+			uassert.Equal(t, expectedFeeAmount, totalFeeAmount)
+		})
+	}
+}
+
+func TestCalculateMinNetAmountOut(t *testing.T) {
+	tests := []struct {
+		name             string
+		grossAmount      int64
+		executionFeeRate int64
+		expected         int64
+		expectedError    error
+	}{
+		{name: "zero rate keeps the gross amount", grossAmount: 1_000, executionFeeRate: 0, expected: 1_000},
+		{name: "default rate rounds down", grossAmount: 1_000, executionFeeRate: 15, expected: 998},
+		{name: "maximum rate", grossAmount: 1_000, executionFeeRate: MaxExecutionFeeRate, expected: 900},
+		{name: "one unit at the maximum rate", grossAmount: 1, executionFeeRate: MaxExecutionFeeRate, expected: 0},
+		{name: "two units at the maximum rate", grossAmount: 2, executionFeeRate: MaxExecutionFeeRate, expected: 1},
+		{name: "zero gross amount", grossAmount: 0, executionFeeRate: 15, expected: 0},
+		{name: "largest gross amount", grossAmount: math.MaxInt64, executionFeeRate: MaxExecutionFeeRate, expected: 8_301_034_833_169_298_226},
+		{name: "negative gross amount", grossAmount: -1, executionFeeRate: 15, expectedError: ErrInvalidInput},
+		{name: "negative rate", grossAmount: 1_000, executionFeeRate: -1, expectedError: ErrInvalidInput},
+		{name: "rate above the maximum", grossAmount: 1_000, executionFeeRate: MaxExecutionFeeRate + 1, expectedError: ErrInvalidInput},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			minNetAmountOut, err := CalculateMinNetAmountOut(tt.grossAmount, tt.executionFeeRate)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, minNetAmountOut)
+		})
+	}
+}
+
 func TestCalculateMinExecutionGap(t *testing.T) {
 	tests := []struct {
 		name                string

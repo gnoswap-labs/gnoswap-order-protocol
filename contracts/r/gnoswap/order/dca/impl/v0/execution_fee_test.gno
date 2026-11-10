@@ -90,7 +90,9 @@ func TestCollectExecutionFee(cur realm, t *testing.T) {
 			uassert.Equal(t, tt.expectedForwarded, forwarded)
 			uassert.Equal(t, tt.expectedPending, pending)
 			uassert.Equal(t, tt.expectedPending, d.GetPendingExecutionFeeAmount(testBarPath))
-			uassert.Equal(t, tt.expectedPending > 0, d.store.GetPendingExecutionFees().Has(testBarPath))
+			// A forwarded token keeps its entry at zero, so the next payout
+			// does not pay its storage again.
+			uassert.Equal(t, tt.pendingAmount > 0 || tt.expectedPending > 0, d.store.GetPendingExecutionFees().Has(testBarPath))
 			uassert.Equal(t, tt.expectedForwarded, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore)
 			uassert.Equal(t, int64(0), bar.Allowance(testEscrowAddr, testProtocolFeeAddr))
 		})

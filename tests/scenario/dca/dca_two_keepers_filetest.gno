@@ -70,8 +70,8 @@ func bothKeepersQuoteTheDueRound() {
 
 	for i, q := range []h.RoundQuote{quote1, quote2} {
 		h.Info(ufmt.Sprintf("GetExecutionQuote %s by keeper%d", h.Label(groupID), i+1))
-		h.Detail("result", ufmt.Sprintf("amountIn %d FOO, expected swap out %d BAR, execution fee %d BAR, orders receive %d BAR",
-			q.AmountIn, q.SwapOut, q.ExecutionFee, q.OrderOut))
+		h.Detail("result", ufmt.Sprintf("amountIn %d FOO, expected swap out %d BAR, max order fee rate %d bps, execution fee at most %d BAR, orders keep at least %d BAR",
+			q.AmountIn, q.SwapOut, q.MaxFeeRate, q.ExecutionFee, q.OrderOut))
 	}
 
 	println()
@@ -83,7 +83,7 @@ func keeper1RunsTheRound(cur realm) {
 
 	in, out := h.ExecuteWith(0, cur, groupID, quote1.AmountIn, quote1.SwapOut)
 	h.Eq(quote1.AmountIn, in)
-	h.Eq(quote1.OrderOut, out)
+	h.Eq(quote1.SwapOut, out) // the round charges no fee: the whole swap output is credited
 	h.Eq(uint64(1), h.ModelGroup(groupID).Round)
 	println()
 }
@@ -118,7 +118,7 @@ func keeper2RunsTheNextRound(cur realm) {
 
 	in, out := h.ExecuteWith(0, cur, groupID, q.AmountIn, q.SwapOut)
 	h.Eq(q.AmountIn, in)
-	h.Eq(q.OrderOut, out)
+	h.Eq(q.SwapOut, out)
 	h.Eq(uint64(2), h.ModelGroup(groupID).Round)
 	println()
 }
@@ -151,45 +151,45 @@ func revokedKeeper1IsRejected(cur realm) {
 // [INFO] GrantRole DCAKeeperRole to keeper1
 // [INFO] GrantRole DCAKeeperRole to keeper2
 // [INFO] CreateOrder by alice
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 4 rounds, execution fee 15 bps
 //     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 4000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 4000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by bob
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 2500 FOO per round, 4 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2500 FOO per round, 4 rounds, execution fee 15 bps
 //     order   : #2 in FOO>BAR:60:0, rounds 1-4, deposit 10000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4
 //     escrow  : 14000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 1. The round is due; keeper1 and keeper2 quote it
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeper1
-//     result  : amountIn 3500 FOO, expected swap out 3497 BAR, execution fee 5 BAR, orders receive 3492 BAR
+//     result  : amountIn 3500 FOO, expected swap out 3497 BAR, max order fee rate 15 bps, execution fee at most 6 BAR, orders keep at least 3491 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeper2
-//     result  : amountIn 3500 FOO, expected swap out 3497 BAR, execution fee 5 BAR, orders receive 3492 BAR
+//     result  : amountIn 3500 FOO, expected swap out 3497 BAR, max order fee rate 15 bps, execution fee at most 6 BAR, orders keep at least 3491 BAR
 //
 // [SCENARIO] 2. keeper1's swap runs round 1
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper1
 //     input   : expectedAmountIn 3500, amountOutMin 3497
-//     round   : 1, sold 3500 FOO, swap out 3497 BAR, execution fee 5 BAR
-//     orders  : receive 3492 BAR, next round at 1234567980
-//     escrow  : 10500 FOO, 3492 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 1, sold 3500 FOO, swap out 3497 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 3497 BAR before their execution fees, next round at 1234567980
+//     escrow  : 10500 FOO, 3497 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 3. keeper2's swap for the same round, in the same block, reverts and moves nothing
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper2
 //     input   : expectedAmountIn 3500, amountOutMin 3497
 //     group   : round 1, orderAmount 3500 FOO, next round at 1234567980, now 1234567920
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
-//     state   : unchanged: round 1, escrow 10500 FOO / 3492 BAR, protocol_fee 5 BAR, pending execution fee 0 BAR
-// [INFO] Round 1 ran once: escrow 10500 FOO / 3492 BAR, protocol_fee 5 BAR
+//     state   : unchanged: round 1, escrow 10500 FOO / 3497 BAR, protocol_fee 0 BAR, pending execution fee 0 BAR
+// [INFO] Round 1 ran once: escrow 10500 FOO / 3497 BAR, protocol_fee 0 BAR
 //
 // [SCENARIO] 4. At the next slot keeper2 quotes again and runs round 2
 // [INFO] GetExecutionQuote FOO>BAR:60:0 by keeper2
 //     result  : amountIn 3500 FOO, expected swap out 3496 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper2
 //     input   : expectedAmountIn 3500, amountOutMin 3496
-//     round   : 2, sold 3500 FOO, swap out 3496 BAR, execution fee 5 BAR
-//     orders  : receive 3491 BAR, next round at 1234568040
-//     escrow  : 7000 FOO, 6983 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 2, sold 3500 FOO, swap out 3496 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 3496 BAR before their execution fees, next round at 1234568040
+//     escrow  : 7000 FOO, 6993 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 5. keeper1 revoked: it fails with 016 while keeper2 still runs round 3
 // [INFO] RevokeRole DCAKeeperRole from keeper1 by admin
@@ -197,12 +197,12 @@ func revokedKeeper1IsRejected(cur realm) {
 //     input   : expectedAmountIn 3500, amountOutMin 3495
 //     group   : round 2, orderAmount 3500 FOO, next round at 1234568040, now 1234568040
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
-//     state   : unchanged: round 2, escrow 7000 FOO / 6983 BAR, protocol_fee 10 BAR, pending execution fee 0 BAR
+//     state   : unchanged: round 2, escrow 7000 FOO / 6993 BAR, protocol_fee 0 BAR, pending execution fee 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper2
 //     input   : expectedAmountIn 3500, amountOutMin 3495
-//     round   : 3, sold 3500 FOO, swap out 3495 BAR, execution fee 5 BAR
-//     orders  : receive 3490 BAR, next round at 1234568100
-//     escrow  : 3500 FOO, 10473 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 3, sold 3500 FOO, swap out 3495 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 3495 BAR before their execution fees, next round at 1234568100
+//     escrow  : 3500 FOO, 10488 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] keeper1 and keeper2 hold 0 FOO and 0 BAR
 //
 // [SCENARIO] done

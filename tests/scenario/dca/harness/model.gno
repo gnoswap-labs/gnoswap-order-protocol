@@ -14,7 +14,9 @@ type Order struct {
 	Start    uint64
 	End      uint64
 	Released uint64 // last round of the last released execution log
-	Paid     int64  // output paid to the owner
+	Rate     int64  // execution fee rate snapshotted at creation, bps
+	Paid     int64  // output paid to the owner, net of the execution fee
+	Fee      int64  // execution fee charged on its payouts
 	Refunded int64  // input refunded by CancelOrder
 	Settled  int64  // payouts that moved the debt
 	FloorSum int64  // sum of floor(out * ape / in) over its executed rounds
@@ -33,9 +35,10 @@ type Group struct {
 	SlotOffset  int64
 	Round       uint64
 	Next        int64 // nextExecutionTimestamp
-	TotalOut    int64 // executedAmountOut credited to orders
+	TotalOut    int64 // executedAmountOut credited to orders, before their execution fees
 	LastIn      int64
 	LastOut     int64
+	MaxRate     int64 // bound of the selling orders' execution fee rates
 	Orders      []*Order
 
 	accs []*u256.Uint // accs[r]: accumulator after round r
@@ -49,6 +52,8 @@ var (
 
 	pendingPF           = map[string]int64{} // DCA pending execution fee by token
 	paid                = map[string]int64{} // output paid to owners by token
+	charged             = map[string]int64{} // execution fee charged on payouts by token
+	forwarded           = map[string]int64{} // execution fee sent to protocol_fee by token
 	pfHalted            = false
 	tokens              = []string{FooPath, BarPath}
 	executionRate int64 = 15 // the deployment default
@@ -86,6 +91,12 @@ func PendingExecutionFee(token string) int64 { return pendingPF[token] }
 // TotalPaid returns the output paid to owners in a token.
 func TotalPaid(token string) int64 { return paid[token] }
 
+// TotalCharged returns the execution fee payouts charged in a token.
+func TotalCharged(token string) int64 { return charged[token] }
+
+// TotalForwarded returns the execution fee sent to protocol_fee in a token.
+func TotalForwarded(token string) int64 { return forwarded[token] }
+
 // OrderAmount is the input of the group's next round.
 func (g *Group) OrderAmount() int64 {
 	sum := int64(0)
@@ -118,10 +129,25 @@ func (g *Group) Acc() *u256.Uint { return g.accs[g.Round].Clone() }
 // Ended reports whether every round of the order executed.
 func (o *Order) Ended() bool { return ModelGroup(o.GroupID).Round >= o.End }
 
-// Owed is the output the order can claim now.
-func (o *Order) Owed() int64 {
+// OwedGross is the output the order accrued since its last payout,
+// before its execution fee.
+func (o *Order) OwedGross() int64 {
 	diff := u256.Zero().Sub(o.endAcc(), o.debt)
 	return int64(u256.MulDiv(diff, u256.NewUint(uint64(o.Ape)), q128).Uint64())
+}
+
+// OwedFee is the execution fee the order's next payout charges: the fee of
+// its lifetime gross output less the fee already charged.
+func (o *Order) OwedFee() int64 {
+	return feeOf(o.Paid+o.Fee+o.OwedGross(), o.Rate) - o.Fee
+}
+
+// Owed is the output the order can claim now, net of its execution fee.
+func (o *Order) Owed() int64 { return o.OwedGross() - o.OwedFee() }
+
+// feeOf is floor(amount * rate / 10000), the fee of a lifetime gross output.
+func feeOf(amount int64, rate int64) int64 {
+	return int64(u256.MulDiv(u256.NewUint(uint64(amount)), u256.NewUint(uint64(rate)), u256.NewUint(uint64(BPS))).Uint64())
 }
 
 // Debt returns the modeled debt.
@@ -185,27 +211,38 @@ func (o *Order) releaseLogs() {
 	}
 }
 
-// settle moves the debt to the end accumulator and books a payout.
-func (o *Order) settle(amount int64) {
+// settle moves the debt to the end accumulator and books a payout: the net
+// output to the owner and the execution fee kept pending. It returns the
+// net output.
+func (o *Order) settle() int64 {
+	fee := o.OwedFee()
+	amount := o.OwedGross() - fee
+	token := ModelGroup(o.GroupID).OutputToken
+
 	o.debt = o.endAcc().Clone()
 	o.Paid += amount
+	o.Fee += fee
 	o.Settled++
-	paid[ModelGroup(o.GroupID).OutputToken] += amount
+	paid[token] += amount
+	charged[token] += fee
+	pendingPF[token] += fee
+
+	return amount
 }
 
 // pay applies Claim to the model: it returns the amount paid and whether
 // the order was paid or completed.
 func (o *Order) pay() (int64, bool) {
-	amount := o.Owed()
+	isAccrued := o.OwedGross() > 0
 	isEnded := o.Ended()
 
 	o.releaseLogs()
 
-	if amount == 0 && !isEnded {
+	if !isAccrued && !isEnded {
 		return 0, false
 	}
 
-	o.settle(amount)
+	amount := o.settle()
 
 	if isEnded {
 		o.finalize()

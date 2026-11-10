@@ -1,6 +1,7 @@
 package impl
 
 import (
+	"gno.land/p/gnoswap/gnsmath/v1"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	ufmt "gno.land/p/nt/ufmt/v0"
@@ -15,6 +16,41 @@ func calculatePayout(amountPerExecution int64, endAccumulatedX128 *u256.Uint, de
 	}
 
 	return payoutAmount, nil
+}
+
+// orderPayout is one payout of an order's accrued output.
+type orderPayout struct {
+	grossAmount        int64 // accrued output paid out
+	executionFeeAmount int64 // the order's execution fee on grossAmount
+	claimedAmount      int64 // grossAmount - executionFeeAmount, sent to the owner
+}
+
+// calculateOrderPayout returns the payout of the output the order accrued up
+// to endAccumulatedX128, with the order's execution fee deducted on its
+// cumulative gross output (see pdca.CalculatePayoutExecutionFeeAmount).
+func calculateOrderPayout(order *pdca.Order, endAccumulatedX128 *u256.Uint) (orderPayout, error) {
+	grossAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	if err != nil {
+		return orderPayout{}, err
+	}
+
+	executionFeeAmount, err := pdca.CalculatePayoutExecutionFeeAmount(order.PaidGrossAmount(), grossAmount, order.ExecutionFeeRate())
+	if err != nil {
+		return orderPayout{}, makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	return orderPayout{
+		grossAmount:        grossAmount,
+		executionFeeAmount: executionFeeAmount,
+		claimedAmount:      gnsmath.SafeSubInt64(grossAmount, executionFeeAmount),
+	}, nil
+}
+
+// recordOrderPayout adds a payout to the order's lifetime
+// claimed amount and execution fee.
+func recordOrderPayout(order *pdca.Order, payout orderPayout) {
+	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(payout.claimedAmount))))
+	order.SetExecutionFeeAmount(u256.Zero().Add(order.ExecutionFeeAmount(), u256.NewUint(uint64(payout.executionFeeAmount))))
 }
 
 // getOrderEndAccumulatedOutputPerAmountX128 returns the accumulator an order
@@ -156,9 +192,10 @@ func (d *dcaOrderImpl) getOrderWithGroup(orderID uint64) (*pdca.Order, *pdca.Gro
 
 // validateOrderOutput checks that the round credits an order of
 // minAmountPerExecution, the smallest of the round, at least
-// minOrderAmountOut of output, computed as its payout is: an order's payout
-// only grows with amountPerExecution, so every order of the round then
-// receives that much.
+// minOrderAmountOut of output after the group's maximum execution fee rate,
+// computed as its payout is: an order's gross payout only grows with
+// amountPerExecution, and its fee rate is at most the group's maximum,
+// so every order of the round then receives at least that much net of its fee.
 func validateOrderOutput(
 	group *pdca.Group,
 	minAmountPerExecution int64,
@@ -167,17 +204,24 @@ func validateOrderOutput(
 	executedAmountOut int64,
 	orderAmount int64,
 ) error {
-	smallestOrderAmountOut, err := pdca.CalculateOwedAmount(minAmountPerExecution, outputPerAmountX128, u256.Zero())
+	smallestOrderGrossAmountOut, err := pdca.CalculatePayout(minAmountPerExecution, outputPerAmountX128, u256.Zero())
 	if err != nil {
 		return makeErrorWithDetails(errInvalidState, err.Error())
 	}
 
-	if smallestOrderAmountOut.Lt(u256.NewUint(uint64(minOrderAmountOut))) {
+	// Every selling order pays at most the group's maximum fee rate,
+	// and a larger order is credited at least as much gross output.
+	smallestOrderAmountOut, err := pdca.CalculateMinNetAmountOut(smallestOrderGrossAmountOut, group.MaxExecutionFeeRate())
+	if err != nil {
+		return makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	if smallestOrderAmountOut < minOrderAmountOut {
 		return makeErrorWithDetails(
 			errInsufficientOrderOutput,
 			ufmt.Sprintf(
-				"groupId(%s) amountPerExecution(%d) receives %s, below minOrderAmountOut(%d), of executedAmountOut(%d) for orderAmount(%d)",
-				group.ID(), minAmountPerExecution, smallestOrderAmountOut.ToString(), minOrderAmountOut, executedAmountOut, orderAmount,
+				"groupId(%s) amountPerExecution(%d) receives %d after maxExecutionFeeRate(%d), below minOrderAmountOut(%d), of executedAmountOut(%d) for orderAmount(%d)",
+				group.ID(), minAmountPerExecution, smallestOrderAmountOut, group.MaxExecutionFeeRate(), minOrderAmountOut, executedAmountOut, orderAmount,
 			),
 		)
 	}

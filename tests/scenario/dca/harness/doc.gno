@@ -7,9 +7,10 @@
 // realm against it after each state change: escrow balances per token,
 // claimable output, debt, three-round execution logs, round, accumulator,
 // orderAmount, schedule, and every transfer of a round (the whole input
-// swapped on the pool, without the router; the round's single execution
-// fee, taken from the swap output, to protocol_fee; the rest to orders; nothing to the
-// executor).
+// swapped on the pool, without the router; the whole output credited to
+// the orders; nothing to the executor), and each payout's execution fee at
+// the order's snapshotted rate, held pending until a round or
+// CollectPendingExecutionFee forwards it to protocol_fee.
 //
 // Setup grants the DCA keeper role to KeeperAddr: rounds are keeper-only
 // from deployment.

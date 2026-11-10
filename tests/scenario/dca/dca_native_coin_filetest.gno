@@ -99,7 +99,7 @@ func acceptCallsWithoutTheSend(cur realm) {
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] CreateOrder by alice
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 3 rounds, execution fee 15 bps
 //     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 3000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
@@ -136,16 +136,16 @@ func acceptCallsWithoutTheSend(cur realm) {
 // [INFO] Transaction sends no coins
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 998
-//     round   : 1, sold 1000 FOO, swap out 998 BAR, execution fee 1 BAR
-//     orders  : receive 997 BAR, next round at 1234567980
-//     escrow  : 2000 FOO, 997 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 1, sold 1000 FOO, swap out 998 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 998 BAR before their execution fees, next round at 1234567980
+//     escrow  : 2000 FOO, 998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 996 BAR to alice, 996 BAR claimed in total, active
+//     paid    : 996 BAR to alice, 996 BAR claimed in total, execution fee 1 BAR at 15 bps, active
 //     logs    : rounds 1-3
-//     escrow  : 2000 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2000 FOO, 2 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 2000 FOO
-//     paid    : 0 BAR to alice, 996 BAR claimed in total, completed
-//     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 0 BAR to alice, 996 BAR claimed in total, execution fee 1 BAR at 15 bps, completed
+//     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 1 BAR
 //
 // [SCENARIO] done

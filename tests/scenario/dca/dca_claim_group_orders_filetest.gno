@@ -4,7 +4,8 @@
 // in pages bounded by maxOrderCount and maxClaimBatchSize, and releases the
 // execution logs whose rounds all executed. Orders added or cancelled between
 // pages are neither skipped nor paid twice, and finished orders leave the
-// group index.
+// group index. Every payout is net of the order's 15 bps execution fee,
+// which stays pending until the next round forwards it to protocol_fee.
 
 package main
 
@@ -42,12 +43,15 @@ const (
 	fee500     uint32 = 500
 	maxApprove int64  = 9223372036854775806
 	minute     int64  = 60
+	bps        int64  = 10_000
+	feeRate    int64  = 15 // the default execution fee rate, snapshotted by every order
 )
 
 var (
 	adminAddr, _ = access.GetAddress(prbac.ROLE_ADMIN.String())
 	adminRealm   = testing.NewUserRealm(adminAddr)
 	poolAddr, _  = access.GetAddress(prbac.ROLE_POOL.String())
+	pfAddr, _    = access.GetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	lpAddr       = testutils.TestAddress("lp")
 	lpRealm      = testing.NewUserRealm(lpAddr)
 	aliceAddr    = testutils.TestAddress("alice")
@@ -65,7 +69,8 @@ var (
 	groupID      = fooPath + ":" + barPath + ":60:0"
 )
 
-// paid tracks what each owner should have received through ClaimGroupOrders.
+// paid tracks what each owner should have received through ClaimGroupOrders,
+// net of the execution fee.
 var paid = map[address]int64{}
 
 var (
@@ -73,6 +78,7 @@ var (
 	owners                       map[uint64]address
 	cursor                       uint64
 	out1, out2                   int64
+	forwardedFee                 int64 // pending fee round 2 sent to protocol_fee
 )
 
 func main(cur realm) {
@@ -128,6 +134,8 @@ func payFirstPage(cur realm) {
 	eq(int64(1), logCount(id1)) // round 2 has not run
 	eq(int64(1), logCount(id2))
 	eq(int64(1), logCount(id4)) // not on the page yet
+	checkFee(id1)
+	checkFee(id2)
 	info("Orders #1 and #2 have 0 BAR left to claim and keep their log of rounds 1-2; order #4 is not paid yet")
 
 	println()
@@ -166,6 +174,8 @@ func continueAfterCursor(cur realm) {
 	eq(id5, cursor)
 	eq(int64(1), logCount(id4))
 	eq(int64(1), logCount(id5))
+	checkFee(id4)
+	checkFee(id5)
 
 	println()
 }
@@ -205,7 +215,15 @@ func capPagesByMaxClaimBatchSize(cur realm) {
 	info("SetMaxClaimBatchSize 2 by admin")
 	testing.SkipHeights(minute / 5)
 
+	// Round 2 forwards the fees the round 1 payouts left pending.
+	forwardedFee = dca.GetPendingExecutionFeeAmount(barPath)
+	ok(forwardedFee > 0, "the round 1 payouts must leave execution fees pending")
+
+	pfBefore := bar.BalanceOf(pfAddr)
 	out2 = executeGroup(cur)
+
+	eq(pfBefore+forwardedFee, bar.BalanceOf(pfAddr))
+	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
 
 	for _, id := range []uint64{id1, id2, id4, id5, id6} {
 		expectOwed(id, owners)
@@ -245,17 +263,26 @@ func capPagesByMaxClaimBatchSize(cur realm) {
 }
 
 func checkPaidWithinReceived() {
-	println("[SCENARIO] 7. Paid output never exceeds what the rounds received")
+	println("[SCENARIO] 7. Paid output and execution fees never exceed what the rounds received")
 
 	totalPaid := int64(0)
 	for _, amount := range paid {
 		totalPaid += amount
 	}
 
-	ok(totalPaid <= out1+out2, "paid more than received")
-	eq(out1+out2-totalPaid, bar.BalanceOf(dca.Address()))
-	info(ufmt.Sprintf("Rounds 1 and 2 credited %d + %d BAR, owners were paid %d BAR, %d BAR stays in escrow",
-		out1, out2, totalPaid, bar.BalanceOf(dca.Address())))
+	// Fees charged: forwarded by round 2, plus those of the round 2 payouts.
+	pending := dca.GetPendingExecutionFeeAmount(barPath)
+	charged := forwardedFee + pending
+	ok(totalPaid+charged <= out1+out2, "paid more than received")
+	eq(out1+out2-totalPaid-forwardedFee, bar.BalanceOf(dca.Address()))
+
+	// Each order's fee rounds down on its own gross output: the sum is at
+	// most one unit per order below the fee of the summed gross output.
+	gross := totalPaid + charged
+	ok(charged <= feeOf(gross) && feeOf(gross)-charged <= 6, "execution fees must be 15 bps of the gross payouts")
+
+	info(ufmt.Sprintf("Rounds 1 and 2 credited %d + %d BAR, owners were paid %d BAR net, execution fees %d BAR (%d forwarded, %d pending), %d BAR stays in escrow",
+		out1, out2, totalPaid, charged, forwardedFee, pending, bar.BalanceOf(dca.Address())))
 
 	println()
 }
@@ -284,7 +311,21 @@ func claimPage(cur realm, cursor uint64, maxOrderCount int) (int, uint64) {
 	return claimedOrderCount, nextCursor
 }
 
-// expectOwed records an order's claimable output as owed to its owner.
+// checkFee checks that a paid order's lifetime execution fee is exactly the
+// fee of its lifetime gross output at its snapshotted rate.
+func checkFee(orderID uint64) {
+	order := mustOrder(dca.GetOrder(orderID))
+	fee := int64(order.ExecutionFeeAmount().Uint64())
+	eq(feeRate, order.ExecutionFeeRate())
+	ok(fee > 0, "a paid order must be charged an execution fee")
+	eq(feeOf(int64(order.ClaimedAmount().Uint64())+fee), fee)
+}
+
+// feeOf is the execution fee of a gross output at the default rate.
+func feeOf(gross int64) int64 { return gross * feeRate / bps }
+
+// expectOwed records an order's claimable output, net of its execution fee,
+// as owed to its owner.
 func expectOwed(orderID uint64, owners map[uint64]address) {
 	paid[owners[orderID]] += dca.GetClaimableAmount(orderID)
 }
@@ -487,7 +528,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     order   : #5 in FOO>BAR:60:0, deposit 1400 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 5700 FOO, orders receive 5687 BAR
+//     result  : sold 5700 FOO, orders receive 5695 BAR
 //
 // [SCENARIO] 1. Page 1 pays the first two orders; their logs wait for round 2
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
@@ -497,7 +538,7 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 2. Between pages: carol cancels, dave joins
 // [INFO] CancelOrder order #3 by carol
-//     result  : refund 500 FOO, paid 498 BAR
+//     result  : refund 500 FOO, paid 499 BAR
 // [INFO] CreateOrder by dave
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 2 rounds
 //     order   : #6 in FOO>BAR:60:0, deposit 2000 FOO
@@ -522,7 +563,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetMaxClaimBatchSize 2 by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 6200 FOO, orders receive 6182 BAR
+//     result  : sold 6200 FOO, orders receive 6191 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 100
 //     result  : claimed 2 orders, next cursor 2
@@ -534,7 +575,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     result  : claimed 1 orders, next cursor 0
 // [INFO] 3 pages; orders #1-#5 are deleted, GetOrderIDsByGroup FOO>BAR:60:0: 6
 //
-// [SCENARIO] 7. Paid output never exceeds what the rounds received
-// [INFO] Rounds 1 and 2 credited 5687 + 6182 BAR, owners were paid 11864 BAR, 5 BAR stays in escrow
+// [SCENARIO] 7. Paid output and execution fees never exceed what the rounds received
+// [INFO] Rounds 1 and 2 credited 5695 + 6191 BAR, owners were paid 11867 BAR net, execution fees 14 BAR (6 forwarded, 8 pending), 13 BAR stays in escrow
 //
 // [SCENARIO] done

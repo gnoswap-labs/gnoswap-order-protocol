@@ -33,8 +33,9 @@ type Config struct {
 	// when a pool's price is far from the oracle-derived limit.
 	maxPoolPriceDeviationRate int64
 
-	// executionFeeRate is the share of each execution's output,
+	// executionFeeRate is the share of an order's gross output,
 	// in basis points, sent to the protocol fee realm.
+	// Each new order snapshots it; changing it leaves existing orders as is.
 	executionFeeRate int64
 }
 
@@ -90,7 +91,7 @@ func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
 // SetExecutionFeeRate sets the execution fee rate in basis points.
 // It returns ErrInvalidInput outside [0, MaxExecutionFeeRate].
 func (c *Config) SetExecutionFeeRate(v int64) error {
-	if v < 0 || v > MaxExecutionFeeRate {
+	if !isValidExecutionFeeRate(v) {
 		return ErrInvalidInput
 	}
 

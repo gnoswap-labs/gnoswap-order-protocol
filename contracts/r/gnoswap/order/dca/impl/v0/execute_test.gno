@@ -8,6 +8,7 @@ import (
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
+	"gno.land/p/gnoswap/utils/v1"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/onbloc/bar"
@@ -325,20 +326,19 @@ func TestExecuteGroupChecksQuotedAmountIn(cur realm, t *testing.T) {
 	}
 }
 
-func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
+func TestExecuteGroupCreditsGrossOutput(cur realm, t *testing.T) {
 	ensureStack(cur)
 
+	// A round charges no fee: the whole pool output is credited to the
+	// orders, and nothing moves to the protocol fee realm until a payout.
 	tests := []struct {
 		name             string
 		executionFeeRate int64
-		halted           bool
-		expectPending    bool
 	}{
 		{name: "no fee", executionFeeRate: 0},
 		{name: "router default fee", executionFeeRate: 15},
-		{name: "fee forwarded", executionFeeRate: 100},
-		{name: "router maximum fee", executionFeeRate: 1_000},
-		{name: "fee held while halted", executionFeeRate: 100, halted: true, expectPending: true},
+		{name: "one percent", executionFeeRate: 100},
+		{name: "router maximum fee", executionFeeRate: pdca.MaxExecutionFeeRate},
 	}
 
 	for _, tt := range tests {
@@ -348,16 +348,9 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			createFundedOrder(cur, d, testAliceAddr, 1000, 1)
 			skipToDue(d, testGroupID)
 
-			quote := d.GetExecutionQuote(testGroupID)
-			swapAmountOut := quoteInt(quote, "expectedAmountOut")
-			executionFeeAmount := quoteInt(quote, "expectedExecutionFeeAmount")
-			uassert.Equal(t, swapAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, executionFeeAmount)
-
-			setHalted(cur, tt.halted)
-			defer setHalted(cur, false)
-
-			pendingBefore := d.GetPendingExecutionFeeAmount(testBarPath)
+			swapAmountOut := quoteInt(d.GetExecutionQuote(testGroupID), "expectedAmountOut")
 			escrowBefore := bar.BalanceOf(testEscrowAddr)
+			feeRealmBefore := bar.BalanceOf(testProtocolFeeAddr)
 
 			executedAmountOut := int64(0)
 
@@ -366,40 +359,61 @@ func TestExecuteGroupExecutionFee(cur realm, t *testing.T) {
 			})
 			markClock()
 
-			uassert.Equal(t, swapAmountOut-executionFeeAmount, executedAmountOut)
-
-			if tt.expectPending {
-				uassert.Equal(t, pendingBefore+executionFeeAmount, d.GetPendingExecutionFeeAmount(testBarPath))
-				uassert.Equal(t, swapAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
-
-				return
-			}
-
+			uassert.Equal(t, swapAmountOut, executedAmountOut)
+			uassert.Equal(t, swapAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
+			uassert.Equal(t, feeRealmBefore, bar.BalanceOf(testProtocolFeeAddr))
 			uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
-			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-escrowBefore)
+
+			expectedAccumulator, err := pdca.CalculateOutputPerAmountX128(swapAmountOut, 1000)
+			uassert.NoError(t, err)
+			uassert.Equal(t, expectedAccumulator.ToString(), mustGroup(d, testGroupID).AccumulatedOutputPerAmountX128().ToString())
 		})
 	}
 }
 
 func TestExecuteGroupForwardsPendingFee(cur realm, t *testing.T) {
 	ensureStack(cur)
-	d := newTestDCAOrder(cur)
-	d.store.GetConfig().SetExecutionFeeRate(100)
-	createFundedOrder(cur, d, testAliceAddr, 1000, 2)
 
-	setHalted(cur, true)
-	executeDue(cur, d, testGroupID)
-	setHalted(cur, false)
+	tests := []struct {
+		name            string
+		halted          bool // protocol fee collection is halted during the second round
+		expectForwarded bool
+	}{
+		{name: "the next round forwards the payout fee", expectForwarded: true},
+		{name: "the fee stays pending while collection is halted", halted: true},
+	}
 
-	pending := d.GetPendingExecutionFeeAmount(testBarPath)
-	uassert.True(t, pending > 0, "the halted round's fee is pending")
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			d.store.GetConfig().SetExecutionFeeRate(100)
+			orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 2)
 
-	feeRealmBefore := bar.BalanceOf(testProtocolFeeAddr)
+			executeDue(cur, d, testGroupID)
+			callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.Claim(0, rlm, orderID) })
 
-	executeDue(cur, d, testGroupID)
+			pending := d.GetPendingExecutionFeeAmount(testBarPath)
+			uassert.True(t, pending > 0, "the payout keeps its fee as pending")
+			uassert.Equal(t, mustOrder(d, orderID).ExecutionFeeAmount().ToString(), utils.FormatInt(pending))
 
-	uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
-	uassert.True(t, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore > pending, "pending and new fee are forwarded")
+			setHalted(cur, tt.halted)
+			defer setHalted(cur, false)
+
+			feeRealmBefore := bar.BalanceOf(testProtocolFeeAddr)
+
+			executeDue(cur, d, testGroupID)
+
+			if !tt.expectForwarded {
+				uassert.Equal(t, pending, d.GetPendingExecutionFeeAmount(testBarPath))
+				uassert.Equal(t, feeRealmBefore, bar.BalanceOf(testProtocolFeeAddr))
+
+				return
+			}
+
+			uassert.Equal(t, int64(0), d.GetPendingExecutionFeeAmount(testBarPath))
+			uassert.Equal(t, pending, bar.BalanceOf(testProtocolFeeAddr)-feeRealmBefore)
+		})
+	}
 }
 
 func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
@@ -415,12 +429,13 @@ func TestExecuteGroupAccumulatorOverflow(cur realm, t *testing.T) {
 	markClock()
 }
 
-func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
+func TestExecuteGroupChargesNoFee(cur realm, t *testing.T) {
 	ensureStack(cur)
 
-	// The execution fee, taken from the swap output, is the only fee a
-	// round charges (the pool swap has no router fee): the whole round input is swapped,
-	// the executor is paid nothing, and the orders keep the rest.
+	// A round charges no fee (the pool swap has no router fee): the whole
+	// round input is swapped, the executor is paid nothing, and the orders
+	// are credited the whole output. The quote bounds the orders' fees by
+	// the group's maximum order fee rate.
 	tests := []struct {
 		name             string
 		executionFeeRate int64
@@ -441,9 +456,11 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 
 			quote := d.GetExecutionQuote(testGroupID)
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
-			executionFee := swapAmountOut * tt.executionFeeRate / pdca.BasisPointDenominator
-			uassert.Equal(t, executionFee, quoteInt(quote, "expectedExecutionFeeAmount"))
-			uassert.Equal(t, swapAmountOut-executionFee, quoteInt(quote, "expectedOrderAmountOut"))
+			minOrderAmountOut, err := pdca.CalculateMinNetAmountOut(swapAmountOut, tt.executionFeeRate)
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.executionFeeRate, quoteInt(quote, "maxExecutionFeeRate"))
+			uassert.Equal(t, swapAmountOut-minOrderAmountOut, quoteInt(quote, "expectedExecutionFeeAmount"))
+			uassert.Equal(t, minOrderAmountOut, quoteInt(quote, "expectedOrderAmountOut"))
 
 			executorInputBefore := foo.BalanceOf(tt.executor)
 			executorOutputBefore := bar.BalanceOf(tt.executor)
@@ -460,7 +477,7 @@ func TestExecuteGroupChargesOnlyTheExecutionFee(cur realm, t *testing.T) {
 			uassert.Equal(t, int64(10_000), escrowInputBefore-foo.BalanceOf(testEscrowAddr))
 			uassert.Equal(t, executorInputBefore, foo.BalanceOf(tt.executor))
 			uassert.Equal(t, executorOutputBefore, bar.BalanceOf(tt.executor))
-			uassert.Equal(t, swapAmountOut-executionFee, executedAmountOut)
+			uassert.Equal(t, swapAmountOut, executedAmountOut)
 			uassert.Equal(t, executedAmountOut, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore)
 		})
 	}
@@ -525,21 +542,29 @@ func TestExecuteGroupExecutionGap(cur realm, t *testing.T) {
 func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
 	ensureStack(cur)
 
-	// The test pools trade near 1:1, so after fees an order of n units
-	// is credited n-1 units of output.
+	// The test pools trade near 1:1, so an order of n units is credited
+	// n-1 units of gross output. The check keeps that much after the group's
+	// maximum order fee rate, rounded down: n-2 units for a small n at any
+	// positive rate below 50%.
 	tests := []struct {
 		name                string
 		amountsPerExecution []int64 // orders of three rounds each
+		executionFeeRates   []int64 // the rate each order is created at
 		minOrderAmountOut   int64
 		cancelSmallest      bool
 		expectedError       string
 	}{
-		{name: "every order receives output", amountsPerExecution: []int64{1000, 2}},
-		{name: "the smallest order receives nothing", amountsPerExecution: []int64{1000, 1}, expectedError: errInsufficientOrderOutput},
-		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, cancelSmallest: true},
-		{name: "zero is raised to one unit", amountsPerExecution: []int64{1000, 1}, minOrderAmountOut: 0, expectedError: errInsufficientOrderOutput},
-		{name: "the smallest order receives the minimum", amountsPerExecution: []int64{1000, 4}, minOrderAmountOut: 3},
-		{name: "the smallest order receives less than the minimum", amountsPerExecution: []int64{1000, 2}, minOrderAmountOut: 2, expectedError: errInsufficientOrderOutput},
+		{name: "every order receives output", amountsPerExecution: []int64{1000, 3}, executionFeeRates: []int64{15, 15}},
+		{name: "the smallest order receives nothing after its fee", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 15}, expectedError: errInsufficientOrderOutput},
+		{name: "without a fee one gross unit is enough", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{0, 0}},
+		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, executionFeeRates: []int64{15, 15}, cancelSmallest: true},
+		{name: "zero is raised to one unit", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 15}, minOrderAmountOut: 0, expectedError: errInsufficientOrderOutput},
+		{name: "the smallest order receives the minimum", amountsPerExecution: []int64{1000, 5}, executionFeeRates: []int64{15, 15}, minOrderAmountOut: 3},
+		{name: "the smallest order receives less than the minimum", amountsPerExecution: []int64{1000, 3}, executionFeeRates: []int64{15, 15}, minOrderAmountOut: 2, expectedError: errInsufficientOrderOutput},
+		{name: "the maximum rate", amountsPerExecution: []int64{1000, 3}, executionFeeRates: []int64{1_000, 1_000}},
+		// The bound is the group's maximum rate: a feeless dust order fails
+		// when a larger order of the group pays a fee.
+		{name: "the group's maximum rate bounds a feeless order", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 0}, expectedError: errInsufficientOrderOutput},
 	}
 
 	for _, tt := range tests {
@@ -547,7 +572,9 @@ func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 
 			orderIDs := []uint64{}
-			for _, amountPerExecution := range tt.amountsPerExecution {
+
+			for i, amountPerExecution := range tt.amountsPerExecution {
+				d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRates[i])
 				orderIDs = append(orderIDs, createFundedOrder(cur, d, testAliceAddr, amountPerExecution, 3))
 			}
 
@@ -583,7 +610,7 @@ func TestExecuteGroupPrunesFinishedOrderAmounts(cur realm, t *testing.T) {
 	ensureStack(cur)
 	d := newTestDCAOrder(cur)
 
-	finishedOrderID := createFundedOrder(cur, d, testAliceAddr, 2, 1)
+	finishedOrderID := createFundedOrder(cur, d, testAliceAddr, 3, 1)
 	createFundedOrder(cur, d, testBobAddr, 1000, 3)
 
 	executeDue(cur, d, testGroupID)
@@ -623,15 +650,13 @@ func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
 	createFundedOrder(cur, d, testAliceAddr, 1_000, 2)
 	skipToDue(d, testGroupID)
 
-	// The round output is the pool quote less the execution fee only:
-	// no router fee is taken on the pool swap.
+	// The round output is the whole pool quote:
+	// no router fee is taken on the pool swap, and orders pay their
+	// execution fees when paid out.
 	selectedPool, _ := selectPool(d.store.GetWhitelistedPools(), testLoosePriceLimit(), 0, testFooPath, testBarPath, 1_000, false)
 	uassert.True(t, selectedPool != nil, "the round has a pool")
 
 	quotedAmountOut, _, err := quoteExactIn(testFooPath, testBarPath, selectedPool.fee, selectedPool.sqrtPriceLimitX96, 1_000)
-	uassert.NoError(t, err)
-
-	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(quotedAmountOut, d.store.GetConfig().ExecutionFeeRate())
 	uassert.NoError(t, err)
 
 	escrowInputBefore := foo.BalanceOf(testEscrowAddr)
@@ -645,7 +670,7 @@ func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
 	markClock()
 
 	uassert.Equal(t, int64(1_000), executedAmountIn)
-	uassert.Equal(t, quotedAmountOut-executionFeeAmount, executedAmountOut)
+	uassert.Equal(t, quotedAmountOut, executedAmountOut)
 	uassert.Equal(t, int64(-1_000), foo.BalanceOf(testEscrowAddr)-escrowInputBefore)
 	uassert.True(t, bar.BalanceOf(testEscrowAddr)-escrowOutputBefore >= executedAmountOut, "the escrow receives the pool output")
 }
