@@ -25,6 +25,8 @@ const (
 	SelectorAddWhitelistedPool    manager.Selector = "AddWhitelistedPool"
 	SelectorRemoveWhitelistedPool manager.Selector = "RemoveWhitelistedPool"
 
+	SelectorSetTokenMinAmountPerExecution manager.Selector = "SetTokenMinAmountPerExecution"
+
 	LimitTarget                           = "gno.land/r/gnoswap/order/limit"
 	SelectorExecuteOrder manager.Selector = "ExecuteOrder"
 )

@@ -64,10 +64,10 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 }
 
 // assertIsManagerCall runs the checks shared by the manager entry points
-// (the pool whitelist) and returns the calling realm. Admin and governance may
-// always call them; other callers need the role gno.land/r/gnoswap/order/keeper
-// assigns to selector on target, the DCA proxy package path
-// (DCAManagerRole at deployment).
+// (pool whitelist, token minimums) and returns the calling
+// realm. Admin and governance may always call them; other callers need the
+// role gno.land/r/gnoswap/order/keeper assigns to selector on target, the DCA
+// proxy package path (DCAManagerRole at deployment).
 func (d *dcaOrderImpl) assertIsManagerCall(_ int, rlm realm, selector manager.Selector) realm {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
@@ -117,12 +117,14 @@ func assertIsAllowedSlot(config *pdca.Config, interval int64, slotOffset int64) 
 	}
 }
 
-// assertIsValidOrderSize checks the order against the configured limits.
-func assertIsValidOrderSize(config *pdca.Config, amountPerExecution int64, executionCount int64) {
-	if amountPerExecution < config.MinAmountPerExecution() {
+// assertIsValidOrderSize checks the order against the configured limits;
+// minAmountPerExecution is the effective minimum of the input token
+// (see minAmountPerExecution).
+func assertIsValidOrderSize(config *pdca.Config, minAmountPerExecution int64, amountPerExecution int64, executionCount int64) {
+	if amountPerExecution < minAmountPerExecution {
 		panic(makeErrorWithDetails(
 			errInvalidAmount,
-			ufmt.Sprintf("amountPerExecution(%d) must be >= %d", amountPerExecution, config.MinAmountPerExecution()),
+			ufmt.Sprintf("amountPerExecution(%d) must be >= %d", amountPerExecution, minAmountPerExecution),
 		).Error())
 	}
 

@@ -6,6 +6,7 @@ package dca
 //
 // The caller must first approve Address()
 // for amountPerExecution*executionCount.
+// amountPerExecution must be at least GetMinAmountPerExecution(inputToken).
 // The execution fee is global and admin-set (see GetConfig): the rate in
 // effect applies to every round's swap output.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
@@ -182,4 +183,18 @@ func AddWhitelistedPool(cur realm, poolPath string) {
 // (DCAManagerRole at deployment).
 func RemoveWhitelistedPool(cur realm, poolPath string) {
 	getImplementation().RemoveWhitelistedPool(0, cur, poolPath)
+}
+
+// SetTokenMinAmountPerExecution sets the minimum input per execution of new
+// orders selling tokenPath, in raw token units, applied on top of the global
+// minimum (see SetOrderLimits); 0 removes it.
+// The DCA manager derives it from an oracle price, so every order is worth a
+// set value per round whatever the token's decimals.
+// Existing orders are unaffected.
+//
+// Admin, governance, or accounts holding the role assigned to the
+// SetTokenMinAmountPerExecution selector in gno.land/r/gnoswap/order/keeper
+// (DCAManagerRole at deployment).
+func SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64) {
+	getImplementation().SetTokenMinAmountPerExecution(0, cur, tokenPath, minAmountPerExecution)
 }

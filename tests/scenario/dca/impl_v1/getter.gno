@@ -167,6 +167,24 @@ func (d *dcaOrderImpl) GetWhitelistedPools() *rotree.ReadOnlyTree {
 	return rotree.Wrap(d.store.GetWhitelistedPools(), nil)
 }
 
+// GetTokenMinAmountPerExecution returns the minimum input per execution set
+// for tokenPath, or 0 if none is set.
+func (d *dcaOrderImpl) GetTokenMinAmountPerExecution(tokenPath string) int64 {
+	return getTokenMinAmountPerExecution(d.store, tokenPath)
+}
+
+// GetMinAmountPerExecution returns the minimum input per execution a new order
+// selling tokenPath needs: the larger of the global and the token minimum.
+func (d *dcaOrderImpl) GetMinAmountPerExecution(tokenPath string) int64 {
+	return d.minAmountPerExecution(tokenPath)
+}
+
+// GetTokenMinAmountsPerExecution returns the read-only tokenPath -> int64
+// index of per-token minimums.
+func (d *dcaOrderImpl) GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetTokenMinAmountsPerExecution(), nil)
+}
+
 // GetExecutableGroups lists copies of due groups after the cursor entry.
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
