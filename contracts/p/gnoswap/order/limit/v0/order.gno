@@ -183,6 +183,14 @@ func (o *Order) GetMinimumOutput(fillInput int64) (int64, error) {
 		return 0, err
 	}
 
+	// A zero owner minimum still requires a positive pool output.
+	if minimum == 0 {
+		if o.grossOutput == math.MaxInt64 {
+			return 0, ErrAmountOverflow
+		}
+		return 1, nil
+	}
+
 	requiredNet := u256.NewUint(uint64(o.grossOutput - o.executionFee))
 	requiredNet.Add(requiredNet, u256.NewUint(uint64(minimum)))
 
