@@ -162,9 +162,11 @@ func (s *mockDCAOrderStore) SetPairPriceLimits(_ int, _ realm, v *bptree.BPTree)
 
 // newTestDCAOrder returns an implementation over a new, initialized mock
 // store that whitelists the pools of ensureStack, with a loose price limit
-// (see testLoosePriceLimit) in both directions of their pairs.
+// (see testLoosePriceLimit) in both directions of their pairs and the pool
+// price deviation check off, as a loose limit sits far from every pool price.
 func newTestDCAOrder(cur realm) *dcaOrderImpl {
 	d := newTestDCAOrderWithoutWhitelist(cur)
+	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
 
 	for _, poolPath := range testStackPoolPaths() {
 		d.store.GetWhitelistedPools().Set(poolPath, true)

@@ -228,6 +228,7 @@ func TestPairWithoutPriceLimitCannotTrade(cur realm, t *testing.T) {
 	quote := d.GetExecutionQuote(testGroupID)
 	uassert.Equal(t, int64(0), quoteInt(quote, "expectedAmountOut"))
 	uassert.Equal(t, "0", quoteField(quote, "minOutputPerInputX128"))
+	uassert.Equal(t, codeNoPriceLimit, quoteField(quote, "ineligibleCode"))
 
 	// Owners can still leave.
 	refundedAmount := int64(0)

@@ -91,6 +91,11 @@ type IDCAOrderAdmin interface {
 	// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
 	SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64)
 
+	// SetMaxPoolPriceDeviationRate sets how far, in basis points of price, a
+	// pool's price may sit on the favorable side of its swap price limit and
+	// still be quoted; 0 disables the check.
+	SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPriceDeviationRate int64)
+
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.
 	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)

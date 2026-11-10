@@ -18,8 +18,9 @@ import (
 //
 //  1. candidates: whitelisted pools of the pair, one per fee tier, by fee
 //  2. price limit: each pool sells only down to the pair price limit
-//     (see price_limit.gno); a pair direction without a limit, or a pool
-//     already past it, is ineligible
+//     (see price_limit.gno); a pair direction without a limit, a pool
+//     already past it, or a pool displaced far on its favorable side
+//     (Config.MaxPoolPriceDeviationRate) is ineligible without a quote
 //  3. ranking: the pool whose DrySwap of the full round amount, within its
 //     price limit, returns the most output, consuming all input;
 //     ties keep the lower fee
@@ -38,12 +39,13 @@ type poolCandidate struct {
 	poolPath          string
 	fee               uint32
 	sqrtPriceLimitX96 string // swap price limit under the pair price limit
-	ineligibleReason  string // why the pool is ineligible; "" when eligible
+	ineligibleCode    string // why the pool is ineligible, as a code; "" when eligible
+	ineligibleReason  string // ineligibleCode in words, with details
 	isQuoted          bool
 	quotedAmountOut   int64 // pool output for the full round
 }
 
-func (c *poolCandidate) isEligible() bool { return c.ineligibleReason == "" }
+func (c *poolCandidate) isEligible() bool { return c.ineligibleCode == "" }
 
 // getCandidatePools returns the whitelisted pools of the pair,
 // ordered by fee tier.
@@ -70,12 +72,14 @@ func getCandidatePools(whitelistedPools *bptree.BPTree, inputToken string, outpu
 }
 
 // selectPool evaluates the pair's whitelisted pools for a round of amountIn
-// under limit, the pair price limit (nil if none is set), and returns the
-// chosen pool (nil if none can fill it) with all candidates.
+// under limit, the pair price limit (nil if none is set), and
+// maxDeviationRate (Config.MaxPoolPriceDeviationRate), and returns the chosen
+// pool (nil if none can fill it) with all candidates.
 // quoteAll quotes every pool, even when the pair has only one.
 func selectPool(
 	whitelistedPools *bptree.BPTree,
 	limit *pdca.PairPriceLimit,
+	maxDeviationRate int64,
 	inputToken string,
 	outputToken string,
 	amountIn int64,
@@ -88,7 +92,9 @@ func selectPool(
 
 	zeroForOne, _, _ := swapDirection(inputToken, outputToken)
 	for _, candidate := range candidates {
-		candidate.sqrtPriceLimitX96, candidate.ineligibleReason = poolSqrtPriceLimit(candidate.poolPath, candidate.fee, zeroForOne, limit)
+		candidate.sqrtPriceLimitX96, candidate.ineligibleCode, candidate.ineligibleReason = poolSqrtPriceLimit(
+			candidate.poolPath, candidate.fee, zeroForOne, limit, maxDeviationRate,
+		)
 	}
 
 	if len(candidates) == 1 && !quoteAll {
@@ -106,8 +112,9 @@ func selectPool(
 			continue
 		}
 
-		quotedAmountOut, err := quoteExactIn(inputToken, outputToken, candidate.fee, candidate.sqrtPriceLimitX96, amountIn)
+		quotedAmountOut, code, err := quoteExactIn(inputToken, outputToken, candidate.fee, candidate.sqrtPriceLimitX96, amountIn)
 		if err != nil {
+			candidate.ineligibleCode = code
 			candidate.ineligibleReason = err.Error()
 			continue
 		}
@@ -127,8 +134,15 @@ func selectPool(
 // best whitelisted pool within the pair price limit: what a one-off swap of
 // the whole order would return. Order fills are measured against it. It is 0
 // when no pool can absorb the whole amount within the limit.
-func quoteReferenceAmountOut(whitelistedPools *bptree.BPTree, limit *pdca.PairPriceLimit, inputToken string, outputToken string, amountIn int64) int64 {
-	selectedPool, _ := selectPool(whitelistedPools, limit, inputToken, outputToken, amountIn, true)
+func quoteReferenceAmountOut(
+	whitelistedPools *bptree.BPTree,
+	limit *pdca.PairPriceLimit,
+	maxDeviationRate int64,
+	inputToken string,
+	outputToken string,
+	amountIn int64,
+) int64 {
+	selectedPool, _ := selectPool(whitelistedPools, limit, maxDeviationRate, inputToken, outputToken, amountIn, true)
 	if selectedPool == nil {
 		return 0
 	}
@@ -139,8 +153,14 @@ func quoteReferenceAmountOut(whitelistedPools *bptree.BPTree, limit *pdca.PairPr
 // selectRoundPool is selectPool for execution. When no pool can fill the
 // round, it returns an error listing each candidate's reason.
 // A pair without a whitelisted pool has no candidates.
-func selectRoundPool(whitelistedPools *bptree.BPTree, limit *pdca.PairPriceLimit, group *pdca.Group, amountIn int64) (*poolCandidate, error) {
-	selectedPool, candidates := selectPool(whitelistedPools, limit, group.InputToken(), group.OutputToken(), amountIn, false)
+func selectRoundPool(
+	whitelistedPools *bptree.BPTree,
+	limit *pdca.PairPriceLimit,
+	maxDeviationRate int64,
+	group *pdca.Group,
+	amountIn int64,
+) (*poolCandidate, error) {
+	selectedPool, candidates := selectPool(whitelistedPools, limit, maxDeviationRate, group.InputToken(), group.OutputToken(), amountIn, false)
 	if selectedPool != nil {
 		return selectedPool, nil
 	}
@@ -155,13 +175,14 @@ func selectRoundPool(whitelistedPools *bptree.BPTree, limit *pdca.PairPriceLimit
 
 // quoteExactIn simulates selling amountIn on the pair's pool of fee tier fee,
 // down to sqrtPriceLimitX96, and returns the pool output.
-// It fails unless the whole input is consumed within the limit.
-func quoteExactIn(inputToken string, outputToken string, fee uint32, sqrtPriceLimitX96 string, amountIn int64) (int64, error) {
+// It fails unless the whole input is consumed within the limit, and then
+// also returns the ineligibility code of the failure.
+func quoteExactIn(inputToken string, outputToken string, fee uint32, sqrtPriceLimitX96 string, amountIn int64) (int64, string, error) {
 	zeroForOne, token0, token1 := swapDirection(inputToken, outputToken)
 
 	amount0, amount1, err := pool.DrySwap(token0, token1, fee, zeroForOne, strconv.FormatInt(amountIn, 10), sqrtPriceLimitX96)
 	if err != nil {
-		return 0, err
+		return 0, codeQuoteFailed, err
 	}
 
 	consumedAmount, outputAmount := amount0, amount1
@@ -171,21 +192,21 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, sqrtPriceLi
 
 	consumedAmountIn, err := strconv.ParseInt(consumedAmount, 10, 64)
 	if err != nil {
-		return 0, err
+		return 0, codeQuoteFailed, err
 	}
 
 	if consumedAmountIn != amountIn {
-		return 0, ufmt.Errorf("quote consumed %d of %d input within the price limit", consumedAmountIn, amountIn)
+		return 0, codePartialFill, ufmt.Errorf("quote consumed %d of %d input", consumedAmountIn, amountIn)
 	}
 
 	amountOut, err := strconv.ParseInt(outputAmount, 10, 64)
 	if err != nil {
-		return 0, err
+		return 0, codeQuoteFailed, err
 	}
 
 	if amountOut >= 0 {
-		return 0, errors.New("quote returned no output")
+		return 0, codeNoOutput, errors.New("quote returned no output")
 	}
 
-	return -amountOut, nil
+	return -amountOut, "", nil
 }

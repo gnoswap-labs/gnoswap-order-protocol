@@ -87,6 +87,9 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit
 stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
+# The loose test limits sit far from every pool price: turn the pool price deviation check off.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMaxPoolPriceDeviationRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
 
 ## Fund user1 for ten order transactions
 gnokey maketx send -send 9000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1

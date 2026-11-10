@@ -151,6 +151,15 @@ func proxyCalls() []proxyCall {
 			expectedCall: "RemoveAllowedInterval(60)",
 		},
 		{
+			name:     "SetMaxPoolPriceDeviationRate",
+			crossing: true,
+			call: func(cur realm) string {
+				SetMaxPoolPriceDeviationRate(cross(cur), 2000)
+				return ""
+			},
+			expectedCall: "SetMaxPoolPriceDeviationRate(2000)",
+		},
+		{
 			name:     "SetMinExecutionGapRate",
 			crossing: true,
 			call: func(cur realm) string {
@@ -229,6 +238,12 @@ func proxyCalls() []proxyCall {
 			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetSlotStep(60)) },
 			expectedCall:   "GetConfig()",
 			expectedResult: "60",
+		},
+		{
+			name:           "GetMaxPoolPriceDeviationRate",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMaxPoolPriceDeviationRate()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "0",
 		},
 		{
 			name:           "GetMinExecutionGapRate",

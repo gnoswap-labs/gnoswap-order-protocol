@@ -46,6 +46,7 @@ func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
 	keeper.GrantRole(cross(cur), keeper.DCAManagerRole, managerAddr)
+	dca.SetMaxPoolPriceDeviationRate(cross(cur), h.DefaultMaxPoolPriceDeviationRate)
 	h.Info("Setup by admin; manager granted DCAManagerRole")
 	println()
 }

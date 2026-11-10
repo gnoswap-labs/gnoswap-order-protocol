@@ -154,6 +154,17 @@ func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
 	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
+// SetMaxPoolPriceDeviationRate sets how far, in basis points of price, a
+// pool's price may sit on the favorable side of its swap price limit (see
+// SetPairPriceLimit) and still be quoted, 0 to 10000; 0 disables the check.
+// A pool further away is ineligible without a quote: its quote or swap would
+// walk every tick between its price and the limit, which an empty or
+// manipulated pool far from the oracle price makes unbounded.
+// v0 starts at 2000 (20%). Admin or governance only.
+func SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64) {
+	getImplementation().SetMaxPoolPriceDeviationRate(0, cur, maxPoolPriceDeviationRate)
+}
+
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
 // may use at interval: slotStep must divide the interval, and the interval
 // then has interval/slotStep slots. slotStep == interval allows offset 0 only.

@@ -97,6 +97,10 @@ func main(cur realm) {
 	dca.SetPairPriceLimit(cross(cur), fooPath, barPath, "1")
 	dca.SetPairPriceLimit(cross(cur), barPath, fooPath, "1")
 
+	testing.SetRealm(adminRealm)
+	// The loose limit sits far from every pool price: turn the deviation check off.
+	dca.SetMaxPoolPriceDeviationRate(cross(cur), 0)
+
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, 100)) })

@@ -63,6 +63,7 @@ AddAllowedInterval(cur realm, interval int64)
 RemoveAllowedInterval(cur realm, interval int64)
 SetMinExecutionGapRate(cur realm, minExecutionGapRate int64)
 SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
+SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
@@ -91,6 +92,7 @@ IsAllowedInterval(interval int64) bool
 GetSlotStep(interval int64) int64
 GetMinExecutionGapRate() int64
 GetMaxClaimBatchSize() int64
+GetMaxPoolPriceDeviationRate() int64
 
 // Orders
 GetNextOrderID() uint64
@@ -372,7 +374,17 @@ selling token0: P >= L / (1 - fee)      selling token1: P <= (1 - fee) / L
 where `P` is the pool price (token1 per token0) and `L` the limit, clamped into
 the pool's accepted range. Each unit of input then fills at a marginal rate of
 at least `L`, whatever `amountOutMin` the keeper passes, and the swap crosses
-only the ticks up to the limit, which bounds the gas of quotes and rounds. A
+only the ticks up to the limit.
+
+The limit derives from an oracle price, not from each pool's price, so a pool
+whose price sits far on the favorable side of its limit (an empty pool, or one
+pushed past its liquidity) would walk every tick in between. Such a pool is
+ineligible without a quote when its price is more than
+`Config.MaxPoolPriceDeviationRate` basis points of price past its limit
+(`pool price deviates too far from the pair price limit`). Together with the
+limit itself this bounds the gas of quotes and rounds. Admin or governance sets
+the rate with `SetMaxPoolPriceDeviationRate` (0 to 10,000); v0 starts at 2,000
+(20%), and 0 disables the check. A
 direction without a limit cannot be quoted, executed, or receive new orders;
 removing a limit stops its existing groups until one is set again, while owners
 can still cancel. A changed limit applies to the next quote or round, existing

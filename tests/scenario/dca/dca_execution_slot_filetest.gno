@@ -430,6 +430,8 @@ func setupPoolAndLiquidity(cur realm) {
 	dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, fee500))
 	dca.SetPairPriceLimit(cross(cur), fooPath, barPath, "1")
 	dca.SetPairPriceLimit(cross(cur), barPath, fooPath, "1")
+	// The loose limit sits far from every pool price: turn the deviation check off.
+	dca.SetMaxPoolPriceDeviationRate(cross(cur), 0)
 	foo.Transfer(cross(cur), lpAddr, 50_000_000)
 	bar.Transfer(cross(cur), lpAddr, 50_000_000)
 	info("Transfer 50000000 FOO and 50000000 BAR from admin to lp")

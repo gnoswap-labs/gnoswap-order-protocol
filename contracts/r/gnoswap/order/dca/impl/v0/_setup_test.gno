@@ -224,6 +224,22 @@ func testLooseSqrtPriceLimit(zeroForOne bool) string {
 	return calculateSqrtPriceLimitX96(testLoosePriceLimit().MinOutputPerInputX128(), 0, zeroForOne).ToString()
 }
 
+// ensureEmptyPoolAtTick creates the token0/token1 pool of fee at tick without
+// liquidity unless it exists, and returns its path.
+func ensureEmptyPoolAtTick(cur realm, token0 string, token1 string, fee uint32, tick int32) string {
+	poolPath := pool.GetPoolPath(token0, token1, fee)
+	if pool.ExistsPoolPath(poolPath) {
+		return poolPath
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	gns.Approve(cross(cur), testPoolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(cross(cur), token0, token1, fee, gnsmath.TickMathGetSqrtRatioAtTick(tick).ToString())
+	markClock()
+
+	return poolPath
+}
+
 // ensureEmptyPool creates the token0/token1 pool of fee at tick 0 without
 // liquidity unless it exists, and returns its path.
 func ensureEmptyPool(cur realm, token0 string, token1 string, fee uint32) string {

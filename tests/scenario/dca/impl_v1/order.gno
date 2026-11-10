@@ -65,6 +65,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	referenceSwapAmountOut := quoteReferenceAmountOut(
 		d.store.GetWhitelistedPools(),
 		getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken),
+		config.MaxPoolPriceDeviationRate(),
 		inputToken,
 		outputToken,
 		depositAmount,

@@ -26,6 +26,12 @@ import (
 //
 // A pool whose price is already past the limit is ineligible: it would have
 // to sell at a worse rate than the limit from the first unit.
+//
+// A pool whose price sits far on the favorable side of the limit is
+// ineligible too (Config.MaxPoolPriceDeviationRate): the limit derives from an
+// oracle price, not from each pool's price, so a pool displaced far from the
+// oracle price, such as an empty pool or one pushed past its liquidity, would
+// make its quote or swap walk every tick between its price and the limit.
 
 // Sqrt price bounds a swap price limit is clamped to; the pool requires
 // a limit strictly inside (MIN_SQRT_RATIO, MAX_SQRT_RATIO).
@@ -37,10 +43,27 @@ const (
 // poolFeeDenominator is the denominator of pool fee tiers (3000 is 0.3%).
 const poolFeeDenominator uint64 = 1_000_000
 
+const q96Shift uint = 96
+
+// Ineligibility codes of a candidate pool, reported by GetExecutionQuote as
+// ineligibleCode next to the human-readable ineligibleReason. Keepers classify
+// a blocked round by code, never by reason text; "" means eligible.
 const (
-	reasonNoPriceLimit    = "no price limit for the pair"
-	reasonPricePastLimit  = "pool price is past the pair price limit"
-	reasonPoolPriceAbsent = "pool price unavailable"
+	codeNoPriceLimit     = "no_price_limit"    // the pair direction has no limit
+	codePricePastLimit   = "price_past_limit"  // the pool price is already past the limit
+	codePriceDisplaced   = "price_displaced"   // the pool price is too far on the favorable side
+	codePriceUnavailable = "price_unavailable" // the pool price could not be read
+	codePartialFill      = "partial_fill"      // the quote fills only part of the input
+	codeNoOutput         = "no_output"         // the quote returns no output
+	codeQuoteFailed      = "quote_failed"      // the pool rejected the quote
+)
+
+const (
+	reasonNoPriceLimit     = "no price limit for the pair"
+	reasonPricePastLimit   = "pool price is past the pair price limit"
+	reasonPriceDisplaced   = "pool price deviates too far from the pair price limit"
+	reasonPoolPriceAbsent  = "pool price unavailable"
+	reasonInvalidDeviation = "invalid max pool price deviation rate"
 )
 
 // getPairPriceLimit returns the price limit of selling inputToken for
@@ -164,34 +187,87 @@ func sqrtUint256(x *u256.Uint) *u256.Uint {
 }
 
 // poolSqrtPriceLimit returns the sqrt price limit of selling on poolPath under
-// limit, or why the pool cannot trade under it.
-func poolSqrtPriceLimit(poolPath string, fee uint32, zeroForOne bool, limit *pdca.PairPriceLimit) (string, string) {
+// limit, or why the pool cannot trade under it. maxDeviationRate, in basis
+// points of price, bounds how far the pool's price may sit on the favorable
+// side of the limit (see isDisplacedPool); 0 disables that check.
+//
+// It returns the limit, or the ineligibility code and reason.
+func poolSqrtPriceLimit(poolPath string, fee uint32, zeroForOne bool, limit *pdca.PairPriceLimit, maxDeviationRate int64) (string, string, string) {
 	if limit == nil {
-		return "", reasonNoPriceLimit
+		return "", codeNoPriceLimit, reasonNoPriceLimit
 	}
 
 	currentSqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
 	if err != nil {
-		return "", reasonPoolPriceAbsent
+		return "", codePriceUnavailable, reasonPoolPriceAbsent
 	}
 
 	current, err := u256.FromDecimal(currentSqrtPrice)
 	if err != nil {
-		return "", reasonPoolPriceAbsent
+		return "", codePriceUnavailable, reasonPoolPriceAbsent
 	}
 
 	sqrtPriceLimit := calculateSqrtPriceLimitX96(limit.MinOutputPerInputX128(), fee, zeroForOne)
 
 	// The pool requires the limit strictly on the side the price moves to.
 	if zeroForOne && !sqrtPriceLimit.Lt(current) {
-		return "", reasonPricePastLimit
+		return "", codePricePastLimit, reasonPricePastLimit
 	}
 
 	if !zeroForOne && !sqrtPriceLimit.Gt(current) {
-		return "", reasonPricePastLimit
+		return "", codePricePastLimit, reasonPricePastLimit
 	}
 
-	return sqrtPriceLimit.ToString(), ""
+	displaced, err := isDisplacedPool(current, sqrtPriceLimit, zeroForOne, maxDeviationRate)
+	if err != nil {
+		// The rate is validated when set; an invalid one excludes the pool.
+		return "", codePriceDisplaced, reasonInvalidDeviation
+	}
+
+	if displaced {
+		return "", codePriceDisplaced, reasonPriceDisplaced
+	}
+
+	return sqrtPriceLimit.ToString(), "", ""
+}
+
+// isDisplacedPool reports whether the pool price sits more than
+// maxDeviationRate, in basis points of price, on the favorable side of the
+// swap price limit; 0 disables the check.
+//
+// Prices are compared through their square roots:
+// P_current / P_limit > 1 + rate  <=>  sqrtCurrent > sqrtLimit * sqrt(1 + rate)
+// when selling token0, and the reciprocal when selling token1.
+func isDisplacedPool(currentSqrtPriceX96 *u256.Uint, sqrtPriceLimitX96 *u256.Uint, zeroForOne bool, maxDeviationRate int64) (bool, error) {
+	if maxDeviationRate == 0 {
+		return false, nil
+	}
+
+	if maxDeviationRate < 0 || maxDeviationRate > pdca.BasisPointDenominator {
+		return false, makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("maxPoolPriceDeviationRate(%d)", maxDeviationRate))
+	}
+
+	// factorX96 = sqrt(1 + rate) * 2^96, rounded down.
+	ratioX192 := u256.MulDiv(
+		u256.NewUint(uint64(pdca.BasisPointDenominator+maxDeviationRate)),
+		u256.Zero().Lsh(u256.One(), 2*q96Shift),
+		u256.NewUint(uint64(pdca.BasisPointDenominator)),
+	)
+	factorX96 := sqrtUint256(ratioX192)
+	q96 := u256.Zero().Lsh(u256.One(), q96Shift)
+
+	if zeroForOne {
+		// The price falls toward the limit: displaced when the pool price is
+		// above limit * (1 + rate).
+		threshold := u256.MulDiv(sqrtPriceLimitX96, factorX96, q96)
+		return currentSqrtPriceX96.Gt(threshold), nil
+	}
+
+	// The price rises toward the limit: displaced when the pool price is
+	// below limit / (1 + rate).
+	scaledCurrent := u256.MulDiv(currentSqrtPriceX96, factorX96, q96)
+
+	return scaledCurrent.Lt(sqrtPriceLimitX96), nil
 }
 
 // parseMinOutputPerInputX128 parses a decimal Q128 price limit.

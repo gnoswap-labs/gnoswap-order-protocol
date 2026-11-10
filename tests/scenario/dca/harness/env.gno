@@ -113,17 +113,25 @@ func CreatePool(_ int, rlm realm, fee uint32) {
 	dca.AddWhitelistedPool(cross(rlm), pool.GetPoolPath(BarPath, FooPath, fee))
 	dca.SetPairPriceLimit(cross(rlm), FooPath, BarPath, LoosePriceLimit)
 	dca.SetPairPriceLimit(cross(rlm), BarPath, FooPath, LoosePriceLimit)
+	// LoosePriceLimit sits far from every pool price.
+	dca.SetMaxPoolPriceDeviationRate(cross(rlm), 0)
 }
 
 // LoosePriceLimit is a pair price limit of one 2^-128 output unit per input
 // unit: it converts to a swap price limit far outside the scenario pools'
-// liquidity, so rounds sell their whole input as without a limit.
-// Scenarios about the limit itself set their own.
+// liquidity, so rounds sell their whole input as without a limit. CreatePool
+// also turns the pool price deviation check off, as such a limit sits far from
+// every pool price. Scenarios about the limit itself set their own.
 const LoosePriceLimit = "1"
+
+// DefaultMaxPoolPriceDeviationRate is the v0 starting
+// Config.MaxPoolPriceDeviationRate, in basis points.
+const DefaultMaxPoolPriceDeviationRate int64 = 2_000
 
 // SetTickZeroPriceLimits, called as admin, sets the FOO/BAR price limit of
 // both directions toleranceBps below the rate at tick 0 (one for one),
-// before pool fees, as a manager would from an oracle price of 1.
+// before pool fees, as a manager would from an oracle price of 1, and
+// restores the default pool price deviation check.
 func SetTickZeroPriceLimits(_ int, rlm realm, toleranceBps int64) string {
 	limitX128 := u256.MulDiv(
 		u256.Zero().Lsh(u256.One(), 128),
@@ -133,6 +141,7 @@ func SetTickZeroPriceLimits(_ int, rlm realm, toleranceBps int64) string {
 
 	dca.SetPairPriceLimit(cross(rlm), FooPath, BarPath, limitX128)
 	dca.SetPairPriceLimit(cross(rlm), BarPath, FooPath, limitX128)
+	dca.SetMaxPoolPriceDeviationRate(cross(rlm), DefaultMaxPoolPriceDeviationRate)
 	Info("SetPairPriceLimit FOO/BAR both ways by admin: " + strconv.FormatInt(toleranceBps, 10) + " bps below the tick-0 rate")
 
 	return limitX128

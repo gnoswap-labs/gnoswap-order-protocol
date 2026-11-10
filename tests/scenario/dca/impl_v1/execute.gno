@@ -151,7 +151,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	// The pair price limit bounds the round's price and the pool's tick walk.
 	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
 
-	selectedPool, err := selectRoundPool(d.store.GetWhitelistedPools(), priceLimit, group, orderAmount)
+	selectedPool, err := selectRoundPool(d.store.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group, orderAmount)
 	if err != nil {
 		return groupRoundResult{}, err
 	}

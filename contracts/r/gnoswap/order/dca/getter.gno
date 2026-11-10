@@ -31,6 +31,16 @@ func GetExecutionFeeRate() int64 {
 	return GetConfig().ExecutionFeeRate()
 }
 
+// GetMaxPoolPriceDeviationRate returns how far, in basis points of price, a
+// pool's price may sit on the favorable side of its swap price limit and still
+// be quoted (see SetMaxPoolPriceDeviationRate); 0 means the check is off.
+//
+// Returns:
+//   - int64: rate in basis points
+func GetMaxPoolPriceDeviationRate() int64 {
+	return GetConfig().MaxPoolPriceDeviationRate()
+}
+
 // GetMaxExecutionCount returns the maximum executions of a new order.
 //
 // Returns:

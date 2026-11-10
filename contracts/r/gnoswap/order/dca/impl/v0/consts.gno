@@ -25,6 +25,10 @@ const (
 
 	// Starting execution gap: half an interval; tune per deployment.
 	defaultMinExecutionGapRate int64 = 5_000
+
+	// defaultMaxPoolPriceDeviationRate is the starting
+	// Config.MaxPoolPriceDeviationRate: 20%, in basis points of price.
+	defaultMaxPoolPriceDeviationRate int64 = 2_000
 )
 
 // Intervals new orders may use after deployment, in seconds.

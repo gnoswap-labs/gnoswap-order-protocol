@@ -311,7 +311,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		// The round fails when it credits this order nothing.
 		minAmountPerExecution, _ = d.getMinAmountPerExecution(group, group.Round()+1, false)
 
-		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), priceLimit, group.InputToken(), group.OutputToken(), amountIn, true)
+		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath
@@ -331,6 +331,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 			candidateNodes = append(candidateNodes, json.ObjectNode("", map[string]*json.Node{
 				"poolPath":         json.StringNode("", candidate.poolPath),
 				"eligible":         json.BoolNode("", candidate.isEligible()),
+				"ineligibleCode":   json.StringNode("", candidate.ineligibleCode),
 				"ineligibleReason": json.StringNode("", candidate.ineligibleReason),
 				"amountOut":        intNode(candidateAmountOut),
 			}))
