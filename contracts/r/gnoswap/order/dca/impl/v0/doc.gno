@@ -20,8 +20,9 @@
 // A round reverts unless it credits each of its orders at least the keeper's
 // minOrderAmountOut, and never less than one unit, of output; the smallest
 // order of the round, found in the order amount index, bounds them all.
-// Keeper roles: gno.land/r/gnoswap/order/keeper can restrict executions to
-// accounts holding a keeper role.
+// Roles: gno.land/r/gnoswap/order/keeper restricts executions to
+// DCAKeeperRole, and the whitelist to
+// DCAManagerRole, at deployment.
 //
 // Keepers earn storage deposits: each order stores one execution log per
 // three rounds at creation, paid by its owner. Claim and ClaimGroupOrders

@@ -304,7 +304,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     result  : sold 1000 FOO, orders receive 997 BAR
 //
 // [SCENARIO] 4. A custom role can be added and assigned
-// [INFO] AddRole DCA_BACKUP_KEEPER by admin: role 3
+// [INFO] AddRole DCA_BACKUP_KEEPER by admin: role 4
 // [INFO] SetTargetFunctionRole dca/ExecuteGroup to DCA_BACKUP_KEEPER by admin
 // [INFO] GrantRole DCA_BACKUP_KEEPER to bob by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper

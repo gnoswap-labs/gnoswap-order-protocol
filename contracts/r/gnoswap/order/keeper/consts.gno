@@ -8,12 +8,14 @@ import (
 const (
 	DCAKeeperRole   manager.RoleId = 1
 	LimitKeeperRole manager.RoleId = 2
+	DCAManagerRole  manager.RoleId = 3
 )
 
 // Role labels registered at deployment.
 const (
 	DCAKeeperLabel   = "DCA_ORDER_KEEPER"
 	LimitKeeperLabel = "LIMIT_ORDER_KEEPER"
+	DCAManagerLabel  = "DCA_ORDER_MANAGER"
 )
 
 // Order realm targets and keeper selectors.
@@ -22,8 +24,9 @@ const (
 	SelectorExecuteGroup          manager.Selector = "ExecuteGroup"
 	SelectorAddWhitelistedPool    manager.Selector = "AddWhitelistedPool"
 	SelectorRemoveWhitelistedPool manager.Selector = "RemoveWhitelistedPool"
-	LimitTarget                                    = "gno.land/r/gnoswap/order/limit"
-	SelectorExecuteOrder          manager.Selector = "ExecuteOrder"
+
+	LimitTarget                           = "gno.land/r/gnoswap/order/limit"
+	SelectorExecuteOrder manager.Selector = "ExecuteOrder"
 )
 
 // maxLabelLength bounds a role label.

@@ -29,6 +29,7 @@ func resetWhitelistWiring(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, testKeeperAddr)
+	keeper.RevokeRole(cross(cur), keeper.DCAManagerRole, testKeeperAddr)
 }
 
 func TestAddWhitelistedPool(cur realm, t *testing.T) {
@@ -45,8 +46,9 @@ func TestAddWhitelistedPool(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "admin adds a pool", caller: testAdminAddr, poolPath: shallowPool},
-		{name: "dca keeper adds a pool", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, poolPath: shallowPool},
-		{name: "non-keeper is rejected", caller: testMalloryAddr, poolPath: shallowPool, expectedError: errNotKeeper},
+		{name: "dca manager adds a pool", caller: testKeeperAddr, grant: keeper.DCAManagerRole, poolPath: shallowPool},
+		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
+		{name: "non-manager is rejected", caller: testMalloryAddr, poolPath: shallowPool, expectedError: errNotKeeper},
 		{name: "limit keeper is rejected", caller: testKeeperAddr, grant: keeper.LimitKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
 		{name: "missing pool", caller: testAdminAddr, poolPath: missingPool, expectedError: errInvalidWhitelistedPool},
 		{name: "empty pool path", caller: testAdminAddr, poolPath: "", expectedError: errInvalidWhitelistedPool},
@@ -60,7 +62,7 @@ func TestAddWhitelistedPool(cur realm, t *testing.T) {
 				d.store.GetWhitelistedPools().Set(poolPath, true)
 			}
 
-			restrictWhitelist(cur, keeper.DCAKeeperRole)
+			restrictWhitelist(cur, keeper.DCAManagerRole)
 
 			if tt.grant != manager.AdminRole {
 				keeper.GrantRole(cross(cur), tt.grant, testKeeperAddr)
@@ -96,8 +98,9 @@ func TestRemoveWhitelistedPool(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "admin removes a pool", caller: testAdminAddr, poolPath: shallowPool},
-		{name: "dca keeper removes a pool", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, poolPath: shallowPool},
-		{name: "non-keeper is rejected", caller: testMalloryAddr, poolPath: shallowPool, expectedError: errNotKeeper},
+		{name: "dca manager removes a pool", caller: testKeeperAddr, grant: keeper.DCAManagerRole, poolPath: shallowPool},
+		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
+		{name: "non-manager is rejected", caller: testMalloryAddr, poolPath: shallowPool, expectedError: errNotKeeper},
 		{name: "limit keeper is rejected", caller: testKeeperAddr, grant: keeper.LimitKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
 		{name: "not whitelisted", caller: testAdminAddr, poolPath: "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100", expectedError: errInvalidWhitelistedPool},
 	}
@@ -108,7 +111,7 @@ func TestRemoveWhitelistedPool(cur realm, t *testing.T) {
 			d.store.GetWhitelistedPools().Set(shallowPool, true)
 			d.store.GetWhitelistedPools().Set(deepPool, true)
 
-			restrictWhitelist(cur, keeper.DCAKeeperRole)
+			restrictWhitelist(cur, keeper.DCAManagerRole)
 
 			if tt.grant != manager.AdminRole {
 				keeper.GrantRole(cross(cur), tt.grant, testKeeperAddr)

@@ -1,7 +1,7 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - single order lifecycle: create, scheduled executions by a
-// permissionless keeper, partial claim, completion, and final claim.
+// granted keeper, partial claim, completion, and final claim.
 
 package main
 
