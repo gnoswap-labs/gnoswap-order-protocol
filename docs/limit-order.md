@@ -1,9 +1,9 @@
 # Limit Order Module (`gno.land/r/gnoswap/order/limit`)
 
 Limit orders escrow a fixed amount of an input token in exchange for an owner-net
-output target. Authorized keepers execute all or part of the escrow through the
-Router using a route plan supplied for each fill; the owner receives output
-immediately, less the order's execution fee.
+output target. Authorized keepers execute all or part of the escrow directly
+through a GnoSwap pool, choosing its fee tier and a price limit for each fill;
+the owner receives output immediately, less the order's execution fee.
 
 ## Key Files
 
@@ -18,7 +18,8 @@ with the proxy. Shared record types and math live in the pure package
 | --- | --- |
 | [`proxy.gno`](../contracts/r/gnoswap/order/limit/proxy.gno) | Public calls and operation-level behavior |
 | [`impl/v0/order.gno`](../contracts/r/gnoswap/order/limit/impl/v0/order.gno) | Order creation, owner cancellation, and expiry cleanup |
-| [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execute.gno) | Keeper fill, Router call, payout, and state updates |
+| [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execute.gno) | Keeper fill, direct pool swap, payout, and state updates |
+| [`impl/v0/swap.gno`](../contracts/r/gnoswap/order/limit/impl/v0/swap.gno) / [`swap_callback.gno`](../contracts/r/gnoswap/order/limit/swap_callback.gno) | Price-limit handling, pool deltas, and proxy-custody callback payment |
 | [`impl/v0/config.gno`](../contracts/r/gnoswap/order/limit/impl/v0/config.gno) | Slippage, minimum-input, duration, and cleanup configuration |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/limit/impl/v0/execution_fee.gno) | Fee-rate updates and ProtocolFee forwarding/pending fees |
 | [`impl/v0/assert.gno`](../contracts/r/gnoswap/order/limit/impl/v0/assert.gno) | Caller, keeper, and halt checks |
@@ -42,13 +43,13 @@ used by index queries.
 
 ```go
 CreateOrder(cur realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64
-ExecuteOrder(cur realm, orderID uint64, amountIn int64, routeArr, quoteArr string) (int64, int64)
+ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64)
 CancelOrder(cur realm, orderID uint64) int64
 CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64)
 ```
 
-`ExecuteOrder` returns `(inputConsumed, routerNetOutput)`. The second value is
-before the Limit execution fee; it is not the amount credited to the owner.
+`ExecuteOrder` returns `(actualInput, poolOutput)`. The second value is before
+the Limit execution fee; it is not the amount credited to the owner.
 
 ### Configuration
 
@@ -155,7 +156,7 @@ To apply the 31-day policy there, an authorized administrator must call
 `SetMaxSlippageBps` accepts 0–10,000 bps (0–100%), inclusive, and is available
 to admin or governance even while order operations are halted. Zero permits
 only zero-slippage orders; 10,000 allows orders with a zero ratio-based minimum,
-but execution still requires positive Router-net output. Updates emit
+but execution still requires positive pool output. Updates emit
 `LimitOrderConfigUpdated` with key `maxSlippageBps` and the previous/new values.
 Read the current cap through `GetConfig().MaxSlippageBps()`.
 Invalid order slippage retains error code `GNOSWAP-ORDER-LIMIT-006` and reports
@@ -172,56 +173,69 @@ only.
 
 `makingAmount` is the escrowed input and `takingAmount` is the target owner-net
 output at the original ratio, before applying permitted slippage. For a fill
-of `fillInput`, the minimum output to the owner is rounded up:
+of `fillInput` (the actual input consumed, not `maxAmountIn`), the minimum
+output to the owner is rounded up:
 
 ```text
 ceil(takingAmount * fillInput * (10,000 - slippageBps)
      / (makingAmount * 10,000))
 ```
 
-The check is on output **after the Limit execution fee**, not just the Router
-quote. Limit computes the corresponding minimum Router-net output, accounting
-for the order's next cumulative fee-rounding boundary, and passes it to the
-Router. It also validates the received Router output against the owner-net
-minimum when applying the fill.
+The check is on output **after the Limit execution fee**. After the pool swap,
+Limit verifies the actual input and output against its custody balance deltas,
+then applies the owner-net minimum to the actual input consumed. The execution
+fee includes the order's next cumulative fee-rounding boundary. If the minimum
+is not met, the entire transaction reverts, including the swap.
 
-A fill must have `0 < amountIn <= RemainingInput()`, and the order must still
-be unexpired. The Router must consume exactly the requested `amountIn`; a
-partial Router spend is rejected. The input allowance to the Router is set for
-the fill and reset afterward. Successful fill accounting increments
-`FilledInput`, cumulative Router-net `GrossOutput`, and cumulative
-`ExecutionFee`. If the order is fully filled it is removed from both pending
-indexes. Otherwise it remains available for another fill until expiry or
+A fill must request `0 < maxAmountIn <= RemainingInput()`, and the order must
+still be unexpired. With a zero price limit (`"0"`), the pool must consume
+exactly `maxAmountIn`; otherwise the fill reverts. With a nonzero price limit,
+a successful fill may consume less, but must consume a positive amount and
+meet the owner-net minimum for that actual input.
+
+Successful fill accounting increments `FilledInput` by the actual input,
+`GrossOutput` by the pool output, and cumulative `ExecutionFee` by the fee
+delta. If the order is fully filled it is removed from both pending indexes.
+Otherwise the unspent input remains escrowed for another fill until expiry or
 cancellation.
 
-## Routing and Pool Selection
+## Pool Selection and Price Limits
 
-The order stores no route or pool. Each `ExecuteOrder` caller supplies
-`routeArr` and `quoteArr`, which Limit passes unchanged to Router's exact-input
-route call. The Router validates and executes that plan; it is not a route
-selected or substituted by the Limit contract. An order can be created without
-a matching pool, use one pool for an early fill, and use a different pool or
-path for a later fill as liquidity and routes change.
+The order stores no pool. Each `ExecuteOrder` caller supplies `poolFee`, selecting
+one direct pool for the order's `tokenIn`/`tokenOut` pair. Limit calls `pool.Swap`
+directly; it does not use Router, find the best pool, or accept route arrays,
+quote shares, multi-hop paths, or split routes. No Router swap fee is charged.
+An order can be created without a matching pool and use different fee tiers
+for later fills as liquidity changes.
 
-Route strings use `TOKEN_IN:TOKEN_OUT:FEE` legs, with `*POOL*` between hops.
-Comma-separated routes can be paired with comma-separated quote shares (for
-example, `70,30`). Each supplied route must satisfy Router validation for its
-token path, quote distribution, and referenced pools. A failing route or one
-that cannot meet the fee-adjusted minimum rejects the fill. See the
-[multi-route](../tests/scenario/limit/limit_order_multi_route_filetest.gno),
-[route-selection](../tests/scenario/limit/limit_route_selection_filetest.gno),
+`sqrtPriceLimitX96` is a decimal string:
+
+- `"0"` selects the default directional pool-price bound and requires the full
+  requested `maxAmountIn` to be consumed.
+- A nonzero value sets the pool's price limit and permits a partial spend of
+  `maxAmountIn`. The pool validates the bound for its current price and swap
+  direction. It does not replace the order's owner-net output check.
+
+The pool callback pays input directly from the Limit proxy's custody, capped
+at `maxAmountIn`; there is no input allowance to Router. The
+`LimitOrderFilled` event retains a `route` field formatted as
+`TOKEN_IN:TOKEN_OUT:FEE` for the single pool used.
+
+See the [forward price-limit fill and residual completion](../tests/scenario/limit/limit_single_forward_filetest.gno),
+[reverse price-limit fill](../tests/scenario/limit/limit_single_reverse_filetest.gno),
+[execution policy](../tests/scenario/limit/limit_single_policy_filetest.gno),
 and [minimum-output rejection](../tests/scenario/limit/limit_slippage_rejected_minimum_filetest.gno)
 scenarios.
 
 ## Execution Fees and Payout
 
 The order snapshots `executionFeeRate` at creation, in basis points of
-cumulative Router-net output. The cumulative fee is
-`floor(cumulativeRouterNetOutput * rate / 10,000)`; each fill charges only the
+cumulative pool output. The cumulative fee is
+`floor(cumulativePoolOutput * rate / 10,000)`; each fill charges only the
 increase over the fee already recorded. This cumulative rounding prevents
 splitting fills from reducing the total fee.
 
-After a successful fill, Limit transfers `routerNetOutput - feeDelta` in
+After a successful fill, Limit transfers `poolOutput - feeDelta` in
 `tokenOut` directly to the owner. The keeper is not paid from the fill. Limit
 forwards the fee delta to the ProtocolFee realm. If ProtocolFee collection is
 halted or rejects collection, Limit records the amount as pending by output
@@ -286,10 +300,12 @@ indexes, configuration, order IDs, or pending execution-fee balances.
 ## Pitfalls
 
 - Treat `takingAmount` as an owner-net ratio target. The returned
-  `routerNetOutput` is before the Limit fee and may be larger than the minimum
+  `poolOutput` is before the Limit fee and may be larger than the minimum
   the owner must receive.
-- Do not assume Limit finds the best pool or saves a route at order creation;
-  every fill uses the caller-supplied Router plan.
+- Do not assume Limit finds the best pool or supports Router route plans;
+  every fill uses the caller-supplied fee tier for the order's direct pair.
+- Use the returned `actualInput` for fill accounting. A nonzero price limit can
+  leave part of `maxAmountIn` unspent; `"0"` requires full consumption.
 - The keeper handles expired-order refunds through cleanup. Owners can also
   cancel expired orders, and anyone may call `CleanupExpiredOrders`.
 - Cleanup pages advance over live records too, and a page with zero expired
@@ -302,6 +318,8 @@ indexes, configuration, order IDs, or pending execution-fee balances.
 - [Creation escrow and configuration](../tests/scenario/limit/limit_creation_escrow_filetest.gno)
 - [Slippage and owner-net minimum](../tests/scenario/limit/limit_slippage_forward_filetest.gno)
 - [Configurable slippage cap and preserved order terms](../tests/scenario/limit/limit_slippage_policy_filetest.gno)
+- [Direct pool price-limit fills and residual completion](../tests/scenario/limit/limit_single_forward_filetest.gno), [reverse direction](../tests/scenario/limit/limit_single_reverse_filetest.gno)
+- [Direct pool execution policy](../tests/scenario/limit/limit_single_policy_filetest.gno)
 - [Fee snapshot](../tests/scenario/limit/limit_fee_snapshot_filetest.gno)
 - [Pending-fee retry](../tests/scenario/limit/limit_pending_fee_flush_filetest.gno)
 - [Small remainders, later fills, cancellation, and expiry cleanup](../tests/scenario/limit/limit_small_remainders_filetest.gno)
