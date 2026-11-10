@@ -14,8 +14,9 @@
 //   - LimitKeeperRole (2): limit order keepers
 //   - DCAManagerRole (3): DCA order managers
 //
-// DCA ExecuteGroup is assigned to DCAKeeperRole at deployment, so only
-// granted keepers run DCA rounds. AddWhitelistedPool, RemoveWhitelistedPool,
+// DCA ExecuteGroup and ForceCancelOrder are assigned to DCAKeeperRole at
+// deployment, so only granted keepers run DCA rounds and force-cancel orders that
+// block them. AddWhitelistedPool, RemoveWhitelistedPool,
 // SetTokenMinAmountPerExecution, and SetPairPriceLimit are assigned to
 // DCAManagerRole, so only granted managers pick the pools and the price
 // limits rounds trade with (admin and governance may call them too).

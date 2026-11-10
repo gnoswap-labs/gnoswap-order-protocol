@@ -12,6 +12,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
+	"gno.land/r/gnoswap/order/keeper"
 )
 
 // CreateOrder escrows the order input
@@ -193,6 +194,48 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 		emitOrderClaimed(caller, prev.PkgPath(), order, group, claimedAmount, pdca.OrderStatusCompleted)
 	} else {
 		emitOrderCancelled(caller, prev.PkgPath(), order, group, claimedAmount, refundedAmount)
+	}
+
+	return refundedAmount, claimedAmount
+}
+
+// ForceCancelOrder closes an order that blocks its group's rounds,
+// such as one too small to be credited any output or one too large for the
+// pair's pools, exactly as CancelOrder would for its owner:
+// accrued output and unsold input go to the owner, never to the caller.
+// The freed storage deposit of its execution logs goes to the transaction
+// signer, as for any release.
+//
+// Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
+// (DCAKeeperRole at deployment).
+func (d *dcaOrderImpl) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64, int64) {
+	access.AssertIsRlmCurrent(0, rlm)
+	common.AssertIsNotHandleNativeCoin()
+	assertIsNotHalted(halt.OperationWithdraw)
+	d.assertIsNotExecuting()
+
+	prev := rlm.Previous()
+	caller := prev.Address()
+
+	if !keeper.IsAuthorized(rlm.PkgPath(), keeper.SelectorForceCancelOrder, caller) {
+		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s) selector(%s)", caller.String(), string(keeper.SelectorForceCancelOrder))).Error())
+	}
+
+	order, group, err := d.getOrderWithGroup(orderID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	refundedAmount, claimedAmount, isCompleted, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	if isCompleted {
+		// Every round already executed: a completion, not a force cancellation.
+		emitOrderClaimed(caller, prev.PkgPath(), order, group, claimedAmount, pdca.OrderStatusCompleted)
+	} else {
+		emitOrderForceCancelled(caller, prev.PkgPath(), order, group, claimedAmount, refundedAmount)
 	}
 
 	return refundedAmount, claimedAmount

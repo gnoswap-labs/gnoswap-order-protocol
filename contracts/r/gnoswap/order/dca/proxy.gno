@@ -111,6 +111,20 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
 }
 
+// ForceCancelOrder closes an order that blocks its group's rounds, for example one
+// too small to be credited any output (see minOrderAmountOut of
+// ExecuteGroup) or one too large for the pair's pools. As with CancelOrder,
+// accrued output and unsold input go to the order owner; the caller receives
+// nothing but the freed storage deposit of the order's execution logs.
+// It returns the refunded input and the output paid.
+//
+// Only accounts holding the role assigned to the ForceCancelOrder selector in
+// gno.land/r/gnoswap/order/keeper (DCAKeeperRole at deployment).
+// Reverts while the withdraw operation is halted.
+func ForceCancelOrder(cur realm, orderID uint64) (int64, int64) {
+	return getImplementation().ForceCancelOrder(0, cur, orderID)
+}
+
 // SetExecutionFeeRate sets the share of each execution's output,
 // in basis points (0 to 1000, at most 10%),
 // sent to the protocol fee realm.

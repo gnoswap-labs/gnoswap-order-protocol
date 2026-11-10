@@ -67,6 +67,11 @@ type IDCAOrderExecutor interface {
 	// It returns the number of orders paid or completed,
 	// and the cursor for the next call (0 when the group is done).
 	ClaimGroupOrders(_ int, rlm realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (claimedOrderCount int, nextCursor uint64)
+
+	// ForceCancelOrder closes an order that blocks its group's rounds,
+	// as CancelOrder does for its owner: accrued output and unsold input
+	// go to the owner. Keeper role only.
+	ForceCancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
 }
 
 // IDCAOrderAdmin covers admin or governance operations.
