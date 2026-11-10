@@ -94,7 +94,7 @@ func emitOrderCleanupInsufficientBalance(prevAddr address, prevRealm string, ord
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
 		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
 		"tokenIn", order.TokenIn(),
-		"refundIn", utils.FormatInt(refund), "balance", utils.FormatInt(balance),
+		"refundAmount", utils.FormatInt(refund), "balance", utils.FormatInt(balance),
 	)
 }
 

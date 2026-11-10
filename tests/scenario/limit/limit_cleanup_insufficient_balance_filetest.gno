@@ -25,12 +25,14 @@ func main(cur realm) {
 	inputKey := grc20reg.Register(cross(cur), input, "")
 	other, otherLedger := grc20.NewToken("Cleanup Other", "CLOTHER", 6, 1, cur)
 	otherKey := grc20reg.Register(cross(cur), other, "")
+
 	mustSucceed(ledger.Mint(owner, 300))
 	mustSucceed(otherLedger.Mint(owner, 100))
 
 	testing.SetRealm(testing.NewUserRealm(owner))
 	approve(cross(cur), ledger, 300)
 	approve(cross(cur), otherLedger, 100)
+
 	expires := time.Now().Unix() + 600
 	shortID := lo.CreateOrder(cross(cur), inputKey, otherKey, 200, 100, 0, expires)
 	smallID := lo.CreateOrder(cross(cur), inputKey, otherKey, 100, 100, 0, expires)
@@ -40,6 +42,7 @@ func main(cur realm) {
 	mustSucceed(ledger.Burn(lo.Address(), 150))
 	testing.SkipHeights(121)
 	testing.SetRealm(testing.NewUserRealm(cleaner))
+
 	count, cursor := lo.CleanupExpiredOrders(cross(cur), 0, 2)
 	h.Eq(1, count)
 	h.Eq(smallID, cursor)
@@ -70,6 +73,7 @@ func main(cur realm) {
 	h.Eq(int64(0), input.BalanceOf(lo.Address()))
 	h.Eq(int64(0), input.BalanceOf(cleaner))
 	h.Eq(int64(0), other.BalanceOf(cleaner))
+
 	count, cursor = lo.CleanupExpiredOrders(cross(cur), 0, 2)
 	h.Eq(0, count)
 	h.Eq(uint64(0), cursor)
