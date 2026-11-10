@@ -30,6 +30,8 @@ const (
 	errInvalidWhitelistedPool  = "[GNOSWAP-ORDER-DCA-023] invalid whitelisted pool"
 	errInsufficientOrderOutput = "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 	errInsufficientSwapOutput  = "[GNOSWAP-ORDER-DCA-025] swap output below amountOutMin"
+	errInvalidPriceLimit       = "[GNOSWAP-ORDER-DCA-026] invalid price limit"
+	errMissingPriceLimit       = "[GNOSWAP-ORDER-DCA-027] missing price limit"
 )
 
 func makeErrorWithDetails(message string, details string) error {

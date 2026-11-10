@@ -4,6 +4,8 @@
 // of the pair (both quoted), an empty or too-thin pool set fails with
 // [GNOSWAP-ORDER-DCA-017] before any write: escrow, round, schedule, and
 // logs stay intact, and the round runs once a pool can fill it.
+// The pair price limit (5% below the pools' price) bounds the ticks each quote
+// walks, so empty pools are quoted, cheaply, instead of walking every tick.
 // A pair with a single pool is not quoted: its pool swap reverts mid-round.
 // A chain reverts that whole transaction (see
 // tests/integration/testdata/dca_revert_atomicity.txtar), but filetest
@@ -45,6 +47,7 @@ func setup(cur realm) {
 	h.CreatePool(0, cur, h.Fee3000)
 	h.Info("CreatePool FOO/BAR by admin")
 	h.Detail("pools", "fee 500 and fee 3000 at tick 0, no liquidity")
+	h.SetTickZeroPriceLimits(0, cur, 500)
 	h.SetExecutionFeeRate(0, cur, 30)
 	println()
 }
@@ -61,7 +64,7 @@ func rejectRoundWithEmptyPools(cur realm) {
 	h.Eq("", h.Field(quote, "selectedPool"))
 	h.Eq("0", h.Field(quote, "expectedAmountOut"))
 	h.Ok(strings.Count(quote, `"eligible":false`) == 2, quote)
-	h.Ok(strings.Contains(quote, "no active liquidity at the current price"), quote)
+	h.Ok(strings.Count(quote, "quote consumed 0 of 50000 input within the price limit") == 2, quote)
 	printQuote(quote)
 
 	testing.SetRealm(h.KeeperRealm)
@@ -125,6 +128,7 @@ func printQuote(quote string) {
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] CreatePool FOO/BAR by admin
 //     pools   : fee 500 and fee 3000 at tick 0, no liquidity
+// [INFO] SetPairPriceLimit FOO/BAR both ways by admin: 500 bps below the tick-0 rate
 // [INFO] SetExecutionFeeRate 30 bps
 //
 // [SCENARIO] 1. Two empty FOO/BAR pools: orders are accepted (a pool exists)
@@ -135,7 +139,7 @@ func printQuote(quote string) {
 //     escrow  : 150000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"no active liquidity at the current price","amountOut":"0"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","minOutputPerInputX128":"323268248574891540290205877060179800883","priceLimitUpdatedAt":"1234567890","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 0 of 50000 input within the price limit","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 0 of 50000 input within the price limit","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017] no eligible pool"
 // [INFO] The round stays due with 150000 FOO in escrow
 //
@@ -145,7 +149,7 @@ func printQuote(quote string) {
 //     fee 3000: liquidity 1000 in ticks [-120, 120]
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "", expected output 0 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input","amountOut":"0"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"","expectedAmountOut":"0","executionFeeRate":"30","expectedExecutionFeeAmount":"0","expectedOrderAmountOut":"0","minOutputPerInputX128":"323268248574891540290205877060179800883","priceLimitUpdatedAt":"1234567890","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input within the price limit","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":false,"ineligibleReason":"quote consumed 1011 of 50000 input within the price limit","amountOut":"0"}]}
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
 //
 // [SCENARIO] 3. Deep liquidity in the 3000 pool: the round runs there with exact amounts
@@ -153,7 +157,7 @@ func printQuote(quote string) {
 //     fee 3000: liquidity 10000000 in ticks [-12000, 12000]
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     result  : selected pool "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000", expected output 49738 BAR
-//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49738","executionFeeRate":"30","expectedExecutionFeeAmount":"149","expectedOrderAmountOut":"49589","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49738"}]}
+//     quote   : {"groupId":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0","inputToken":"gno.land/r/onbloc/foo.FOO","outputToken":"gno.land/r/onbloc/bar.BAR","amountIn":"50000","minAmountPerExecution":"50000","executable":true,"selectedPool":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","expectedAmountOut":"49738","executionFeeRate":"30","expectedExecutionFeeAmount":"149","expectedOrderAmountOut":"49589","minOutputPerInputX128":"323268248574891540290205877060179800883","priceLimitUpdatedAt":"1234567890","candidates":[{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500","eligible":false,"ineligibleReason":"quote consumed 1007 of 50000 input within the price limit","amountOut":"0"},{"poolPath":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:3000","eligible":true,"ineligibleReason":"","amountOut":"49738"}]}
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 50000, amountOutMin 49738
 //     round   : 1, sold 50000 FOO, swap out 49738 BAR, execution fee 149 BAR

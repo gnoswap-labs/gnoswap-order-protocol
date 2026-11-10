@@ -18,21 +18,25 @@
 //   - pool_selection.gno: choosing the pool of a round
 //   - swap.gno: the pool swap of a round and its callback
 //   - whitelist.gno: the pools rounds may trade on
-//   - manager.gno: per-token minimum order sizes
+//   - manager.gno: per-token minimum order sizes and pair price limits
+//   - price_limit.gno: converting a pair price limit to a swap price limit
 //   - claim_group_orders.gno: ClaimGroupOrders
 //   - config.gno: admin configuration and slot steps
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// The executed amount is protected by the best-quote pool selection and the
-// keeper's amountOutMin, quoted for the round's input. The execution gap keeps
+// The executed amount is protected by the pair price limit the DCA manager
+// sets from an oracle price, which every quote and swap passes to the pool as
+// its price limit, by the best-quote pool selection, and by the keeper's
+// amountOutMin, quoted for the round's input. The price limit also bounds the
+// ticks a quote or swap crosses, and so its gas. The execution gap keeps
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
 // A round reverts unless it credits each of its orders at least the keeper's
 // minOrderAmountOut, and never less than one unit, of output; the smallest
 // order of the round, found in the order amount index, bounds them all.
 // Roles: gno.land/r/gnoswap/order/keeper restricts executions to
-// DCAKeeperRole, and the whitelist and token minimums to
+// DCAKeeperRole, and the whitelist, token minimums, and price limits to
 // DCAManagerRole, at deployment.
 //
 // Keepers earn storage deposits: each order stores one execution log per

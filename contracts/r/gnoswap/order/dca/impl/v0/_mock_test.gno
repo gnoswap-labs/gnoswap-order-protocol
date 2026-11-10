@@ -1,7 +1,10 @@
 package impl
 
 import (
+	"strings"
+
 	pdca "gno.land/p/gnoswap/order/dca/v0"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	bptree "gno.land/p/nt/bptree/v0"
 
 	_ "gno.land/r/gnoswap/common/v1" // activates common, used by the guards
@@ -25,6 +28,7 @@ type mockDCAOrderStore struct {
 	whitelistedPools     *bptree.BPTree
 	orderAmountsByGroup  *bptree.BPTree
 	tokenMinAmounts      *bptree.BPTree
+	pairPriceLimits      *bptree.BPTree
 }
 
 func newMockDCAOrderStore() *mockDCAOrderStore {
@@ -146,16 +150,47 @@ func (s *mockDCAOrderStore) SetTokenMinAmountsPerExecution(_ int, _ realm, v *bp
 	return nil
 }
 
+func (s *mockDCAOrderStore) HasPairPriceLimits() bool { return s.pairPriceLimits != nil }
+func (s *mockDCAOrderStore) GetPairPriceLimits() *bptree.BPTree {
+	return s.pairPriceLimits
+}
+
+func (s *mockDCAOrderStore) SetPairPriceLimits(_ int, _ realm, v *bptree.BPTree) error {
+	s.pairPriceLimits = v
+	return nil
+}
+
 // newTestDCAOrder returns an implementation over a new, initialized mock
-// store that whitelists the pools of ensureStack.
+// store that whitelists the pools of ensureStack, with a loose price limit
+// (see testLoosePriceLimit) in both directions of their pairs.
 func newTestDCAOrder(cur realm) *dcaOrderImpl {
 	d := newTestDCAOrderWithoutWhitelist(cur)
 
 	for _, poolPath := range testStackPoolPaths() {
 		d.store.GetWhitelistedPools().Set(poolPath, true)
+		setTestLoosePriceLimits(d.store.GetPairPriceLimits(), poolPath)
 	}
 
 	return d
+}
+
+// testLoosePriceLimit returns a price limit of one 2^-128 output unit per
+// input unit, which converts to the pool's extreme price: rounds sell their
+// whole input, as without a limit.
+func testLoosePriceLimit() *pdca.PairPriceLimit {
+	return pdca.NewPairPriceLimit(u256.One(), 0)
+}
+
+// setTestLoosePriceLimits sets testLoosePriceLimit in both directions of the
+// pair of poolPath ("token0:token1:fee").
+func setTestLoosePriceLimits(pairPriceLimits *bptree.BPTree, poolPath string) {
+	tokens := strings.Split(poolPath, ":")
+
+	for _, key := range []string{pdca.PairKey(tokens[0], tokens[1]), pdca.PairKey(tokens[1], tokens[0])} {
+		if !pairPriceLimits.Has(key) {
+			pairPriceLimits.Set(key, testLoosePriceLimit())
+		}
+	}
 }
 
 // newTestDCAOrderWithoutWhitelist returns an implementation over a new,

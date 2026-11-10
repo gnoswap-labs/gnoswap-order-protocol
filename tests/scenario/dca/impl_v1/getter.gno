@@ -185,6 +185,23 @@ func (d *dcaOrderImpl) GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree {
 	return rotree.Wrap(d.store.GetTokenMinAmountsPerExecution(), nil)
 }
 
+// GetPairPriceLimit returns a copy of the price limit of selling inputToken
+// for outputToken, and whether one is set.
+func (d *dcaOrderImpl) GetPairPriceLimit(inputToken string, outputToken string) (*pdca.PairPriceLimit, bool) {
+	limit := getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken)
+	if limit == nil {
+		return nil, false
+	}
+
+	return limit.Clone(), true
+}
+
+// GetPairPriceLimits returns a read-only view of the pair price limits keyed
+// by PairKey.
+func (d *dcaOrderImpl) GetPairPriceLimits() *rotree.ReadOnlyTree {
+	return rotree.Wrap(d.store.GetPairPriceLimits(), clonePairPriceLimitEntry)
+}
+
 // GetExecutableGroups lists copies of due groups after the cursor entry.
 // The schedule index is ordered by next execution timestamp,
 // so the scan stops at the first group that is not yet due.
@@ -281,11 +298,20 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	minAmountPerExecution := int64(0)
 	candidateNodes := []*json.Node{}
 
+	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
+	minOutputPerInputX128 := "0"
+	priceLimitUpdatedAt := int64(0)
+
+	if priceLimit != nil {
+		minOutputPerInputX128 = priceLimit.MinOutputPerInputX128().ToString()
+		priceLimitUpdatedAt = priceLimit.UpdatedAt()
+	}
+
 	if amountIn > 0 {
 		// The round fails when it credits this order nothing.
 		minAmountPerExecution, _ = d.getMinAmountPerExecution(group, group.Round()+1, false)
 
-		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), group.InputToken(), group.OutputToken(), amountIn, true)
+		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), priceLimit, group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath
@@ -323,6 +349,8 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"executionFeeRate":           intNode(executionFeeRate),
 		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
 		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
+		"minOutputPerInputX128":      json.StringNode("", minOutputPerInputX128),
+		"priceLimitUpdatedAt":        intNode(priceLimitUpdatedAt),
 		"candidates":                 json.ArrayNode("", candidateNodes),
 	})
 }
@@ -382,4 +410,13 @@ func cloneGroupEntry(value any) any {
 	}
 
 	return group.CloneWithoutRoundMarks()
+}
+
+func clonePairPriceLimitEntry(value any) any {
+	limit, ok := value.(*pdca.PairPriceLimit)
+	if !ok {
+		return nil
+	}
+
+	return limit.Clone()
 }

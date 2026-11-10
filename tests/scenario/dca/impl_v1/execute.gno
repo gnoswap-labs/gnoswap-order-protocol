@@ -96,8 +96,8 @@ type groupRoundResult struct {
 }
 
 // executeGroupRound runs the group's next round: it checks the schedule
-// and the quoted input, picks the pool, swaps the whole round input,
-// deducts the execution fee, and credits the accumulator.
+// and the quoted input, picks the pool, swaps the whole round input within
+// the pair price limit, deducts the execution fee, and credits the accumulator.
 //
 // The execution fee is executionFeeRate of the pool output (swapAmountOut),
 // in outputToken, taken after the swap and forwarded to the protocol fee realm. It is the only fee a round charges;
@@ -148,7 +148,10 @@ func (d *dcaOrderImpl) executeGroupRound(
 	// the keeper then quotes again.
 	assertIsQuotedAmountIn(group, expectedAmountIn, amountOutMin)
 
-	selectedPool, err := selectRoundPool(d.store.GetWhitelistedPools(), group, orderAmount)
+	// The pair price limit bounds the round's price and the pool's tick walk.
+	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
+
+	selectedPool, err := selectRoundPool(d.store.GetWhitelistedPools(), priceLimit, group, orderAmount)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
@@ -198,7 +201,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	swapAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, orderAmount, amountOutMin)
+	swapAmountOut, err := swapExactIn(0, rlm, group, selectedPool.fee, selectedPool.sqrtPriceLimitX96, orderAmount, amountOutMin)
 	if err != nil {
 		return groupRoundResult{}, err
 	}

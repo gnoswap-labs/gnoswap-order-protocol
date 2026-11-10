@@ -5,6 +5,7 @@ import (
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	"gno.land/p/gnoswap/store/v1"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/version_manager/v1"
 	rotree "gno.land/p/nt/bptree/rotree/v0"
 	bptree "gno.land/p/nt/bptree/v0"
@@ -140,6 +141,10 @@ func (m *mockDCAOrder) SetTokenMinAmountPerExecution(_ int, rlm realm, tokenPath
 	m.record("SetTokenMinAmountPerExecution(%s,%d)", tokenPath, minAmountPerExecution)
 }
 
+func (m *mockDCAOrder) SetPairPriceLimit(_ int, rlm realm, inputToken string, outputToken string, minOutputPerInputX128 string) {
+	m.record("SetPairPriceLimit(%s,%s,%s)", inputToken, outputToken, minOutputPerInputX128)
+}
+
 func (m *mockDCAOrder) GetTokenMinAmountPerExecution(tokenPath string) int64 {
 	m.record("GetTokenMinAmountPerExecution(%s)", tokenPath)
 	return 23
@@ -153,6 +158,21 @@ func (m *mockDCAOrder) GetMinAmountPerExecution(tokenPath string) int64 {
 func (m *mockDCAOrder) GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree {
 	m.record("GetTokenMinAmountsPerExecution()")
 	return mockTree(10)
+}
+
+func (m *mockDCAOrder) GetPairPriceLimit(inputToken string, outputToken string) (*pdca.PairPriceLimit, bool) {
+	m.record("GetPairPriceLimit(%s,%s)", inputToken, outputToken)
+
+	if inputToken == "missing" {
+		return nil, false
+	}
+
+	return pdca.NewPairPriceLimit(u256.NewUint(25), 26), true
+}
+
+func (m *mockDCAOrder) GetPairPriceLimits() *rotree.ReadOnlyTree {
+	m.record("GetPairPriceLimits()")
+	return mockTree(11)
 }
 
 func (m *mockDCAOrder) GetOrder(orderID uint64) (*pdca.Order, error) {

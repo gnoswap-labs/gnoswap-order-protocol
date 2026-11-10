@@ -9,6 +9,7 @@ import (
 	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	prbac "gno.land/p/gnoswap/rbac/v1"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	bptree "gno.land/p/nt/bptree/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 
@@ -152,6 +153,75 @@ func ensurePool(cur realm, token0 string, token1 string, fee uint32, liquidity s
 	markClock()
 
 	return poolPath
+}
+
+// ensureOutOfRangePool creates the token0/token1 pool of fee at tick 0 with
+// liquidity only on ticks [tickLower, tickUpper] above it, unless it exists,
+// and returns its path: the pool has no active liquidity at its price.
+func ensureOutOfRangePool(cur realm, token0 string, token1 string, fee uint32, tickLower int32, tickUpper int32, amount string) string {
+	poolPath := pool.GetPoolPath(token0, token1, fee)
+	if pool.ExistsPoolPath(poolPath) {
+		return poolPath
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	gns.Approve(cross(cur), testPoolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(cross(cur), token0, token1, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	transferToken(cur, token0, testLPAddr, 50_000_000)
+	transferToken(cur, token1, testLPAddr, 50_000_000)
+
+	testing.SetRealm(testing.NewUserRealm(testLPAddr))
+	approveToken(cur, token0, testPoolAddr)
+	approveToken(cur, token1, testPoolAddr)
+	position.Mint(
+		cross(cur),
+		token0,
+		token1,
+		fee,
+		tickLower,
+		tickUpper,
+		amount,
+		amount,
+		"0",
+		"0",
+		time.Now().Unix()+3600,
+		testLPAddr,
+		"",
+	)
+	markClock()
+
+	return poolPath
+}
+
+// testPriceLimitFromPool returns the price limit toleranceBps below the
+// current pool rate of selling inputToken for outputToken on poolPath,
+// before the pool fee; a negative toleranceBps sets it above the rate.
+func testPriceLimitFromPool(poolPath string, inputToken string, outputToken string, toleranceBps int64) *pdca.PairPriceLimit {
+	sqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	sqrtPriceX96 := u256.MustFromDecimal(sqrtPrice)
+	q64 := u256.One().Lsh(u256.One(), 64)
+	q128 := u256.One().Lsh(u256.One(), 128)
+
+	// token1 per token0, in Q128.
+	rateX128 := u256.MulDiv(sqrtPriceX96, sqrtPriceX96, q64)
+
+	zeroForOne, _, _ := swapDirection(inputToken, outputToken)
+	if !zeroForOne {
+		rateX128 = u256.MulDiv(q128, q128, rateX128)
+	}
+
+	limitX128 := u256.MulDiv(rateX128, u256.NewUint(uint64(10_000-toleranceBps)), u256.NewUint(10_000))
+
+	return pdca.NewPairPriceLimit(limitX128, 0)
+}
+
+// testLooseSqrtPriceLimit returns the swap price limit of testLoosePriceLimit.
+func testLooseSqrtPriceLimit(zeroForOne bool) string {
+	return calculateSqrtPriceLimitX96(testLoosePriceLimit().MinOutputPerInputX128(), 0, zeroForOne).ToString()
 }
 
 // ensureEmptyPool creates the token0/token1 pool of fee at tick 0 without

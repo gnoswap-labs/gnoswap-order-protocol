@@ -42,6 +42,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	config := d.store.GetConfig()
 
 	assertIsValidPair(d.store.GetWhitelistedPools(), inputToken, outputToken)
+	assertHasPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken)
 	assertIsAllowedInterval(config, interval)
 	assertIsAllowedSlot(config, interval, slotOffset)
 	assertIsValidOrderSize(config, d.minAmountPerExecution(inputToken), amountPerExecution, executionCount)
@@ -61,7 +62,13 @@ func (d *dcaOrderImpl) CreateOrder(
 	// the order was placed in.
 	// The execution fee is deducted up front, like a round's, so the reference
 	// is comparable with the order's fills.
-	referenceSwapAmountOut := quoteReferenceAmountOut(d.store.GetWhitelistedPools(), inputToken, outputToken, depositAmount)
+	referenceSwapAmountOut := quoteReferenceAmountOut(
+		d.store.GetWhitelistedPools(),
+		getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken),
+		inputToken,
+		outputToken,
+		depositAmount,
+	)
 
 	referenceExecutionFeeAmount, err := pdca.CalculateExecutionFeeAmount(referenceSwapAmountOut, config.ExecutionFeeRate())
 	if err != nil {

@@ -211,6 +211,7 @@ func TestCreateOrderRequiresWhitelistedPool(cur realm, t *testing.T) {
 			d := newTestDCAOrderWithoutWhitelist(cur)
 			for _, poolPath := range tt.whitelisted {
 				d.store.GetWhitelistedPools().Set(poolPath, true)
+				setTestLoosePriceLimits(d.store.GetPairPriceLimits(), poolPath)
 			}
 
 			fund(cur, testAliceAddr, 1000)
@@ -252,7 +253,7 @@ func TestPoolSelectionUsesWhitelistedPools(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			selectedPool, candidates := selectPool(newTestWhitelist(tt.whitelisted...), testFooPath, testBarPath, 10_000, true)
+			selectedPool, candidates := selectPool(newTestWhitelist(tt.whitelisted...), testLoosePriceLimit(), testFooPath, testBarPath, 10_000, true)
 
 			poolPaths := []string{}
 			for _, candidate := range candidates {

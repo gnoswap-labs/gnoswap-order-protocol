@@ -392,6 +392,33 @@ func GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree {
 	return getImplementation().GetTokenMinAmountsPerExecution()
 }
 
+// GetPairPriceLimit returns the price limit of selling inputToken for
+// outputToken (see SetPairPriceLimit).
+//
+// Parameters:
+//   - inputToken, outputToken: the pair direction
+//
+// Returns:
+//   - string: minOutputPerInputX128, decimal Q128; "0" when none is set
+//   - int64: unix time the limit was set; 0 when none is set
+func GetPairPriceLimit(inputToken string, outputToken string) (string, int64) {
+	limit, found := getImplementation().GetPairPriceLimit(inputToken, outputToken)
+	if !found {
+		return "0", 0
+	}
+
+	return limit.MinOutputPerInputX128().ToString(), limit.UpdatedAt()
+}
+
+// GetPairPriceLimits returns a read-only view of the pair price limits,
+// in key order. Entries are copies.
+//
+// Returns:
+//   - *rotree.ReadOnlyTree: "inputToken:outputToken" -> *pdca.PairPriceLimit
+func GetPairPriceLimits() *rotree.ReadOnlyTree {
+	return getImplementation().GetPairPriceLimits()
+}
+
 // ==================================
 // Execution Fee Getters
 // ==================================

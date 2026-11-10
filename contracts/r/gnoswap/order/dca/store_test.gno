@@ -36,6 +36,7 @@ func TestStoreStartsEmpty(cur realm, t *testing.T) {
 		{name: "whitelisted pools", has: func(s pdca.IDCAOrderStore) bool { return s.HasWhitelistedPools() }},
 		{name: "order amounts by group", has: func(s pdca.IDCAOrderStore) bool { return s.HasOrderAmountsByGroup() }},
 		{name: "token min amounts", has: func(s pdca.IDCAOrderStore) bool { return s.HasTokenMinAmountsPerExecution() }},
+		{name: "pair price limits", has: func(s pdca.IDCAOrderStore) bool { return s.HasPairPriceLimits() }},
 	}
 
 	for _, tt := range tests {
@@ -113,6 +114,12 @@ func TestStoreTrees(cur realm, t *testing.T) {
 			},
 			has: func(s pdca.IDCAOrderStore) bool { return s.HasTokenMinAmountsPerExecution() },
 			get: func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetTokenMinAmountsPerExecution() },
+		},
+		{
+			name: "pair price limits",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPairPriceLimits(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPairPriceLimits() },
+			get:  func(s pdca.IDCAOrderStore) *bptree.BPTree { return s.GetPairPriceLimits() },
 		},
 	}
 
@@ -257,6 +264,11 @@ func TestStoreRejectsSpoofedRealm(cur realm, t *testing.T) {
 				return s.SetTokenMinAmountsPerExecution(0, rlm, newTree())
 			},
 			has: func(s pdca.IDCAOrderStore) bool { return s.HasTokenMinAmountsPerExecution() },
+		},
+		{
+			name: "pair price limits",
+			set:  func(s pdca.IDCAOrderStore, rlm realm) error { return s.SetPairPriceLimits(0, rlm, newTree()) },
+			has:  func(s pdca.IDCAOrderStore) bool { return s.HasPairPriceLimits() },
 		},
 	}
 

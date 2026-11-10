@@ -64,7 +64,7 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 }
 
 // assertIsManagerCall runs the checks shared by the manager entry points
-// (pool whitelist, token minimums) and returns the calling
+// (pool whitelist, token minimums, pair price limits) and returns the calling
 // realm. Admin and governance may always call them; other callers need the
 // role gno.land/r/gnoswap/order/keeper assigns to selector on target, the DCA
 // proxy package path (DCAManagerRole at deployment).
@@ -97,6 +97,14 @@ func assertIsValidPair(whitelistedPools *bptree.BPTree, inputToken string, outpu
 
 	if len(getCandidatePools(whitelistedPools, inputToken, outputToken)) == 0 {
 		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no whitelisted pool for %s -> %s", inputToken, outputToken)).Error())
+	}
+}
+
+// assertHasPairPriceLimit checks that the pair direction has a price limit,
+// without which its rounds cannot trade.
+func assertHasPairPriceLimit(pairPriceLimits *bptree.BPTree, inputToken string, outputToken string) {
+	if getPairPriceLimit(pairPriceLimits, inputToken, outputToken) == nil {
+		panic(makeErrorWithDetails(errMissingPriceLimit, ufmt.Sprintf("no price limit for %s -> %s", inputToken, outputToken)).Error())
 	}
 }
 
