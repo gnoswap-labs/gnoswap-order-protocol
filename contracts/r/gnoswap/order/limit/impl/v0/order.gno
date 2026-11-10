@@ -149,7 +149,7 @@ func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderI
 		if remaining > 0 {
 			balance := common.BalanceOf(order.TokenIn(), lo.Address())
 			if balance < remaining {
-				emitOrderCleanupSkipped(prev.Address(), prev.PkgPath(), order, remaining, balance)
+				emitOrderCleanupInsufficientBalance(prev.Address(), prev.PkgPath(), order, remaining, balance)
 				continue
 			}
 		}
