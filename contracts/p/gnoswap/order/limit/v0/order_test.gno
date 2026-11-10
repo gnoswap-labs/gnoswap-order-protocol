@@ -388,6 +388,7 @@ func TestGetMinimumOutputWithZeroOwnerMinimum(t *testing.T) {
 
 			if tt.wantOverflow {
 				assertModelError(t, err, ErrAmountOverflow)
+
 				if minimum != 0 {
 					t.Fatalf("GetMinimumOutput(1) = %d, want 0 on overflow", minimum)
 				}

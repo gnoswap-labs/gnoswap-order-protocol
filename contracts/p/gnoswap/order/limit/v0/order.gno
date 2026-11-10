@@ -188,6 +188,7 @@ func (o *Order) GetMinimumOutput(fillInput int64) (int64, error) {
 		if o.grossOutput == math.MaxInt64 {
 			return 0, ErrAmountOverflow
 		}
+
 		return 1, nil
 	}
 
