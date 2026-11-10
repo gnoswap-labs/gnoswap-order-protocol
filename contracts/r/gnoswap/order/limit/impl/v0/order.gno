@@ -145,6 +145,15 @@ func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderI
 			continue
 		}
 
+		remaining := order.RemainingInput()
+		if remaining > 0 {
+			balance := common.BalanceOf(order.TokenIn(), lo.Address())
+			if balance < remaining {
+				emitOrderCleanupInsufficientBalance(prev.Address(), prev.PkgPath(), order, remaining, balance)
+				continue
+			}
+		}
+
 		refund := order.RefundInput()
 		l.removeOrder(order)
 

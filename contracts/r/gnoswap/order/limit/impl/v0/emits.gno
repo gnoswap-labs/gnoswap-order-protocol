@@ -88,6 +88,16 @@ func emitOrderInputRefunded(name string, prevAddr address, prevRealm string, ord
 	)
 }
 
+func emitOrderCleanupInsufficientBalance(prevAddr address, prevRealm string, order *plimit.Order, refund, balance int64) {
+	chain.Emit(
+		"LimitOrderCleanupInsufficientBalance",
+		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
+		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
+		"tokenIn", order.TokenIn(),
+		"refundAmount", utils.FormatInt(refund), "balance", utils.FormatInt(balance),
+	)
+}
+
 func emitConfigUpdated(prevAddr address, prevRealm, key, previous, next string) {
 	chain.Emit(
 		"LimitOrderConfigUpdated",
