@@ -354,6 +354,70 @@ func TestGetMinimumOutputRejectsGrossRequirementAboveTransferLimit(t *testing.T)
 	assertModelError(t, err, ErrAmountOverflow)
 }
 
+func TestGetMinimumOutputWithZeroOwnerMinimum(t *testing.T) {
+	tests := []struct {
+		name             string
+		executionFeeRate int64
+		priorGross       int64
+		wantOverflow     bool
+	}{
+		{name: "fresh without fee"},
+		{name: "fresh with fee", executionFeeRate: MaxExecutionFeeRate},
+		{name: "after partial fill", executionFeeRate: MaxExecutionFeeRate, priorGross: 10},
+		{name: "at fee rounding boundary", executionFeeRate: MaxExecutionFeeRate, priorGross: 9},
+		{name: "last available gross unit", executionFeeRate: MaxExecutionFeeRate, priorGross: math.MaxInt64 - 1},
+		{name: "gross capacity exhausted", executionFeeRate: MaxExecutionFeeRate, priorGross: math.MaxInt64, wantOverflow: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			order, err := NewOrder(1, address("g1owner"), "in", "out", 2, 1, BpsDenominator, tt.executionFeeRate, 100, 200)
+			if err != nil {
+				t.Fatalf("NewOrder() error = %v", err)
+			}
+
+			if tt.priorGross > 0 {
+				if err := order.ApplyFill(1, tt.priorGross, 101); err != nil {
+					t.Fatalf("initial ApplyFill() error = %v", err)
+				}
+			}
+
+			before := order.Clone()
+			minimum, err := order.GetMinimumOutput(1)
+			assertOrderAccounting(t, order, before)
+
+			if tt.wantOverflow {
+				assertModelError(t, err, ErrAmountOverflow)
+
+				if minimum != 0 {
+					t.Fatalf("GetMinimumOutput(1) = %d, want 0 on overflow", minimum)
+				}
+
+				assertModelError(t, order.ApplyFill(1, 1, 102), ErrAmountOverflow)
+				assertOrderAccounting(t, order, before)
+
+				return
+			}
+
+			if err != nil || minimum != 1 {
+				t.Fatalf("GetMinimumOutput(1) = (%d, %v), want (1, nil)", minimum, err)
+			}
+
+			below := order.Clone()
+			assertModelError(t, below.ApplyFill(1, minimum-1, 102), ErrInsufficientOutput)
+			assertOrderAccounting(t, below, before)
+
+			if err := order.ApplyFill(1, minimum, 102); err != nil {
+				t.Fatalf("ApplyFill at quoted minimum error = %v", err)
+			}
+
+			if order.GrossOutput() != before.GrossOutput()+1 || order.FilledInput() != before.FilledInput()+1 {
+				t.Fatalf("fill did not account for the quoted minimum")
+			}
+		})
+	}
+}
+
 func TestOrderStatusUsesExplicitTimeAndDeadlinePrecedence(t *testing.T) {
 	order := newModelTestOrder(t, 10, 1, 0)
 	if got := order.Status(3_699); got != OrderStatusOpen {
