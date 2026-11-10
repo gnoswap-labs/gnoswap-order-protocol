@@ -6,7 +6,8 @@ package dca
 //
 // The caller must first approve Address()
 // for amountPerExecution*executionCount.
-// amountPerExecution must be at least GetMinAmountPerExecution(inputToken).
+// amountPerExecution must be at least GetMinAmountPerExecution(inputToken),
+// and the pair direction needs a price limit (see SetPairPriceLimit).
 // The execution fee is global and admin-set (see GetConfig): the rate in
 // effect applies to every round's swap output.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
@@ -83,7 +84,10 @@ func Claim(cur realm, orderID uint64) int64 {
 // the pool with the best quote for the full round is used.
 // The round swaps on that pool directly through gno.land/r/gnoswap/pool,
 // without the router, so no router fee is charged.
-// The round reverts when no whitelisted pool can fill it.
+// The swap's price limit comes from the pair price limit
+// (see SetPairPriceLimit), so no unit of input is sold below it,
+// whatever amountOutMin is.
+// The round reverts when no whitelisted pool can fill it within the limit.
 //
 // Reverts while the execute operation is halted.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64, minOrderAmountOut int64) (int64, int64) {
@@ -150,6 +154,17 @@ func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
 	getImplementation().SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
 
+// SetMaxPoolPriceDeviationRate sets how far, in basis points of price, a
+// pool's price may sit on the favorable side of its swap price limit (see
+// SetPairPriceLimit) and still be quoted, 0 to 10000; 0 disables the check.
+// A pool further away is ineligible without a quote: its quote or swap would
+// walk every tick between its price and the limit, which an empty or
+// manipulated pool far from the oracle price makes unbounded.
+// v0 starts at 2000 (20%). Admin or governance only.
+func SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64) {
+	getImplementation().SetMaxPoolPriceDeviationRate(0, cur, maxPoolPriceDeviationRate)
+}
+
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
 // may use at interval: slotStep must divide the interval, and the interval
 // then has interval/slotStep slots. slotStep == interval allows offset 0 only.
@@ -197,4 +212,26 @@ func RemoveWhitelistedPool(cur realm, poolPath string) {
 // (DCAManagerRole at deployment).
 func SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64) {
 	getImplementation().SetTokenMinAmountPerExecution(0, cur, tokenPath, minAmountPerExecution)
+}
+
+// SetPairPriceLimit sets the least pool output, before the execution fee,
+// that rounds selling inputToken for outputToken accept per unit of input:
+// minOutputPerInputX128 is raw outputToken units per raw inputToken unit,
+// in Q128 fixed point, as a decimal string. "0" removes the limit.
+//
+// Every quote and round of the pair direction passes the limit to the pool
+// as its swap price limit, adjusted for the pool's fee tier, so each unit of
+// input fills at a rate of at least the limit and a swap crosses only the
+// ticks up to it. A pool whose price is past the limit is skipped, and a
+// round that cannot be filled within it reverts.
+// A pair direction without a limit cannot be quoted, executed,
+// or receive new orders.
+// The limit applies from the next quote or round, to existing orders too.
+// Its update time is recorded but not checked on-chain.
+//
+// Admin, governance, or accounts holding the role assigned to the
+// SetPairPriceLimit selector in gno.land/r/gnoswap/order/keeper
+// (DCAManagerRole at deployment).
+func SetPairPriceLimit(cur realm, inputToken string, outputToken string, minOutputPerInputX128 string) {
+	getImplementation().SetPairPriceLimit(0, cur, inputToken, outputToken, minOutputPerInputX128)
 }

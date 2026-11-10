@@ -113,3 +113,9 @@ func ParseScheduleCursor(cursor string) (string, error) {
 
 	return ScheduleKey(nextExecutionTimestamp, cursor[sep+1:]), nil
 }
+
+// PairKey builds the key of a pair direction, "inputToken:outputToken".
+// Token paths contain no ':', so the key is unambiguous.
+func PairKey(inputToken string, outputToken string) string {
+	return inputToken + ":" + outputToken
+}

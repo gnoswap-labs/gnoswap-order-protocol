@@ -38,6 +38,7 @@ func (s StoreKey) String() string {
 //	whitelistedPools     poolPath -> true, pools rounds may trade on
 //	orderAmountsByGroup  GroupOrderAmountKey -> endRound, orders by amountPerExecution
 //	tokenMinAmountsPerExecution  tokenPath -> int64, per-token minimum input per execution
+//	pairPriceLimits      PairKey -> *PairPriceLimit, minimum pool output per input of a pair direction
 const (
 	StoreKeyOrders               StoreKey = "orders"
 	StoreKeyOrdersByOwner        StoreKey = "ordersByOwner"
@@ -53,6 +54,7 @@ const (
 	StoreKeyOrderAmountsByGroup  StoreKey = "orderAmountsByGroup"
 
 	StoreKeyTokenMinAmountsPerExecution StoreKey = "tokenMinAmountsPerExecution"
+	StoreKeyPairPriceLimits             StoreKey = "pairPriceLimits"
 )
 
 type dcaOrderStore struct {
@@ -266,4 +268,16 @@ func (s *dcaOrderStore) GetTokenMinAmountsPerExecution() *bptree.BPTree {
 
 func (s *dcaOrderStore) SetTokenMinAmountsPerExecution(_ int, rlm realm, tokenMinAmounts *bptree.BPTree) error {
 	return s.setTree(0, rlm, StoreKeyTokenMinAmountsPerExecution, tokenMinAmounts)
+}
+
+func (s *dcaOrderStore) HasPairPriceLimits() bool {
+	return s.kvStore.Has(StoreKeyPairPriceLimits.String())
+}
+
+func (s *dcaOrderStore) GetPairPriceLimits() *bptree.BPTree {
+	return s.getTree(StoreKeyPairPriceLimits)
+}
+
+func (s *dcaOrderStore) SetPairPriceLimits(_ int, rlm realm, pairPriceLimits *bptree.BPTree) error {
+	return s.setTree(0, rlm, StoreKeyPairPriceLimits, pairPriceLimits)
 }

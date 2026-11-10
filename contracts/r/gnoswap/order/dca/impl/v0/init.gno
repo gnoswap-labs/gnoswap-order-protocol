@@ -82,6 +82,12 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
+	if !s.HasPairPriceLimits() {
+		if err := s.SetPairPriceLimits(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
+			return err
+		}
+	}
+
 	if !s.HasNextOrderID() {
 		if err := s.SetNextOrderID(0, rlm, 1); err != nil {
 			return err
@@ -91,6 +97,7 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 	if !s.HasConfig() {
 		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
 		config.SetMinExecutionGapRate(defaultMinExecutionGapRate)
+		config.SetMaxPoolPriceDeviationRate(defaultMaxPoolPriceDeviationRate)
 		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
 
 		for interval, step := range defaultSlotSteps() {

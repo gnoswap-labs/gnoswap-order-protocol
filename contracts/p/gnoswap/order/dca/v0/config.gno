@@ -1,7 +1,8 @@
 package dca
 
 // BasisPointDenominator is 100% in basis points, the denominator of every
-// rate in basis points: executionFeeRate and minExecutionGapRate.
+// rate in basis points: executionFeeRate, minExecutionGapRate, and
+// maxPoolPriceDeviationRate.
 const BasisPointDenominator int64 = 10_000
 
 // MaxExecutionFeeRate is the largest execution fee rate: 1000 basis points
@@ -26,6 +27,12 @@ type Config struct {
 
 	maxClaimBatchSize int64 // most orders one ClaimGroupOrders call examines
 
+	// maxPoolPriceDeviationRate is how far, in basis points of price, a pool's
+	// price may sit on the favorable side of its swap price limit and still be
+	// quoted; 0 disables the check. It bounds the ticks a quote or swap walks
+	// when a pool's price is far from the oracle-derived limit.
+	maxPoolPriceDeviationRate int64
+
 	// executionFeeRate is the share of each execution's output,
 	// in basis points, sent to the protocol fee realm.
 	executionFeeRate int64
@@ -43,6 +50,8 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 		slotSteps:             cloneInt64s(allowedIntervals),
 		maxClaimBatchSize:     0,
 		executionFeeRate:      0,
+
+		maxPoolPriceDeviationRate: 0,
 	}
 }
 
@@ -56,6 +65,8 @@ func (c *Config) Clone() *Config {
 		slotSteps:             cloneInt64s(c.slotSteps),
 		maxClaimBatchSize:     c.maxClaimBatchSize,
 		executionFeeRate:      c.executionFeeRate,
+
+		maxPoolPriceDeviationRate: c.maxPoolPriceDeviationRate,
 	}
 }
 
@@ -70,6 +81,9 @@ func (c *Config) SetMinExecutionGapRate(v int64) { c.minExecutionGapRate = v }
 
 func (c *Config) MaxClaimBatchSize() int64     { return c.maxClaimBatchSize }
 func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }
+
+func (c *Config) MaxPoolPriceDeviationRate() int64     { return c.maxPoolPriceDeviationRate }
+func (c *Config) SetMaxPoolPriceDeviationRate(v int64) { c.maxPoolPriceDeviationRate = v }
 
 func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
 

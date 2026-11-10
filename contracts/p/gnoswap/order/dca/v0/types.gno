@@ -91,6 +91,11 @@ type IDCAOrderAdmin interface {
 	// SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
 	SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64)
 
+	// SetMaxPoolPriceDeviationRate sets how far, in basis points of price, a
+	// pool's price may sit on the favorable side of its swap price limit and
+	// still be quoted; 0 disables the check.
+	SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPriceDeviationRate int64)
+
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.
 	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
@@ -105,6 +110,13 @@ type IDCAOrderAdmin interface {
 	// orders selling tokenPath, on top of the global minimum; 0 removes it.
 	// Admin, governance, or the manager role assigned to the selector.
 	SetTokenMinAmountPerExecution(_ int, rlm realm, tokenPath string, minAmountPerExecution int64)
+
+	// SetPairPriceLimit sets the minimum pool output per unit of input,
+	// in Q128, of rounds selling inputToken for outputToken; "0" removes it.
+	// A pair direction without a limit cannot be quoted, executed,
+	// or receive new orders.
+	// Admin, governance, or the manager role assigned to the selector.
+	SetPairPriceLimit(_ int, rlm realm, inputToken string, outputToken string, minOutputPerInputX128 string)
 }
 
 // IDCAOrderGetter covers read-only queries.
@@ -141,6 +153,8 @@ type IDCAOrderGetter interface {
 	GetTokenMinAmountPerExecution(tokenPath string) int64
 	GetMinAmountPerExecution(tokenPath string) int64
 	GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree
+	GetPairPriceLimit(inputToken string, outputToken string) (*PairPriceLimit, bool)
+	GetPairPriceLimits() *rotree.ReadOnlyTree
 
 	GetPendingExecutionFeeAmount(tokenPath string) int64
 	GetPendingExecutionFees() *rotree.ReadOnlyTree
@@ -198,4 +212,8 @@ type IDCAOrderStore interface {
 	HasTokenMinAmountsPerExecution() bool
 	GetTokenMinAmountsPerExecution() *bptree.BPTree
 	SetTokenMinAmountsPerExecution(_ int, rlm realm, tokenMinAmounts *bptree.BPTree) error
+
+	HasPairPriceLimits() bool
+	GetPairPriceLimits() *bptree.BPTree
+	SetPairPriceLimits(_ int, rlm realm, pairPriceLimits *bptree.BPTree) error
 }

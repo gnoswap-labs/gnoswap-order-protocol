@@ -13,6 +13,8 @@ import (
 // whitelisted pool for its pair. Admin and governance manage the whitelist,
 // as do accounts holding the role gno.land/r/gnoswap/order/keeper assigns to
 // each selector (DCAManagerRole at deployment).
+// A pair also needs a price limit per direction before its orders can trade
+// (see SetPairPriceLimit).
 // Removing a pool does not touch existing orders: their rounds keep
 // trading on the pair's other whitelisted pools, and revert while it has none.
 

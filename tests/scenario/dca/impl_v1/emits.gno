@@ -260,3 +260,26 @@ func emitTokenMinAmountPerExecutionUpdated(
 		"minAmountPerExecution", utils.FormatInt(minAmountPerExecution),
 	)
 }
+
+// emitPairPriceLimitUpdated reports a pair price limit change;
+// minOutputPerInputX128 "0" and updatedAt 0 mean the limit was removed.
+func emitPairPriceLimitUpdated(
+	prevAddr address,
+	prevRealm string,
+	inputToken string,
+	outputToken string,
+	previousMinOutputPerInputX128 string,
+	minOutputPerInputX128 string,
+	updatedAt int64,
+) {
+	chain.Emit(
+		"DCAPairPriceLimitUpdated",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"inputToken", inputToken,
+		"outputToken", outputToken,
+		"prevMinOutputPerInputX128", previousMinOutputPerInputX128,
+		"minOutputPerInputX128", minOutputPerInputX128,
+		"updatedAt", utils.FormatInt(updatedAt),
+	)
+}

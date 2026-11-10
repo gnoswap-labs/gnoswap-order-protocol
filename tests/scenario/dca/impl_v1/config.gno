@@ -91,6 +91,32 @@ func (d *dcaOrderImpl) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapR
 	emitConfigUpdated(prev.Address(), prev.PkgPath(), "minExecutionGapRate", previousMinExecutionGapRate, minExecutionGapRate)
 }
 
+// SetMaxPoolPriceDeviationRate sets how far, in basis points of price, a pool's
+// price may sit on the favorable side of its swap price limit and still be
+// quoted (0 to 10000; 0 disables the check). Admin or governance only.
+func (d *dcaOrderImpl) SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPriceDeviationRate int64) {
+	prev := d.assertIsAdminCall(0, rlm)
+
+	if maxPoolPriceDeviationRate < 0 || maxPoolPriceDeviationRate > pdca.BasisPointDenominator {
+		panic(makeErrorWithDetails(
+			errInvalidConfig,
+			ufmt.Sprintf("maxPoolPriceDeviationRate(%d) must be in [0, %d]", maxPoolPriceDeviationRate, pdca.BasisPointDenominator),
+		).Error())
+	}
+
+	config := d.store.GetConfig()
+	previousMaxPoolPriceDeviationRate := config.MaxPoolPriceDeviationRate()
+	config.SetMaxPoolPriceDeviationRate(maxPoolPriceDeviationRate)
+
+	emitConfigUpdated(
+		prev.Address(),
+		prev.PkgPath(),
+		"maxPoolPriceDeviationRate",
+		previousMaxPoolPriceDeviationRate,
+		maxPoolPriceDeviationRate,
+	)
+}
+
 // SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
 // Admin or governance only.
 func (d *dcaOrderImpl) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {

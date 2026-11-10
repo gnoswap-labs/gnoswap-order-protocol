@@ -11,35 +11,31 @@ import (
 	"gno.land/r/gnoswap/pool"
 )
 
-// Sqrt price limits that never bind: a round sells its whole input.
-const (
-	minSqrtRatioPlusOne  = "4295128740"
-	maxSqrtRatioMinusOne = "1461446703485210103287273052203988822378723970341"
-)
-
 // swapDirection returns the pool direction of selling inputToken for
-// outputToken: the pool's token order and the price limit that never binds.
-func swapDirection(inputToken string, outputToken string) (zeroForOne bool, token0 string, token1 string, priceLimit string) {
+// outputToken and the pool's token order.
+func swapDirection(inputToken string, outputToken string) (zeroForOne bool, token0 string, token1 string) {
 	if inputToken < outputToken {
-		return true, inputToken, outputToken, minSqrtRatioPlusOne
+		return true, inputToken, outputToken
 	}
 
-	return false, outputToken, inputToken, maxSqrtRatioMinusOne
+	return false, outputToken, inputToken
 }
 
-// swapExactIn sells amountIn on the pair's pool of fee tier fee and returns
-// the output received by the escrow.
+// swapExactIn sells amountIn on the pair's pool of fee tier fee, down to
+// sqrtPriceLimitX96 (see calculateSqrtPriceLimitX96), and returns the output
+// received by the escrow. A pool that reaches the limit before selling the
+// whole input fails the round.
 //
 // The pool sends the output first, then calls the escrow's swap callback,
 // which pays the input from the escrow without any allowance (see
 // dca.NewSwapCallback). The pool result is checked against the escrow's
 // balance changes: the whole input must be sold, and the output must reach
 // amountOutMin (0 disables it).
-func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64, amountOutMin int64) (int64, error) {
+func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, sqrtPriceLimitX96 string, amountIn int64, amountOutMin int64) (int64, error) {
 	escrowAddress := rlm.Address()
 	inputToken := group.InputToken()
 	outputToken := group.OutputToken()
-	zeroForOne, token0, token1, priceLimit := swapDirection(inputToken, outputToken)
+	zeroForOne, token0, token1 := swapDirection(inputToken, outputToken)
 
 	inputBalanceBefore := common.BalanceOf(inputToken, escrowAddress)
 	outputBalanceBefore := common.BalanceOf(outputToken, escrowAddress)
@@ -52,7 +48,7 @@ func swapExactIn(_ int, rlm realm, group *pdca.Group, fee uint32, amountIn int64
 		escrowAddress,
 		zeroForOne,
 		strconv.FormatInt(amountIn, 10),
-		priceLimit,
+		sqrtPriceLimitX96,
 		dca.NewSwapCallback(0, rlm, inputToken, zeroForOne, amountIn),
 	)
 

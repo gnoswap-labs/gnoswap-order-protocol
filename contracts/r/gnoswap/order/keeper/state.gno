@@ -21,9 +21,11 @@ func init() {
 // executor sets the swap's minimum output. Admin or governance grants the
 // role to keepers, or reassigns ExecuteGroup.
 //
-// DCAManagerRole manages the DCA pool whitelist and the per-token minimum
-// order sizes. It is kept apart from the keeper role so that the key that
-// runs rounds is not the key that picks the pools they trade on. Limit fills require LimitKeeperRole.
+// DCAManagerRole manages the DCA pool whitelist, the per-token minimum
+// order sizes, and the pair price limits. It is kept apart from the keeper
+// role so that neither key alone can both pick the pool and price a round:
+// a keeper cannot swap below the manager's price limit,
+// and a manager cannot run rounds. Limit fills require LimitKeeperRole.
 func resetState() {
 	accessState = manager.NewState()
 	roleLabels = make(map[manager.RoleId]string)
@@ -39,6 +41,7 @@ func resetState() {
 		SelectorAddWhitelistedPool,
 		SelectorRemoveWhitelistedPool,
 		SelectorSetTokenMinAmountPerExecution,
+		SelectorSetPairPriceLimit,
 	} {
 		accessState.SetTargetFunctionRole(DCATarget, selector, DCAManagerRole)
 		emitTargetFunctionRoleUpdated(DCATarget, selector, DCAManagerRole)

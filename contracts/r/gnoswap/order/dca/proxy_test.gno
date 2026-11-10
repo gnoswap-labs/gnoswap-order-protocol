@@ -106,6 +106,15 @@ func proxyCalls() []proxyCall {
 			expectedCall: "SetTokenMinAmountPerExecution(a,5)",
 		},
 		{
+			name:     "SetPairPriceLimit",
+			crossing: true,
+			call: func(cur realm) string {
+				SetPairPriceLimit(cross(cur), "a", "b", "123")
+				return ""
+			},
+			expectedCall: "SetPairPriceLimit(a,b,123)",
+		},
+		{
 			name:     "SetSlotStep",
 			crossing: true,
 			call: func(cur realm) string {
@@ -140,6 +149,15 @@ func proxyCalls() []proxyCall {
 				return ""
 			},
 			expectedCall: "RemoveAllowedInterval(60)",
+		},
+		{
+			name:     "SetMaxPoolPriceDeviationRate",
+			crossing: true,
+			call: func(cur realm) string {
+				SetMaxPoolPriceDeviationRate(cross(cur), 2000)
+				return ""
+			},
+			expectedCall: "SetMaxPoolPriceDeviationRate(2000)",
 		},
 		{
 			name:     "SetMinExecutionGapRate",
@@ -220,6 +238,12 @@ func proxyCalls() []proxyCall {
 			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetSlotStep(60)) },
 			expectedCall:   "GetConfig()",
 			expectedResult: "60",
+		},
+		{
+			name:           "GetMaxPoolPriceDeviationRate",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetMaxPoolPriceDeviationRate()) },
+			expectedCall:   "GetConfig()",
+			expectedResult: "0",
 		},
 		{
 			name:           "GetMinExecutionGapRate",
@@ -380,6 +404,30 @@ func proxyCalls() []proxyCall {
 			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetTokenMinAmountsPerExecution().Size()) },
 			expectedCall:   "GetTokenMinAmountsPerExecution()",
 			expectedResult: "10",
+		},
+		{
+			name: "GetPairPriceLimit",
+			call: func(cur realm) string {
+				limit, updatedAt := GetPairPriceLimit("a", "b")
+				return ufmt.Sprintf("%s,%d", limit, updatedAt)
+			},
+			expectedCall:   "GetPairPriceLimit(a,b)",
+			expectedResult: "25,26",
+		},
+		{
+			name: "GetPairPriceLimit unset",
+			call: func(cur realm) string {
+				limit, updatedAt := GetPairPriceLimit("missing", "b")
+				return ufmt.Sprintf("%s,%d", limit, updatedAt)
+			},
+			expectedCall:   "GetPairPriceLimit(missing,b)",
+			expectedResult: "0,0",
+		},
+		{
+			name:           "GetPairPriceLimits",
+			call:           func(cur realm) string { return ufmt.Sprintf("%d", GetPairPriceLimits().Size()) },
+			expectedCall:   "GetPairPriceLimits()",
+			expectedResult: "11",
 		},
 	}
 }

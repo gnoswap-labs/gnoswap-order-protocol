@@ -4,19 +4,21 @@ import (
 	"testing"
 
 	"gno.land/p/gnoswap/order/access/manager/v0"
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/order/keeper"
 )
 
-// restrictManagerSettings assigns the manager setting selector on the proxy
+// restrictManagerSettings assigns the manager setting selectors on the proxy
 // path to DCAManagerRole, as the keeper realm does at deployment.
 func restrictManagerSettings(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	keeper.SetTargetFunctionRoles(
 		cross(cur),
 		testEscrowPath,
-		[]manager.Selector{keeper.SelectorSetTokenMinAmountPerExecution},
+		[]manager.Selector{keeper.SelectorSetTokenMinAmountPerExecution, keeper.SelectorSetPairPriceLimit},
 		keeper.DCAManagerRole,
 	)
 }
@@ -130,4 +132,145 @@ func TestCreateOrderAppliesTokenMinAmountPerExecution(cur realm, t *testing.T) {
 			uassert.Equal(t, 1, d.store.GetOrders().Size())
 		})
 	}
+}
+
+func TestSetPairPriceLimit(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name          string
+		caller        address
+		grant         manager.RoleId
+		before        string // limit before the call, "" for none
+		inputToken    string
+		outputToken   string
+		value         string
+		expected      string // "" when no limit is left
+		expectedError string
+	}{
+		{name: "admin sets a limit", caller: testAdminAddr, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
+		{name: "dca manager sets a limit", caller: testKeeperAddr, grant: keeper.DCAManagerRole, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
+		{name: "dca manager updates a limit", caller: testKeeperAddr, grant: keeper.DCAManagerRole, before: "500", inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
+		{name: "zero removes the limit", caller: testAdminAddr, before: "500", inputToken: testFooPath, outputToken: testBarPath, value: "0"},
+		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expectedError: errNotKeeper},
+		{name: "non-manager is rejected", caller: testMalloryAddr, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expectedError: errNotKeeper},
+		{name: "same token", caller: testAdminAddr, inputToken: testFooPath, outputToken: testFooPath, value: "1000", expectedError: errInvalidToken},
+		{name: "malformed value", caller: testAdminAddr, inputToken: testFooPath, outputToken: testBarPath, value: "-1", expectedError: errInvalidPriceLimit},
+		{name: "empty value", caller: testAdminAddr, inputToken: testFooPath, outputToken: testBarPath, value: "", expectedError: errInvalidPriceLimit},
+		{name: "unregistered token", caller: testAdminAddr, inputToken: testFooPath, outputToken: "gno.land/r/unknown/token", value: "1000", expectedError: errInvalidToken},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrderWithoutWhitelist(cur)
+			if tt.before != "" {
+				d.store.GetPairPriceLimits().Set(pdca.PairKey(tt.inputToken, tt.outputToken), pdca.NewPairPriceLimit(u256.MustFromDecimal(tt.before), 1))
+			}
+
+			restrictManagerSettings(cur)
+			grantTestKeeper(cur, tt.grant)
+
+			set := func() {
+				callAs(cur, tt.caller, func(_ int, rlm realm) {
+					d.SetPairPriceLimit(0, rlm, tt.inputToken, tt.outputToken, tt.value)
+				})
+			}
+
+			expected := tt.expected
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, set)
+				expected = tt.before
+			} else {
+				set()
+			}
+
+			limit, found := d.GetPairPriceLimit(tt.inputToken, tt.outputToken)
+			uassert.Equal(t, expected != "", found)
+
+			if found {
+				uassert.Equal(t, expected, limit.MinOutputPerInputX128().ToString())
+			}
+
+			// The reverse direction is a separate limit.
+			_, reverseFound := d.GetPairPriceLimit(tt.outputToken, tt.inputToken)
+			uassert.False(t, reverseFound, "a limit is set per direction")
+
+			resetWhitelistWiring(cur)
+		})
+	}
+}
+
+func TestPairWithoutPriceLimitCannotTrade(cur realm, t *testing.T) {
+	ensureStack(cur)
+	ensurePublicRounds(cur)
+
+	d := newTestDCAOrder(cur)
+	createFundedOrder(cur, d, testAliceAddr, 1_000, 2)
+
+	// Removing the limit stops new orders and rounds of the pair direction.
+	d.store.GetPairPriceLimits().Remove(pdca.PairKey(testFooPath, testBarPath))
+
+	fund(cur, testBobAddr, 1_000)
+	uassert.AbortsContains(t, cur, errMissingPriceLimit, func() {
+		callAs(cur, testBobAddr, func(_ int, rlm realm) {
+			d.CreateOrder(0, rlm, testFooPath, testBarPath, intervalMinute, 0, 1_000, 1)
+		})
+	})
+
+	skipToDue(d, testGroupID)
+	uassert.AbortsContains(t, cur, reasonNoPriceLimit, func() {
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+			d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
+		})
+	})
+	markClock()
+
+	quote := d.GetExecutionQuote(testGroupID)
+	uassert.Equal(t, int64(0), quoteInt(quote, "expectedAmountOut"))
+	uassert.Equal(t, "0", quoteField(quote, "minOutputPerInputX128"))
+	uassert.Equal(t, codeNoPriceLimit, quoteField(quote, "ineligibleCode"))
+
+	// Owners can still leave.
+	refundedAmount := int64(0)
+
+	callAs(cur, testAliceAddr, func(_ int, rlm realm) {
+		refundedAmount, _ = d.CancelOrder(0, rlm, 1)
+	})
+	uassert.Equal(t, int64(2_000), refundedAmount)
+}
+
+func TestExecuteGroupSellsWithinThePriceLimit(cur realm, t *testing.T) {
+	ensureStack(cur)
+	ensurePublicRounds(cur)
+
+	d := newTestDCAOrder(cur)
+	deepPool := ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
+	shallowPool := ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
+
+	createFundedOrder(cur, d, testAliceAddr, 10_000, 2)
+	skipToDue(d, testGroupID)
+
+	// A limit 2% under the deep pool's rate.
+	limit := testPriceLimitFromPool(deepPool, testFooPath, testBarPath, 200)
+	getPairPriceLimit(d.store.GetPairPriceLimits(), testFooPath, testBarPath).Update(limit.MinOutputPerInputX128(), 0)
+
+	quote := d.GetExecutionQuote(testGroupID)
+	uassert.Equal(t, limit.MinOutputPerInputX128().ToString(), quoteField(quote, "minOutputPerInputX128"))
+	uassert.Equal(t, deepPool, quoteField(quote, "selectedPool"))
+	uassert.True(t, deepPool != shallowPool, "two pools are quoted")
+
+	executedAmountIn, executedAmountOut := int64(0), int64(0)
+
+	callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+		// No keeper floor: the price limit alone bounds the round.
+		executedAmountIn, executedAmountOut = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
+	})
+	markClock()
+
+	uassert.Equal(t, int64(10_000), executedAmountIn)
+
+	limitAmountOut := u256.MulDiv(u256.NewUint(10_000), limit.MinOutputPerInputX128(), u256.One().Lsh(u256.One(), 128)).Int64()
+	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(limitAmountOut, d.store.GetConfig().ExecutionFeeRate())
+	uassert.NoError(t, err)
+	uassert.True(t, executedAmountOut >= limitAmountOut-executionFeeAmount-1, "the round output reaches the price limit")
 }

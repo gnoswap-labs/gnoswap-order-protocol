@@ -89,6 +89,18 @@ func main(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.DCAManagerRole, keeperAddr)
 	dca.AddWhitelistedPool(cross(cur), shallowPool)
 
+	// Without a price limit the pair cannot take orders.
+	testing.SetRealm(aliceRealm)
+	aborts(cur, "[GNOSWAP-ORDER-DCA-027]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 5) })
+
+	testing.SetRealm(keeperRealm)
+	dca.SetPairPriceLimit(cross(cur), fooPath, barPath, "1")
+	dca.SetPairPriceLimit(cross(cur), barPath, fooPath, "1")
+
+	testing.SetRealm(adminRealm)
+	// The loose limit sits far from every pool price: turn the deviation check off.
+	dca.SetMaxPoolPriceDeviationRate(cross(cur), 0)
+
 	testing.SetRealm(keeperRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
 	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, 100)) })

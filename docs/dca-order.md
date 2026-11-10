@@ -25,7 +25,7 @@ active.
 | [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execute.gno) | Due-round execution, swap, accumulator update, and output accounting |
 | [`impl/v0/pool_selection.gno`](../contracts/r/gnoswap/order/dca/impl/v0/pool_selection.gno) | Direct-pool discovery, quote ranking, and execution selection |
 | [`impl/v0/whitelist.gno`](../contracts/r/gnoswap/order/dca/impl/v0/whitelist.gno) | Pool whitelist management |
-| [`impl/v0/manager.gno`](../contracts/r/gnoswap/order/dca/impl/v0/manager.gno) | Per-token minimum order sizes |
+| [`impl/v0/manager.gno`](../contracts/r/gnoswap/order/dca/impl/v0/manager.gno) / [`price_limit.gno`](../contracts/r/gnoswap/order/dca/impl/v0/price_limit.gno) | Per-token minimum order sizes, pair price limits, and their conversion to swap price limits |
 | [`impl/v0/claim_group_orders.gno`](../contracts/r/gnoswap/order/dca/impl/v0/claim_group_orders.gno) | Bounded group claims and order-ID cursor paging |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execution_fee.gno) | DCA execution-fee rate and protocol-fee forwarding |
 | [`impl/v0/config.gno`](../contracts/r/gnoswap/order/dca/impl/v0/config.gno) / [`consts.gno`](../contracts/r/gnoswap/order/dca/impl/v0/consts.gno) | Configuration validation and v0 defaults |
@@ -63,6 +63,7 @@ AddAllowedInterval(cur realm, interval int64)
 RemoveAllowedInterval(cur realm, interval int64)
 SetMinExecutionGapRate(cur realm, minExecutionGapRate int64)
 SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
+SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
@@ -73,6 +74,7 @@ Admin, governance, or DCA manager entry points (see
 AddWhitelistedPool(cur realm, poolPath string)
 RemoveWhitelistedPool(cur realm, poolPath string)
 SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64)
+SetPairPriceLimit(cur realm, inputToken, outputToken, minOutputPerInputX128 string)
 ```
 
 ### Queries
@@ -90,6 +92,7 @@ IsAllowedInterval(interval int64) bool
 GetSlotStep(interval int64) int64
 GetMinExecutionGapRate() int64
 GetMaxClaimBatchSize() int64
+GetMaxPoolPriceDeviationRate() int64
 
 // Orders
 GetNextOrderID() uint64
@@ -122,6 +125,8 @@ GetWhitelistedPools() *rotree.ReadOnlyTree
 GetTokenMinAmountPerExecution(tokenPath string) int64
 GetMinAmountPerExecution(tokenPath string) int64
 GetTokenMinAmountsPerExecution() *rotree.ReadOnlyTree
+GetPairPriceLimit(inputToken, outputToken string) (string, int64)
+GetPairPriceLimits() *rotree.ReadOnlyTree
 
 // Execution fees
 GetPendingExecutionFeeAmount(tokenPath string) int64
@@ -158,6 +163,7 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
 | `GetWhitelistedPools` | pool path | `true` |
 | `GetTokenMinAmountsPerExecution` | token path | `int64` minimum |
+| `GetPairPriceLimits` | `PairKey(inputToken, outputToken)` | `*pdca.PairPriceLimit` |
 | `GetPendingExecutionFees` | token path | `int64` amount |
 
 ### Implementation Management
@@ -179,8 +185,8 @@ reverse-direction orders or orders at another slot are separate groups. Each
 round swaps the sum of active orders' `amountPerExecution` in one trade.
 
 `CreateOrder` requires distinct tokens with at least one whitelisted direct pool,
-an allowed interval and slot, `amountPerExecution` of at least
-`GetMinAmountPerExecution(inputToken)`
+a price limit for the order's direction (DCA-027 otherwise), an allowed interval
+and slot, `amountPerExecution` of at least `GetMinAmountPerExecution(inputToken)`
 (the larger of the global and the token minimum), and an execution count in
 `[1, maxExecutionCount]`. It also requires
 approval of the DCA proxy's `Address()` for `amountPerExecution *
@@ -190,11 +196,12 @@ native coin is not accepted.
 
 `DCAOrderCreated` also reports `referenceAmountOut`: the output of selling the
 whole deposit at once when the order is placed, quoted like a round (DrySwap on
-the best whitelisted direct pool), net of the DCA execution fee at the rate in
+the best whitelisted direct pool, within the pair price limit), net of the DCA execution fee at the rate in
 effect at creation (`floor(output * executionFeeRate / 10,000)`, rounded like a
 round's fee). The fee is deducted up front so that the baseline bears the same
 fee as the order's fills (`executedAmountOut`) and the two are directly
-comparable. It is `0` when no whitelisted pool can absorb the whole deposit. It
+comparable. It is `0` when no whitelisted pool can absorb the whole deposit
+within the price limit. It
 does not affect execution, and a later `SetExecutionFeeRate` does not update it.
 
 An order joins the group's next round and participates in the next
@@ -250,21 +257,26 @@ groups.
 
 `ExecuteGroup` is restricted to callers authorized for the `ExecuteGroup`
 selector under `gno.land/r/gnoswap/order/keeper`'s DCA keeper role. At execution
-time, the implementation selects one whitelisted direct pool for the pair. With
-multiple whitelisted pools it simulates the full round input against each eligible pool and chooses
-the highest output; equal quotes keep the lower fee tier. A pool without active
-liquidity at its current price is ineligible without a simulation: simulating it
-walks the tick range to the price limit, which could exhaust the gas of the
-round or of a quote for the whole pair. It does not route
-through multiple pools. A lone whitelisted pool is used directly without a
-preliminary quote, but its swap must still consume the full input.
+time, the implementation selects one whitelisted direct pool for the pair. Every
+quote and swap uses the pair price limit as the pool's price limit (see
+[Manager Settings](#manager-settings)): a pair direction without a limit has no
+eligible pool, and a pool whose price is already past the limit is ineligible
+without a simulation. With multiple whitelisted pools it simulates the full
+round input against each eligible pool, within the limit, and chooses the
+highest output; equal quotes keep the lower fee tier. The limit bounds the
+ticks a simulation or swap crosses, so a pool without liquidity near its price
+costs bounded gas and is simply ineligible when it cannot fill the round;
+liquidity outside the current tick still counts. It does not route through
+multiple pools. A lone whitelisted pool is used directly without a preliminary
+quote, but its swap must still consume the full input within the limit.
 If no whitelisted pool can fill the round, or the pair has none, execution
 reverts.
 
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
 selected pool, expected output, expected execution fee, net expected order
-output, and each candidate's quote or ineligibility reason. It quotes every
-whitelisted pool with active liquidity, even when only one exists. `expectedAmountOut` is the pool output
+output, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
+`priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
+quotes every eligible whitelisted pool, even when only one exists. `expectedAmountOut` is the pool output
 before the DCA execution fee; `expectedOrderAmountOut` is after it.
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.
@@ -279,8 +291,8 @@ stale input amount reverts; the contract does not scale the old output floor to
 the new group size. The keeper must quote again. A request for a round already
 executed fails the due-time check, preventing a retry from running it twice.
 
-The round calls `pool.Swap` with no binding price limit, so it must spend its
-full input rather than partially fill. The swap callback comes from the proxy's
+The round calls `pool.Swap` with the price limit derived from the pair price
+limit and must spend its full input within it rather than partially fill. The swap callback comes from the proxy's
 `NewSwapCallback`, so it transfers the input as the escrow itself and the escrow
 never grants an allowance. Only the escrow's own current realm can create the
 callback, and it pays only when the pool calls it, during a round, once, and
@@ -327,7 +339,8 @@ starts empty at deployment, so pools must be whitelisted before the first order.
 not already whitelisted; `RemoveWhitelistedPool` accepts a whitelisted path.
 Admin or governance may always call them. Other callers need the role the keeper
 realm assigns to each selector on the DCA target, `DCA_ORDER_MANAGER` at
-deployment. Changes emit `DCAWhitelistedPoolUpdated`.
+deployment. Changes emit `DCAWhitelistedPoolUpdated`. A pair also needs a price
+limit per direction before its orders can trade.
 
 Removing a pool does not touch existing orders. Their rounds keep trading on the
 pair's other whitelisted pools and revert while the pair has none, until a pool
@@ -337,10 +350,9 @@ can list such a group. `GetWhitelistedPools` exposes the paths in key order.
 ## Manager Settings
 
 The DCA manager (`DCA_ORDER_MANAGER`, role 3, at deployment; admin and governance
-too) manages the pool whitelist and derives the per-token minimum order sizes
-from an off-chain oracle price. The role is kept apart from the keeper role
-(`DCA_ORDER_KEEPER`), so one leaked key cannot both pick a round's pool and run
-it.
+too) derives two settings from an off-chain oracle price. The role is kept
+apart from the keeper role (`DCA_ORDER_KEEPER`), so one leaked key cannot both
+pick a round's pool or price and run it.
 
 `SetTokenMinAmountPerExecution(tokenPath, amount)` sets the minimum input per
 execution of new orders selling a registered token, in raw units; `0` removes
@@ -348,6 +360,37 @@ it. `CreateOrder` applies the larger of it and the global
 `Config.MinAmountPerExecution()`, so a token minimum cannot lower the global
 one. Existing orders are unaffected. Changes emit
 `DCATokenMinAmountPerExecutionUpdated`.
+
+`SetPairPriceLimit(inputToken, outputToken, minOutputPerInputX128)` sets, per
+direction, the least pool output (raw `outputToken` units before the execution
+fee) per raw unit of input, in Q128 as a decimal string; `"0"` removes it.
+Every quote and round of the direction converts it into the pool swap's
+`sqrtPriceLimitX96`, after the pool's fee tier, rounded so it never loosens:
+
+```text
+selling token0: P >= L / (1 - fee)      selling token1: P <= (1 - fee) / L
+```
+
+where `P` is the pool price (token1 per token0) and `L` the limit, clamped into
+the pool's accepted range. Each unit of input then fills at a marginal rate of
+at least `L`, whatever `amountOutMin` the keeper passes, and the swap crosses
+only the ticks up to the limit.
+
+The limit derives from an oracle price, not from each pool's price, so a pool
+whose price sits far on the favorable side of its limit (an empty pool, or one
+pushed past its liquidity) would walk every tick in between. Such a pool is
+ineligible without a quote when its price is more than
+`Config.MaxPoolPriceDeviationRate` basis points of price past its limit
+(`pool price deviates too far from the pair price limit`). Together with the
+limit itself this bounds the gas of quotes and rounds. Admin or governance sets
+the rate with `SetMaxPoolPriceDeviationRate` (0 to 10,000); v0 starts at 2,000
+(20%), and 0 disables the check. A
+direction without a limit cannot be quoted, executed, or receive new orders;
+removing a limit stops its existing groups until one is set again, while owners
+can still cancel. A changed limit applies to the next quote or round, existing
+orders included. The update time is stored and reported but not checked
+on-chain; keepers decide how old a limit may be. Changes emit
+`DCAPairPriceLimitUpdated`.
 
 ## Net Accounting, Claims, and Cancellation
 
@@ -410,8 +453,8 @@ only this DCA execution-fee balance.
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
 to the owner. Only the owner may cancel. Only DCA keepers may execute groups.
 Admin or governance controls configuration and `UpgradeImpl`.
-Admin, governance, and DCA managers manage the pool whitelist and the token
-minimums.
+Admin, governance, and DCA managers manage the pool whitelist, the token
+minimums, and the pair price limits.
 
 The shared halt controls apply to DCA operations as follows:
 
@@ -445,6 +488,9 @@ pointers that could mutate proxy state.
   claim or cancellation pays it to the owner.
 - A whitelisted pool at creation does not guarantee enough liquidity for a later
   full-size round; DCA only uses a direct pool and cannot partially fill.
+- A round must fill within the pair price limit. A limit left behind a falling
+  market makes rounds revert until the manager updates it; a limit left behind a
+  rising market protects less than intended.
 - `amountOutMin` is a pool-output floor before the DCA fee. Do not mistake
   `expectedOrderAmountOut` for the pool-output quote or subtract the DCA fee
   twice.
@@ -465,7 +511,8 @@ pointers that could mutate proxy state.
 - [Late rounds](../tests/scenario/dca/dca_timing_long_delay_filetest.gno)
 - [Pool selection](../tests/scenario/dca/dca_pool_selection_filetest.gno)
 - [Pool whitelist](../tests/scenario/dca/dca_pool_whitelist_filetest.gno)
-- [Manager settings](../tests/scenario/dca/dca_manager_settings_filetest.gno)
+- [Manager settings and price limits](../tests/scenario/dca/dca_manager_settings_filetest.gno)
+- [Empty pools within a price limit](../tests/scenario/dca/dca_no_liquidity_filetest.gno)
 - [Stale keeper
   requests](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno)
 - [Execution fees](../tests/scenario/dca/dca_execution_fee_filetest.gno)

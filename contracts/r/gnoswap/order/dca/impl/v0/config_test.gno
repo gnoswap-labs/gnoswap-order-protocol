@@ -33,6 +33,10 @@ func setMinExecutionGapRate(cur realm, d *dcaOrderImpl, minExecutionGapRate int6
 	d.SetMinExecutionGapRate(0, cur, minExecutionGapRate)
 }
 
+func setMaxPoolPriceDeviationRate(cur realm, d *dcaOrderImpl, maxPoolPriceDeviationRate int64) {
+	d.SetMaxPoolPriceDeviationRate(0, cur, maxPoolPriceDeviationRate)
+}
+
 func setMaxClaimBatchSize(cur realm, d *dcaOrderImpl, maxClaimBatchSize int64) {
 	d.SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
@@ -164,6 +168,43 @@ func TestSetMinExecutionGapRate(cur realm, t *testing.T) {
 
 			setMinExecutionGapRate(cross(cur), d, tt.minExecutionGapRate)
 			uassert.Equal(t, tt.minExecutionGapRate, d.store.GetConfig().MinExecutionGapRate())
+		})
+	}
+}
+
+func TestSetMaxPoolPriceDeviationRate(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		caller        address
+		rate          int64
+		expectedError string
+	}{
+		{name: "admin sets the rate", caller: testAdminAddr, rate: 1_500},
+		{name: "zero disables the check", caller: testAdminAddr, rate: 0},
+		{name: "full price", caller: testAdminAddr, rate: 10_000},
+		{name: "non-admin", caller: testMalloryAddr, rate: 1_500, expectedError: "unauthorized"},
+		{name: "negative", caller: testAdminAddr, rate: -1, expectedError: errInvalidConfig},
+		{name: "above a full price", caller: testAdminAddr, rate: 10_001, expectedError: errInvalidConfig},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrderWithoutWhitelist(cur)
+			uassert.Equal(t, defaultMaxPoolPriceDeviationRate, d.store.GetConfig().MaxPoolPriceDeviationRate())
+
+			testing.SetRealm(testing.NewUserRealm(tt.caller))
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, func() {
+					setMaxPoolPriceDeviationRate(cross(cur), d, tt.rate)
+				})
+				uassert.Equal(t, defaultMaxPoolPriceDeviationRate, d.store.GetConfig().MaxPoolPriceDeviationRate())
+
+				return
+			}
+
+			setMaxPoolPriceDeviationRate(cross(cur), d, tt.rate)
+			uassert.Equal(t, tt.rate, d.store.GetConfig().MaxPoolPriceDeviationRate())
 		})
 	}
 }

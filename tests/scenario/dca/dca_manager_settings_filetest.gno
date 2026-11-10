@@ -1,16 +1,24 @@
 // PKGPATH: gno.land/r/demo/main
 
 // DCA order - manager settings with the deployment roles: the DCA manager
-// role sets per-token minimum order sizes, the DCA keeper role runs rounds,
-// and neither role can do the other's work.
+// role sets per-token minimum order sizes and pair price limits, the DCA
+// keeper role runs rounds, and neither role can do the other's work.
+//
+// A round sells only within the pair price limit, whatever amountOutMin the
+// keeper passes: a limit above the pool price makes the round revert, and a
+// limit 5% under it lets the round run with a pool output of at least 95% of
+// the input at a one-for-one price.
 
 package main
 
 import (
 	"testing"
+	"time"
 
 	"gno.land/p/gnoswap/order/access/manager/v0"
+	u256 "gno.land/p/gnoswap/uint256/v1"
 	testutils "gno.land/p/nt/testutils/v0"
+	ufmt "gno.land/p/nt/ufmt/v0"
 
 	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/order/keeper"
@@ -29,6 +37,7 @@ func main(cur realm) {
 	setup(cur)
 	checkDeploymentRoles()
 	setTokenMinimum(cur)
+	runWithinThePriceLimit(cur)
 
 	println("[SCENARIO] done")
 }
@@ -37,6 +46,7 @@ func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
 	keeper.GrantRole(cross(cur), keeper.DCAManagerRole, managerAddr)
+	dca.SetMaxPoolPriceDeviationRate(cross(cur), h.DefaultMaxPoolPriceDeviationRate)
 	h.Info("Setup by admin; manager granted DCAManagerRole")
 	println()
 }
@@ -50,12 +60,13 @@ func checkDeploymentRoles() {
 		keeper.SelectorAddWhitelistedPool,
 		keeper.SelectorRemoveWhitelistedPool,
 		keeper.SelectorSetTokenMinAmountPerExecution,
+		keeper.SelectorSetPairPriceLimit,
 	} {
 		h.Eq(keeper.DCAManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, selector).Uint64())
 	}
 
 	h.Info("ExecuteGroup: DCA_ORDER_KEEPER")
-	h.Info("AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution: DCA_ORDER_MANAGER")
+	h.Info("AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: DCA_ORDER_MANAGER")
 	println()
 }
 
@@ -83,13 +94,73 @@ func setTokenMinimum(cur realm) {
 	println()
 }
 
+func runWithinThePriceLimit(cur realm) {
+	println("[SCENARIO] 3. Rounds sell only within the pair price limit, whatever amountOutMin is")
+
+	skipToSlot(groupID)
+
+	// 1% above the one-for-one pool price: no pool can sell at that rate.
+	testing.SetRealm(managerRealm)
+	dca.SetPairPriceLimit(cross(cur), h.FooPath, h.BarPath, rateX128(10_100))
+	h.Info("SetPairPriceLimit FOO>BAR 1% above the pool rate by manager")
+
+	quote := dca.GetExecutionQuote(groupID)
+	h.Eq("", h.Field(quote, "selectedPool"))
+	h.Eq(rateX128(10_100), h.Field(quote, "minOutputPerInputX128"))
+
+	testing.SetRealm(managerRealm)
+	h.Aborts("[GNOSWAP-ORDER-DCA-016]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+
+	testing.SetRealm(h.KeeperRealm)
+	h.Aborts("[GNOSWAP-ORDER-DCA-017]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+	h.Info("ExecuteGroup by keeper: no eligible pool")
+
+	// 5% under it: the round runs with no keeper floor.
+	testing.SetRealm(managerRealm)
+	dca.SetPairPriceLimit(cross(cur), h.FooPath, h.BarPath, rateX128(9_500))
+	limit, _ := dca.GetPairPriceLimit(h.FooPath, h.BarPath)
+	h.Eq(rateX128(9_500), limit)
+	h.Info("SetPairPriceLimit FOO>BAR 5% below the pool rate by manager")
+
+	testing.SetRealm(h.KeeperRealm)
+
+	amountIn, amountOut := dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
+	h.Eq(int64(5_000), amountIn)
+
+	// Pool output >= 95% of the input; the execution fee is taken after.
+	executionFee := (4_750 * dca.GetExecutionFeeRate()) / h.BPS
+	h.Ok(amountOut >= 4_750-executionFee-1, ufmt.Sprintf("round output %d below the limit", amountOut))
+	h.Info(ufmt.Sprintf("ExecuteGroup by keeper with amountOutMin 0: sold %d FOO within the limit", amountIn))
+	println()
+}
+
+// rateX128 returns bps/10000 of the one-for-one rate, in Q128.
+func rateX128(bps int64) string {
+	return u256.MulDiv(u256.Zero().Lsh(u256.One(), 128), u256.NewUint(uint64(bps)), u256.NewUint(10_000)).ToString()
+}
+
+// skipToSlot skips blocks (5s each) until the group's next round is due.
+func skipToSlot(groupID string) {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	wait := group.NextExecutionTimestamp() - time.Now().Unix()
+	if wait < 5 {
+		wait = 5
+	}
+
+	testing.SkipHeights((wait + 4) / 5)
+}
+
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] Setup by admin; manager granted DCAManagerRole
 //
 // [SCENARIO] 1. Deployment assigns rounds to keepers, settings to managers
 // [INFO] ExecuteGroup: DCA_ORDER_KEEPER
-// [INFO] AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution: DCA_ORDER_MANAGER
+// [INFO] AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: DCA_ORDER_MANAGER
 //
 // [SCENARIO] 2. The manager sets a FOO minimum; the keeper cannot
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
@@ -97,5 +168,13 @@ func setTokenMinimum(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-004]"
 // [INFO] CreateOrder of 4999 FOO per round by alice: rejected
 // [INFO] CreateOrder of 5000 FOO per round, 3 rounds, by alice: order #1
+//
+// [SCENARIO] 3. Rounds sell only within the pair price limit, whatever amountOutMin is
+// [INFO] SetPairPriceLimit FOO>BAR 1% above the pool rate by manager
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-017]"
+// [INFO] ExecuteGroup by keeper: no eligible pool
+// [INFO] SetPairPriceLimit FOO>BAR 5% below the pool rate by manager
+// [INFO] ExecuteGroup by keeper with amountOutMin 0: sold 5000 FOO within the limit
 //
 // [SCENARIO] done
