@@ -19,21 +19,28 @@ func init() {
 // selectors. DCA rounds are restricted to DCAKeeperRole from deployment:
 // a public round could be sandwiched in one transaction, since the
 // executor sets the swap's minimum output. Admin or governance grants the
-// role to keepers, or reassigns ExecuteGroup. DCA keepers also manage the
-// DCA pool whitelist. Limit fills require LimitKeeperRole.
+// role to keepers, or reassigns ExecuteGroup.
+//
+// DCAManagerRole manages the DCA pool whitelist. It is kept apart from the
+// keeper role so that the key that runs rounds is not the key that picks the
+// pools they trade on. Limit fills require LimitKeeperRole.
 func resetState() {
 	accessState = manager.NewState()
 	roleLabels = make(map[manager.RoleId]string)
 
 	registerRole(DCAKeeperRole, DCAKeeperLabel)
 	registerRole(LimitKeeperRole, LimitKeeperLabel)
+	registerRole(DCAManagerRole, DCAManagerLabel)
 
 	accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, DCAKeeperRole)
 	emitTargetFunctionRoleUpdated(DCATarget, SelectorExecuteGroup, DCAKeeperRole)
 
-	for _, selector := range []manager.Selector{SelectorAddWhitelistedPool, SelectorRemoveWhitelistedPool} {
-		accessState.SetTargetFunctionRole(DCATarget, selector, DCAKeeperRole)
-		emitTargetFunctionRoleUpdated(DCATarget, selector, DCAKeeperRole)
+	for _, selector := range []manager.Selector{
+		SelectorAddWhitelistedPool,
+		SelectorRemoveWhitelistedPool,
+	} {
+		accessState.SetTargetFunctionRole(DCATarget, selector, DCAManagerRole)
+		emitTargetFunctionRoleUpdated(DCATarget, selector, DCAManagerRole)
 	}
 
 	accessState.SetTargetFunctionRole(LimitTarget, SelectorExecuteOrder, LimitKeeperRole)

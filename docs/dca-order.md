@@ -65,7 +65,8 @@ SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
-Admin, governance, or DCA keeper pool whitelist entry points:
+Admin, governance, or DCA manager pool whitelist entry points (see
+[Pool Whitelist](#pool-whitelist)):
 
 ```go
 AddWhitelistedPool(cur realm, poolPath string)
@@ -133,7 +134,9 @@ the page they need inside the expression, e.g. group IDs:
 
 ```go
 func() []string { out := []string{}; GetGroups().IterateByOffset(0, 50, func(key string, _ any) bool { out = append(out, key); return false }); return out }()
-``` Callers page a view through
+```
+
+Callers page a view through
 `Iterate`, `IterateByOffset`, or their reverse forms; for an owner's or group's
 entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 
@@ -313,7 +316,7 @@ starts empty at deployment, so pools must be whitelisted before the first order.
 `AddWhitelistedPool` accepts an existing pool path (`token0:token1:fee`) that is
 not already whitelisted; `RemoveWhitelistedPool` accepts a whitelisted path.
 Admin or governance may always call them. Other callers need the role the keeper
-realm assigns to each selector on the DCA target, `DCA_ORDER_KEEPER` at
+realm assigns to each selector on the DCA target, `DCA_ORDER_MANAGER` at
 deployment. Changes emit `DCAWhitelistedPoolUpdated`.
 
 Removing a pool does not touch existing orders. Their rounds keep trading on the
@@ -367,9 +370,12 @@ through 1,000 bps; the v0 initial rate is 15 bps. A rate change affects later
 rounds only, not output already accrued.
 
 The DCA realm approves and forwards each execution fee to the protocol-fee
-realm. If that collection rejects the transfer (including while protocol-fee
+realm. If that collection returns an error (including while protocol-fee
 collection is halted), the round still succeeds and the DCA execution fee is
-recorded as pending by output-token path. A later round with that same output
+recorded as pending by output-token path. A panic in the protocol-fee realm,
+such as a caller check that does not allow the DCA realm, reverts the whole
+round instead; deploy against a ProtocolFee version that accepts the order
+realms (see the contributor guide). A later round with that same output
 token forwards the pending amount together with its own DCA fee; pending fees
 for other output tokens remain separate. `GetPendingExecutionFeeAmount` reports
 only this DCA execution-fee balance.
@@ -378,8 +384,10 @@ only this DCA execution-fee balance.
 
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
 to the owner. Only the owner may cancel. Only DCA keepers may execute groups.
-Admin or governance controls configuration and `UpgradeImpl`. Admin, governance,
-and DCA keepers manage the pool whitelist.
+Admin or governance controls configuration and `UpgradeImpl`.
+Admin, governance, and DCA managers manage the pool whitelist. The DCA manager
+role (`DCA_ORDER_MANAGER`, role 3) is kept apart from the keeper role, so the
+key that runs rounds is not the key that picks the pools they trade on.
 
 The shared halt controls apply to DCA operations as follows:
 

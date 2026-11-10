@@ -168,7 +168,7 @@ func SetSlotStep(cur realm, interval int64, slotStep int64) {
 //
 // Admin, governance, or accounts holding the role assigned to the
 // AddWhitelistedPool selector in gno.land/r/gnoswap/order/keeper
-// (DCAKeeperRole at deployment).
+// (DCAManagerRole at deployment).
 func AddWhitelistedPool(cur realm, poolPath string) {
 	getImplementation().AddWhitelistedPool(0, cur, poolPath)
 }
@@ -179,7 +179,7 @@ func AddWhitelistedPool(cur realm, poolPath string) {
 //
 // Admin, governance, or accounts holding the role assigned to the
 // RemoveWhitelistedPool selector in gno.land/r/gnoswap/order/keeper
-// (DCAKeeperRole at deployment).
+// (DCAManagerRole at deployment).
 func RemoveWhitelistedPool(cur realm, poolPath string) {
 	getImplementation().RemoveWhitelistedPool(0, cur, poolPath)
 }

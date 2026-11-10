@@ -17,7 +17,7 @@ const (
 	testTarget = "gno.land/r/gnoswap/order/test"
 
 	// testUnregisteredRole is a role id no test registers.
-	testUnregisteredRole manager.RoleId = 3
+	testUnregisteredRole manager.RoleId = 99
 )
 
 var (
@@ -34,6 +34,7 @@ func TestDefaultRoles(t *testing.T) {
 	}{
 		{name: "dca keeper", role: DCAKeeperRole, expectedLabel: DCAKeeperLabel},
 		{name: "limit keeper", role: LimitKeeperRole, expectedLabel: LimitKeeperLabel},
+		{name: "dca manager", role: DCAManagerRole, expectedLabel: DCAManagerLabel},
 		{name: "admin role is not registered", role: manager.AdminRole, expectedLabel: ""},
 		{name: "unregistered role", role: testUnregisteredRole, expectedLabel: ""},
 	}
@@ -55,12 +56,12 @@ func TestGetRolesJSON(t *testing.T) {
 	}{
 		{
 			name:     "deployment roles",
-			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"}]`,
+			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"DCA_ORDER_MANAGER"}]`,
 		},
 		{
 			name:     "with a custom role",
 			labels:   []string{"LIQUIDATOR"},
-			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"LIQUIDATOR"}]`,
+			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"DCA_ORDER_MANAGER"},{"id":"4","label":"LIQUIDATOR"}]`,
 		},
 	}
 
@@ -85,8 +86,8 @@ func TestDefaultTargetFunctionRoles(t *testing.T) {
 		expected manager.RoleId
 	}{
 		{name: "dca rounds are restricted to dca keepers", target: DCATarget, selector: SelectorExecuteGroup, expected: DCAKeeperRole},
-		{name: "dca whitelist additions are restricted to dca keepers", target: DCATarget, selector: SelectorAddWhitelistedPool, expected: DCAKeeperRole},
-		{name: "dca whitelist removals are restricted to dca keepers", target: DCATarget, selector: SelectorRemoveWhitelistedPool, expected: DCAKeeperRole},
+		{name: "dca whitelist additions are restricted to dca managers", target: DCATarget, selector: SelectorAddWhitelistedPool, expected: DCAManagerRole},
+		{name: "dca whitelist removals are restricted to dca managers", target: DCATarget, selector: SelectorRemoveWhitelistedPool, expected: DCAManagerRole},
 		{name: "limit single-pool fills are restricted to limit keepers", target: LimitTarget, selector: SelectorExecuteOrder, expected: LimitKeeperRole},
 		{name: "unassigned selector", target: DCATarget, selector: "ClaimGroupOrders", expected: manager.AdminRole},
 		{name: "unknown target", target: testTarget, selector: SelectorExecuteGroup, expected: manager.AdminRole},
@@ -109,8 +110,8 @@ func TestAddRole(cur realm, t *testing.T) {
 		expectedRole  manager.RoleId
 		expectedError string
 	}{
-		{name: "admin adds a custom role", caller: testAdminAddr, label: "LIQUIDATOR", expectedRole: LimitKeeperRole + 1},
-		{name: "max label length", caller: testAdminAddr, label: strings.Repeat("A", maxLabelLength), expectedRole: LimitKeeperRole + 1},
+		{name: "admin adds a custom role", caller: testAdminAddr, label: "LIQUIDATOR", expectedRole: DCAManagerRole + 1},
+		{name: "max label length", caller: testAdminAddr, label: strings.Repeat("A", maxLabelLength), expectedRole: DCAManagerRole + 1},
 		{name: "non-admin", caller: testMalloryAddr, label: "LIQUIDATOR", expectedError: "unauthorized"},
 		{name: "empty label", caller: testAdminAddr, label: "", expectedError: errInvalidLabel},
 		{name: "label too long", caller: testAdminAddr, label: strings.Repeat("A", maxLabelLength+1), expectedError: errInvalidLabel},

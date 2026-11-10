@@ -63,12 +63,12 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 	}
 }
 
-// assertIsWhitelistManagerCall runs the checks shared by the pool whitelist
-// entry points and returns the calling realm. Admin and governance may
+// assertIsManagerCall runs the checks shared by the manager entry points
+// (the pool whitelist) and returns the calling realm. Admin and governance may
 // always call them; other callers need the role gno.land/r/gnoswap/order/keeper
 // assigns to selector on target, the DCA proxy package path
-// (DCAKeeperRole at deployment).
-func (d *dcaOrderImpl) assertIsWhitelistManagerCall(_ int, rlm realm, selector manager.Selector) realm {
+// (DCAManagerRole at deployment).
+func (d *dcaOrderImpl) assertIsManagerCall(_ int, rlm realm, selector manager.Selector) realm {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
 	d.assertIsNotExecuting()

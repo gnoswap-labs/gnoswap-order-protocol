@@ -112,6 +112,19 @@ func selectPool(
 	return bestCandidate, candidates
 }
 
+// quoteReferenceAmountOut quotes selling amountIn at once, now, on the pair's
+// best whitelisted pool: what a one-off swap of the
+// whole order would return. Order fills are measured against it. It is 0 when
+// no pool can absorb the whole amount.
+func quoteReferenceAmountOut(whitelistedPools *bptree.BPTree, inputToken string, outputToken string, amountIn int64) int64 {
+	selectedPool, _ := selectPool(whitelistedPools, inputToken, outputToken, amountIn, true)
+	if selectedPool == nil {
+		return 0
+	}
+
+	return selectedPool.quotedAmountOut
+}
+
 // liquidityIneligibility returns why a pool cannot be quoted for lack of active
 // liquidity at its current price; "" when it has some.
 func liquidityIneligibility(poolPath string) string {

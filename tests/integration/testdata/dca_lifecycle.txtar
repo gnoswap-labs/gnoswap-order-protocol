@@ -1,5 +1,5 @@
 # DCA order end-to-end lifecycle on an in-process gno.land node:
-# pool setup, order creation, execution quote, permissionless execution and claim,
+# pool setup, order creation, execution quote, keeper-only execution and claim,
 # keeper claims through ClaimGroupOrders, owner-only cancel with refund,
 # and the admin-only execution gap guard.
 #
