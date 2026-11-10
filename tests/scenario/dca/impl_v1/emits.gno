@@ -244,6 +244,36 @@ func emitWhitelistedPoolUpdated(prevAddr address, prevRealm string, poolPath str
 	)
 }
 
+// emitOrderForceCancelled reports an order closed by a keeper with ForceCancelOrder.
+// It carries the same fields as DCAOrderCancelled; the order's status is
+// cancelled, and its output and refund went to the owner.
+func emitOrderForceCancelled(
+	prevAddr address,
+	prevRealm string,
+	order *pdca.Order,
+	group *pdca.Group,
+	claimedAmount int64,
+	refundedAmount int64,
+) {
+	chain.Emit(
+		"DCAOrderForceCancelled",
+		"prevAddr", prevAddr.String(),
+		"prevRealm", prevRealm,
+		"orderId", utils.FormatUint(order.ID()),
+		"owner", order.Owner().String(),
+		"groupId", order.GroupID(),
+		"inputToken", group.InputToken(),
+		"outputToken", group.OutputToken(),
+		"refundedAmount", utils.FormatInt(refundedAmount),
+		"claimedAmount", utils.FormatInt(claimedAmount),
+		"totalClaimedAmount", order.ClaimedAmount().ToString(),
+		"debtX128", order.DebtX128().ToString(),
+		"status", pdca.OrderStatusCancelled.String(),
+		"cancelRound", utils.FormatUint(group.Round()),
+		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
+	)
+}
+
 func emitTokenMinAmountPerExecutionUpdated(
 	prevAddr address,
 	prevRealm string,

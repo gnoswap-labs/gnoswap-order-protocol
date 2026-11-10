@@ -46,11 +46,12 @@ ExecuteGroup(cur realm, groupID string, expectedAmountIn, amountOutMin, minOrder
 Claim(cur realm, orderID uint64) int64
 CancelOrder(cur realm, orderID uint64) (int64, int64)
 ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64)
+ForceCancelOrder(cur realm, orderID uint64) (int64, int64)
 ```
 
 `ExecuteGroup` returns the actual input traded and output credited to orders.
-`CancelOrder` returns refunded input, then output paid. `ClaimGroupOrders`
-returns the updated-order count, then the next cursor.
+`CancelOrder` and `ForceCancelOrder` return refunded input, then output paid.
+`ClaimGroupOrders` returns the updated-order count, then the next cursor.
 
 ### Configuration
 
@@ -326,9 +327,10 @@ orders it passes, as they no longer sell.
 (`0` when the group has no input). It is the same order the round checks, so a
 keeper can skip a round whose `expectedOrderAmountOut` cannot pay it its minimum.
 One small order holds back the whole group's rounds, larger orders included,
-until it is cancelled or the price moves. The DCA manager sets a per-token
-minimum from an oracle price so that new orders are worth a set value per round
-whatever the token's decimals.
+until it is cancelled, force-cancelled, or the price moves. The DCA manager sets a
+per-token minimum from an oracle price so that new orders are worth a set value
+per round whatever the token's decimals, and a keeper may close a blocking
+order with `ForceCancelOrder`, which pays the owner as `CancelOrder` would.
 
 ## Pool Whitelist
 
@@ -417,6 +419,14 @@ from future rounds, releases its remaining logs, and deletes the active record.
 If all rounds already executed, cancellation instead completes the order: it
 pays accrued output and refunds no input.
 
+`ForceCancelOrder` is keeper-only (`DCA_ORDER_KEEPER` at deployment) and closes any
+active order exactly as `CancelOrder` would for its owner: accrued output and
+unsold input go to the owner, and `DCAOrderForceCancelled` is emitted with the
+`DCAOrderCancelled` fields. Keepers use it for orders that block their group's
+rounds, such as one too small to be credited any output or one too large for the
+pair's pools. As with every release, the freed execution-log deposit goes to the
+transaction signer.
+
 `ClaimGroupOrders` is permissionless and pays each owner's output as `Claim`
 does. It examines at most `min(maxOrderCount, maxClaimBatchSize)` active group
 orders in ascending ID order after `startAfterOrderID`; `maxOrderCount` must be
@@ -451,8 +461,8 @@ only this DCA execution-fee balance.
 ## Authorization, Halts, and Upgrades
 
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
-to the owner. Only the owner may cancel. Only DCA keepers may execute groups.
-Admin or governance controls configuration and `UpgradeImpl`.
+to the owner. Only the owner may cancel. Only DCA keepers may execute groups and
+force-cancel orders. Admin or governance controls configuration and `UpgradeImpl`.
 Admin, governance, and DCA managers manage the pool whitelist, the token
 minimums, and the pair price limits.
 
@@ -461,7 +471,7 @@ The shared halt controls apply to DCA operations as follows:
 | Halt operation | Blocked calls |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder` |
 
 An execute halt also prevents new orders from joining rounds that cannot run. A
 withdraw halt does not stop rounds, and halting the limit-order target does not
@@ -511,7 +521,7 @@ pointers that could mutate proxy state.
 - [Late rounds](../tests/scenario/dca/dca_timing_long_delay_filetest.gno)
 - [Pool selection](../tests/scenario/dca/dca_pool_selection_filetest.gno)
 - [Pool whitelist](../tests/scenario/dca/dca_pool_whitelist_filetest.gno)
-- [Manager settings and price limits](../tests/scenario/dca/dca_manager_settings_filetest.gno)
+- [Manager settings, price limits, and force cancellation](../tests/scenario/dca/dca_manager_settings_filetest.gno)
 - [Empty pools within a price limit](../tests/scenario/dca/dca_no_liquidity_filetest.gno)
 - [Stale keeper
   requests](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno)

@@ -24,6 +24,7 @@ const (
 	SelectorExecuteGroup          manager.Selector = "ExecuteGroup"
 	SelectorAddWhitelistedPool    manager.Selector = "AddWhitelistedPool"
 	SelectorRemoveWhitelistedPool manager.Selector = "RemoveWhitelistedPool"
+	SelectorForceCancelOrder      manager.Selector = "ForceCancelOrder"
 
 	SelectorSetTokenMinAmountPerExecution manager.Selector = "SetTokenMinAmountPerExecution"
 	SelectorSetPairPriceLimit             manager.Selector = "SetPairPriceLimit"

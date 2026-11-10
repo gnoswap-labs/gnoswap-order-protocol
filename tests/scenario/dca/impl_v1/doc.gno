@@ -12,7 +12,7 @@
 // It registers itself with gno.land/r/gnoswap/order/dca at init.
 //
 // Files:
-//   - order.gno: CreateOrder, CancelOrder, Claim
+//   - order.gno: CreateOrder, CancelOrder, Claim, ForceCancelOrder
 //   - execute.gno: ExecuteGroup, the pool swap, and the execution fee deduction
 //   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
@@ -35,8 +35,8 @@
 // A round reverts unless it credits each of its orders at least the keeper's
 // minOrderAmountOut, and never less than one unit, of output; the smallest
 // order of the round, found in the order amount index, bounds them all.
-// Roles: gno.land/r/gnoswap/order/keeper restricts executions to
-// DCAKeeperRole, and the whitelist, token minimums, and price limits to
+// Roles: gno.land/r/gnoswap/order/keeper restricts executions and force cancellations
+// to DCAKeeperRole, and the whitelist, token minimums, and price limits to
 // DCAManagerRole, at deployment.
 //
 // Keepers earn storage deposits: each order stores one execution log per

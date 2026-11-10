@@ -141,6 +141,11 @@ func (m *mockDCAOrder) RemoveWhitelistedPool(_ int, rlm realm, poolPath string) 
 	m.record("RemoveWhitelistedPool(%s)", poolPath)
 }
 
+func (m *mockDCAOrder) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64, int64) {
+	m.record("ForceCancelOrder(%d)", orderID)
+	return 21, 22
+}
+
 func (m *mockDCAOrder) SetTokenMinAmountPerExecution(_ int, rlm realm, tokenPath string, minAmountPerExecution int64) {
 	m.record("SetTokenMinAmountPerExecution(%s,%d)", tokenPath, minAmountPerExecution)
 }

@@ -2,7 +2,8 @@
 
 // DCA order - manager settings with the deployment roles: the DCA manager
 // role sets per-token minimum order sizes and pair price limits, the DCA
-// keeper role runs rounds, and neither role can do the other's work.
+// keeper role runs rounds and force-cancels orders, and neither role can do the
+// other's work.
 //
 // A round sells only within the pair price limit, whatever amountOutMin the
 // keeper passes: a limit above the pool price makes the round revert, and a
@@ -38,6 +39,7 @@ func main(cur realm) {
 	checkDeploymentRoles()
 	setTokenMinimum(cur)
 	runWithinThePriceLimit(cur)
+	forceCancelAnOrder(cur)
 
 	println("[SCENARIO] done")
 }
@@ -52,9 +54,11 @@ func setup(cur realm) {
 }
 
 func checkDeploymentRoles() {
-	println("[SCENARIO] 1. Deployment assigns rounds to keepers, settings to managers")
+	println("[SCENARIO] 1. Deployment assigns rounds and force cancellations to keepers, settings to managers")
 
-	h.Eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorExecuteGroup).Uint64())
+	for _, selector := range []manager.Selector{keeper.SelectorExecuteGroup, keeper.SelectorForceCancelOrder} {
+		h.Eq(keeper.DCAKeeperRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, selector).Uint64())
+	}
 
 	for _, selector := range []manager.Selector{
 		keeper.SelectorAddWhitelistedPool,
@@ -65,7 +69,7 @@ func checkDeploymentRoles() {
 		h.Eq(keeper.DCAManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, selector).Uint64())
 	}
 
-	h.Info("ExecuteGroup: DCA_ORDER_KEEPER")
+	h.Info("ExecuteGroup, ForceCancelOrder: DCA_ORDER_KEEPER")
 	h.Info("AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: DCA_ORDER_MANAGER")
 	println()
 }
@@ -134,6 +138,30 @@ func runWithinThePriceLimit(cur realm) {
 	println()
 }
 
+func forceCancelAnOrder(cur realm) {
+	println("[SCENARIO] 4. The keeper force-cancels the order; the owner receives the refund and output")
+
+	testing.SetRealm(managerRealm)
+	h.Aborts("[GNOSWAP-ORDER-DCA-016]", func() { dca.ForceCancelOrder(cross(cur), 1) })
+
+	aliceFoo := h.BalanceOf(h.FooPath, alice.Address())
+	aliceBar := h.BalanceOf(h.BarPath, alice.Address())
+	keeperFoo := h.BalanceOf(h.FooPath, h.KeeperAddr)
+
+	testing.SetRealm(h.KeeperRealm)
+
+	refunded, claimed := dca.ForceCancelOrder(cross(cur), 1)
+
+	h.Eq(int64(10_000), refunded)
+	h.Ok(claimed > 0, "the executed round's output is paid")
+	h.Eq(refunded, h.BalanceOf(h.FooPath, alice.Address())-aliceFoo)
+	h.Eq(claimed, h.BalanceOf(h.BarPath, alice.Address())-aliceBar)
+	h.Eq(keeperFoo, h.BalanceOf(h.FooPath, h.KeeperAddr))
+	h.Ok(!dca.ExistsOrder(1), "the order is closed")
+	h.Info("ForceCancelOrder #1 by keeper: 10000 FOO refunded and the round's BAR paid to alice")
+	println()
+}
+
 // rateX128 returns bps/10000 of the one-for-one rate, in Q128.
 func rateX128(bps int64) string {
 	return u256.MulDiv(u256.Zero().Lsh(u256.One(), 128), u256.NewUint(uint64(bps)), u256.NewUint(10_000)).ToString()
@@ -158,8 +186,8 @@ func skipToSlot(groupID string) {
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] Setup by admin; manager granted DCAManagerRole
 //
-// [SCENARIO] 1. Deployment assigns rounds to keepers, settings to managers
-// [INFO] ExecuteGroup: DCA_ORDER_KEEPER
+// [SCENARIO] 1. Deployment assigns rounds and force cancellations to keepers, settings to managers
+// [INFO] ExecuteGroup, ForceCancelOrder: DCA_ORDER_KEEPER
 // [INFO] AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: DCA_ORDER_MANAGER
 //
 // [SCENARIO] 2. The manager sets a FOO minimum; the keeper cannot
@@ -176,5 +204,9 @@ func skipToSlot(groupID string) {
 // [INFO] ExecuteGroup by keeper: no eligible pool
 // [INFO] SetPairPriceLimit FOO>BAR 5% below the pool rate by manager
 // [INFO] ExecuteGroup by keeper with amountOutMin 0: sold 5000 FOO within the limit
+//
+// [SCENARIO] 4. The keeper force-cancels the order; the owner receives the refund and output
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
+// [INFO] ForceCancelOrder #1 by keeper: 10000 FOO refunded and the round's BAR paid to alice
 //
 // [SCENARIO] done

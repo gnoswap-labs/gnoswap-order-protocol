@@ -19,7 +19,8 @@ func init() {
 // selectors. DCA rounds are restricted to DCAKeeperRole from deployment:
 // a public round could be sandwiched in one transaction, since the
 // executor sets the swap's minimum output. Admin or governance grants the
-// role to keepers, or reassigns ExecuteGroup.
+// role to keepers, or reassigns ExecuteGroup. DCA keepers also force-cancel
+// orders that block their group's rounds.
 //
 // DCAManagerRole manages the DCA pool whitelist, the per-token minimum
 // order sizes, and the pair price limits. It is kept apart from the keeper
@@ -34,8 +35,10 @@ func resetState() {
 	registerRole(LimitKeeperRole, LimitKeeperLabel)
 	registerRole(DCAManagerRole, DCAManagerLabel)
 
-	accessState.SetTargetFunctionRole(DCATarget, SelectorExecuteGroup, DCAKeeperRole)
-	emitTargetFunctionRoleUpdated(DCATarget, SelectorExecuteGroup, DCAKeeperRole)
+	for _, selector := range []manager.Selector{SelectorExecuteGroup, SelectorForceCancelOrder} {
+		accessState.SetTargetFunctionRole(DCATarget, selector, DCAKeeperRole)
+		emitTargetFunctionRoleUpdated(DCATarget, selector, DCAKeeperRole)
+	}
 
 	for _, selector := range []manager.Selector{
 		SelectorAddWhitelistedPool,

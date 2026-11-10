@@ -9,6 +9,7 @@ import (
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/onbloc/foo"
 )
 
 // restrictManagerSettings assigns the manager setting selectors on the proxy
@@ -273,4 +274,56 @@ func TestExecuteGroupSellsWithinThePriceLimit(cur realm, t *testing.T) {
 	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(limitAmountOut, d.store.GetConfig().ExecutionFeeRate())
 	uassert.NoError(t, err)
 	uassert.True(t, executedAmountOut >= limitAmountOut-executionFeeAmount-1, "the round output reaches the price limit")
+}
+
+func TestForceCancelOrder(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	tests := []struct {
+		name          string
+		caller        address
+		grant         manager.RoleId
+		expectedError string
+	}{
+		{name: "dca keeper force-cancels an order", caller: testKeeperAddr, grant: keeper.DCAKeeperRole},
+		{name: "dca manager is rejected", caller: testKeeperAddr, grant: keeper.DCAManagerRole, expectedError: errNotKeeper},
+		{name: "owner is rejected", caller: testAliceAddr, expectedError: errNotKeeper},
+		{name: "admin is rejected", caller: testAdminAddr, expectedError: errNotKeeper},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+
+			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+			keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorForceCancelOrder, keeper.DCAKeeperRole)
+			grantTestKeeper(cur, tt.grant)
+
+			ownerInputBefore := foo.BalanceOf(testAliceAddr)
+			callerInputBefore := foo.BalanceOf(tt.caller)
+
+			refundedAmount, claimedAmount := int64(0), int64(0)
+			forceCancel := func() {
+				callAs(cur, tt.caller, func(_ int, rlm realm) {
+					refundedAmount, claimedAmount = d.ForceCancelOrder(0, rlm, orderID)
+				})
+			}
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, forceCancel)
+				uassert.True(t, d.ExistsOrder(orderID), "the order stays")
+			} else {
+				forceCancel()
+				uassert.Equal(t, int64(3_000), refundedAmount)
+				uassert.Equal(t, int64(0), claimedAmount)
+				uassert.False(t, d.ExistsOrder(orderID), "the order is closed")
+				// The refund goes to the owner, not to the keeper.
+				uassert.Equal(t, int64(3_000), foo.BalanceOf(testAliceAddr)-ownerInputBefore)
+				uassert.Equal(t, int64(0), foo.BalanceOf(tt.caller)-callerInputBefore)
+			}
+
+			resetWhitelistWiring(cur)
+		})
+	}
 }

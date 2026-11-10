@@ -97,6 +97,16 @@ func proxyCalls() []proxyCall {
 			expectedCall: "RemoveWhitelistedPool(a:b:500)",
 		},
 		{
+			name:     "ForceCancelOrder",
+			crossing: true,
+			call: func(cur realm) string {
+				refunded, claimed := ForceCancelOrder(cross(cur), 7)
+				return ufmt.Sprintf("%d,%d", refunded, claimed)
+			},
+			expectedCall:   "ForceCancelOrder(7)",
+			expectedResult: "21,22",
+		},
+		{
 			name:     "SetTokenMinAmountPerExecution",
 			crossing: true,
 			call: func(cur realm) string {
