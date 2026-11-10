@@ -400,10 +400,13 @@ After the pool swap, the DCA fee is deducted and the remaining output updates
 the group's Q128 accumulator by `floor(netOutput * 2^128 / roundInput)`. Each
 order's debt starts at the accumulator value when it joins, so it earns nothing
 from earlier rounds. Its accrued payout is `floor(amountPerExecution *
-(endAccumulator - debt) / 2^128)`. A claim advances the debt; an end-round
-snapshot lets the order settle against the accumulator at its own final round,
-even if its group continues. The fractional remainders from these floors can
-remain as escrow dust.
+(endAccumulator - debt) / 2^128)`. A claim of an active order advances the
+debt only by the accumulator share it pays for, `ceil(payout * 2^128 /
+amountPerExecution)`, so the remainder below one output unit stays owed and is
+paid once later rounds add it up to a whole unit. An end-round snapshot lets
+the order settle against the accumulator at its own final round, even if its
+group continues; the remainder left when the order completes or is cancelled
+stays in escrow as dust.
 
 `Claim` is permissionless, but transfers accrued output only to the order owner.
 It releases logs whose complete round ranges have executed. A zero-value claim

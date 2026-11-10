@@ -47,7 +47,7 @@ type Order struct {
 	startRound         uint64
 	endRound           uint64
 
-	debtX128      *u256.Uint // group accumulator at the last payout
+	debtX128      *u256.Uint // group accumulator already paid out, see CalculateDebtX128AfterPayout
 	claimedAmount *u256.Uint // lifetime output paid; 256-bit so it never overflows
 
 	// Last round whose execution log was released;

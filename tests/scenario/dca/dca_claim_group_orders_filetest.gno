@@ -535,6 +535,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] 3 pages; orders #1-#5 are deleted, GetOrderIDsByGroup FOO>BAR:60:0: 6
 //
 // [SCENARIO] 7. Paid output never exceeds what the rounds received
-// [INFO] Rounds 1 and 2 credited 5687 + 6182 BAR, owners were paid 11864 BAR, 5 BAR stays in escrow
+// [INFO] Rounds 1 and 2 credited 5687 + 6182 BAR, owners were paid 11866 BAR, 3 BAR stays in escrow
 //
 // [SCENARIO] done

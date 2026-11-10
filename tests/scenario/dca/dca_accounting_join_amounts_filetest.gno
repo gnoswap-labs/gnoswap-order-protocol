@@ -231,22 +231,22 @@ func settleAllOrders(cur realm) {
 //     orders  : receive 75 BAR, next round at 1234568400
 //     escrow  : 0 FOO, 12224 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by keeper
-//     paid    : 992 BAR to user0, 1321 BAR claimed in total, completed
-//     escrow  : 0 FOO, 11232 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1: 4 rounds, paid 1321 BAR (pro-rata floor 1322 BAR)
+//     paid    : 993 BAR to user0, 1322 BAR claimed in total, completed
+//     escrow  : 0 FOO, 11231 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Order #1: 4 rounds, paid 1322 BAR (pro-rata floor 1322 BAR)
 // [INFO] Claim order #2 by keeper
-//     paid    : 993 BAR to user1, 1986 BAR claimed in total, completed
-//     escrow  : 0 FOO, 10239 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #2: 2 rounds, paid 1986 BAR (pro-rata floor 1986 BAR)
+//     paid    : 994 BAR to user1, 1987 BAR claimed in total, completed
+//     escrow  : 0 FOO, 10237 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Order #2: 2 rounds, paid 1987 BAR (pro-rata floor 1986 BAR)
 // [INFO] Claim order #3 by keeper
-//     paid    : 9931 BAR to user2, 14899 BAR claimed in total, completed
-//     escrow  : 0 FOO, 308 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #3: 3 rounds, paid 14899 BAR (pro-rata floor 14898 BAR)
+//     paid    : 9932 BAR to user2, 14900 BAR claimed in total, completed
+//     escrow  : 0 FOO, 305 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Order #3: 3 rounds, paid 14900 BAR (pro-rata floor 14898 BAR)
 // [INFO] Claim order #4 by keeper
 //     paid    : 301 BAR to user3, 377 BAR claimed in total, completed
-//     escrow  : 0 FOO, 7 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Order #4: 5 rounds, paid 377 BAR (pro-rata floor 377 BAR)
 // [INFO] Order #5: 1 rounds, paid 2482 BAR (pro-rata floor 2482 BAR)
-// [INFO] Dust left in escrow: 7 BAR
+// [INFO] Dust left in escrow: 4 BAR
 //
 // [SCENARIO] done

@@ -356,7 +356,18 @@ func (d *dcaOrderImpl) claimOrder(
 		return 0, releasedCount, false, nil
 	}
 
-	order.SetDebtX128(endAccumulatedX128)
+	// An active order's debt moves only by the output paid,
+	// so the remainder below one unit stays owed until later rounds
+	// add it up to a whole unit; a completed order settles at its end.
+	nextDebtX128 := endAccumulatedX128
+	if !isLastRoundExecuted {
+		nextDebtX128, err = calculateDebtX128AfterPayout(order.AmountPerExecution(), order.DebtX128(), claimedAmount)
+		if err != nil {
+			return 0, 0, false, err
+		}
+	}
+
+	order.SetDebtX128(nextDebtX128)
 	order.SetClaimedAmount(u256.Zero().Add(order.ClaimedAmount(), u256.NewUint(uint64(claimedAmount))))
 
 	releasedCount := d.releaseExecutionLogs(prevAddr, prevRealm, order, group, isLastRoundExecuted)

@@ -19,5 +19,8 @@
 //
 //	amountPerExecution * (acc(endRound) - debtX128) / 2^128
 //
-// of output, where debtX128 is the accumulator at its last payout.
+// of output, rounded down, where debtX128 starts at the accumulator when the
+// order joins. A payout moves debtX128 only by the accumulator share it pays
+// for, so the remainder below one unit stays owed and is paid once later
+// rounds add it up to a whole unit.
 package dca

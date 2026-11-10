@@ -185,9 +185,17 @@ func (o *Order) releaseLogs() {
 	}
 }
 
-// settle moves the debt to the end accumulator and books a payout.
-func (o *Order) settle(amount int64) {
-	o.debt = o.endAcc().Clone()
+// settle books a payout. A finished order's debt moves to its end
+// accumulator; an active order's debt moves by amount * 2^128 / ape,
+// rounded up, so the remainder below one unit stays owed.
+func (o *Order) settle(amount int64, isFinished bool) {
+	if isFinished {
+		o.debt = o.endAcc().Clone()
+	} else {
+		settled := u256.MulDivRoundingUp(u256.NewUint(uint64(amount)), q128, u256.NewUint(uint64(o.Ape)))
+		o.debt = u256.Zero().Add(o.debt, settled)
+	}
+
 	o.Paid += amount
 	o.Settled++
 	paid[ModelGroup(o.GroupID).OutputToken] += amount
@@ -205,7 +213,7 @@ func (o *Order) pay() (int64, bool) {
 		return 0, false
 	}
 
-	o.settle(amount)
+	o.settle(amount, isEnded)
 
 	if isEnded {
 		o.finalize()

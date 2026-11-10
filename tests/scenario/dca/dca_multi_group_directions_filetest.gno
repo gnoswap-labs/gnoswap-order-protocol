@@ -301,27 +301,27 @@ func create(cur realm, name string, in string, out string, interval int64, ape i
 // [INFO] ClaimGroupOrders BAR>FOO:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
-//     order #3: 2969 FOO to carol, 7422 FOO claimed in total, completed
+//     order #3: 2970 FOO to carol, 7423 FOO claimed in total, completed
 //     order #4: 2078 FOO to dave, 2078 FOO claimed in total, completed
 //     order #7: 1583 FOO to alice, 1583 FOO claimed in total, completed
-//     escrow  : 5942 FOO, 11874 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 5941 FOO, 11874 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] BAR>FOO:60:0 paid out: orders received 11086 FOO in total
 // [INFO] ClaimGroupOrders FOO>BAR:120:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #5: 11872 BAR to erin, 11872 BAR claimed in total, completed
-//     escrow  : 5942 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 5941 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] FOO>BAR:120:0 paid out: orders received 11873 BAR in total
 // [INFO] ClaimGroupOrders BAR>FOO:180:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #6: 5938 FOO to frank, 5938 FOO claimed in total, completed
-//     escrow  : 4 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 3 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] BAR>FOO:180:0 paid out: orders received 5939 FOO in total
 //
 // [SCENARIO] 4. Escrow: only rounding dust in both tokens; fees went to protocol_fee in both
 // [INFO] Final balances
-//     dust    : 4 FOO, 2 BAR
+//     dust    : 3 FOO, 2 BAR
 //     fees    : protocol_fee holds 165 FOO, 203 BAR
 //
 // [SCENARIO] done
