@@ -1,6 +1,10 @@
 package limit
 
-import plimit "gno.land/p/gnoswap/order/limit/v0"
+// Keep the optional capability in the upgradable proxy, not in the immutable
+// v0 domain package. Older implementations continue to satisfy ILimitOrder.
+type expiredOrderCleanup interface {
+	CleanupExpiredOrdersByIDs(_ int, rlm realm, orderIDs string) (expired int, retryOrderIDs string)
+}
 
 // CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 // Each fill supplies its pool fee tier and price limit.
@@ -58,7 +62,7 @@ func CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (i
 // order IDs. Existing unexpired or underfunded orders are returned for retry.
 // Reverts while withdrawals are halted for limit orders.
 func CleanupExpiredOrdersByIDs(cur realm, orderIDs string) (int, string) {
-	cleanup, ok := getImplementation().(plimit.ILimitOrderCleanupByIDs)
+	cleanup, ok := getImplementation().(expiredOrderCleanup)
 	if !ok {
 		panic(errImplDoesNotSupportTargetedCleanup)
 	}
