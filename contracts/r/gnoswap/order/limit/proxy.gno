@@ -1,7 +1,5 @@
 package limit
 
-// Keep the optional capability in the upgradable proxy, not in the immutable
-// v0 domain package. Older implementations continue to satisfy ILimitOrder.
 type expiredOrderCleanup interface {
 	CleanupExpiredOrdersByIDs(_ int, rlm realm, orderIDs string) (expired int, retryOrderIDs string)
 }
