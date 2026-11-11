@@ -41,7 +41,8 @@ type IDCAOrderManager interface {
 	Claim(_ int, rlm realm, orderID uint64) (claimedAmount int64)
 }
 
-// IDCAOrderExecutor covers the permissionless keeper entry points.
+// IDCAOrderExecutor covers keeper-authorized execution and cancellation,
+// and public batch-claim entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input with a pool swap,
 	// on the pool with the best quote, and deducts the execution fee

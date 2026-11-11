@@ -271,6 +271,18 @@ nothing. Continue with returned cursors until the cursor is `0`. The configured
 scan cap bounds records examined per call; increasing `maxOrders` cannot bypass
 it.
 
+If an expired order's remaining input exceeds the Limit proxy's token balance,
+cleanup skips that order without changing its state or either pending index.
+It emits `LimitOrderCleanupInsufficientBalance`; the record still counts toward
+the scan limit, and a cursor may advance past it. A fresh scan from an earlier
+cursor can retry the skipped order after the missing balance is restored.
+Cleanup can continue to later expired orders and refund any that are sufficiently
+funded.
+
+Owner cancellation is different: it does not skip an underfunded refund. It
+attempts the transfer directly, so insufficient proxy balance makes
+`CancelOrder` panic/revert and rolls back the cancellation.
+
 ## Authorization, Halts, and Upgrades
 
 `ExecuteOrder` checks the immediate caller of the Limit realm against the shared
@@ -327,3 +339,4 @@ indexes, configuration, order IDs, or pending execution-fee balances.
 - [Cleanup cursor and page bound](../tests/scenario/limit/limit_cleanup_cursor_filetest.gno), [scan cap across live records](../tests/scenario/limit/limit_cleanup_scan_limit_filetest.gno)
 - [Halt matrix](../tests/scenario/limit/limit_halt_matrix_filetest.gno)
 - [Upgrade round trip](../tests/scenario/limit/limit_upgrade_round_trip_filetest.gno)
+- [Cleanup skips an underfunded expired order](../tests/scenario/limit/limit_cleanup_insufficient_balance_filetest.gno)
