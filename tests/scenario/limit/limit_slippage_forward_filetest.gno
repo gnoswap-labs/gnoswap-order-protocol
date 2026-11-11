@@ -32,22 +32,21 @@ import (
 )
 
 const (
-	fee500                     uint32 = 500
-	maxApprove                 int64  = 9223372036854775806
-	forwardMakingAmount        int64  = 20001
-	forwardTakingAmount        int64  = 20139
-	forwardFillAmount          int64  = 10000
-	forwardSlippageBps         int64  = 100
-	forwardExecutionFeeRate    int64  = 15
-	forwardMinimumOwnerNet     int64  = 9969
-	forwardMinimumRouterOutput int64  = 9983
+	fee500                    uint32 = 500
+	maxApprove                int64  = 9223372036854775806
+	forwardMakingAmount       int64  = 20001
+	forwardTakingAmount       int64  = 20139
+	forwardFillAmount         int64  = 10000
+	forwardSlippageBps        int64  = 100
+	forwardExecutionFeeRate   int64  = 15
+	forwardMinimumOwnerNet    int64  = 9969
+	forwardMinimumGrossOutput int64  = 9983
 )
 
 var (
 	adminAddr, _             = access.GetAddress(prbac.ROLE_ADMIN.String())
 	adminRealm               = testing.NewUserRealm(adminAddr)
 	poolAddr, _              = access.GetAddress(prbac.ROLE_POOL.String())
-	routerAddr, _            = access.GetAddress(prbac.ROLE_ROUTER.String())
 	aliceAddr                = testutils.TestAddress("slippage-alice")
 	aliceRealm               = testing.NewUserRealm(aliceAddr)
 	keeperAddr               = testutils.TestAddress("slippage-keeper")
@@ -152,15 +151,15 @@ func createForwardSlippageOrder(cur realm) {
 	minimumNumerator := forwardTakingAmount * forwardFillAmount * (10000 - forwardSlippageBps)
 	minimumOwnerNet := (minimumNumerator + denominator - 1) / denominator
 	h.Eq(forwardMinimumOwnerNet, minimumOwnerNet)
-	minimumRouterOutput := (minimumOwnerNet-1)*10000/(10000-forwardExecutionFeeRate) + 1
-	h.Eq(forwardMinimumRouterOutput, minimumRouterOutput)
+	minimumGrossOutput := (minimumOwnerNet-1)*10000/(10000-forwardExecutionFeeRate) + 1
+	h.Eq(forwardMinimumGrossOutput, minimumGrossOutput)
 
-	actualRouterMinimum, err := order.GetMinimumOutput(forwardFillAmount)
+	actualMinimumGrossOutput, err := order.GetMinimumOutput(forwardFillAmount)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	h.Eq(minimumRouterOutput, actualRouterMinimum)
+	h.Eq(minimumGrossOutput, actualMinimumGrossOutput)
 
 	quotedInput, quotedOutput, err := router.DrySwapRoute(
 		fooPath, barPath, strconv.FormatInt(forwardFillAmount, 10),
@@ -178,11 +177,11 @@ func createForwardSlippageOrder(cur realm) {
 	}
 
 	h.Ok(
-		forwardQuoteOutput >= minimumRouterOutput && forwardQuoteOutput <= minimumRouterOutput+2,
+		forwardQuoteOutput >= minimumGrossOutput && forwardQuoteOutput <= minimumGrossOutput+2,
 		"Router quote must be within two raw BAR units above the fee-adjusted minimum",
 	)
 	h.Detail("minimum owner net", h.Amount(minimumOwnerNet, barPath))
-	h.Detail("minimum Router output", h.Amount(minimumRouterOutput, barPath))
+	h.Detail("minimum gross pool output", h.Amount(minimumGrossOutput, barPath))
 	h.Detail("pre-fill Router quote", h.Amount(forwardQuoteOutput, barPath))
 	h.PrintConfig()
 
@@ -195,25 +194,25 @@ func executeForwardSlippageOrder(cur realm) {
 
 	before := lo.GetOrder(slippageOrderID)
 	h.Eq(plimit.OrderStatusOpen, before.Status(time.Now().Unix()))
-	actualInput, routerOutput := h.Execute(
+	actualInput, poolOutput := h.Execute(
 		0, cur, slippageOrderID, forwardFillAmount, 500, "0",
 	)
 	h.Eq(forwardFillAmount, actualInput)
-	h.Eq(forwardQuoteOutput, routerOutput)
+	h.Eq(forwardQuoteOutput, poolOutput)
 	h.Ok(
-		routerOutput >= forwardMinimumRouterOutput && routerOutput <= forwardMinimumRouterOutput+2,
-		"actual Router output must be within two raw BAR units above the fee-adjusted minimum",
+		poolOutput >= forwardMinimumGrossOutput && poolOutput <= forwardMinimumGrossOutput+2,
+		"actual pool output must be within two raw BAR units above the fee-adjusted minimum",
 	)
 
 	fee := h.FeeFor(
-		before.GrossOutput()+routerOutput,
+		before.GrossOutput()+poolOutput,
 		slippageOrderSnapshot.ExecutionFeeRate(),
 	) - before.ExecutionFee()
 	h.Ok(fee > 0, "partial fill must charge a positive Limit execution fee")
-	ownerNet := routerOutput - fee
+	ownerNet := poolOutput - fee
 	h.Ok(ownerNet >= forwardMinimumOwnerNet, "owner must receive the ceil-rounded 9,969 minimum net output")
 
-	forwardFillOutput = routerOutput
+	forwardFillOutput = poolOutput
 	forwardFee = fee
 
 	h.Eq(aliceBarBefore+ownerNet, bar.BalanceOf(aliceAddr))
@@ -221,8 +220,6 @@ func executeForwardSlippageOrder(cur realm) {
 	h.Eq(keeperBarBefore, bar.BalanceOf(keeperAddr))
 	h.Eq(protocolBarBefore+fee, bar.BalanceOf(protocolFeeAddr))
 	h.Eq(protocolAccountingBefore+fee, feeAccruedByProtocolFee(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
@@ -234,7 +231,7 @@ func executeForwardSlippageOrder(cur realm) {
 	h.Eq(plimit.OrderStatusPartiallyFilled, partialOrder.Status(time.Now().Unix()))
 	h.Eq(forwardFillAmount, partialOrder.FilledInput())
 	h.Eq(forwardMakingAmount-forwardFillAmount, partialOrder.RemainingInput())
-	h.Eq(routerOutput, partialOrder.GrossOutput())
+	h.Eq(poolOutput, partialOrder.GrossOutput())
 	h.Eq(fee, partialOrder.ExecutionFee())
 	h.Detail("actual owner net", h.Amount(ownerNet, barPath))
 	h.Detail("Limit execution fee", h.Amount(fee, barPath))
@@ -256,8 +253,6 @@ func cancelForwardSlippageRemainder(cur realm) {
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(protocolBarBefore+forwardFee, bar.BalanceOf(protocolFeeAddr))
 	h.Eq(protocolAccountingBefore+forwardFee, feeAccruedByProtocolFee(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
@@ -296,7 +291,7 @@ func feeAccruedByProtocolFee(tokenPath string) int64 {
 //     escrow  : 20001 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //     minimum owner net: 9969 BAR
-//     minimum Router output: 9983 BAR
+//     minimum gross pool output: 9983 BAR
 //     pre-fill Router quote: 9985 BAR
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps

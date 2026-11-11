@@ -21,8 +21,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
-	_ "gno.land/r/gnoswap/router/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -42,7 +40,6 @@ var (
 	keeperAddr      = testutils.TestAddress("fee-keeper")
 	keeperRealm     = testing.NewUserRealm(keeperAddr)
 	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	routerAddr      = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	fooPath         = "gno.land/r/onbloc/foo.FOO"
 	barPath         = "gno.land/r/onbloc/bar.BAR"
 )
@@ -84,7 +81,6 @@ func setupFeeSnapshot(cur realm) {
 	h.Mint(0, cur, fee500, "10000000")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), 30)
 	lo.SetOrderDeadlines(cross(cur), 600, 86400)
 	lo.SetMaxCleanupBatchSize(cross(cur), 7)
@@ -158,8 +154,6 @@ func scenarioSettleAtSnapshottedRates(cur realm) {
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(maxApprove-1000, foo.Allowance(aliceAddr, lo.Address()))
 	h.Eq(int64(0), foo.Allowance(bobAddr, lo.Address()))
 	h.Eq(inputEscrowBefore+2000, foo.BalanceOf(lo.Address()))
@@ -179,8 +173,6 @@ func scenarioSettleAtSnapshottedRates(cur realm) {
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(maxApprove-1000, foo.Allowance(aliceAddr, lo.Address()))
 	h.Eq(int64(0), foo.Allowance(bobAddr, lo.Address()))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))

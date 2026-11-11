@@ -146,7 +146,6 @@ import (
     plimit "gno.land/p/gnoswap/order/limit/v0"
     lo "gno.land/r/gnoswap/order/limit"
     "gno.land/r/gnoswap/pool"
-    "gno.land/r/gnoswap/router"
     "gno.land/r/onbloc/bar"
     "gno.land/r/onbloc/foo"
 )
@@ -161,12 +160,9 @@ type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
     poolFoo, poolBar int64
-    routerFoo, routerBar int64
     protocolFoo, protocolBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
-    routerPendingFeeFoo, routerPendingFeeBar int64
     ownerAllowanceFoo, ownerAllowanceBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
     poolSqrtPrice string
 }
@@ -177,22 +173,17 @@ var savedGlobal, savedOwner int
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    swapRouter := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     poolAddress := chain.PackageAddress("gno.land/r/gnoswap/pool")
-    routerPendingFees := router.GetPendingProtocolFees()
     sqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
     if err != nil { panic(err.Error()) }
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
         poolFoo: foo.BalanceOf(poolAddress), poolBar: bar.BalanceOf(poolAddress),
-        routerFoo: foo.BalanceOf(swapRouter), routerBar: bar.BalanceOf(swapRouter),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
-        routerPendingFeeFoo: routerPendingFees[fooPath], routerPendingFeeBar: routerPendingFees[barPath],
         ownerAllowanceFoo: foo.Allowance(owner, proxy), ownerAllowanceBar: bar.Allowance(owner, proxy),
-        routerAllowanceFoo: foo.Allowance(proxy, swapRouter), routerAllowanceBar: bar.Allowance(proxy, swapRouter),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
         poolSqrtPrice: sqrtPrice,
     }
@@ -232,14 +223,10 @@ func Committed() bool {
         after.ownerFoo == savedLedger.ownerFoo && after.ownerBar-savedLedger.ownerBar == 126123 &&
         savedLedger.escrowFoo-after.escrowFoo == 127456 && after.escrowBar == savedLedger.escrowBar &&
         after.poolFoo-savedLedger.poolFoo == 127456 && savedLedger.poolBar-after.poolBar == 126756 &&
-        after.routerFoo == savedLedger.routerFoo && after.routerBar == savedLedger.routerBar &&
         after.protocolFoo == savedLedger.protocolFoo && after.protocolBar-savedLedger.protocolBar == 633 &&
         after.pendingExecutionFeeFoo == savedLedger.pendingExecutionFeeFoo &&
         after.pendingExecutionFeeBar == savedLedger.pendingExecutionFeeBar &&
-        after.routerPendingFeeFoo == savedLedger.routerPendingFeeFoo &&
-        after.routerPendingFeeBar == savedLedger.routerPendingFeeBar &&
         after.ownerAllowanceFoo == savedLedger.ownerAllowanceFoo && after.ownerAllowanceBar == savedLedger.ownerAllowanceBar &&
-        after.routerAllowanceFoo == savedLedger.routerAllowanceFoo && after.routerAllowanceBar == savedLedger.routerAllowanceBar &&
         after.protocolAllowanceFoo == savedLedger.protocolAllowanceFoo && after.protocolAllowanceBar == savedLedger.protocolAllowanceBar &&
         after.poolSqrtPrice == sqrtPriceLimit &&
         lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwner &&

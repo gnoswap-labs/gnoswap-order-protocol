@@ -21,7 +21,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
 	_ "gno.land/r/gnoswap/router/v1"
 	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	bar "gno.land/r/onbloc/bar"
@@ -70,8 +69,6 @@ func setup(cur realm) {
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, admin)
 	h.CreatePool(0, cur, 500)
 	lo.SetExecutionFeeRate(cross(cur), 15)
-	router.SetSwapFee(cross(cur), 0)
-	h.Eq(uint64(0), router.GetSwapFee())
 	h.Fund(0, cur, fooPath, alice, 5_000_000_000)
 	h.Fund(0, cur, barPath, alice, 5_000_000_000)
 
@@ -516,7 +513,6 @@ func exerciseDCAIsolation(cur realm) {
 	feeRate := lo.GetOrder(orderID).ExecutionFeeRate()
 	in, out := h.Execute(0, cur, orderID, 1000, 500, "0")
 	fee := h.FeeFor(out, feeRate)
-	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
 
 	h.Ok(fee > 0, "Limit full fill must accrue a nonzero execution fee")
 	h.Eq(int64(1000), in)
@@ -526,8 +522,6 @@ func exerciseDCAIsolation(cur realm) {
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
@@ -576,8 +570,8 @@ func exerciseDCAIsolation(cur realm) {
 	h.Eq(false, protocolHalt.IsHaltedPool())
 	h.Eq(false, protocolHalt.IsHaltedRouter())
 
-	cancelDuringDCAHalts(cur, routerAddr)
-	cleanupDuringDCAHalts(cur, routerAddr)
+	cancelDuringDCAHalts(cur)
+	cleanupDuringDCAHalts(cur)
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	halt.SetHalted(cross(cur), halt.TargetDCA, halt.OperationExecute, false)
@@ -591,7 +585,7 @@ func exerciseDCAIsolation(cur realm) {
 	println()
 }
 
-func cancelDuringDCAHalts(cur realm, routerAddr address) {
+func cancelDuringDCAHalts(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(true, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
@@ -621,8 +615,6 @@ func cancelDuringDCAHalts(cur realm, routerAddr address) {
 	h.Eq(ownerAllowanceAfterCreate, foo.Allowance(alice, lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
@@ -634,7 +626,7 @@ func cancelDuringDCAHalts(cur realm, routerAddr address) {
 	h.Info("Limit owner cancellation remained available during DCA withdrawal halt")
 }
 
-func cleanupDuringDCAHalts(cur realm, routerAddr address) {
+func cleanupDuringDCAHalts(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	ownerBeforeCreate := foo.BalanceOf(alice)
 	outputBeforeCreate := bar.BalanceOf(alice)
@@ -673,8 +665,6 @@ func cleanupDuringDCAHalts(cur realm, routerAddr address) {
 	h.Eq(ownerAllowanceAfterCreate, foo.Allowance(alice, lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))

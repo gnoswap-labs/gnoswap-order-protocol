@@ -18,13 +18,11 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
-	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -85,7 +83,6 @@ func setupPendingFeeFlush(cur realm) {
 func scenarioConfigureHaltedFee(cur realm) {
 	println("[SCENARIO] 1. Admin halts ProtocolFee collection and configures the execution fee")
 	testing.SetRealm(adminRealm)
-	router.SetSwapFee(cross(cur), 0)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, true)
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	h.PrintConfig()

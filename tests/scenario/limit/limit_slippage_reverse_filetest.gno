@@ -18,8 +18,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/order/keeper"
@@ -40,7 +38,6 @@ var (
 	slippageReverseAdminAddr    = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	slippageReverseAdminRealm   = testing.NewUserRealm(slippageReverseAdminAddr)
 	slippageReversePoolAddr     = access.MustGetAddress(prbac.ROLE_POOL.String())
-	slippageReverseRouterAddr   = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	slippageReverseOwnerAddr    = testutils.TestAddress("slippage-alice")
 	slippageReverseOwnerRealm   = testing.NewUserRealm(slippageReverseOwnerAddr)
 	slippageReverseKeeperAddr   = testutils.TestAddress("slippage-keeper")
@@ -88,9 +85,7 @@ func setupSlippageReverse(cur realm) {
 	)
 	testing.SetRealm(slippageReverseAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, slippageReverseKeeperAddr)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), slippageReverseExecutionRate)
-	h.Eq(uint64(0), router.GetSwapFee())
 }
 
 func createReverseSlippageOrder(cur realm) {
@@ -133,18 +128,18 @@ func executeReverseSlippageOrder(cur realm) {
 	testing.SetRealm(slippageReverseKeeperRealm)
 
 	before := lo.GetOrder(reverseOrderID)
-	reverseInput, reverseRouterOutput := h.Execute(
+	reverseInput, reversePoolOutput := h.Execute(
 		0, cur, reverseOrderID, 1000, 500, "0",
 	)
 
 	h.Eq(int64(1000), reverseInput)
 
 	reverseFee := h.FeeFor(
-		before.GrossOutput()+reverseRouterOutput,
+		before.GrossOutput()+reversePoolOutput,
 		reverseOrderSnapshot.ExecutionFeeRate(),
 	) - before.ExecutionFee()
 	h.Ok(reverseFee > 0, "reverse-direction fill must charge a positive Limit execution fee")
-	reverseOwnerNet := reverseRouterOutput - reverseFee
+	reverseOwnerNet := reversePoolOutput - reverseFee
 	minimumOwnerNet := reverseOrderSnapshot.TakingAmount() * (10000 - reverseOrderSnapshot.SlippageBps()) / 10000
 
 	h.Eq(int64(891), minimumOwnerNet)
@@ -155,8 +150,6 @@ func executeReverseSlippageOrder(cur realm) {
 	h.Eq(keeperFooBefore, foo.BalanceOf(slippageReverseKeeperAddr))
 	h.Eq(protocolFeeFooBefore+reverseFee, foo.BalanceOf(slippageReverseFeeAddr))
 	h.Eq(protocolFeeAccountingBefore+reverseFee, slippageReverseFeeAccrued(slippageReverseFooPath))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), slippageReverseRouterAddr))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), slippageReverseRouterAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), slippageReverseFeeAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), slippageReverseFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(slippageReverseFooPath))

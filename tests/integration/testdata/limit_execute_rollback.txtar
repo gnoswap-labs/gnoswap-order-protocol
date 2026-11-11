@@ -57,7 +57,6 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.la
 stdout 'OK!'
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args "10000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "1000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args "50" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
@@ -197,12 +196,10 @@ var residualSettlementReady bool
 type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
-    routerFoo, routerBar int64
     protocolBalanceFoo, protocolBalanceBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
     collectedFoo, collectedBar int64
     ownerAllowanceFoo, ownerAllowanceBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
     poolFoo, poolBar int64
     poolV1Foo, poolV1Bar int64
@@ -221,7 +218,6 @@ func protocolFees(tokenPath string) int64 {
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     pool := chain.PackageAddress("gno.land/r/gnoswap/pool")
     poolV1 := chain.PackageAddress("gno.land/r/gnoswap/pool/v1")
@@ -230,12 +226,10 @@ func balances(owner address) ledger {
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolBalanceFoo: foo.BalanceOf(protocol), protocolBalanceBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         collectedFoo: protocolFees(fooPath), collectedBar: protocolFees(barPath),
         ownerAllowanceFoo: foo.Allowance(owner, proxy), ownerAllowanceBar: bar.Allowance(owner, proxy),
-        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
         poolFoo: common.BalanceOf(fooPath, pool), poolBar: common.BalanceOf(barPath, pool),
         poolV1Foo: common.BalanceOf(fooPath, poolV1), poolV1Bar: common.BalanceOf(barPath, poolV1),
@@ -277,7 +271,6 @@ func ExecutePartial(cur realm, id uint64, amount int64, poolFee uint32, sqrtPric
         after.escrowFoo != before.escrowFoo-actualInput || after.escrowBar != before.escrowBar+incrementalExecutionFee ||
         after.pendingExecutionFeeFoo != 0 || after.pendingExecutionFeeBar != cumulativeExecutionFee ||
         after.collectedFoo != before.collectedFoo || after.collectedBar != before.collectedBar ||
-        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||
         lo.GetOrders().Size() != 1 || lo.GetOrdersByOwner().Size() != 1 {
         panic("halted ProtocolFee partial settlement must retain the exact execution fee and principal")
@@ -339,7 +332,6 @@ func fullSettlementMatches(order plimit.Order, before, after ledger, amount, act
         after.collectedFoo == before.collectedFoo &&
         after.collectedBar-before.collectedBar == before.pendingExecutionFeeBar+incrementalExecutionFee &&
         after.ownerAllowanceFoo == before.ownerAllowanceFoo && after.ownerAllowanceBar == before.ownerAllowanceBar &&
-        after.routerAllowanceFoo == 0 && after.routerAllowanceBar == 0 &&
         after.protocolAllowanceFoo == 0 && after.protocolAllowanceBar == 0 &&
         *lo.GetConfig() == savedConfig && current == nil &&
         lo.GetOrders().Size() == globalBefore-1 && lo.GetOrdersByOwner().Size() == ownerBefore-1 &&
@@ -450,7 +442,6 @@ func partialResidualMatches(order plimit.Order, before, after ledger, amount, ac
         after.collectedFoo == before.collectedFoo &&
         after.collectedBar-before.collectedBar == incrementalExecutionFee &&
         after.ownerAllowanceFoo == before.ownerAllowanceFoo && after.ownerAllowanceBar == before.ownerAllowanceBar &&
-        after.routerAllowanceFoo == 0 && after.routerAllowanceBar == 0 &&
         after.protocolAllowanceFoo == 0 && after.protocolAllowanceBar == 0 &&
         current != nil && current.FilledInput() == order.FilledInput()+actualInput &&
         current.RefundedInput() == order.RefundedInput() &&

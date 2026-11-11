@@ -23,8 +23,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
-	_ "gno.land/r/gnoswap/router/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -37,7 +35,6 @@ const (
 var (
 	admin              address
 	protocolFeeAddr    address
-	routerAddr         address
 	alice              address
 	bob                address
 	orderID            uint64
@@ -64,7 +61,6 @@ func setup(cur realm) {
 	admin = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	alice = testutils.TestAddress("limit-owner")
 	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	routerAddr = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	bob = testutils.TestAddress("limit-executor")
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 
@@ -80,9 +76,7 @@ func setup(cur realm) {
 	foo.Transfer(cross(cur), alice, 10000000)
 	bar.Transfer(cross(cur), alice, 10000000)
 
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), 100)
-	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(100), lo.GetConfig().ExecutionFeeRate())
 	testing.SetRealm(testing.NewUserRealm(alice))
 	foo.Approve(cross(cur), poolAddr, approve)
@@ -149,8 +143,6 @@ func fillWithLimitKeeper(cur realm) {
 	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 
@@ -176,8 +168,6 @@ func revokeAndRejectKeeper(cur realm) {
 	h.Eq(protocolFeeBefore+firstFillFee, bar.BalanceOf(protocolFeeAddr))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Info("revoked keeper attempt preserved prior settlement and fee forwarding")

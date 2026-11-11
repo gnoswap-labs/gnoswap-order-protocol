@@ -3,7 +3,6 @@
 package main
 
 import (
-	"chain"
 	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
@@ -23,7 +22,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
 	_ "gno.land/r/gnoswap/router/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -43,7 +41,6 @@ var (
 	roundTripKeeper      = testutils.TestAddress("round-trip-keeper")
 	roundTripCleaner     = testutils.TestAddress("round-trip-cleaner")
 	roundTripProtocolFee = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	roundTripRouter      = chain.PackageAddress("gno.land/r/gnoswap/router")
 )
 
 type roundTripLedger struct {
@@ -51,9 +48,7 @@ type roundTripLedger struct {
 	ownerFooAllowance, ownerBarAllowance       int64
 	escrowFoo, escrowBar                       int64
 	pendingFoo, pendingBar                     int64
-	routerFoo, routerBar                       int64
 	protocolFoo, protocolBar                   int64
-	routerAllowanceFoo, routerAllowanceBar     int64
 	protocolAllowanceFoo, protocolAllowanceBar int64
 }
 
@@ -108,7 +103,6 @@ func setupLimitUpgradeRoundTrip(cur realm) *roundTripState {
 	h.CreatePool(0, cur, 500)
 	h.Fund(0, cur, roundTripFooPath, roundTripOwner, 10_000)
 	h.Fund(0, cur, roundTripBarPath, roundTripOwner, 10_000)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	lo.SetOrderDeadlines(cross(cur), 10, 10800)
 	lo.SetMaxCleanupBatchSize(cross(cur), 10)
@@ -442,7 +436,7 @@ func finalizeRoundTrip(cur realm, state *roundTripState) {
 	h.Eq(state.startEscrowFoo, foo.BalanceOf(lo.Address()))
 	h.Eq(state.startEscrowBar, bar.BalanceOf(lo.Address()))
 	h.Eq(roundTripMaxApprove-4200, foo.Allowance(roundTripOwner, lo.Address()))
-	assertNoRoundTripSpenderAllowances()
+	assertNoRoundTripProtocolAllowances()
 	h.Info("cumulative order fees were forwarded once without charging pending fees to owners again")
 	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(roundTripProtocolFee)-state.startProtocolBar)
 	h.PrintEscrow()
@@ -469,8 +463,6 @@ func executeRoundTripFill(cur realm, id uint64, amount int64) (int64, int64, int
 	h.Eq(ownerBarBefore+output-feeDelta, bar.BalanceOf(before.Owner()))
 	h.Eq(ownerFooBefore, foo.BalanceOf(before.Owner()))
 	h.Eq(escrowFooBefore-amount, foo.BalanceOf(lo.Address()))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), roundTripRouter))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), roundTripRouter))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), roundTripProtocolFee))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), roundTripProtocolFee))
 
@@ -582,12 +574,9 @@ func currentRoundTripLedger() roundTripLedger {
 		ownerFooAllowance: foo.Allowance(roundTripOwner, lo.Address()),
 		ownerBarAllowance: bar.Allowance(roundTripOwner, lo.Address()),
 		escrowFoo:         foo.BalanceOf(lo.Address()), escrowBar: bar.BalanceOf(lo.Address()),
-		pendingFoo: lo.GetPendingExecutionFeeAmount(roundTripFooPath),
-		pendingBar: lo.GetPendingExecutionFeeAmount(roundTripBarPath),
-		routerFoo:  foo.BalanceOf(roundTripRouter), routerBar: bar.BalanceOf(roundTripRouter),
+		pendingFoo:  lo.GetPendingExecutionFeeAmount(roundTripFooPath),
+		pendingBar:  lo.GetPendingExecutionFeeAmount(roundTripBarPath),
 		protocolFoo: foo.BalanceOf(roundTripProtocolFee), protocolBar: bar.BalanceOf(roundTripProtocolFee),
-		routerAllowanceFoo:   foo.Allowance(lo.Address(), roundTripRouter),
-		routerAllowanceBar:   bar.Allowance(lo.Address(), roundTripRouter),
 		protocolAllowanceFoo: foo.Allowance(lo.Address(), roundTripProtocolFee),
 		protocolAllowanceBar: bar.Allowance(lo.Address(), roundTripProtocolFee),
 	}
@@ -612,9 +601,7 @@ func assertRoundTripOrder(id uint64, filled, remaining, gross, fee, rate int64) 
 	h.Eq(rate, order.ExecutionFeeRate())
 }
 
-func assertNoRoundTripSpenderAllowances() {
-	h.Eq(int64(0), foo.Allowance(lo.Address(), roundTripRouter))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), roundTripRouter))
+func assertNoRoundTripProtocolAllowances() {
 	h.Eq(int64(0), foo.Allowance(lo.Address(), roundTripProtocolFee))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), roundTripProtocolFee))
 }

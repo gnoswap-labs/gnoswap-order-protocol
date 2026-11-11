@@ -54,7 +54,6 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -69,7 +68,7 @@ stdout '"key":"executionFeeRate","value":"0"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
 
-# The consumer verifies exact output transfer, terminal deletion and cleared temporary allowances.
+# The consumer verifies exact output transfer, terminal deletion and a cleared ProtocolFee allowance.
 gnokey maketx call -pkgpath gno.land/r/demo/limit_zero_fee -func ExecuteChecked -args 1 -args 1000 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"orderId","value":"1"'
@@ -87,8 +86,6 @@ stdout '\(0 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().Size()"
 stdout '\(0 int\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
-stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
 stdout '\(0 int64\)'
 
 -- observer/gnomod.toml --
@@ -136,11 +133,9 @@ func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPric
     if lo.GetOrder(id) != nil || lo.GetOrders().Size() != 0 || lo.GetOrdersByOwner().Size() != 0 {
         panic("full fill must remove terminal record and both indexes")
     }
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
-    if foo.Allowance(lo.Address(), router) != 0 || bar.Allowance(lo.Address(), router) != 0 ||
-        foo.Allowance(lo.Address(), protocol) != 0 || bar.Allowance(lo.Address(), protocol) != 0 {
-        panic("Router allowances must remain zero and ProtocolFee allowances must be cleared")
+    if foo.Allowance(lo.Address(), protocol) != 0 || bar.Allowance(lo.Address(), protocol) != 0 {
+        panic("ProtocolFee allowances must be cleared")
     }
     completed = true
     return actualInput, output

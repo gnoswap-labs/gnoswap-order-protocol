@@ -18,14 +18,12 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	pf "gno.land/r/gnoswap/protocol_fee"
-	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -39,16 +37,15 @@ const (
 )
 
 var (
-	sharedAdminAddr, _  = access.GetAddress(prbac.ROLE_ADMIN.String())
-	sharedAdminRealm    = testing.NewUserRealm(sharedAdminAddr)
-	sharedRouterAddr, _ = access.GetAddress(prbac.ROLE_ROUTER.String())
-	sharedProtocolAddr  = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	sharedAliceAddr     = testutils.TestAddress("alice-shared")
-	sharedAliceRealm    = testing.NewUserRealm(sharedAliceAddr)
-	sharedBobAddr       = testutils.TestAddress("bob-shared")
-	sharedBobRealm      = testing.NewUserRealm(sharedBobAddr)
-	sharedKeeperAddr    = testutils.TestAddress("keeper-shared")
-	sharedKeeperRealm   = testing.NewUserRealm(sharedKeeperAddr)
+	sharedAdminAddr, _ = access.GetAddress(prbac.ROLE_ADMIN.String())
+	sharedAdminRealm   = testing.NewUserRealm(sharedAdminAddr)
+	sharedProtocolAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	sharedAliceAddr    = testutils.TestAddress("alice-shared")
+	sharedAliceRealm   = testing.NewUserRealm(sharedAliceAddr)
+	sharedBobAddr      = testutils.TestAddress("bob-shared")
+	sharedBobRealm     = testing.NewUserRealm(sharedBobAddr)
+	sharedKeeperAddr   = testutils.TestAddress("keeper-shared")
+	sharedKeeperRealm  = testing.NewUserRealm(sharedKeeperAddr)
 )
 
 type sharedCustodyState struct {
@@ -84,7 +81,6 @@ func setupSharedCustody(cur realm) {
 
 	testing.SetRealm(sharedAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, sharedKeeperAddr)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), sharedExecutionFeeRate)
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
 	h.RegisterName(sharedAdminAddr, "admin")
@@ -92,7 +88,6 @@ func setupSharedCustody(cur realm) {
 	h.RegisterName(sharedBobAddr, "bob")
 	h.RegisterName(sharedKeeperAddr, "keeper")
 	h.PrintConfig()
-	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(sharedBarPath))
 }
 
@@ -240,8 +235,6 @@ func sharedProtocolFeeAccounting(tokenPath string) int64 {
 }
 
 func sharedAssertNoSpenderAllowances() {
-	h.Eq(int64(0), foo.Allowance(lo.Address(), sharedRouterAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), sharedRouterAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), sharedProtocolAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), sharedProtocolAddr))
 }
