@@ -1,0 +1,145 @@
+# Public MsgCall exercises targeted cleanup through the proxy and implementation.
+# The live first order and expired but unselected third order must stay untouched.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/limit_targeted_cleanup $WORK/fixture
+adduser cleaner
+gnoland start
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 1 -args 86400 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/fund.gno
+gnokey maketx call -pkgpath gno.land/r/demo/limit_targeted_cleanup -func Seed -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+exec sleep 31
+gnokey maketx send -send 1ugnot -to $cleaner_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $cleaner_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data 'gno.land/r/demo/limit_targeted_cleanup.Ready()'
+stdout '\(true bool\)'
+
+# The explicit ID list is a single native MsgCall argument, not an evaluated slice.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrdersByIDs -args '1,2,999' -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test cleaner
+stdout '\(1 int\)'
+stdout '\("1" string\)'
+stdout '"type":"LimitOrderExpired"'
+gnokey query vm/qeval --data 'gno.land/r/demo/limit_targeted_cleanup.FirstRefundMatches()'
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$cleaner_user_addr\")"
+stdout '\(0 int64\)'
+
+# A disappeared ID is safe to repeat; the remaining expired ID is then refunded.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrdersByIDs -args '2,3,999' -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test cleaner
+stdout '\(1 int\)'
+stdout '\("" string\)'
+gnokey query vm/qeval --data 'gno.land/r/demo/limit_targeted_cleanup.FinalRefundMatches()'
+stdout '\(true bool\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CleanupExpiredOrdersByIDs -args '2,3,999' -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test cleaner
+stdout '\(0 int\)'
+stdout '\("" string\)'
+gnokey query vm/qeval --data 'gno.land/r/demo/limit_targeted_cleanup.FinalRefundMatches()'
+stdout '\(true bool\)'
+
+-- fixture/gnomod.toml --
+module = "gno.land/r/demo/limit_targeted_cleanup"
+gno = "0.9"
+
+-- fixture/fixture.gno --
+package limit_targeted_cleanup
+
+import (
+    "chain"
+    "time"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/onbloc/foo"
+)
+
+func Address() address {
+    return chain.PackageAddress("gno.land/r/demo/limit_targeted_cleanup")
+}
+
+func Seed(cur realm) {
+    foo.Approve(cross(cur), lo.Address(), 600)
+    now := time.Now().Unix()
+    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 100, 90, 0, now+86400) != 1 {
+        panic("unexpected first order")
+    }
+    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 200, 180, 0, now+30) != 2 {
+        panic("unexpected second order")
+    }
+    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 300, 270, 0, now+30) != 3 {
+        panic("unexpected third order")
+    }
+}
+
+func Ready() bool {
+    a, b, c := lo.GetOrder(1), lo.GetOrder(2), lo.GetOrder(3)
+    now := time.Now().Unix()
+    return a != nil && b != nil && c != nil && !a.IsExpired(now) && b.IsExpired(now) && c.IsExpired(now)
+}
+
+func FirstRefundMatches() bool {
+    a, c := lo.GetOrder(1), lo.GetOrder(3)
+    return a != nil && a.RemainingInput() == 100 && c != nil && c.RemainingInput() == 300 &&
+        lo.GetOrder(2) == nil && !lo.GetOrders().Has(plimit.OrderKey(2)) &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(Address(), 2)) &&
+        lo.GetOrders().Size() == 2 && lo.GetOrdersByOwner().Size() == 2 &&
+        foo.BalanceOf(Address()) == 600 && foo.BalanceOf(lo.Address()) == 400
+}
+
+func FinalRefundMatches() bool {
+    a := lo.GetOrder(1)
+    return a != nil && a.RemainingInput() == 100 && lo.GetOrder(2) == nil && lo.GetOrder(3) == nil &&
+        lo.GetOrders().Size() == 1 && lo.GetOrdersByOwner().Size() == 1 &&
+        foo.BalanceOf(Address()) == 900 && foo.BalanceOf(lo.Address()) == 100
+}
+
+-- fund.gno --
+package main
+
+import (
+    fixture "gno.land/r/demo/limit_targeted_cleanup"
+    "gno.land/r/onbloc/foo"
+)
+
+func main(cur realm) {
+    foo.Transfer(cross(cur), fixture.Address(), 1000)
+}

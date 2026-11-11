@@ -254,6 +254,21 @@ func TestUpgradeImplReactivationRetainsState(cur realm, t *testing.T) {
 	assertUpgradeBoundaryState(t, orderStore)
 }
 
+func TestTargetedCleanupCapabilityIsOptionalForLegacyImplementations(cur realm, t *testing.T) {
+	resetTestState()
+	registerVersion(cur, implV0)
+
+	testing.SetRealm(testing.NewUserRealm(adminAddr))
+
+	expired, cursor := CleanupExpiredOrders(cross(cur), 0, 1)
+	uassert.Equal(t, 0, expired)
+	uassert.Equal(t, uint64(0), cursor)
+
+	uassert.AbortsContains(t, cur, errImplDoesNotSupportTargetedCleanup, func() {
+		CleanupExpiredOrdersByIDs(cross(cur), "")
+	})
+}
+
 // stubLimitOrder satisfies plimit.ILimitOrder so a version can be registered;
 // the tests never call it.
 type stubLimitOrder struct{}

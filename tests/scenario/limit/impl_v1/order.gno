@@ -1,6 +1,8 @@
 package impl
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
@@ -162,4 +164,103 @@ func (l *limitOrderImpl) CleanupExpiredOrders(_ int, rlm realm, startAfterOrderI
 	}
 
 	return expired, 0
+}
+
+// CleanupExpiredOrdersByIDs examines only the validated IDs supplied by the caller.
+func (l *limitOrderImpl) CleanupExpiredOrdersByIDs(_ int, rlm realm, orderIDs string) (int, string) {
+	prev := l.assertIsCall(0, rlm)
+
+	assertIsNotHalted(halt.OperationWithdraw)
+
+	if orderIDs == "" {
+		return 0, ""
+	}
+
+	ids := parseCleanupOrderIDsCSV(orderIDs, l.store.GetConfig().MaxCleanupBatchSize())
+	now := time.Now().Unix()
+	expired := 0
+	retryOrderIDs := make([]string, 0, len(ids))
+
+	for _, orderID := range ids {
+		value := l.store.GetOrders().Get(plimit.OrderKey(orderID))
+		if value == nil {
+			continue
+		}
+
+		order, ok := value.(*plimit.Order)
+		if !ok || order == nil {
+			panic(makeErrorWithDetails(errInvalidState, "invalid stored order").Error())
+		}
+
+		isExpired := order.IsExpired(now)
+		if !isExpired {
+			retryOrderIDs = append(retryOrderIDs, strconv.FormatUint(orderID, 10))
+			continue
+		}
+
+		remaining := order.RemainingInput()
+		if remaining > 0 {
+			balance := common.BalanceOf(order.TokenIn(), lo.Address())
+			if balance < remaining {
+				emitOrderCleanupInsufficientBalance(prev.Address(), prev.PkgPath(), order, remaining, balance)
+
+				retryOrderIDs = append(retryOrderIDs, strconv.FormatUint(orderID, 10))
+
+				continue
+			}
+		}
+
+		refund := order.RefundInput()
+		l.removeOrder(order)
+
+		if refund > 0 {
+			common.SafeGRC20Transfer(0, rlm, order.TokenIn(), order.Owner(), refund)
+		}
+
+		emitOrderRefunded(prev.Address(), prev.PkgPath(), order, refund, isExpired)
+
+		expired++
+	}
+
+	return expired, strings.Join(retryOrderIDs, ",")
+}
+
+// parseCleanupOrderIDsCSV validates the complete bounded input before cleanup
+// can change any order or refund any escrow.
+func parseCleanupOrderIDsCSV(orderIDs string, maxBatchSize int64) []uint64 {
+	if len(orderIDs) > maxCleanupOrderIDsCSVLength {
+		panic(errInvalidCleanupOrderIDs)
+	}
+
+	itemCount := 1
+
+	for i := 0; i < len(orderIDs); i++ {
+		if orderIDs[i] == ',' {
+			itemCount++
+			if itemCount > int(maxCleanupBatchSizeLimit) || int64(itemCount) > maxBatchSize {
+				panic(errInvalidCleanupOrderIDs)
+			}
+		}
+	}
+
+	if itemCount > int(maxCleanupBatchSizeLimit) || int64(itemCount) > maxBatchSize {
+		panic(errInvalidCleanupOrderIDs)
+	}
+
+	values := strings.Split(orderIDs, ",")
+	ids := make([]uint64, len(values))
+
+	var previous uint64
+
+	for i, value := range values {
+		id, err := strconv.ParseUint(value, 10, 64)
+		if err != nil || id == 0 || strconv.FormatUint(id, 10) != value || (i > 0 && id <= previous) {
+			panic(errInvalidCleanupOrderIDs)
+		}
+
+		ids[i] = id
+		previous = id
+	}
+
+	return ids
 }
