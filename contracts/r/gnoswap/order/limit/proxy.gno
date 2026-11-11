@@ -1,5 +1,7 @@
 package limit
 
+import plimit "gno.land/p/gnoswap/order/limit/v0"
+
 // CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 // Each fill supplies its pool fee tier and price limit.
 // slippageBps=0 enforces the making/taking ratio or better.
@@ -49,6 +51,19 @@ func ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, poolFee uint32, 
 // Reverts while withdrawals are halted for limit orders.
 func CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64) {
 	return getImplementation().CleanupExpiredOrders(0, cur, startAfterOrderID, maxOrders)
+}
+
+// CleanupExpiredOrdersByIDs refunds only the named expired orders.
+// orderIDs is a strictly increasing comma-separated list of positive decimal
+// order IDs. Existing unexpired or underfunded orders are returned for retry.
+// Reverts while withdrawals are halted for limit orders.
+func CleanupExpiredOrdersByIDs(cur realm, orderIDs string) (int, string) {
+	cleanup, ok := getImplementation().(plimit.ILimitOrderCleanupByIDs)
+	if !ok {
+		panic(errImplDoesNotSupportTargetedCleanup)
+	}
+
+	return cleanup.CleanupExpiredOrdersByIDs(0, cur, orderIDs)
 }
 
 // SetExecutionFeeRate sets the execution fee rate snapshotted into new orders,

@@ -2,6 +2,8 @@ package impl
 
 import (
 	"math"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -966,4 +968,207 @@ func TestHaltTransitionWithdrawsFundedOrdersAfterResume(cur realm, t *testing.T)
 			})
 		})
 	}
+}
+
+func TestCleanupExpiredOrdersByIDsValidatesBoundedCanonicalCSV(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	previousHalts := unitHaltTransitionClearSwitches(cur)
+	defer unitHaltTransitionRestoreSwitches(cur, previousHalts)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	lo.SetMaxCleanupBatchSize(cross(cur), 2)
+
+	orderID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+3600)
+	before := unitReadSettlement(orderID, unitAlice)
+	invalid := []string{
+		"0",
+		"01",
+		"+1",
+		"-1",
+		"1,",
+		"1,,2",
+		"1,1",
+		"2,1",
+		"18446744073709551616",
+		strings.Repeat("1", maxCleanupOrderIDsCSVLength+1),
+		"1,2,3",
+	}
+
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+
+	for _, orderIDs := range invalid {
+		uassert.AbortsContains(t, cur, errInvalidCleanupOrderIDs, func() {
+			lo.CleanupExpiredOrdersByIDs(cross(cur), orderIDs)
+		})
+		unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+	}
+
+	expired, retryOrderIDs := lo.CleanupExpiredOrdersByIDs(
+		cross(cur),
+		"18446744073709551614,18446744073709551615",
+	)
+	uassert.Equal(t, 0, expired)
+	uassert.Equal(t, "", retryOrderIDs)
+
+	orderIDCSV := strconv.FormatUint(orderID, 10)
+	expired, retryOrderIDs = lo.CleanupExpiredOrdersByIDs(
+		cross(cur),
+		orderIDCSV+",18446744073709551615",
+	)
+	uassert.Equal(t, 0, expired)
+	uassert.Equal(t, orderIDCSV, retryOrderIDs)
+	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	lo.CancelOrder(cross(cur), orderID)
+}
+
+func TestCleanupExpiredOrdersByIDsRefundsOnlyNamedExpiredRemainder(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	previousHalts := unitHaltTransitionClearSwitches(cur)
+	defer unitHaltTransitionRestoreSwitches(cur, previousHalts)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	lo.SetOrderDeadlines(cross(cur), 1, previousConfig.MaxOrderDuration())
+
+	expiry := time.Now().Unix() + 30
+	partialID := unitCreate(cur, unitAlice, 1_000, 500, expiry)
+	unitExecute(cur, partialID, 400)
+
+	missingID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+3600)
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	lo.CancelOrder(cross(cur), missingID)
+
+	activeID := unitCreate(cur, unitBob, 200, 100, time.Now().Unix()+3600)
+	active2ID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+3600)
+	unrequestedExpiredID := unitCreate(cur, unitAlice, 200, 100, expiry)
+
+	if now := time.Now().Unix(); now <= expiry {
+		testing.SkipHeights((expiry-now)/5 + 1)
+	}
+
+	cleaner := testutils.TestAddress("cleanup-ids-cleaner")
+	ownerBefore := foo.BalanceOf(unitAlice)
+	escrowBefore := foo.BalanceOf(lo.Address())
+	cleanerBefore := foo.BalanceOf(cleaner)
+
+	testing.SetRealm(testing.NewUserRealm(cleaner))
+
+	expired, retryOrderIDs := lo.CleanupExpiredOrdersByIDs(
+		cross(cur),
+		strconv.FormatUint(partialID, 10)+","+strconv.FormatUint(missingID, 10)+","+strconv.FormatUint(activeID, 10)+","+strconv.FormatUint(active2ID, 10),
+	)
+	uassert.Equal(t, 1, expired)
+	uassert.Equal(t, strconv.FormatUint(activeID, 10)+","+strconv.FormatUint(active2ID, 10), retryOrderIDs)
+	uassert.Equal(t, int64(600), foo.BalanceOf(unitAlice)-ownerBefore)
+	uassert.Equal(t, int64(-600), foo.BalanceOf(lo.Address())-escrowBefore)
+	uassert.Equal(t, cleanerBefore, foo.BalanceOf(cleaner))
+	uassert.True(t, lo.GetOrder(partialID) == nil, "the named expired order was removed")
+	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, partialID)) == nil, "the refunded order's owner index was removed")
+	uassert.True(t, lo.GetOrder(missingID) == nil, "the already-settled ID was skipped")
+	uassert.True(t, lo.GetOrder(activeID) != nil, "the first active order was retained for retry")
+	uassert.True(t, lo.GetOrder(active2ID) != nil, "the second active order was retained for retry")
+	uassert.True(t, lo.GetOrder(unrequestedExpiredID) != nil, "an expired order outside the request was not scanned")
+
+	expired, retryOrderIDs = lo.CleanupExpiredOrdersByIDs(cross(cur), strconv.FormatUint(unrequestedExpiredID, 10))
+	uassert.Equal(t, 1, expired)
+	uassert.Equal(t, "", retryOrderIDs)
+
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+	lo.CancelOrder(cross(cur), activeID)
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	lo.CancelOrder(cross(cur), active2ID)
+}
+
+func TestCleanupExpiredOrdersByIDsRetriesInsufficientBalance(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	previousHalts := unitHaltTransitionClearSwitches(cur)
+	defer unitHaltTransitionRestoreSwitches(cur, previousHalts)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	lo.SetOrderDeadlines(cross(cur), 1, previousConfig.MaxOrderDuration())
+
+	escrowBefore := foo.BalanceOf(lo.Address())
+	expiry := time.Now().Unix() + 10
+	largeID := unitCreate(cur, unitAlice, 200, 100, expiry)
+	smallID := unitCreate(cur, unitAlice, 100, 50, expiry)
+
+	if now := time.Now().Unix(); now <= expiry {
+		testing.SkipHeights((expiry-now)/5 + 1)
+	}
+
+	ownerBefore := foo.BalanceOf(unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	foo.Burn(cross(cur), lo.Address(), escrowBefore+200)
+
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+
+	expired, retryOrderIDs := lo.CleanupExpiredOrdersByIDs(
+		cross(cur),
+		strconv.FormatUint(largeID, 10)+","+strconv.FormatUint(smallID, 10),
+	)
+	uassert.Equal(t, 1, expired)
+	uassert.Equal(t, strconv.FormatUint(largeID, 10), retryOrderIDs)
+	uassert.Equal(t, int64(100), foo.BalanceOf(unitAlice)-ownerBefore)
+	uassert.True(t, lo.GetOrder(largeID) != nil, "the underfunded order was retained")
+	uassert.True(t, lo.GetOrder(smallID) == nil, "the funded order was refunded")
+	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitAlice, largeID)) != nil, "the underfunded owner index was retained")
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	foo.Mint(cross(cur), lo.Address(), escrowBefore+200)
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+
+	expired, retryOrderIDs = lo.CleanupExpiredOrdersByIDs(cross(cur), strconv.FormatUint(largeID, 10))
+	uassert.Equal(t, 1, expired)
+	uassert.Equal(t, "", retryOrderIDs)
+	uassert.Equal(t, int64(300), foo.BalanceOf(unitAlice)-ownerBefore)
+	uassert.Equal(t, escrowBefore, foo.BalanceOf(lo.Address()))
+	uassert.True(t, lo.GetOrder(largeID) == nil, "the restored escrow allowed the retry")
+}
+
+func TestCleanupExpiredOrdersByIDsEmptyBatchAndWithdrawalHalt(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousHalts := unitHaltTransitionClearSwitches(cur)
+	defer unitHaltTransitionRestoreSwitches(cur, previousHalts)
+
+	orderID := unitCreate(cur, unitAlice, 100, 50, time.Now().Unix()+3600)
+	before := unitReadSettlement(orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+
+	expired, retryOrderIDs := lo.CleanupExpiredOrdersByIDs(cross(cur), "")
+	uassert.Equal(t, 0, expired)
+	uassert.Equal(t, "", retryOrderIDs)
+
+	unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationWithdraw, true)
+	uassert.AbortsContains(t, cur, errHalted, func() {
+		lo.CleanupExpiredOrdersByIDs(cross(cur), "")
+	})
+	uassert.AbortsContains(t, cur, errHalted, func() {
+		lo.CleanupExpiredOrdersByIDs(cross(cur), "not-a-csv")
+	})
+	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+
+	unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationWithdraw, false)
+	expired, retryOrderIDs = lo.CleanupExpiredOrdersByIDs(cross(cur), "")
+	uassert.Equal(t, 0, expired)
+	uassert.Equal(t, "", retryOrderIDs)
+	unitAssertSettlementUnchanged(t, before, orderID, unitAlice)
+
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+	lo.CancelOrder(cross(cur), orderID)
 }

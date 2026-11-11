@@ -55,6 +55,16 @@ type ILimitOrderExecutor interface {
 	CleanupExpiredOrders(_ int, rlm realm, startAfterOrderID uint64, maxOrders int) (expired int, nextCursor uint64)
 }
 
+// ILimitOrderCleanupByIDs is an additive capability for implementations that
+// support targeted expired-order cleanup. It stays separate from ILimitOrder
+// so older implementations remain valid proxy implementations.
+type ILimitOrderCleanupByIDs interface {
+	// CleanupExpiredOrdersByIDs examines only the supplied, sorted order IDs.
+	// Missing orders are skipped; expired orders that cannot be refunded and
+	// existing unexpired orders are returned in retryOrderIDs.
+	CleanupExpiredOrdersByIDs(_ int, rlm realm, orderIDs string) (expired int, retryOrderIDs string)
+}
+
 // ILimitOrderAdmin covers admin/governance configuration.
 // Changes apply to later operations, except where a method states otherwise.
 type ILimitOrderAdmin interface {
