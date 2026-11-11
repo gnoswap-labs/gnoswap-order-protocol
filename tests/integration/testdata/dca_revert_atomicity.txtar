@@ -9,10 +9,9 @@
 #  3. a pair with a single pool whose liquidity covers only part of the
 #     round: the pool sells part of the input and the round rejects it
 #
-# After each failure the round, schedule, escrow, allowance, pool price, and
-# execution lock are unchanged: the group is still due, the full input is
-# still escrowed, and the next valid ExecuteGroup, Claim, and CancelOrder run
-# normally.
+# After each failure the round, schedule, escrow, pool price, and execution
+# lock are unchanged: the group is still due, the full input is still escrowed,
+# and the next valid ExecuteGroup, Claim, and CancelOrder run normally.
 # Native coins attached to DCA calls are rejected as well.
 #
 # test1 (g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5) is the GnoSwap admin, the
@@ -192,8 +191,6 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0n
 stdout '\(6000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(3000 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/bar.Allowance(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\", \"g15kkljs3llxw6nlaa6r87500wgfknsfm5ttfk62\")"
-stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v\")"
 stdout '\(10000100 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/pool.GetSlot0Tick(\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/baz.BAZ:500\")"

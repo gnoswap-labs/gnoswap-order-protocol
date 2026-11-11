@@ -18,12 +18,10 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
-	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -36,7 +34,6 @@ const (
 var (
 	adminAddr, _    = access.GetAddress(prbac.ROLE_ADMIN.String())
 	adminRealm      = testing.NewUserRealm(adminAddr)
-	routerAddr, _   = access.GetAddress(prbac.ROLE_ROUTER.String())
 	ownerAddr       = testutils.TestAddress("settle-owner")
 	ownerRealm      = testing.NewUserRealm(ownerAddr)
 	keeperAAddr     = testutils.TestAddress("settle-keeper-a")
@@ -91,8 +88,6 @@ func setupSettlementOrdering(cur realm) {
 	h.RegisterName(protocolFeeAddr, "ProtocolFee")
 	testing.SetRealm(adminRealm)
 	h.CreatePool(0, cur, fee500)
-	router.SetSwapFee(cross(cur), 0)
-	h.Eq(uint64(0), router.GetSwapFee())
 	h.Fund(0, cur, fooPath, ownerAddr, 5_000_000_000)
 	h.Fund(0, cur, barPath, ownerAddr, 5_000_000_000)
 	testing.SetRealm(ownerRealm)
@@ -141,8 +136,6 @@ func scenarioFirstKeeperFill(cur realm) {
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
@@ -162,8 +155,6 @@ func scenarioRejectStaleQuantity(cur realm) {
 	inputEscrowBeforeStale := foo.BalanceOf(lo.Address())
 	outputEscrowBeforeStale := bar.BalanceOf(lo.Address())
 	ownerAllowanceBeforeStale = foo.Allowance(ownerAddr, lo.Address())
-	inputRouterAllowanceBeforeStale := foo.Allowance(lo.Address(), routerAddr)
-	outputRouterAllowanceBeforeStale := bar.Allowance(lo.Address(), routerAddr)
 	protocolFeeAllowanceBeforeStale := bar.Allowance(lo.Address(), protocolFeeAddr)
 	pendingFeeBeforeStale := lo.GetPendingExecutionFeeAmount(barPath)
 
@@ -186,15 +177,13 @@ func scenarioRejectStaleQuantity(cur realm) {
 	h.Eq(inputEscrowBeforeStale, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBeforeStale, bar.BalanceOf(lo.Address()))
 	h.Eq(ownerAllowanceBeforeStale, foo.Allowance(ownerAddr, lo.Address()))
-	h.Eq(inputRouterAllowanceBeforeStale, foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(outputRouterAllowanceBeforeStale, bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(protocolFeeAllowanceBeforeStale, bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(pendingFeeBeforeStale, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(ownerAddr, orderID)))
 	h.Eq(1, lo.GetOrdersByOwner().Size())
-	h.Info("The stale request is rejected before Router or token side effects")
+	h.Info("The stale request is rejected before pool or token side effects")
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
 	println()
@@ -225,8 +214,6 @@ func scenarioKeeperBValidRetry(cur realm) {
 
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	println()
 }
@@ -245,8 +232,6 @@ func scenarioOwnerCancellation(cur realm) {
 	h.Eq(outputEscrowStart, bar.BalanceOf(lo.Address()))
 	h.Eq(protocolFeeBeforeCancel, bar.BalanceOf(protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	h.Eq(false, lo.GetOrders().Has(plimit.OrderKey(orderID)))
@@ -276,8 +261,6 @@ func scenarioRejectCancelledOrderExecution(cur realm) {
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(inputEscrowStart, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowStart, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(ownerAllowanceBeforeStale, foo.Allowance(ownerAddr, lo.Address()))
 	h.Eq(0, lo.GetOrders().Size())
@@ -389,8 +372,6 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 	h.Eq(outputEscrowBeforeCleanup, bar.BalanceOf(lo.Address()))
 	h.Eq(feeBalanceBeforeCleanup, bar.BalanceOf(protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 
@@ -406,8 +387,6 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 	h.Eq(feeBalanceBeforeCleanup, bar.BalanceOf(protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(ownerAllowanceAfterCleanup, foo.Allowance(ownerAddr, lo.Address()))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
@@ -453,7 +432,7 @@ func scenarioRejectPostCleanupRetries(cur realm) {
 //
 // [SCENARIO] 2. Keeper B's stale 1000-input request is rejected without state changes
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-014]"
-// [INFO] The stale request is rejected before Router or token side effects
+// [INFO] The stale request is rejected before pool or token side effects
 //     order   : #1 by owner, FOO -> BAR, PARTIALLY_FILLED
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 50 bps, expires at 1234571490
 //     settled : filled 400 FOO, refunded 0 FOO, remaining 600 FOO

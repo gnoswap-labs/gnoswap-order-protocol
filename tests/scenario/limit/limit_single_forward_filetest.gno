@@ -36,7 +36,7 @@ const (
 	making     int64  = 1_000_000
 	taking     int64  = 500_000
 	maxInput   int64  = making
-	routerRate uint64 = 15
+	routerRate uint64 = 15 // Nonzero to prove Limit direct fills bypass Router fees.
 	orderRate  int64  = 50
 	priceTick         = 100
 )
@@ -44,7 +44,6 @@ const (
 var (
 	adminAddr   = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	adminRealm  = testing.NewUserRealm(adminAddr)
-	routerAddr  = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	protocolFee = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	ownerAddr   = testutils.TestAddress("ls-forward-owner")
 	ownerRealm  = testing.NewUserRealm(ownerAddr)
@@ -129,8 +128,6 @@ func runForwardLimit(cur realm) {
 	h.Eq(inputEscrowBefore+partial.RemainingInput(), foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(orderFee, bar.BalanceOf(protocolFee)-protocolFeeBefore)
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFee))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFee))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))
@@ -189,8 +186,6 @@ func completeForwardResidual(cur realm, orderID uint64, ownerFooBefore, ownerBar
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(orderFee, bar.BalanceOf(protocolFee)-protocolFeeBefore)
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFee))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFee))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(barPath))

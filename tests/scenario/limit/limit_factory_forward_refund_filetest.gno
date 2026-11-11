@@ -20,7 +20,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -45,7 +44,6 @@ var (
 	keeperAddr       = testutils.TestAddress("factory-keeper")
 	keeperRealm      = testing.NewUserRealm(keeperAddr)
 	poolAddr         = access.MustGetAddress(prbac.ROLE_POOL.String())
-	routerAddr       = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	devopsAddr       = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
 	protocolFeeAddr  = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	inputToken       *grc20.Token
@@ -160,11 +158,11 @@ func fillFactoryForwardOrder(cur realm) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Keeper partially fills the order and forwards the execution fee")
 
-	actualInput, routerOutput := h.Execute(0, cur, forwardOrderID, 400, 500, "0")
+	actualInput, poolOutput := h.Execute(0, cur, forwardOrderID, 400, 500, "0")
 	h.Eq(int64(400), actualInput)
 
-	fee := h.FeeFor(routerOutput, lo.GetOrder(forwardOrderID).ExecutionFeeRate())
-	h.Eq(aliceOutputFill+routerOutput-fee, outputToken.BalanceOf(aliceAddr))
+	fee := h.FeeFor(poolOutput, lo.GetOrder(forwardOrderID).ExecutionFeeRate())
+	h.Eq(aliceOutputFill+poolOutput-fee, outputToken.BalanceOf(aliceAddr))
 	h.Eq(devopsOutputFill, outputToken.BalanceOf(devopsAddr))
 	h.Eq(keeperOutputFill, outputToken.BalanceOf(keeperAddr))
 	h.Ok(outputToken.BalanceOf(protocolFeeAddr)-protocolOutput >= fee, "protocol_fee must receive the Limit execution fee")
@@ -178,17 +176,16 @@ func fillFactoryForwardOrder(cur realm) {
 	h.Eq(inputEscrow+600, inputToken.BalanceOf(lo.Address()))
 	h.Eq(outputEscrow, outputToken.BalanceOf(lo.Address()))
 	h.Eq(inputBalance-1000, inputToken.BalanceOf(aliceAddr))
-	h.Eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(1000), outputToken.Allowance(aliceAddr, lo.Address()))
 
 	order := lo.GetOrder(forwardOrderID)
 	h.Eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
 	h.Eq(int64(400), order.FilledInput())
 	h.Eq(int64(600), order.RemainingInput())
-	h.Eq(routerOutput, order.GrossOutput())
+	h.Eq(poolOutput, order.GrossOutput())
 	h.Eq(fee, order.ExecutionFee())
 
-	forwardGross = routerOutput
+	forwardGross = poolOutput
 	forwardFee = fee
 	forwardSnapshot = *order
 

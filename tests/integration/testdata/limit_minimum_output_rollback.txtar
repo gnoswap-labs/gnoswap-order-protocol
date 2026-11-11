@@ -54,7 +54,6 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 2 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -87,10 +86,6 @@ stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user1_user_addr\")"
 stdout '\(9000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
-stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
-stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/bar.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
 stdout '\(0 int64\)'
 
 # Owner refund remains available after the failed execution.
@@ -148,7 +143,6 @@ type ledger struct {
     routerFoo, routerBar int64
     protocolFoo, protocolBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
 }
 
@@ -166,7 +160,6 @@ func balances(owner address) ledger {
         routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
-        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
     }
 }

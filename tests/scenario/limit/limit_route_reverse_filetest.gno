@@ -46,7 +46,6 @@ var (
 	reverseRouteAdminAddr   = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	reverseRouteAdminRealm  = testing.NewUserRealm(reverseRouteAdminAddr)
 	reverseRoutePoolAddr    = access.MustGetAddress(prbac.ROLE_POOL.String())
-	reverseRouteRouterAddr  = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	reverseRouteLPAddr      = testutils.TestAddress("rrev-lp")
 	reverseRouteLPRealm     = testing.NewUserRealm(reverseRouteLPAddr)
 	reverseRouteOwnerAddr   = testutils.TestAddress("rrev-owner")
@@ -146,8 +145,6 @@ func executeReverseRouteOrder(cur realm) {
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(reverseRouteBarPath))
 	h.Eq(fooEscrowBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), reverseRouteRouterAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), reverseRouteRouterAddr))
 	h.Eq(int64(0), foo.Allowance(reverseRouteOwnerAddr, lo.Address()))
 
 	println()

@@ -54,7 +54,6 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
@@ -269,7 +268,6 @@ type ledger struct {
     pendingFoo, pendingBar int64
     routerFoo, routerBar int64
     protocolFoo, protocolBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
 }
 
@@ -303,7 +301,6 @@ func balances(owner address) ledger {
         pendingFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingBar: lo.GetPendingExecutionFeeAmount(barPath),
         routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
-        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
     }
 }
@@ -426,9 +423,8 @@ func ExecuteChecked(cur realm, id uint64, amount int64, poolFee uint32, sqrtPric
         panic("execution fee custody must be either pending or forwarded")
     }
     if after.escrowBar != before.escrowBar+feeDelta-forwarded ||
-        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 {
-        panic("fill must retain exact fee custody and clear spender allowances")
+        panic("fill must retain exact fee custody and clear ProtocolFee allowances")
     }
     remaining := lo.GetOrder(id)
     if amount == order.RemainingInput() {
@@ -467,7 +463,6 @@ func Finalized() bool {
         current.escrowFoo == start.escrowFoo && current.escrowBar == start.escrowBar &&
         current.pendingFoo == 0 && current.pendingBar == 0 &&
         current.protocolBar == start.protocolBar+fees &&
-        current.routerAllowanceFoo == 0 && current.routerAllowanceBar == 0 &&
         current.protocolAllowanceFoo == 0 && current.protocolAllowanceBar == 0
 }
 

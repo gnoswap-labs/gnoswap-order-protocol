@@ -23,8 +23,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
-	_ "gno.land/r/gnoswap/router/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -39,7 +37,6 @@ var (
 	alice              address
 	bob                address
 	protocolFeeAddr    address
-	routerAddr         address
 	orderID            uint64
 	ownerOutputBefore  int64
 	executionFeeRate   int64
@@ -64,7 +61,6 @@ func setup(cur realm) {
 	alice = testutils.TestAddress("limit-owner")
 	bob = testutils.TestAddress("limit-executor")
 	protocolFeeAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	routerAddr = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 
 	h.RegisterName(admin, "admin")
@@ -76,9 +72,7 @@ func setup(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, alice)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), 100)
-	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(100), lo.GetConfig().ExecutionFeeRate())
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), tokenIn, tokenOut, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
@@ -122,8 +116,6 @@ func fillWithOriginalKeeper(cur realm) {
 	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 
@@ -151,8 +143,6 @@ func remapSelector(cur realm) {
 	h.Eq(int64(800), foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Info("Alice's original Limit role was rejected after selector remapping")
@@ -182,8 +172,6 @@ func fillWithBackupRole(cur realm) {
 	h.Eq(int64(600), foo.BalanceOf(lo.Address()))
 	h.Eq(outputEscrowBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(tokenOut))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocolFeeAddr))
 	h.Info("backup role continued filling the same order")

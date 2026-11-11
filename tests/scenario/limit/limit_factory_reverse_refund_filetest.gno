@@ -20,7 +20,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -48,7 +47,6 @@ var (
 	keeperAddr       = testutils.TestAddress("factory-keeper")
 	keeperRealm      = testing.NewUserRealm(keeperAddr)
 	poolAddr         = access.MustGetAddress(prbac.ROLE_POOL.String())
-	routerAddr       = access.MustGetAddress(prbac.ROLE_ROUTER.String())
 	devopsAddr       = access.MustGetAddress(prbac.ROLE_DEVOPS.String())
 	protocolFeeAddr  = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	inputToken       *grc20.Token
@@ -150,11 +148,11 @@ func fillFactoryReverseOrder(cur realm) {
 	testing.SetRealm(keeperRealm)
 	println("[SCENARIO] 2. Keeper fills part of the reverse order and sends the output-token fee")
 
-	actualInput, routerOutput := h.Execute(0, cur, reverseOrderID, factoryReverseFill, 500, "0")
+	actualInput, poolOutput := h.Execute(0, cur, reverseOrderID, factoryReverseFill, 500, "0")
 	h.Eq(factoryReverseFill, actualInput)
 
-	fee := h.FeeFor(routerOutput, lo.GetOrder(reverseOrderID).ExecutionFeeRate())
-	h.Eq(ownerOutputFill+routerOutput-fee, inputToken.BalanceOf(ownerAddr))
+	fee := h.FeeFor(poolOutput, lo.GetOrder(reverseOrderID).ExecutionFeeRate())
+	h.Eq(ownerOutputFill+poolOutput-fee, inputToken.BalanceOf(ownerAddr))
 	h.Eq(devopsOutputFill, inputToken.BalanceOf(devopsAddr))
 	h.Eq(keeperOutputFill, inputToken.BalanceOf(keeperAddr))
 	h.Ok(inputToken.BalanceOf(protocolFeeAddr)-protocolOutput >= fee, "protocol_fee must receive the reverse Limit execution fee")
@@ -165,8 +163,6 @@ func fillFactoryReverseOrder(cur realm) {
 	protocolAfter = inputToken.BalanceOf(protocolFeeAddr)
 	accruedAfter = factoryReverseFeeAccrued(inputKey)
 
-	h.Eq(int64(0), inputToken.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), outputToken.Allowance(lo.Address(), routerAddr))
 	h.Eq(outputEscrow+factoryReverseInput-factoryReverseFill, outputToken.BalanceOf(lo.Address()))
 	h.Eq(inputEscrow, inputToken.BalanceOf(lo.Address()))
 	h.Eq(outputBalance-factoryReverseInput, outputToken.BalanceOf(ownerAddr))
@@ -175,10 +171,10 @@ func fillFactoryReverseOrder(cur realm) {
 	h.Eq(plimit.OrderStatusPartiallyFilled, order.Status(time.Now().Unix()))
 	h.Eq(factoryReverseFill, order.FilledInput())
 	h.Eq(factoryReverseInput-factoryReverseFill, order.RemainingInput())
-	h.Eq(routerOutput, order.GrossOutput())
+	h.Eq(poolOutput, order.GrossOutput())
 	h.Eq(fee, order.ExecutionFee())
 
-	reverseGross = routerOutput
+	reverseGross = poolOutput
 	reverseFee = fee
 	orderSnapshot = *order
 

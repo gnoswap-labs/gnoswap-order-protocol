@@ -3,7 +3,6 @@
 package main
 
 import (
-	"chain"
 	"testing"
 	"time"
 
@@ -20,8 +19,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	"gno.land/r/gnoswap/router"
-	_ "gno.land/r/gnoswap/router/v1"
 	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -39,14 +36,12 @@ var (
 	cancelAdmin    = access.MustGetAddress(prbac.ROLE_ADMIN.String())
 	cancelOwner    = testutils.TestAddress("cross-version-owner")
 	cancelKeeper   = testutils.TestAddress("cross-version-keeper")
-	cancelRouter   = chain.PackageAddress("gno.land/r/gnoswap/router")
 	cancelProtocol = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 )
 
 type cancellationLedger struct {
 	ownerFoo, ownerBar, escrowFoo, escrowBar, protocolBar int64
 	pendingFoo, pendingBar, ownerAllowance                int64
-	routerFooAllowance, routerBarAllowance                int64
 	protocolFooAllowance, protocolBarAllowance            int64
 }
 
@@ -78,7 +73,6 @@ func setupCrossVersionCancellation(cur realm) *crossVersionCancellationState {
 	h.Mint(0, cur, 500, "10000000")
 	h.Fund(0, cur, cancelFooPath, cancelOwner, cancelApproval)
 	lo.SetExecutionFeeRate(cross(cur), 50)
-	router.SetSwapFee(cross(cur), 0)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, cancelKeeper)
 	testing.SetRealm(testing.NewUserRealm(cancelOwner))
 	foo.Approve(cross(cur), lo.Address(), cancelApproval)
@@ -164,8 +158,6 @@ func switchCancellationImplementation(cur realm, state *crossVersionCancellation
 	h.Eq(state.config, *lo.GetConfig())
 	h.Eq(state.beforeSwitch, cancellationBalances())
 	h.Eq(state.openOrder, *lo.GetOrder(state.openID))
-	h.Eq(int64(0), state.beforeSwitch.routerFooAllowance)
-	h.Eq(int64(0), state.beforeSwitch.routerBarAllowance)
 	h.Eq(int64(0), state.beforeSwitch.protocolFooAllowance)
 	h.Eq(int64(0), state.beforeSwitch.protocolBarAllowance)
 	h.Eq(state.partialOrder, *lo.GetOrder(state.partialID))
@@ -207,8 +199,7 @@ func cancellationBalances() cancellationLedger {
 		escrowFoo: foo.BalanceOf(lo.Address()), escrowBar: bar.BalanceOf(lo.Address()),
 		protocolBar: bar.BalanceOf(cancelProtocol),
 		pendingFoo:  lo.GetPendingExecutionFeeAmount(cancelFooPath), pendingBar: lo.GetPendingExecutionFeeAmount(cancelBarPath),
-		ownerAllowance:     foo.Allowance(cancelOwner, lo.Address()),
-		routerFooAllowance: foo.Allowance(lo.Address(), cancelRouter), routerBarAllowance: bar.Allowance(lo.Address(), cancelRouter),
+		ownerAllowance:       foo.Allowance(cancelOwner, lo.Address()),
 		protocolFooAllowance: foo.Allowance(lo.Address(), cancelProtocol), protocolBarAllowance: bar.Allowance(lo.Address(), cancelProtocol),
 	}
 }

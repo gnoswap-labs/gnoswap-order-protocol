@@ -166,7 +166,6 @@ type ledger struct {
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
     routerPendingFeeFoo, routerPendingFeeBar int64
     ownerAllowanceFoo, ownerAllowanceBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
     poolSqrtPrice string
 }
@@ -192,7 +191,6 @@ func balances(owner address) ledger {
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         routerPendingFeeFoo: routerPendingFees[fooPath], routerPendingFeeBar: routerPendingFees[barPath],
         ownerAllowanceFoo: foo.Allowance(owner, proxy), ownerAllowanceBar: bar.Allowance(owner, proxy),
-        routerAllowanceFoo: foo.Allowance(proxy, swapRouter), routerAllowanceBar: bar.Allowance(proxy, swapRouter),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
         poolSqrtPrice: sqrtPrice,
     }
@@ -239,7 +237,6 @@ func Committed() bool {
         after.routerPendingFeeFoo == savedLedger.routerPendingFeeFoo &&
         after.routerPendingFeeBar == savedLedger.routerPendingFeeBar &&
         after.ownerAllowanceFoo == savedLedger.ownerAllowanceFoo && after.ownerAllowanceBar == savedLedger.ownerAllowanceBar &&
-        after.routerAllowanceFoo == savedLedger.routerAllowanceFoo && after.routerAllowanceBar == savedLedger.routerAllowanceBar &&
         after.protocolAllowanceFoo == savedLedger.protocolAllowanceFoo && after.protocolAllowanceBar == savedLedger.protocolAllowanceBar &&
         after.poolSqrtPrice == sqrtPriceLimit &&
         lo.GetOrders().Size() == savedGlobal && lo.GetOrdersByOwner().Size() == savedOwner &&
