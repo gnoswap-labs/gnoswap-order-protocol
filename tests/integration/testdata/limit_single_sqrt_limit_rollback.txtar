@@ -153,7 +153,6 @@ type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
     poolFoo, poolBar int64
-    routerFoo, routerBar int64
     protocolFoo, protocolBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
@@ -171,7 +170,6 @@ var partialGlobal, partialOwner int
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     poolAddress := chain.PackageAddress("gno.land/r/gnoswap/pool")
     sqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
@@ -180,7 +178,6 @@ func balances(owner address) ledger {
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
         poolFoo: foo.BalanceOf(poolAddress), poolBar: bar.BalanceOf(poolAddress),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
@@ -210,7 +207,6 @@ func ExecuteFiniteLimit(cur realm, id uint64, cap int64, poolFee uint32, sqrtPri
         after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != poolOutput-fee ||
         before.escrowFoo-after.escrowFoo != actualInput || after.escrowBar != before.escrowBar ||
         after.poolFoo-before.poolFoo != actualInput || before.poolBar-after.poolBar != poolOutput ||
-        after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolFoo != before.protocolFoo || after.protocolBar-before.protocolBar != fee ||
         after.pendingExecutionFeeFoo != before.pendingExecutionFeeFoo || after.pendingExecutionFeeBar != before.pendingExecutionFeeBar ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||

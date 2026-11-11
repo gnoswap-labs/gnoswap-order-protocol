@@ -3,7 +3,6 @@
 package main
 
 import (
-	"chain"
 	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
@@ -42,7 +41,6 @@ var (
 	roundTripKeeper      = testutils.TestAddress("round-trip-keeper")
 	roundTripCleaner     = testutils.TestAddress("round-trip-cleaner")
 	roundTripProtocolFee = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	roundTripRouter      = chain.PackageAddress("gno.land/r/gnoswap/router")
 )
 
 type roundTripLedger struct {
@@ -50,7 +48,6 @@ type roundTripLedger struct {
 	ownerFooAllowance, ownerBarAllowance       int64
 	escrowFoo, escrowBar                       int64
 	pendingFoo, pendingBar                     int64
-	routerFoo, routerBar                       int64
 	protocolFoo, protocolBar                   int64
 	protocolAllowanceFoo, protocolAllowanceBar int64
 }
@@ -579,7 +576,6 @@ func currentRoundTripLedger() roundTripLedger {
 		escrowFoo:         foo.BalanceOf(lo.Address()), escrowBar: bar.BalanceOf(lo.Address()),
 		pendingFoo: lo.GetPendingExecutionFeeAmount(roundTripFooPath),
 		pendingBar: lo.GetPendingExecutionFeeAmount(roundTripBarPath),
-		routerFoo:  foo.BalanceOf(roundTripRouter), routerBar: bar.BalanceOf(roundTripRouter),
 		protocolFoo: foo.BalanceOf(roundTripProtocolFee), protocolBar: bar.BalanceOf(roundTripProtocolFee),
 		protocolAllowanceFoo: foo.Allowance(lo.Address(), roundTripProtocolFee),
 		protocolAllowanceBar: bar.Allowance(lo.Address(), roundTripProtocolFee),

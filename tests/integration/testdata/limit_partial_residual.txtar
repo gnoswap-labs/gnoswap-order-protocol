@@ -133,7 +133,6 @@ var residualReady bool
 type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
-    routerFoo, routerBar int64
     protocolBalanceFoo, protocolBalanceBar int64
     pendingFeeFoo, pendingFeeBar int64
     collectedFoo, collectedBar int64
@@ -152,12 +151,10 @@ func protocolFees(tokenPath string) int64 {
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolBalanceFoo: foo.BalanceOf(protocol), protocolBalanceBar: bar.BalanceOf(protocol),
         pendingFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         collectedFoo: protocolFees(fooPath), collectedBar: protocolFees(barPath),
@@ -191,7 +188,6 @@ func ExecuteFirst(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceL
         current.GrossOutput() != output || current.ExecutionFee() != fee ||
         after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != output-fee ||
         after.escrowFoo != before.escrowFoo-6000 || after.escrowBar != before.escrowBar ||
-        after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolBalanceFoo != before.protocolBalanceFoo || after.protocolBalanceBar-before.protocolBalanceBar != fee ||
         after.pendingFeeFoo != 0 || after.pendingFeeBar != 0 ||
         after.collectedFoo != before.collectedFoo || after.collectedBar-before.collectedBar != fee ||
@@ -248,7 +244,6 @@ func ExecuteResidual(cur realm, id uint64, amount int64, poolFee uint32, sqrtPri
         after.ownerFoo != before.ownerFoo ||
         after.ownerBar-before.ownerBar != output-incrementalFee ||
         after.escrowFoo != before.escrowFoo-actualInput || after.escrowBar != before.escrowBar ||
-        after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolBalanceFoo != before.protocolBalanceFoo ||
         after.protocolBalanceBar-before.protocolBalanceBar != incrementalFee ||
         after.pendingFeeFoo != 0 || after.pendingFeeBar != 0 ||

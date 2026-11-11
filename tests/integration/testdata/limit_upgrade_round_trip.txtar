@@ -266,7 +266,6 @@ type ledger struct {
     ownerFooAllowance, ownerBarAllowance int64
     escrowFoo, escrowBar int64
     pendingFoo, pendingBar int64
-    routerFoo, routerBar int64
     protocolFoo, protocolBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
 }
@@ -292,14 +291,12 @@ func Address() address {
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         ownerFooAllowance: foo.Allowance(owner, proxy), ownerBarAllowance: bar.Allowance(owner, proxy),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
         pendingFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingBar: lo.GetPendingExecutionFeeAmount(barPath),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
     }

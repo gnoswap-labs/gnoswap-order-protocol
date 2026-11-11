@@ -1,7 +1,7 @@
-# Cleanup examines a configured page as live pending-order cardinality grows.
+# 16-record no-refund scan regression as live pending-order cardinality grows.
 # GAS USED for each public cleanup transaction is reported separately from setup.
-# Keep a 30M regression ceiling below the 1B transaction budget, with headroom
-# above the measured 20.4M-22.3M for these 16-record pages.
+# The 30M ceiling covers only these 16-record live-order scans (20.4M-22.3M).
+# It does not bound refund/deletion gas or the default 100 / maximum 500 pages.
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/bptree/rotree/v0
 loadpkg gno.land/p/nt/ufmt/v0

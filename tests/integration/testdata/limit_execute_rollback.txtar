@@ -196,7 +196,6 @@ var residualSettlementReady bool
 type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
-    routerFoo, routerBar int64
     protocolBalanceFoo, protocolBalanceBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
     collectedFoo, collectedBar int64
@@ -219,7 +218,6 @@ func protocolFees(tokenPath string) int64 {
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     pool := chain.PackageAddress("gno.land/r/gnoswap/pool")
     poolV1 := chain.PackageAddress("gno.land/r/gnoswap/pool/v1")
@@ -228,7 +226,6 @@ func balances(owner address) ledger {
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolBalanceFoo: foo.BalanceOf(protocol), protocolBalanceBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         collectedFoo: protocolFees(fooPath), collectedBar: protocolFees(barPath),
