@@ -103,14 +103,7 @@ func setupRouteSelection(cur realm) {
 }
 
 func createRouteSelectionOrder(cur realm) {
-	println("[SCENARIO] 1. Create a Limit order before the keeper's route choices are available")
-
-	bar.Approve(cross(cur), lo.Address(), 20_000)
-	aliceBarBeforeOrder = bar.BalanceOf(aliceAddr)
-	barEscrowBefore = bar.BalanceOf(lo.Address())
-	orderID = h.Create(
-		0, cur, barPath, fooPath, 20_000, 1, 0, time.Now().Unix()+3600,
-	)
+	println("[SCENARIO] 1. A whitelisted empty pool permits creation before liquid route choices are available")
 
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
@@ -118,13 +111,22 @@ func createRouteSelectionOrder(cur realm) {
 		cross(cur), barPath, fooPath, fee10000,
 		gnsmath.TickMathGetSqrtRatioAtTick(0).ToString(),
 	)
+	h.WhitelistPool(0, cur, barPath, fooPath, fee10000)
+
+	testing.SetRealm(aliceRealm)
+	bar.Approve(cross(cur), lo.Address(), 20_000)
+	aliceBarBeforeOrder = bar.BalanceOf(aliceAddr)
+	barEscrowBefore = bar.BalanceOf(lo.Address())
+	orderID = h.Create(
+		0, cur, barPath, fooPath, 20_000, 1, 0, time.Now().Unix()+3600,
+	)
 	h.Eq(uint64(1), orderID)
 	h.Eq(aliceBarBeforeOrder-20_000, bar.BalanceOf(aliceAddr))
 	h.Eq(barEscrowBefore+20_000, bar.BalanceOf(lo.Address()))
 	order := lo.GetOrder(orderID)
 	h.Eq(barPath, order.TokenIn())
 	h.Eq(fooPath, order.TokenOut())
-	h.Detail("route selection", "order creation does not require a pool")
+	h.Detail("route selection", "creation requires an existing whitelisted direct pool")
 	h.PrintConfig()
 
 	shallowPath = setupPool(cur, fee500, "100000")
@@ -251,6 +253,7 @@ func setupPool(cur realm, fee uint32, amount string) string {
 		fee,
 		gnsmath.TickMathGetSqrtRatioAtTick(0).ToString(),
 	)
+	h.WhitelistPool(0, cur, barPath, fooPath, fee)
 	foo.Transfer(cross(cur), lpAddr, 50_000_000)
 	bar.Transfer(cross(cur), lpAddr, 50_000_000)
 
@@ -310,7 +313,7 @@ func intToString(value int64) string {
 }
 
 // Output:
-// [SCENARIO] 1. Create a Limit order before the keeper's route choices are available
+// [SCENARIO] 1. A whitelisted empty pool permits creation before liquid route choices are available
 // [INFO] CreateOrder by owner
 //     input   : BAR -> FOO, deposit 20000 BAR, minimum output 1 FOO
 //     debited : 20000 BAR from owner
@@ -321,7 +324,7 @@ func intToString(value int64) string {
 //     indexes : 1 global, 1 owner entries
 //     escrow  : 20000 BAR, 0 FOO
 //     pending : 0 BAR / 0 FOO execution fees
-//     route selection: order creation does not require a pool
+//     route selection: creation requires an existing whitelisted direct pool
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units

@@ -104,6 +104,7 @@ func setupFactoryForward(cur realm) {
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputTokenKey, outputTokenKey, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, inputTokenKey, outputTokenKey, fee500)
 	testing.SetRealm(aliceRealm)
 	approveFactoryToken(cross(cur), inputLedger, poolAddr, maxApprove)
 	approveFactoryToken(cross(cur), outputLedger, poolAddr, maxApprove)

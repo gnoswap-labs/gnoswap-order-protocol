@@ -104,6 +104,7 @@ func createFactoryReverseOrder(cur realm) {
 	lo.SetExecutionFeeRate(cross(cur), factoryReverseExecutionFeeRate)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputKey, outputKey, factoryReverseFeeTier, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, inputKey, outputKey, factoryReverseFeeTier)
 
 	testing.SetRealm(ownerRealm)
 	factoryReverseApprove(cross(cur), inputLedger, poolAddr, factoryReverseMaxApprove)

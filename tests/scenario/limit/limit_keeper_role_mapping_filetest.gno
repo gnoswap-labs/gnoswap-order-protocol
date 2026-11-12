@@ -76,6 +76,7 @@ func setup(cur realm) {
 	h.Eq(int64(100), lo.GetConfig().ExecutionFeeRate())
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), tokenIn, tokenOut, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, tokenIn, tokenOut, 500)
 	foo.Transfer(cross(cur), alice, 10000000)
 	bar.Transfer(cross(cur), alice, 10000000)
 

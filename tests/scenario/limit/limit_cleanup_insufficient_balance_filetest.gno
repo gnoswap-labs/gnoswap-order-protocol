@@ -6,13 +6,20 @@ import (
 	"testing"
 	"time"
 
+	"gno.land/p/gnoswap/gnsmath/v1"
 	plimit "gno.land/p/gnoswap/order/limit/v0"
+	prbac "gno.land/p/gnoswap/rbac/v1"
 	"gno.land/p/nt/grc20/v0"
 	testutils "gno.land/p/nt/testutils/v0"
 
+	"gno.land/r/gnoswap/access/v1"
 	_ "gno.land/r/gnoswap/common/v1"
+	"gno.land/r/gnoswap/gns"
 	lo "gno.land/r/gnoswap/order/limit"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
+	"gno.land/r/gnoswap/pool"
+	_ "gno.land/r/gnoswap/pool/v1"
+	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
 	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"gno.land/r/nt/grc20reg/v0"
@@ -34,6 +41,12 @@ func main(cur realm) {
 
 	mustSucceed(ledger.Mint(owner, 300))
 	mustSucceed(otherLedger.Mint(owner, 100))
+
+	testing.SetRealm(testing.NewUserRealm(access.MustGetAddress(prbac.ROLE_ADMIN.String())))
+	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
+	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
+	pool.CreatePool(cross(cur), inputKey, otherKey, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, inputKey, otherKey, 500)
 
 	testing.SetRealm(testing.NewUserRealm(owner))
 	approve(cross(cur), ledger, 300)
