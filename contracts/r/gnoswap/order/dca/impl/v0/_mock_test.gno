@@ -166,7 +166,7 @@ func newTestDCAOrder(cur realm) *dcaOrderImpl {
 	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
 
 	for _, poolPath := range testStackPoolPaths() {
-		whitelist.AddWhitelistedPool(cross(cur), poolPath)
+		whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetDCA, poolPath)
 		setTestLoosePriceLimits(d.store.GetPairPriceLimits(), poolPath)
 	}
 
@@ -197,10 +197,10 @@ func setTestLoosePriceLimits(pairPriceLimits *bptree.BPTree, poolPath string) {
 func clearTestWhitelist(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 
-	pools := whitelist.GetWhitelistedPools()
+	pools := whitelist.GetWhitelistedPools(whitelist.TargetDCA)
 	for pools.Size() > 0 {
 		poolPath, _ := pools.GetByIndex(0)
-		whitelist.RemoveWhitelistedPool(cross(cur), poolPath)
+		whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetDCA, poolPath)
 	}
 }
 
@@ -210,7 +210,7 @@ func setTestWhitelist(cur realm, poolPaths ...string) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 
 	for _, poolPath := range poolPaths {
-		whitelist.AddWhitelistedPool(cross(cur), poolPath)
+		whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetDCA, poolPath)
 	}
 }
 

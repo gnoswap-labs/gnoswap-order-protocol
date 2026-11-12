@@ -125,7 +125,7 @@ func TestExecuteGroupTradesOnWhitelistedPools(cur realm, t *testing.T) {
 
 			for _, poolPath := range tt.removed {
 				testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-				whitelist.RemoveWhitelistedPool(cross(cur), poolPath)
+				whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetDCA, poolPath)
 			}
 
 			skipToDue(d, keeperGroupID)

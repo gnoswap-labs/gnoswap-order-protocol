@@ -65,7 +65,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	// The execution fee is deducted up front, like a round's, so the reference
 	// is comparable with the order's fills.
 	referenceSwapAmountOut := quoteReferenceAmountOut(
-		whitelist.GetWhitelistedPools(),
+		whitelist.GetWhitelistedPools(whitelist.TargetDCA),
 		getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken),
 		config.MaxPoolPriceDeviationRate(),
 		inputToken,
