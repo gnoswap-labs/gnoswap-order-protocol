@@ -69,8 +69,8 @@ func setupPoolWhitelistScenario(cur realm) {
 
 	// Start with no allowed pool for this pair, then explicitly add only the
 	// fee-500 pool once the rejection path is exercised.
-	whitelist.RemoveWhitelistedPool(cross(cur), allowedPoolPath)
-	whitelist.RemoveWhitelistedPool(cross(cur), alternatePoolPath)
+	whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetLimit, allowedPoolPath)
+	whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetLimit, alternatePoolPath)
 
 	h.Fund(0, cur, whitelistFooPath, whitelistOwner, 5000)
 	h.Fund(0, cur, whitelistBarPath, whitelistOwner, 5000)
@@ -96,9 +96,9 @@ func rejectOrderWithoutWhitelistedPair(cur realm) {
 	h.Eq(0, lo.GetOrdersByOwner().Size())
 
 	testing.SetRealm(whitelistAdminRealm)
-	whitelist.AddWhitelistedPool(cross(cur), allowedPoolPath)
-	h.Eq(true, whitelist.IsWhitelistedPool(allowedPoolPath))
-	h.Eq(false, whitelist.IsWhitelistedPool(alternatePoolPath))
+	whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetLimit, allowedPoolPath)
+	h.Eq(true, whitelist.IsWhitelistedPool(whitelist.TargetLimit, allowedPoolPath))
+	h.Eq(false, whitelist.IsWhitelistedPool(whitelist.TargetLimit, alternatePoolPath))
 	testing.SetRealm(whitelistOwnerRealm)
 
 	whitelistOrderID = lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 1000, 900, 0, time.Now().Unix()+3600)
@@ -130,8 +130,8 @@ func rejectUnwhitelistedAlternateFee(cur realm) {
 	h.Eq(proxyInputBefore, foo.BalanceOf(lo.Address()))
 	h.Eq(proxyOutputBefore, bar.BalanceOf(lo.Address()))
 	h.Eq(alternateTickBefore, poolTick(alternatePoolPath))
-	h.Eq(true, whitelist.IsWhitelistedPool(allowedPoolPath))
-	h.Eq(false, whitelist.IsWhitelistedPool(alternatePoolPath))
+	h.Eq(true, whitelist.IsWhitelistedPool(whitelist.TargetLimit, allowedPoolPath))
+	h.Eq(false, whitelist.IsWhitelistedPool(whitelist.TargetLimit, alternatePoolPath))
 
 	actualInput, poolOutput := lo.ExecuteOrder(cross(cur), whitelistOrderID, 400, whitelistFee, "0")
 	h.Eq(int64(400), actualInput)
@@ -144,8 +144,8 @@ func rejectUnwhitelistedAlternateFee(cur realm) {
 func rejectRemovedPoolButAllowCancellation(cur realm) {
 	println("[SCENARIO] 3. Removing a pool blocks fills but preserves cancellation and expiry cleanup")
 	testing.SetRealm(whitelistAdminRealm)
-	whitelist.RemoveWhitelistedPool(cross(cur), allowedPoolPath)
-	h.Eq(false, whitelist.IsWhitelistedPool(allowedPoolPath))
+	whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetLimit, allowedPoolPath)
+	h.Eq(false, whitelist.IsWhitelistedPool(whitelist.TargetLimit, allowedPoolPath))
 
 	testing.SetRealm(whitelistKeeperRealm)
 
@@ -196,7 +196,7 @@ func rejectRemovedPoolButAllowCancellation(cur realm) {
 	h.Eq(true, lo.GetOrder(whitelistCleanupOrderID) == nil)
 	h.Eq(0, lo.GetOrders().Size())
 	h.Eq(0, lo.GetOrdersByOwner().Size())
-	h.Eq(false, whitelist.IsWhitelistedPool(allowedPoolPath))
+	h.Eq(false, whitelist.IsWhitelistedPool(whitelist.TargetLimit, allowedPoolPath))
 	println()
 }
 

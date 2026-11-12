@@ -73,8 +73,8 @@ func CreatePool(_ int, rlm realm, fee uint32) {
 // WhitelistPool records an existing direct pool through the shared order whitelist.
 func WhitelistPool(_ int, rlm realm, token0, token1 string, fee uint32) {
 	poolPath := pool.GetPoolPath(token0, token1, fee)
-	if !whitelist.IsWhitelistedPool(poolPath) {
-		whitelist.AddWhitelistedPool(cross(rlm), poolPath)
+	if !whitelist.IsWhitelistedPool(whitelist.TargetLimit, poolPath) {
+		whitelist.AddWhitelistedPool(cross(rlm), whitelist.TargetLimit, poolPath)
 	}
 }
 
