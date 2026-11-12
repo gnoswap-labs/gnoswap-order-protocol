@@ -35,10 +35,6 @@ func (l *limitOrderImpl) CollectPendingExecutionFee(_ int, rlm realm, tokenPath 
 
 	assertIsNotHalted(orderhalt.OperationWithdraw)
 
-	if halt.IsHaltedProtocolFee() {
-		return 0, l.GetPendingExecutionFeeAmount(tokenPath)
-	}
-
 	forwardedAmount, pendingAmount := l.collectExecutionFee(0, rlm, tokenPath, 0)
 	if forwardedAmount > 0 {
 		emitExecutionFeeCollected(prev.Address(), prev.PkgPath(), 0, tokenPath, 0, forwardedAmount, pendingAmount)

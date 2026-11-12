@@ -253,9 +253,10 @@ pending execution fees. Query a token's held amount with
 `GetPendingExecutionFeeAmount(tokenPath)`.
 
 Standalone collection respects Limit/global withdrawal halts, but not execution
-halts. While ProtocolFee collection is halted, it returns `(0, pendingAmount)`
-without changing storage or emitting an event. An empty balance or a rejected
-collection also emits no standalone collection event; rejected fees remain pending.
+halts. While ProtocolFee collection is halted, the shared collector retains the
+pending amount and returns `(0, pendingAmount)` without emitting an event.
+An empty balance or a rejected collection also emits no standalone collection
+event; rejected fees remain pending.
 
 Successful standalone collection emits `LimitExecutionFeeCollected` with
 `orderId=0` and `executionFeeAmount=0`, plus `prevAddr`, `prevRealm`, `tokenPath`,
