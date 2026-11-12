@@ -329,12 +329,14 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 }
 
 // GetExecutionQuote returns, as JSON, how the group's next round would trade
-// now: its input, the selected pool, the expected pool output, the most the
-// orders' execution fees take from that output, the least left for the
+// now: its input, the selected pool, the expected pool output, an estimate
+// of the orders' execution fees on that output and of what is left for the
 // orders, and every candidate pool's quote or ineligibility reason.
-// Orders pay their own snapshotted fee rates when paid out; the fee and
-// order output totals assume executionFeeRate, the highest rate of the
-// orders the round sells (0 when none does).
+// Orders pay their own snapshotted fee rates when paid out, each rounding
+// its own cumulative fee. The fee and order output totals instead charge
+// executionFeeRate, the highest rate of the orders the round sells (0 when
+// none does), once on the whole output, so they are estimates, not bounds:
+// the fees the orders pay can exceed expectedExecutionFeeAmount by rounding.
 // minAmountsByExecutionFeeRate lists, by ascending fee rate, the smallest
 // order of each rate the round sells. The round reverts unless every listed
 // order is credited at least max(1, minOrderAmountOut) net of its rate;

@@ -284,17 +284,24 @@ If no whitelisted pool can fill the round, or the pair has none, execution
 reverts.
 
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
-selected pool, expected output, the highest fee rate of the orders it sells, the most
-the orders' execution fees take from that output, the least left for the
-orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
+selected pool, expected output, the highest fee rate of the orders it sells, an
+estimate of the orders' execution fees on that output and of what is left for
+the orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
 `priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
 quotes every eligible whitelisted pool, even when only one exists.
 `expectedAmountOut` is the pool output, all of it credited to the orders.
 `executionFeeRate` is the highest fee rate of the orders the next round sells
 (`0` when none does); `expectedOrderAmountOut` is
 `floor(expectedAmountOut * (10,000 - executionFeeRate) / 10,000)` and
-`expectedExecutionFeeAmount` is the rest. Orders pay their own rates when paid
-out, so these bound the fees. The per-order check fields are described in
+`expectedExecutionFeeAmount` is the rest. These are estimates, not bounds:
+orders pay their own rates when paid out, and each rounds its own cumulative
+fee, so the fees they pay on the round's output can exceed
+`expectedExecutionFeeAmount`. For example, two orders of 4 input units at
+1,000 bps, each already paid 9 gross output, earn 3 each from a round with
+output 6: the quote estimates a fee of 1, but each order pays
+`floor(12 * 1,000 / 10,000) - floor(9 * 1,000 / 10,000) = 1`, 2 in total.
+Keepers derive `amountOutMin` from `expectedAmountOut` and the per-order check
+fields, not from these estimates. The per-order check fields are described in
 [Minimum Output per Order](#minimum-output-per-order).
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.
