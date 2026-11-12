@@ -12,13 +12,13 @@
 // Roles registered at deployment:
 //   - DCAKeeperRole (1): DCA order keepers
 //   - LimitKeeperRole (2): limit order keepers
-//   - DCAManagerRole (3): DCA order managers
+//   - WhitelistManagerRole (3): shared pool whitelist and DCA settings managers
 //
 // DCA ExecuteGroup and ForceCancelOrder are assigned to DCAKeeperRole at
 // deployment, so only granted keepers run DCA rounds and force-cancel orders that
-// block them. AddWhitelistedPool, RemoveWhitelistedPool,
-// SetTokenMinAmountPerExecution, and SetPairPriceLimit are assigned to
-// DCAManagerRole, so only granted managers pick the pools and the price
+// block them. The whitelist realm's AddWhitelistedPool and RemoveWhitelistedPool,
+// and DCA's SetTokenMinAmountPerExecution and SetPairPriceLimit are assigned to
+// WhitelistManagerRole, so only granted managers pick the pools and the price
 // limits rounds trade with (admin and governance may call them too).
 // Keeping the two roles on separate accounts means a single leaked key
 // cannot both choose a round's pool or price and run it.

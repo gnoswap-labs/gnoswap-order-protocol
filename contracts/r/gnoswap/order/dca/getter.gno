@@ -342,29 +342,6 @@ func GetExecutionQuote(groupID string) string {
 }
 
 // ==================================
-// Pool Whitelist Getters
-// ==================================
-
-// IsWhitelistedPool reports whether rounds may trade on poolPath.
-//
-// Parameters:
-//   - poolPath: pool path to look up
-//
-// Returns:
-//   - bool: true when the pool is whitelisted
-func IsWhitelistedPool(poolPath string) bool {
-	return getImplementation().IsWhitelistedPool(poolPath)
-}
-
-// GetWhitelistedPools returns the read-only pool whitelist, in key order.
-//
-// Returns:
-//   - *rotree.ReadOnlyTree: poolPath -> true
-func GetWhitelistedPools() *rotree.ReadOnlyTree {
-	return getImplementation().GetWhitelistedPools()
-}
-
-// ==================================
 // Manager Setting Getters
 // ==================================
 

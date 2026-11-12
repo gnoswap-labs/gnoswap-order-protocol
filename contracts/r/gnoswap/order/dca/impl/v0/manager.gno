@@ -13,7 +13,7 @@ import (
 
 // Manager settings.
 //
-// The DCA manager (DCAManagerRole at deployment, admin and governance too)
+// The whitelist manager (WhitelistManagerRole at deployment, admin and governance too)
 // sets, from an off-chain oracle price:
 //   - the minimum input per execution of each token, so a new order is worth
 //     at least a set value per round whatever the token's decimals; it applies

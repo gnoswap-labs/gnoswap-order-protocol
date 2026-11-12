@@ -106,12 +106,6 @@ type IDCAOrderAdmin interface {
 	// new orders may use at interval.
 	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)
 
-	// AddWhitelistedPool and RemoveWhitelistedPool manage the pools rounds
-	// may trade on. New orders need a whitelisted pool for their pair.
-	// Admin, governance, or the keeper role assigned to the selector.
-	AddWhitelistedPool(_ int, rlm realm, poolPath string)
-	RemoveWhitelistedPool(_ int, rlm realm, poolPath string)
-
 	// SetTokenMinAmountPerExecution sets the minimum input per execution of
 	// orders selling tokenPath, on top of the global minimum; 0 removes it.
 	// Admin, governance, or the manager role assigned to the selector.
@@ -152,9 +146,6 @@ type IDCAOrderGetter interface {
 	GetScheduledGroups() *rotree.ReadOnlyTree
 	GetExecutableGroups(cursor string, count int) ([]*Group, error)
 	GetExecutionQuote(groupID string) string
-
-	IsWhitelistedPool(poolPath string) bool
-	GetWhitelistedPools() *rotree.ReadOnlyTree
 
 	GetTokenMinAmountPerExecution(tokenPath string) int64
 	GetMinAmountPerExecution(tokenPath string) int64
@@ -206,10 +197,6 @@ type IDCAOrderStore interface {
 	HasExecutionLogs() bool
 	GetExecutionLogs() *bptree.BPTree
 	SetExecutionLogs(_ int, rlm realm, executionLogs *bptree.BPTree) error
-
-	HasWhitelistedPools() bool
-	GetWhitelistedPools() *bptree.BPTree
-	SetWhitelistedPools(_ int, rlm realm, whitelistedPools *bptree.BPTree) error
 
 	HasOrderAmountsByGroup() bool
 	GetOrderAmountsByGroup() *bptree.BPTree

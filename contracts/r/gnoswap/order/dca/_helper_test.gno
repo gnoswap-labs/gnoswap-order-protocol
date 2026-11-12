@@ -133,14 +133,6 @@ func (m *mockDCAOrder) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize 
 	m.record("SetMaxClaimBatchSize(%d)", maxClaimBatchSize)
 }
 
-func (m *mockDCAOrder) AddWhitelistedPool(_ int, rlm realm, poolPath string) {
-	m.record("AddWhitelistedPool(%s)", poolPath)
-}
-
-func (m *mockDCAOrder) RemoveWhitelistedPool(_ int, rlm realm, poolPath string) {
-	m.record("RemoveWhitelistedPool(%s)", poolPath)
-}
-
 func (m *mockDCAOrder) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64, int64) {
 	m.record("ForceCancelOrder(%d)", orderID)
 	return 21, 22
@@ -292,16 +284,6 @@ func (m *mockDCAOrder) GetPendingExecutionFeeAmount(tokenPath string) int64 {
 func (m *mockDCAOrder) GetExecutionQuote(groupID string) string {
 	m.record("GetExecutionQuote(%s)", groupID)
 	return "quote"
-}
-
-func (m *mockDCAOrder) IsWhitelistedPool(poolPath string) bool {
-	m.record("IsWhitelistedPool(%s)", poolPath)
-	return true
-}
-
-func (m *mockDCAOrder) GetWhitelistedPools() *rotree.ReadOnlyTree {
-	m.record("GetWhitelistedPools()")
-	return mockTree(9)
 }
 
 // mockTree returns a read-only view of a tree with size entries,

@@ -22,8 +22,8 @@ func init() {
 // role to keepers, or reassigns ExecuteGroup. DCA keepers also force-cancel
 // orders that block their group's rounds.
 //
-// DCAManagerRole manages the DCA pool whitelist, the per-token minimum
-// order sizes, and the pair price limits. It is kept apart from the keeper
+// WhitelistManagerRole manages the shared pool whitelist, the per-token minimum
+// order sizes and the pair price limits. It is kept apart from the keeper
 // role so that neither key alone can both pick the pool and price a round:
 // a keeper cannot swap below the manager's price limit,
 // and a manager cannot run rounds. Limit fills require LimitKeeperRole.
@@ -33,7 +33,7 @@ func resetState() {
 
 	registerRole(DCAKeeperRole, DCAKeeperLabel)
 	registerRole(LimitKeeperRole, LimitKeeperLabel)
-	registerRole(DCAManagerRole, DCAManagerLabel)
+	registerRole(WhitelistManagerRole, WhitelistManagerLabel)
 
 	for _, selector := range []manager.Selector{SelectorExecuteGroup, SelectorForceCancelOrder} {
 		accessState.SetTargetFunctionRole(DCATarget, selector, DCAKeeperRole)
@@ -41,13 +41,16 @@ func resetState() {
 	}
 
 	for _, selector := range []manager.Selector{
-		SelectorAddWhitelistedPool,
-		SelectorRemoveWhitelistedPool,
 		SelectorSetTokenMinAmountPerExecution,
 		SelectorSetPairPriceLimit,
 	} {
-		accessState.SetTargetFunctionRole(DCATarget, selector, DCAManagerRole)
-		emitTargetFunctionRoleUpdated(DCATarget, selector, DCAManagerRole)
+		accessState.SetTargetFunctionRole(DCATarget, selector, WhitelistManagerRole)
+		emitTargetFunctionRoleUpdated(DCATarget, selector, WhitelistManagerRole)
+	}
+
+	for _, selector := range []manager.Selector{SelectorAddWhitelistedPool, SelectorRemoveWhitelistedPool} {
+		accessState.SetTargetFunctionRole(WhitelistTarget, selector, WhitelistManagerRole)
+		emitTargetFunctionRoleUpdated(WhitelistTarget, selector, WhitelistManagerRole)
 	}
 
 	accessState.SetTargetFunctionRole(LimitTarget, SelectorExecuteOrder, LimitKeeperRole)

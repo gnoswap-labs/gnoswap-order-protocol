@@ -2,12 +2,15 @@ package impl
 
 import (
 	"strings"
+	"testing"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	bptree "gno.land/p/nt/bptree/v0"
 
 	_ "gno.land/r/gnoswap/common/v1" // activates common, used by the guards
+	"gno.land/r/gnoswap/order/whitelist"
+	"gno.land/r/gnoswap/pool"
 )
 
 // mockDCAOrderStore is an in-memory IDCAOrderStore without realm checks,
@@ -25,7 +28,6 @@ type mockDCAOrderStore struct {
 
 	pendingExecutionFees *bptree.BPTree
 	executionLogs        *bptree.BPTree
-	whitelistedPools     *bptree.BPTree
 	orderAmountsByGroup  *bptree.BPTree
 	tokenMinAmounts      *bptree.BPTree
 	pairPriceLimits      *bptree.BPTree
@@ -120,16 +122,6 @@ func (s *mockDCAOrderStore) SetExecutionLogs(_ int, _ realm, v *bptree.BPTree) e
 	return nil
 }
 
-func (s *mockDCAOrderStore) HasWhitelistedPools() bool { return s.whitelistedPools != nil }
-func (s *mockDCAOrderStore) GetWhitelistedPools() *bptree.BPTree {
-	return s.whitelistedPools
-}
-
-func (s *mockDCAOrderStore) SetWhitelistedPools(_ int, _ realm, v *bptree.BPTree) error {
-	s.whitelistedPools = v
-	return nil
-}
-
 func (s *mockDCAOrderStore) HasOrderAmountsByGroup() bool { return s.orderAmountsByGroup != nil }
 func (s *mockDCAOrderStore) GetOrderAmountsByGroup() *bptree.BPTree {
 	return s.orderAmountsByGroup
@@ -160,16 +152,20 @@ func (s *mockDCAOrderStore) SetPairPriceLimits(_ int, _ realm, v *bptree.BPTree)
 	return nil
 }
 
-// newTestDCAOrder returns an implementation over a new, initialized mock
-// store that whitelists the pools of ensureStack, with a loose price limit
-// (see testLoosePriceLimit) in both directions of their pairs and the pool
-// price deviation check off, as a loose limit sits far from every pool price.
+// newTestDCAOrder returns an implementation over an initialized mock store
+// and seeds the shared whitelist with the pools of ensureStack.
 func newTestDCAOrder(cur realm) *dcaOrderImpl {
+	for _, poolPath := range testStackPoolPaths() {
+		if !pool.ExistsPoolPath(poolPath) {
+			ensureStack(cur)
+			break
+		}
+	}
 	d := newTestDCAOrderWithoutWhitelist(cur)
 	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
 
 	for _, poolPath := range testStackPoolPaths() {
-		d.store.GetWhitelistedPools().Set(poolPath, true)
+		whitelist.AddWhitelistedPool(cross(cur), poolPath)
 		setTestLoosePriceLimits(d.store.GetPairPriceLimits(), poolPath)
 	}
 
@@ -195,12 +191,33 @@ func setTestLoosePriceLimits(pairPriceLimits *bptree.BPTree, poolPath string) {
 	}
 }
 
-// newTestDCAOrderWithoutWhitelist returns an implementation over a new,
-// initialized mock store with an empty pool whitelist, as deployed.
+// clearTestWhitelist removes every shared whitelist entry through its public
+// admin API. Tests retain no mutable view of the shared tree.
+func clearTestWhitelist(cur realm) {
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	pools := whitelist.GetWhitelistedPools()
+	for pools.Size() > 0 {
+		poolPath, _ := pools.GetByIndex(0)
+		whitelist.RemoveWhitelistedPool(cross(cur), poolPath)
+	}
+}
+
+// setTestWhitelist replaces the shared whitelist through public admin calls.
+func setTestWhitelist(cur realm, poolPaths ...string) {
+	clearTestWhitelist(cur)
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	for _, poolPath := range poolPaths {
+		whitelist.AddWhitelistedPool(cross(cur), poolPath)
+	}
+}
+
+// newTestDCAOrderWithoutWhitelist returns an implementation over an
+// initialized mock store with an empty shared whitelist.
 func newTestDCAOrderWithoutWhitelist(cur realm) *dcaOrderImpl {
+	clearTestWhitelist(cur)
 	s := newMockDCAOrderStore()
 	if err := initStoreData(0, cur, s); err != nil {
-		panic(err)
+		panic(err.Error())
 	}
 
 	return NewDCAOrderImpl(s).(*dcaOrderImpl)

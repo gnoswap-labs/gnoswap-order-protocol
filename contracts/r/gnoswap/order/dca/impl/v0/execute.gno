@@ -11,6 +11,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
+	"gno.land/r/gnoswap/order/whitelist"
 )
 
 // ExecuteGroup sells one round of a group with a pool swap,
@@ -151,7 +152,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 	// The pair price limit bounds the round's price and the pool's tick walk.
 	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
 
-	selectedPool, err := selectRoundPool(d.store.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group, orderAmount)
+	selectedPool, err := selectRoundPool(whitelist.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group, orderAmount)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
