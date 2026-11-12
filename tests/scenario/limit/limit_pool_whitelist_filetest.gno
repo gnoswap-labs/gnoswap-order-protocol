@@ -80,6 +80,7 @@ func setupPoolWhitelistScenario(cur realm) {
 
 func rejectOrderWithoutWhitelistedPair(cur realm) {
 	println("[SCENARIO] 1. Existing pools without a whitelist entry cannot accept a new order")
+
 	ownerInputBefore := foo.BalanceOf(whitelistOwner)
 	proxyInputBefore := foo.BalanceOf(lo.Address())
 	allowanceBefore := foo.Allowance(whitelistOwner, lo.Address())
@@ -99,6 +100,7 @@ func rejectOrderWithoutWhitelistedPair(cur realm) {
 	h.Eq(true, whitelist.IsWhitelistedPool(allowedPoolPath))
 	h.Eq(false, whitelist.IsWhitelistedPool(alternatePoolPath))
 	testing.SetRealm(whitelistOwnerRealm)
+
 	whitelistOrderID = lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 1000, 900, 0, time.Now().Unix()+3600)
 	h.Eq(uint64(1), whitelistOrderID)
 	h.Eq(int64(1000), lo.GetOrder(whitelistOrderID).RemainingInput())
@@ -110,6 +112,7 @@ func rejectOrderWithoutWhitelistedPair(cur realm) {
 func rejectUnwhitelistedAlternateFee(cur realm) {
 	println("[SCENARIO] 2. A live allowed pool does not authorize an unwhitelisted alternate fee tier")
 	testing.SetRealm(whitelistKeeperRealm)
+
 	ownerInputBefore := foo.BalanceOf(whitelistOwner)
 	ownerOutputBefore := bar.BalanceOf(whitelistOwner)
 	proxyInputBefore := foo.BalanceOf(lo.Address())
@@ -145,6 +148,7 @@ func rejectRemovedPoolButAllowCancellation(cur realm) {
 	h.Eq(false, whitelist.IsWhitelistedPool(allowedPoolPath))
 
 	testing.SetRealm(whitelistKeeperRealm)
+
 	orderBefore := lo.GetOrder(whitelistOrderID)
 	filledBefore := orderBefore.FilledInput()
 	remainingBefore := orderBefore.RemainingInput()
@@ -169,6 +173,7 @@ func rejectRemovedPoolButAllowCancellation(cur realm) {
 	h.Eq(allowedTickBefore, poolTick(allowedPoolPath))
 
 	testing.SetRealm(whitelistOwnerRealm)
+
 	refund := lo.CancelOrder(cross(cur), whitelistOrderID)
 	h.Eq(int64(600), refund)
 	h.Eq(ownerInputBefore+refund, foo.BalanceOf(whitelistOwner))
@@ -178,6 +183,7 @@ func rejectRemovedPoolButAllowCancellation(cur realm) {
 	h.Eq(1, lo.GetOrdersByOwner().Size())
 	testing.SkipHeights(61)
 	testing.SetRealm(whitelistKeeperRealm)
+
 	ownerInputBeforeCleanup := foo.BalanceOf(whitelistOwner)
 	proxyInputBeforeCleanup := foo.BalanceOf(lo.Address())
 	h.Eq(int64(100), lo.GetOrder(whitelistCleanupOrderID).RemainingInput())

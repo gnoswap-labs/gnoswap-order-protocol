@@ -165,6 +165,7 @@ func main(cur realm) {
 
 func clearWhitelist(cur realm) {
 	testing.SetRealm(adminRealm)
+
 	poolPaths := []string{}
 	whitelist.GetWhitelistedPools().Iterate("", "", func(poolPath string, _ any) bool {
 		poolPaths = append(poolPaths, poolPath)

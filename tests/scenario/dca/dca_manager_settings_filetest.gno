@@ -74,7 +74,6 @@ func checkDeploymentRoles() {
 	h.Info("ExecuteGroup, ForceCancelOrder: DCA_ORDER_KEEPER")
 	h.Info("AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: POOL_WHITELIST_MANAGER")
 	println()
-
 }
 
 func setTokenMinimum(cur realm) {
