@@ -170,3 +170,14 @@ func TestInvalidTargetsAreRejected(cur realm, t *testing.T) {
 		})
 	}
 }
+
+func TestManagerAuthorizationRejectsRetainedRealm(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(adminAddr))
+
+	stale := cur
+	uassert.AbortsContains(t, cur, "rlm does not match the current crossing frame", func() {
+		func(cur realm) {
+			assertIsManagerCall(0, stale, keeper.SelectorAddWhitelistedPool)
+		}(cross(cur))
+	})
+}

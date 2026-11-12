@@ -13,6 +13,7 @@ import (
 )
 
 func assertIsManagerCall(_ int, rlm realm, selector manager.Selector) realm {
+	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
 
 	prev := rlm.Previous()
