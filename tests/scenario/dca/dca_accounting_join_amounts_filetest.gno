@@ -249,22 +249,22 @@ func settleAllOrders(cur realm) {
 //     orders  : receive 75 BAR before their execution fees, next round at 1234568400
 //     escrow  : 0 FOO, 12282 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by keeper
-//     paid    : 992 BAR to user0, 1321 BAR claimed in total, execution fee 6 BAR at 50 bps, completed
-//     escrow  : 0 FOO, 11290 BAR, pending execution fee 0 FOO / 5 BAR
-// [INFO] Order #1: 4 rounds, paid 1321 BAR after a 6 BAR execution fee (pro-rata floor 1327 BAR)
+//     paid    : 993 BAR to user0, 1322 BAR claimed in total, execution fee 6 BAR at 50 bps, completed
+//     escrow  : 0 FOO, 11289 BAR, pending execution fee 0 FOO / 5 BAR
+// [INFO] Order #1: 4 rounds, paid 1322 BAR after a 6 BAR execution fee (pro-rata floor 1327 BAR)
 // [INFO] Claim order #2 by keeper
-//     paid    : 993 BAR to user1, 1987 BAR claimed in total, execution fee 9 BAR at 50 bps, completed
-//     escrow  : 0 FOO, 10297 BAR, pending execution fee 0 FOO / 10 BAR
-// [INFO] Order #2: 2 rounds, paid 1987 BAR after a 9 BAR execution fee (pro-rata floor 1996 BAR)
+//     paid    : 994 BAR to user1, 1988 BAR claimed in total, execution fee 9 BAR at 50 bps, completed
+//     escrow  : 0 FOO, 10295 BAR, pending execution fee 0 FOO / 10 BAR
+// [INFO] Order #2: 2 rounds, paid 1988 BAR after a 9 BAR execution fee (pro-rata floor 1996 BAR)
 // [INFO] Claim order #3 by keeper
-//     paid    : 9930 BAR to user2, 14899 BAR claimed in total, execution fee 74 BAR at 50 bps, completed
-//     escrow  : 0 FOO, 367 BAR, pending execution fee 0 FOO / 60 BAR
-// [INFO] Order #3: 3 rounds, paid 14899 BAR after a 74 BAR execution fee (pro-rata floor 14973 BAR)
+//     paid    : 9931 BAR to user2, 14900 BAR claimed in total, execution fee 74 BAR at 50 bps, completed
+//     escrow  : 0 FOO, 364 BAR, pending execution fee 0 FOO / 60 BAR
+// [INFO] Order #3: 3 rounds, paid 14900 BAR after a 74 BAR execution fee (pro-rata floor 14973 BAR)
 // [INFO] Claim order #4 by keeper
-//     paid    : 300 BAR to user3, 376 BAR claimed in total, execution fee 1 BAR at 50 bps, completed
-//     escrow  : 0 FOO, 67 BAR, pending execution fee 0 FOO / 61 BAR
-// [INFO] Order #4: 5 rounds, paid 376 BAR after a 1 BAR execution fee (pro-rata floor 377 BAR)
+//     paid    : 301 BAR to user3, 377 BAR claimed in total, execution fee 1 BAR at 50 bps, completed
+//     escrow  : 0 FOO, 63 BAR, pending execution fee 0 FOO / 61 BAR
+// [INFO] Order #4: 5 rounds, paid 377 BAR after a 1 BAR execution fee (pro-rata floor 377 BAR)
 // [INFO] Order #5: 1 rounds, paid 2483 BAR after a 12 BAR execution fee (pro-rata floor 2495 BAR)
-// [INFO] Escrow: 61 BAR execution fee pending, 6 BAR dust
+// [INFO] Escrow: 61 BAR execution fee pending, 2 BAR dust
 //
 // [SCENARIO] done

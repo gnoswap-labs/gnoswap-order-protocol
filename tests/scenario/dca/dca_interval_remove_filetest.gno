@@ -195,18 +195,18 @@ func keepLastAllowedInterval(cur realm) {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 988 BAR to alice, 2966 BAR claimed in total, execution fee 29 BAR at 100 bps, active, logs rounds 4
+//     order #1: 989 BAR to alice, 2967 BAR claimed in total, execution fee 29 BAR at 100 bps, active, logs rounds 4
 //     order #2: 8899 BAR to bob, 8899 BAR claimed in total, execution fee 89 BAR at 100 bps, completed
-//     escrow  : 1000 FOO, 102 BAR, pending execution fee 0 FOO / 99 BAR
+//     escrow  : 1000 FOO, 101 BAR, pending execution fee 0 FOO / 99 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 997
 //     round   : 4, sold 1000 FOO, swap out 997 BAR, max order fee rate 100 bps, pending execution fee forwarded 99 BAR
 //     orders  : receive 997 BAR before their execution fees, next round at 1234568160
-//     escrow  : 0 FOO, 1000 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 999 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 986 BAR to alice, 3952 BAR claimed in total, execution fee 39 BAR at 100 bps, completed
-//     escrow  : 0 FOO, 14 BAR, pending execution fee 0 FOO / 10 BAR
-// [INFO] Order #1 settled: paid 3952 BAR, refunded 0 FOO (pro-rata floor 3992 BAR)
+//     paid    : 987 BAR to alice, 3954 BAR claimed in total, execution fee 39 BAR at 100 bps, completed
+//     escrow  : 0 FOO, 12 BAR, pending execution fee 0 FOO / 10 BAR
+// [INFO] Order #1 settled: paid 3954 BAR, refunded 0 FOO (pro-rata floor 3992 BAR)
 // [INFO] Order #2 settled: paid 8899 BAR, refunded 0 FOO (pro-rata floor 8988 BAR)
 // [INFO] Order #3 settled: paid 989 BAR, refunded 1000 FOO (pro-rata floor 998 BAR)
 //

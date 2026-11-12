@@ -212,7 +212,7 @@ func runFinalRoundAndSettle(cur realm) {
 
 	// Each owner was paid once for every round its order took part in, net
 	// of floor(gross * 30 / 10000) on its lifetime gross output.
-	wantPaid := []int64{3979, 4975, 4479, 6965, 7959, 6718}
+	wantPaid := []int64{3980, 4975, 4479, 6965, 7960, 6718}
 	wantFee := []int64{11, 14, 13, 20, 23, 20}
 	wantRefunded := []int64{0, 0, 1500, 0, 0, 2250}
 
@@ -230,7 +230,7 @@ func runFinalRoundAndSettle(cur realm) {
 
 	// Round 4 forwarded the fees of the payouts after round 3; the payouts
 	// after round 4 keep theirs pending.
-	h.Eq(int64(35075), h.TotalPaid(h.BarPath))
+	h.Eq(int64(35077), h.TotalPaid(h.BarPath))
 	h.Eq(int64(101), h.TotalCharged(h.BarPath))
 	h.Eq(int64(84), h.TotalForwarded(h.BarPath))
 	h.Eq(int64(17), h.PendingExecutionFee(h.BarPath))
@@ -386,21 +386,21 @@ func contains(values []int, value int) bool {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 3
 //     result  : examined 3, claimed 3, next cursor 4
-//     order #1: 993 BAR to user0, 3979 BAR claimed in total, execution fee 11 BAR at 30 bps, completed
+//     order #1: 994 BAR to user0, 3980 BAR claimed in total, execution fee 11 BAR at 30 bps, completed
 //     order #2: 1243 BAR to user1, 4975 BAR claimed in total, execution fee 14 BAR at 30 bps, completed
 //     order #4: 1739 BAR to user3, 6965 BAR claimed in total, execution fee 20 BAR at 30 bps, completed
-//     escrow  : 0 FOO, 2009 BAR, pending execution fee 0 FOO / 11 BAR
+//     escrow  : 0 FOO, 2008 BAR, pending execution fee 0 FOO / 11 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 4, maxCount 3
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #5: 1987 BAR to user4, 7959 BAR claimed in total, execution fee 23 BAR at 30 bps, completed
-//     escrow  : 0 FOO, 22 BAR, pending execution fee 0 FOO / 17 BAR
-// [INFO] Order #1 of user0: 4 rounds, paid 3979 BAR, execution fee 11 BAR, refunded 0 FOO
+//     order #5: 1988 BAR to user4, 7960 BAR claimed in total, execution fee 23 BAR at 30 bps, completed
+//     escrow  : 0 FOO, 20 BAR, pending execution fee 0 FOO / 17 BAR
+// [INFO] Order #1 of user0: 4 rounds, paid 3980 BAR, execution fee 11 BAR, refunded 0 FOO
 // [INFO] Order #2 of user1: 4 rounds, paid 4975 BAR, execution fee 14 BAR, refunded 0 FOO
 // [INFO] Order #3 of user2: 3 rounds, paid 4479 BAR, execution fee 13 BAR, refunded 1500 FOO
 // [INFO] Order #4 of user3: 4 rounds, paid 6965 BAR, execution fee 20 BAR, refunded 0 FOO
-// [INFO] Order #5 of user4: 4 rounds, paid 7959 BAR, execution fee 23 BAR, refunded 0 FOO
+// [INFO] Order #5 of user4: 4 rounds, paid 7960 BAR, execution fee 23 BAR, refunded 0 FOO
 // [INFO] Order #6 of user5: 3 rounds, paid 6718 BAR, execution fee 20 BAR, refunded 2250 FOO
-// [INFO] Total: orders received 35181 BAR, owners were paid 35075 BAR, execution fees 101 BAR (84 forwarded, 17 pending), 5 BAR dust stays in escrow
+// [INFO] Total: orders received 35181 BAR, owners were paid 35077 BAR, execution fees 101 BAR (84 forwarded, 17 pending), 3 BAR dust stays in escrow
 //
 // [SCENARIO] done

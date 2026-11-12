@@ -545,11 +545,11 @@ func setupPoolAndLiquidity(cur realm) {
 //
 // [SCENARIO] 7. Final claim completes the order and deletes it
 // [INFO] GetOrder #1
-//     order   : claimed 996 BAR, execution fee 1 BAR, debtX128 339601802187096586536447858216904675033
+//     order   : claimed 996 BAR, execution fee 1 BAR, debtX128 339261519820175648072984483609472906822
 // [INFO] Claim order #1 by alice
-//     paid    : 1992 BAR to alice, 2988 BAR claimed in total, completed and deleted
-//     fee     : execution fee 3 BAR (4 BAR in total on 2992 BAR gross), pending 3 BAR
-//     escrow  : 0 FOO, 5 BAR (3 BAR pending fee, 2 BAR dust)
+//     paid    : 1993 BAR to alice, 2989 BAR claimed in total, completed and deleted
+//     fee     : execution fee 3 BAR (4 BAR in total on 2993 BAR gross), pending 3 BAR
+//     escrow  : 0 FOO, 4 BAR (3 BAR pending fee, 1 BAR dust)
 //
 // [SCENARIO] 8. A deleted order cannot be claimed or cancelled again
 // [INFO] Claim order #1 by alice (deleted)
@@ -566,6 +566,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     round   : 4, sold 1000 FOO, orders receive 998 BAR
 //     next    : orderAmount 0 FOO, next round at 1234568160
-//     escrow  : 0 FOO, 1000 BAR, pending execution fee 0 BAR
+//     escrow  : 0 FOO, 999 BAR, pending execution fee 0 BAR
 //
 // [SCENARIO] done

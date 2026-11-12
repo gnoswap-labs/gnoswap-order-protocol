@@ -576,6 +576,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] 3 pages; orders #1-#5 are deleted, GetOrderIDsByGroup FOO>BAR:60:0: 6
 //
 // [SCENARIO] 7. Paid output and execution fees never exceed what the rounds received
-// [INFO] Rounds 1 and 2 credited 5695 + 6191 BAR, owners were paid 11867 BAR net, execution fees 14 BAR (6 forwarded, 8 pending), 13 BAR stays in escrow
+// [INFO] Rounds 1 and 2 credited 5695 + 6191 BAR, owners were paid 11869 BAR net, execution fees 14 BAR (6 forwarded, 8 pending), 11 BAR stays in escrow
 //
 // [SCENARIO] done

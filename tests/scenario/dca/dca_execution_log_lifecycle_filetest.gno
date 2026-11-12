@@ -308,9 +308,9 @@ func gone(orderID uint64) {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 997 BAR to alice, 1994 BAR claimed in total, execution fee 2 BAR at 15 bps, active, logs rounds 1-3, 4-6, 7
+//     order #1: 998 BAR to alice, 1995 BAR claimed in total, execution fee 2 BAR at 15 bps, active, logs rounds 1-3, 4-6, 7
 //     order #2: 498 BAR to bob, 997 BAR claimed in total, execution fee 1 BAR at 15 bps, completed
-//     escrow  : 5000 FOO, 5 BAR, pending execution fee 0 FOO / 2 BAR
+//     escrow  : 5000 FOO, 4 BAR, pending execution fee 0 FOO / 2 BAR
 // [INFO] Order #2 is deleted with its logs
 // [INFO] GetExecutionLogs order #1: rounds 1-3, 4-6, 7-7, 1000 FOO per round
 //
@@ -319,13 +319,13 @@ func gone(orderID uint64) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 3 FOO per round, 4 rounds, execution fee 15 bps
 //     order   : #4 in FOO>BAR:60:0, rounds 3-6, deposit 12 FOO, next round at 1234568040
 //     logs    : rounds 3-5, 6
-//     escrow  : 5012 FOO, 5 BAR, pending execution fee 0 FOO / 2 BAR
+//     escrow  : 5012 FOO, 4 BAR, pending execution fee 0 FOO / 2 BAR
 // [INFO] GetExecutionLogs order #4: rounds 3-5, 6-6, 3 FOO per round
 // [INFO] GetClaimableAmount order #4: 0 BAR
 // [INFO] Claim order #4 by erin
 //     paid    : 0 BAR to carol, 0 BAR claimed in total, execution fee 0 BAR at 15 bps, active
 //     logs    : rounds 3-5, 6
-//     escrow  : 5012 FOO, 5 BAR, pending execution fee 0 FOO / 2 BAR
+//     escrow  : 5012 FOO, 4 BAR, pending execution fee 0 FOO / 2 BAR
 // [INFO] GetExecutionLogs order #4: rounds 3-5, 6-6, 3 FOO per round
 // [INFO] Order #4 kept its debt: the empty claim changed nothing
 //
@@ -334,16 +334,16 @@ func gone(orderID uint64) {
 //     input   : expectedAmountIn 1003, amountOutMin 1001
 //     round   : 3, sold 1003 FOO, swap out 1001 BAR, max order fee rate 15 bps, pending execution fee forwarded 2 BAR
 //     orders  : receive 1001 BAR before their execution fees, next round at 1234568100
-//     escrow  : 4009 FOO, 1004 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 4009 FOO, 1003 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 996 BAR to alice, 2990 BAR claimed in total, execution fee 4 BAR at 15 bps, active
+//     paid    : 996 BAR to alice, 2991 BAR claimed in total, execution fee 4 BAR at 15 bps, active
 //     logs    : rounds 4-6, 7
-//     escrow  : 4009 FOO, 8 BAR, pending execution fee 0 FOO / 2 BAR
+//     escrow  : 4009 FOO, 7 BAR, pending execution fee 0 FOO / 2 BAR
 // [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
 // [INFO] Claim order #1 by alice
-//     paid    : 0 BAR to alice, 2990 BAR claimed in total, execution fee 4 BAR at 15 bps, active
+//     paid    : 0 BAR to alice, 2991 BAR claimed in total, execution fee 4 BAR at 15 bps, active
 //     logs    : rounds 4-6, 7
-//     escrow  : 4009 FOO, 8 BAR, pending execution fee 0 FOO / 2 BAR
+//     escrow  : 4009 FOO, 7 BAR, pending execution fee 0 FOO / 2 BAR
 // [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
 //
 // [SCENARIO] 6. Rounds 4-5: the keeper page releases carol's 3-5 log, not alice's 4-6
@@ -351,18 +351,18 @@ func gone(orderID uint64) {
 //     input   : expectedAmountIn 1003, amountOutMin 1001
 //     round   : 4, sold 1003 FOO, swap out 1001 BAR, max order fee rate 15 bps, pending execution fee forwarded 2 BAR
 //     orders  : receive 1001 BAR before their execution fees, next round at 1234568160
-//     escrow  : 3006 FOO, 1007 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 3006 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1003, amountOutMin 1001
 //     round   : 5, sold 1003 FOO, swap out 1001 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 1001 BAR before their execution fees, next round at 1234568220
-//     escrow  : 2003 FOO, 2008 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2003 FOO, 2007 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 1993 BAR to alice, 4983 BAR claimed in total, execution fee 7 BAR at 15 bps, active, logs rounds 4-6, 7
+//     order #1: 1993 BAR to alice, 4984 BAR claimed in total, execution fee 7 BAR at 15 bps, active, logs rounds 4-6, 7
 //     order #4: 8 BAR to carol, 8 BAR claimed in total, execution fee 0 BAR at 15 bps, active, logs rounds 6
-//     escrow  : 2003 FOO, 7 BAR, pending execution fee 0 FOO / 3 BAR
+//     escrow  : 2003 FOO, 6 BAR, pending execution fee 0 FOO / 3 BAR
 // [INFO] GetExecutionLogs order #4: rounds 6-6, 3 FOO per round
 // [INFO] GetExecutionLogs order #1: rounds 4-6, 7-7, 1000 FOO per round
 //
@@ -371,21 +371,21 @@ func gone(orderID uint64) {
 //     input   : expectedAmountIn 1003, amountOutMin 1001
 //     round   : 6, sold 1003 FOO, swap out 1001 BAR, max order fee rate 15 bps, pending execution fee forwarded 3 BAR
 //     orders  : receive 1001 BAR before their execution fees, next round at 1234568280
-//     escrow  : 1000 FOO, 1005 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1000 FOO, 1004 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 2, claimed 2, next cursor 0
-//     order #1: 997 BAR to alice, 5980 BAR claimed in total, execution fee 8 BAR at 15 bps, active, logs rounds 7
-//     order #4: 2 BAR to carol, 10 BAR claimed in total, execution fee 0 BAR at 15 bps, completed
-//     escrow  : 1000 FOO, 6 BAR, pending execution fee 0 FOO / 1 BAR
+//     order #1: 997 BAR to alice, 5981 BAR claimed in total, execution fee 8 BAR at 15 bps, active, logs rounds 7
+//     order #4: 3 BAR to carol, 11 BAR claimed in total, execution fee 0 BAR at 15 bps, completed
+//     escrow  : 1000 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] Order #4 is deleted with its logs
 // [INFO] GetExecutionLogs order #1: rounds 7-7, 1000 FOO per round
 //
 // [SCENARIO] 8. Cancel deletes alice's last log with the order
 // [INFO] CancelOrder order #1 by alice
 //     refund  : 1000 FOO
-//     paid    : 0 BAR to alice, 5980 BAR claimed in total, execution fee 8 BAR at 15 bps, completed
-//     escrow  : 0 FOO, 6 BAR, pending execution fee 0 FOO / 1 BAR
+//     paid    : 0 BAR to alice, 5981 BAR claimed in total, execution fee 8 BAR at 15 bps, completed
+//     escrow  : 0 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] Order #1 is deleted with its logs
 //
 // [SCENARIO] 9. An order joining the idle group gets logs for rounds 7-9 and 10-11
@@ -393,36 +393,36 @@ func gone(orderID uint64) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 700 FOO per round, 5 rounds, execution fee 15 bps
 //     order   : #5 in FOO>BAR:60:0, rounds 7-11, deposit 3500 FOO, next round at 1234568220
 //     logs    : rounds 7-9, 10-11
-//     escrow  : 3500 FOO, 6 BAR, pending execution fee 0 FOO / 1 BAR
+//     escrow  : 3500 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] GetExecutionLogs order #5: rounds 7-9, 10-11, 700 FOO per round
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 700, amountOutMin 698
 //     round   : 7, sold 700 FOO, swap out 698 BAR, max order fee rate 15 bps, pending execution fee forwarded 1 BAR
 //     orders  : receive 698 BAR before their execution fees, next round at 1234568280
-//     escrow  : 2800 FOO, 703 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2800 FOO, 701 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 700, amountOutMin 698
 //     round   : 8, sold 700 FOO, swap out 698 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 698 BAR before their execution fees, next round at 1234568340
-//     escrow  : 2100 FOO, 1401 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2100 FOO, 1399 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 700, amountOutMin 698
 //     round   : 9, sold 700 FOO, swap out 698 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 698 BAR before their execution fees, next round at 1234568400
-//     escrow  : 1400 FOO, 2099 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1400 FOO, 2097 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 700, amountOutMin 698
 //     round   : 10, sold 700 FOO, swap out 698 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 698 BAR before their execution fees, next round at 1234568460
-//     escrow  : 700 FOO, 2797 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 700 FOO, 2795 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 700, amountOutMin 698
 //     round   : 11, sold 700 FOO, swap out 698 BAR, max order fee rate 15 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 698 BAR before their execution fees, next round at 1234568520
-//     escrow  : 0 FOO, 3495 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 3493 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #5 by erin
 //     paid    : 3484 BAR to erin, 3484 BAR claimed in total, execution fee 5 BAR at 15 bps, completed
-//     escrow  : 0 FOO, 11 BAR, pending execution fee 0 FOO / 5 BAR
+//     escrow  : 0 FOO, 9 BAR, pending execution fee 0 FOO / 5 BAR
 // [INFO] Order #5 is deleted with its logs
 //
 // [SCENARIO] done

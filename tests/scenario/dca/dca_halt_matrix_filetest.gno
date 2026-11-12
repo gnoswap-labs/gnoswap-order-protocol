@@ -363,11 +363,11 @@ func runAllowed(cur realm, op string) {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
-//     order #3: 2376 BAR to user2, 3564 BAR claimed in total, execution fee 36 BAR at 100 bps, active, logs rounds 4-6
-//     order #4: 2576 BAR to user3, 3864 BAR claimed in total, execution fee 39 BAR at 100 bps, active, logs rounds 4-6
+//     order #3: 2377 BAR to user2, 3565 BAR claimed in total, execution fee 36 BAR at 100 bps, active, logs rounds 4-6
+//     order #4: 2577 BAR to user3, 3865 BAR claimed in total, execution fee 39 BAR at 100 bps, active, logs rounds 4-6
 //     order #5: 1387 BAR to user4, 1387 BAR claimed in total, execution fee 14 BAR at 100 bps, active, logs rounds 3-5, 6-8
-//     escrow  : 14535 FOO, 89 BAR, pending execution fee 0 FOO / 85 BAR
-// [INFO] Group state: round 3, 3 active orders, escrow 14535 FOO / 89 BAR
+//     escrow  : 14535 FOO, 87 BAR, pending execution fee 0 FOO / 85 BAR
+// [INFO] Group state: round 3, 3 active orders, escrow 14535 FOO / 87 BAR
 // [INFO] SetHalted all/execute false by admin
 //     dca     : {"execute":false,"withdraw":false}
 // [INFO] GetExecutableGroups: FOO>BAR:60:0 is due again
@@ -375,7 +375,7 @@ func runAllowed(cur realm, op string) {
 //     input   : expectedAmountIn 3909, amountOutMin 3902
 //     round   : 4, sold 3909 FOO, swap out 3902 BAR, max order fee rate 100 bps, pending execution fee forwarded 85 BAR
 //     orders  : receive 3902 BAR before their execution fees, next round at 1234568160
-//     escrow  : 10626 FOO, 3906 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 10626 FOO, 3904 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
@@ -388,12 +388,12 @@ func runAllowed(cur realm, op string) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1505 FOO per round, 6 rounds, execution fee 100 bps
 //     order   : #6 in FOO>BAR:60:0, rounds 5-10, deposit 9030 FOO, next round at 1234568160
 //     logs    : rounds 5-7, 8-10
-//     escrow  : 19656 FOO, 3906 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 19656 FOO, 3904 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 5414, amountOutMin 5402
 //     round   : 5, sold 5414 FOO, swap out 5402 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 5402 BAR before their execution fees, next round at 1234568220
-//     escrow  : 14242 FOO, 9308 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 14242 FOO, 9306 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by user2
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] CancelOrder order #3 by user2
@@ -401,7 +401,7 @@ func runAllowed(cur realm, op string) {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
-// [INFO] Group state: round 5, 4 active orders, escrow 14242 FOO / 9308 BAR
+// [INFO] Group state: round 5, 4 active orders, escrow 14242 FOO / 9306 BAR
 // [INFO] SetHalted all/withdraw false by admin
 //     dca     : {"execute":false,"withdraw":false}
 //
@@ -413,27 +413,27 @@ func runAllowed(cur realm, op string) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1606 FOO per round, 6 rounds, execution fee 100 bps
 //     order   : #7 in FOO>BAR:60:0, rounds 6-11, deposit 9636 FOO, next round at 1234568220
 //     logs    : rounds 6-8, 9-11
-//     escrow  : 23878 FOO, 9308 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 23878 FOO, 9306 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 7020, amountOutMin 7001
 //     round   : 6, sold 7020 FOO, swap out 7001 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 7001 BAR before their execution fees, next round at 1234568280
-//     escrow  : 16858 FOO, 16309 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 16858 FOO, 16307 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by user2
-//     paid    : 3562 BAR to user2, 7126 BAR claimed in total, execution fee 71 BAR at 100 bps, completed
-//     escrow  : 16858 FOO, 12747 BAR, pending execution fee 0 FOO / 35 BAR
+//     paid    : 3563 BAR to user2, 7128 BAR claimed in total, execution fee 71 BAR at 100 bps, completed
+//     escrow  : 16858 FOO, 12744 BAR, pending execution fee 0 FOO / 35 BAR
 // [INFO] CancelOrder order #4 by user3
 //     refund  : 0 FOO
-//     paid    : 3861 BAR to user3, 7725 BAR claimed in total, execution fee 78 BAR at 100 bps, completed
-//     escrow  : 16858 FOO, 8886 BAR, pending execution fee 0 FOO / 74 BAR
+//     paid    : 3861 BAR to user3, 7726 BAR claimed in total, execution fee 78 BAR at 100 bps, completed
+//     escrow  : 16858 FOO, 8883 BAR, pending execution fee 0 FOO / 74 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
-//     order #5: 4160 BAR to user4, 5547 BAR claimed in total, execution fee 56 BAR at 100 bps, active, logs rounds 6-8
+//     order #5: 4161 BAR to user4, 5548 BAR claimed in total, execution fee 56 BAR at 100 bps, active, logs rounds 6-8
 //     order #6: 2972 BAR to user5, 2972 BAR claimed in total, execution fee 30 BAR at 100 bps, active, logs rounds 5-7, 8-10
 //     order #7: 1585 BAR to user6, 1585 BAR claimed in total, execution fee 16 BAR at 100 bps, active, logs rounds 6-8, 9-11
-//     escrow  : 16858 FOO, 169 BAR, pending execution fee 0 FOO / 162 BAR
-// [INFO] Group state: round 6, 3 active orders, escrow 16858 FOO / 169 BAR
+//     escrow  : 16858 FOO, 165 BAR, pending execution fee 0 FOO / 162 BAR
+// [INFO] Group state: round 6, 3 active orders, escrow 16858 FOO / 165 BAR
 // [INFO] SetHalted limit/execute false by admin
 //     dca     : {"execute":false,"withdraw":false}
 //
@@ -445,28 +445,28 @@ func runAllowed(cur realm, op string) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1707 FOO per round, 6 rounds, execution fee 100 bps
 //     order   : #8 in FOO>BAR:60:0, rounds 7-12, deposit 10242 FOO, next round at 1234568280
 //     logs    : rounds 7-9, 10-12
-//     escrow  : 27100 FOO, 169 BAR, pending execution fee 0 FOO / 162 BAR
+//     escrow  : 27100 FOO, 165 BAR, pending execution fee 0 FOO / 162 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 6222, amountOutMin 6202
 //     round   : 7, sold 6222 FOO, swap out 6202 BAR, max order fee rate 100 bps, pending execution fee forwarded 162 BAR
 //     orders  : receive 6202 BAR before their execution fees, next round at 1234568340
-//     escrow  : 20878 FOO, 6209 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 20878 FOO, 6205 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #5 by user4
-//     paid    : 1385 BAR to user4, 6932 BAR claimed in total, execution fee 70 BAR at 100 bps, active
+//     paid    : 1385 BAR to user4, 6933 BAR claimed in total, execution fee 70 BAR at 100 bps, active
 //     logs    : rounds 6-8
-//     escrow  : 20878 FOO, 4824 BAR, pending execution fee 0 FOO / 14 BAR
+//     escrow  : 20878 FOO, 4820 BAR, pending execution fee 0 FOO / 14 BAR
 // [INFO] CancelOrder order #5 by user4
 //     refund  : 1404 FOO
-//     paid    : 0 BAR to user4, 6932 BAR claimed in total, execution fee 70 BAR at 100 bps, completed
-//     escrow  : 19474 FOO, 4824 BAR, pending execution fee 0 FOO / 14 BAR
+//     paid    : 0 BAR to user4, 6933 BAR claimed in total, execution fee 70 BAR at 100 bps, completed
+//     escrow  : 19474 FOO, 4820 BAR, pending execution fee 0 FOO / 14 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
 //     order #6: 1485 BAR to user5, 4457 BAR claimed in total, execution fee 45 BAR at 100 bps, active, logs rounds 8-10
-//     order #7: 1584 BAR to user6, 3169 BAR claimed in total, execution fee 32 BAR at 100 bps, active, logs rounds 6-8, 9-11
+//     order #7: 1585 BAR to user6, 3170 BAR claimed in total, execution fee 32 BAR at 100 bps, active, logs rounds 6-8, 9-11
 //     order #8: 1684 BAR to user7, 1684 BAR claimed in total, execution fee 17 BAR at 100 bps, active, logs rounds 7-9, 10-12
-//     escrow  : 19474 FOO, 71 BAR, pending execution fee 0 FOO / 62 BAR
-// [INFO] Group state: round 7, 3 active orders, escrow 19474 FOO / 71 BAR
+//     escrow  : 19474 FOO, 66 BAR, pending execution fee 0 FOO / 62 BAR
+// [INFO] Group state: round 7, 3 active orders, escrow 19474 FOO / 66 BAR
 // [INFO] SetHalted limit/withdraw false by admin
 //     dca     : {"execute":false,"withdraw":false}
 //
@@ -475,34 +475,34 @@ func runAllowed(cur realm, op string) {
 //     input   : expectedAmountIn 4818, amountOutMin 4800
 //     round   : 8, sold 4818 FOO, swap out 4800 BAR, max order fee rate 100 bps, pending execution fee forwarded 62 BAR
 //     orders  : receive 4800 BAR before their execution fees, next round at 1234568400
-//     escrow  : 14656 FOO, 4809 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 14656 FOO, 4804 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 4818, amountOutMin 4798
 //     round   : 9, sold 4818 FOO, swap out 4798 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 4798 BAR before their execution fees, next round at 1234568460
-//     escrow  : 9838 FOO, 9607 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 9838 FOO, 9602 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 4818, amountOutMin 4796
 //     round   : 10, sold 4818 FOO, swap out 4796 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 4796 BAR before their execution fees, next round at 1234568520
-//     escrow  : 5020 FOO, 14403 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 5020 FOO, 14398 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 3313, amountOutMin 3297
 //     round   : 11, sold 3313 FOO, swap out 3297 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 3297 BAR before their execution fees, next round at 1234568580
-//     escrow  : 1707 FOO, 17700 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1707 FOO, 17695 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1707, amountOutMin 1698
 //     round   : 12, sold 1707 FOO, swap out 1698 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 1698 BAR before their execution fees, next round at 1234568640
-//     escrow  : 0 FOO, 19398 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 19393 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
-//     order #6: 4452 BAR to user5, 8909 BAR claimed in total, execution fee 89 BAR at 100 bps, completed
-//     order #7: 6333 BAR to user6, 9502 BAR claimed in total, execution fee 95 BAR at 100 bps, completed
-//     order #8: 8412 BAR to user7, 10096 BAR claimed in total, execution fee 101 BAR at 100 bps, completed
-//     escrow  : 0 FOO, 201 BAR, pending execution fee 0 FOO / 191 BAR
-// [INFO] Total: orders received 55102 BAR, owners were paid 54547 BAR, 201 BAR dust stays in escrow
+//     order #6: 4453 BAR to user5, 8910 BAR claimed in total, execution fee 89 BAR at 100 bps, completed
+//     order #7: 6333 BAR to user6, 9503 BAR claimed in total, execution fee 95 BAR at 100 bps, completed
+//     order #8: 8413 BAR to user7, 10097 BAR claimed in total, execution fee 101 BAR at 100 bps, completed
+//     escrow  : 0 FOO, 194 BAR, pending execution fee 0 FOO / 191 BAR
+// [INFO] Total: orders received 55102 BAR, owners were paid 54554 BAR, 194 BAR dust stays in escrow
 //
 // [SCENARIO] done

@@ -329,33 +329,33 @@ func create(cur realm, name string, in string, out string, interval int64, ape i
 // [INFO] ClaimGroupOrders BAR>FOO:60:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 3, claimed 3, next cursor 0
-//     order #3: 2967 FOO to carol, 7420 FOO claimed in total, execution fee 74 FOO at 100 bps, completed
+//     order #3: 2968 FOO to carol, 7421 FOO claimed in total, execution fee 74 FOO at 100 bps, completed
 //     order #4: 2078 FOO to dave, 2078 FOO claimed in total, execution fee 20 FOO at 100 bps, completed
 //     order #7: 1584 FOO to alice, 1584 FOO claimed in total, execution fee 15 FOO at 100 bps, completed
-//     escrow  : 6064 FOO, 12080 BAR, pending execution fee 65 FOO / 88 BAR
+//     escrow  : 6063 FOO, 12080 BAR, pending execution fee 65 FOO / 88 BAR
 // [INFO] BAR>FOO:60:0 paid out: orders were credited 11193 FOO in total; pending execution fee 65 FOO
 // [INFO] ClaimGroupOrders FOO>BAR:120:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #5: 11870 BAR to erin, 11870 BAR claimed in total, execution fee 119 BAR at 100 bps, completed
-//     escrow  : 6064 FOO, 210 BAR, pending execution fee 65 FOO / 207 BAR
+//     escrow  : 6063 FOO, 210 BAR, pending execution fee 65 FOO / 207 BAR
 // [INFO] FOO>BAR:120:0 paid out: orders were credited 11990 BAR in total; pending execution fee 207 BAR
 // [INFO] ClaimGroupOrders BAR>FOO:180:0 by keeper
 //     input   : startAfterID 0, maxCount 50
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #6: 5937 FOO to frank, 5937 FOO claimed in total, execution fee 59 FOO at 100 bps, completed
-//     escrow  : 127 FOO, 210 BAR, pending execution fee 124 FOO / 207 BAR
+//     escrow  : 126 FOO, 210 BAR, pending execution fee 124 FOO / 207 BAR
 // [INFO] BAR>FOO:180:0 paid out: orders were credited 5997 FOO in total; pending execution fee 124 FOO
 //
 // [SCENARIO] 4. Escrow: only rounding dust in both tokens; each order's fee reached protocol_fee in its output token
 // [INFO] CollectPendingExecutionFee FOO by keeper
 //     fee     : forwarded 124 FOO, pending 0 FOO
-//     escrow  : 3 FOO, 210 BAR, pending execution fee 0 FOO / 207 BAR
+//     escrow  : 2 FOO, 210 BAR, pending execution fee 0 FOO / 207 BAR
 // [INFO] CollectPendingExecutionFee BAR by keeper
 //     fee     : forwarded 207 BAR, pending 0 BAR
-//     escrow  : 3 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Final balances
-//     dust    : 3 FOO, 3 BAR
+//     dust    : 2 FOO, 3 BAR
 //     fees    : protocol_fee holds 168 FOO, 207 BAR
 //
 // [SCENARIO] done
