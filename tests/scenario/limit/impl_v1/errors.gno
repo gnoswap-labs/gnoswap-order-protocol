@@ -30,6 +30,7 @@ const (
 	errHalted                  = "[GNOSWAP-ORDER-LIMIT-022] operation halted"
 	errInvalidPriceLimit       = "[GNOSWAP-ORDER-LIMIT-023] invalid sqrt price limit"
 	errInvalidCleanupOrderIDs  = "[GNOSWAP-ORDER-LIMIT-024] invalid cleanup order IDs"
+	errPoolNotWhitelisted      = "[GNOSWAP-ORDER-LIMIT-025] pool is not whitelisted"
 )
 
 func makeErrorWithDetails(message string, details string) error {

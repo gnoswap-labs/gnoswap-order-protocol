@@ -18,6 +18,8 @@ import (
 	lo "gno.land/r/gnoswap/order/limit"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
 	implv1 "gno.land/r/gnoswap/order/limit/impl/v1"
+	"gno.land/r/gnoswap/order/whitelist"
+	"gno.land/r/gnoswap/pool"
 	_ "gno.land/r/gnoswap/pool/v1"
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
@@ -80,11 +82,14 @@ func main(cur realm) {
 	continueOrdersOnV1(cur, state)
 	cleanupOnV1(cur, state)
 	createV1ExpiryCandidate(cur, state)
+	rejectV1AfterPoolRemoval(cur, state)
 	rollbackToV0(cur, state)
+	rejectV0AfterRollback(cur, state)
 	continueOrdersAfterRollback(cur, state)
 	cleanupAfterRollback(cur, state)
 	flushPendingFees(cur, state)
 	finalizeRoundTrip(cur, state)
+	proveCancellationAfterPoolRemoval(cur, state)
 	println("[SCENARIO] done")
 }
 
@@ -266,6 +271,14 @@ func createV1ExpiryCandidate(cur realm, state *roundTripState) {
 	assertRoundTripCustody(state, []uint64{state.order1, state.order3, state.expiryAfterRollback})
 	println()
 }
+func rejectV1AfterPoolRemoval(cur realm, state *roundTripState) {
+	println("[SCENARIO] 6. V1 enforces the removed Limit pool for new orders and fills")
+	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
+	whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetLimit, pool.GetPoolPath(roundTripFooPath, roundTripBarPath, 500))
+
+	assertRoundTripWhitelistRejected(cur, state.expiryAfterRollback)
+	println()
+}
 
 func rollbackToV0(cur realm, state *roundTripState) {
 	println("[SCENARIO] 6. V0 rollback retains detached v1-era snapshots, configuration and pending custody")
@@ -291,6 +304,45 @@ func rollbackToV0(cur realm, state *roundTripState) {
 	h.PrintOrder(state.expiryAfterRollback)
 	h.PrintEscrow()
 	println()
+}
+
+func rejectV0AfterRollback(cur realm, state *roundTripState) {
+	println("[SCENARIO] 7. V0 rollback retains the Limit pool removal for new orders and fills")
+	assertRoundTripWhitelistRejected(cur, state.expiryAfterRollback)
+
+	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
+	whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetLimit, pool.GetPoolPath(roundTripFooPath, roundTripBarPath, 500))
+	println()
+}
+
+func assertRoundTripWhitelistRejected(cur realm, orderID uint64) {
+	testing.SetRealm(testing.NewUserRealm(roundTripOwner))
+	ownerBefore := foo.BalanceOf(roundTripOwner)
+	escrowBefore := foo.BalanceOf(lo.Address())
+	allowanceBefore := foo.Allowance(roundTripOwner, lo.Address())
+
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-025]", func() {
+		lo.CreateOrder(cross(cur), roundTripFooPath, roundTripBarPath, 100, 90, 0, time.Now().Unix()+3600)
+	})
+	h.Eq(ownerBefore, foo.BalanceOf(roundTripOwner))
+	h.Eq(escrowBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(allowanceBefore, foo.Allowance(roundTripOwner, lo.Address()))
+
+	testing.SetRealm(testing.NewUserRealm(roundTripKeeper))
+
+	order := lo.GetOrder(orderID)
+	before := *order
+	ownerOutBefore := bar.BalanceOf(roundTripOwner)
+	proxyInputBefore := foo.BalanceOf(lo.Address())
+	proxyOutputBefore := bar.BalanceOf(lo.Address())
+
+	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-025]", func() {
+		lo.ExecuteOrder(cross(cur), orderID, 100, 500, "0")
+	})
+	h.Eq(before, *lo.GetOrder(orderID))
+	h.Eq(ownerOutBefore, bar.BalanceOf(roundTripOwner))
+	h.Eq(proxyInputBefore, foo.BalanceOf(lo.Address()))
+	h.Eq(proxyOutputBefore, bar.BalanceOf(lo.Address()))
 }
 
 func continueOrdersAfterRollback(cur realm, state *roundTripState) {
@@ -440,6 +492,23 @@ func finalizeRoundTrip(cur realm, state *roundTripState) {
 	h.Info("cumulative order fees were forwarded once without charging pending fees to owners again")
 	h.Detail("ProtocolFee BAR delta", bar.BalanceOf(roundTripProtocolFee)-state.startProtocolBar)
 	h.PrintEscrow()
+	println()
+}
+func proveCancellationAfterPoolRemoval(cur realm, state *roundTripState) {
+	println("[SCENARIO] 11. Removing the Limit pool does not prevent cancellation or refund")
+	testing.SetRealm(testing.NewUserRealm(roundTripOwner))
+
+	id := h.Create(0, cur, roundTripFooPath, roundTripBarPath, 100, 90, 0, time.Now().Unix()+3600)
+	ownerBefore := foo.BalanceOf(roundTripOwner)
+	escrowBefore := foo.BalanceOf(lo.Address())
+
+	testing.SetRealm(testing.NewUserRealm(roundTripAdmin))
+	whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetLimit, pool.GetPoolPath(roundTripFooPath, roundTripBarPath, 500))
+	testing.SetRealm(testing.NewUserRealm(roundTripOwner))
+	h.Eq(int64(100), lo.CancelOrder(cross(cur), id))
+	h.Eq(ownerBefore+100, foo.BalanceOf(roundTripOwner))
+	h.Eq(escrowBefore-100, foo.BalanceOf(lo.Address()))
+	h.Eq(true, lo.GetOrder(id) == nil)
 	println()
 }
 
@@ -732,6 +801,10 @@ func assertNoRoundTripProtocolAllowances() {
 //     escrow  : 1500 FOO, 5 BAR
 //     pending : 0 FOO / 5 BAR execution fees
 //
+// [SCENARIO] 6. V1 enforces the removed Limit pool for new orders and fills
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-025]"
+//
 // [SCENARIO] 6. V0 rollback retains detached v1-era snapshots, configuration and pending custody
 //     v1 initializer runs: 1
 // [INFO] rollback preserved the stateful implementation data without reinitializing it
@@ -752,6 +825,10 @@ func assertNoRoundTripProtocolAllowances() {
 //     indexes : 3 global, 3 owner entries
 //     escrow  : 1500 FOO, 5 BAR
 //     pending : 0 FOO / 5 BAR execution fees
+//
+// [SCENARIO] 7. V0 rollback retains the Limit pool removal for new orders and fills
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-025]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-025]"
 //
 // [SCENARIO] 7. V0 continues both prior fee snapshots and creates order 5 with the new rate
 // [INFO] ExecuteOrder #1 by keeper
@@ -861,6 +938,18 @@ func assertNoRoundTripProtocolAllowances() {
 // [INFO] cumulative order fees were forwarded once without charging pending fees to owners again
 //     ProtocolFee BAR delta: 12
 //     escrow  : 0 FOO, 0 BAR
+//     pending : 0 FOO / 0 BAR execution fees
+//
+// [SCENARIO] 11. Removing the Limit pool does not prevent cancellation or refund
+// [INFO] CreateOrder by owner
+//     input   : FOO -> BAR, deposit 100 FOO, minimum output 90 BAR
+//     debited : 100 FOO from owner
+//     order   : #6 by owner, FOO -> BAR, OPEN
+//     terms   : 100 FOO for 90 BAR, slippage 0 bps, execution fee 20 bps, expires at 1234571560
+//     settled : filled 0 FOO, refunded 0 FOO, remaining 100 FOO
+//     output  : gross 0 BAR, execution fee 0 BAR, owner net 0 BAR
+//     indexes : 1 global, 1 owner entries
+//     escrow  : 100 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
 // [SCENARIO] done
