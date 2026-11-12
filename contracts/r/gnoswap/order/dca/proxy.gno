@@ -8,8 +8,10 @@ package dca
 // for amountPerExecution*executionCount.
 // amountPerExecution must be at least GetMinAmountPerExecution(inputToken),
 // and the pair direction needs a price limit (see SetPairPriceLimit).
-// The execution fee is global and admin-set (see GetConfig): the rate in
-// effect applies to every round's swap output.
+// The order snapshots the execution fee rate in effect (see
+// GetExecutionFeeRate) for its lifetime: the fee is that share of the order's
+// output, deducted when the output is paid out. Later rate changes apply only
+// to orders created afterwards.
 // Orders with the same inputToken, outputToken, interval, and slotOffset
 // share one group and execute together. Each round trades on the pair's
 // best whitelisted pool, chosen at execution time (see GetExecutionQuote).
@@ -67,7 +69,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // may call it: the ExecuteGroup selector is assigned to DCAKeeperRole at
 // deployment, and admin or governance grants the role or reassigns it.
 // It returns the round input and the output credited to the orders,
-// after the execution fee.
+// before their execution fees, which each order pays when paid out.
 //
 // Parameters:
 //   - groupID: see GetExecutableGroups.
@@ -77,7 +79,8 @@ func Claim(cur realm, orderID uint64) int64 {
 //     The round reverts if the orderAmount differs;
 //     0 is accepted only with amountOutMin 0.
 //   - minOrderAmountOut: the least output every order of the round must be
-//     credited, in the output token's smallest unit; 0 means 1.
+//     credited after its own execution fee rate
+//     (see GetExecutionQuote), in the output token's smallest unit; 0 means 1.
 //     The round reverts when its smallest order would receive less.
 //
 // Pool selection: among the pair's whitelisted pools (one per fee tier),
@@ -125,9 +128,24 @@ func ForceCancelOrder(cur realm, orderID uint64) (int64, int64) {
 	return getImplementation().ForceCancelOrder(0, cur, orderID)
 }
 
-// SetExecutionFeeRate sets the share of each execution's output,
+// CollectPendingExecutionFee forwards the execution fee pending for
+// tokenPath (see GetPendingExecutionFeeAmount) to the protocol fee realm and
+// returns the amount forwarded and the amount left pending.
+// Payouts keep each order's execution fee as pending, and every round
+// forwards the pending fee of its output token; this forwards it when no
+// round of that output token runs. If the protocol fee realm rejects it,
+// for example while its collection is halted, the fee stays pending.
+// Anyone may call it: the fee only moves to the protocol fee realm.
+//
+// Reverts while the withdraw operation is halted.
+func CollectPendingExecutionFee(cur realm, tokenPath string) (int64, int64) {
+	return getImplementation().CollectPendingExecutionFee(0, cur, tokenPath)
+}
+
+// SetExecutionFeeRate sets the share of an order's output,
 // in basis points (0 to 1000, at most 10%),
 // sent to the protocol fee realm.
+// Orders created afterwards snapshot it; existing orders keep their rate.
 //
 // Admin or governance only.
 func SetExecutionFeeRate(cur realm, executionFeeRate int64) {

@@ -164,29 +164,29 @@ func claimEachOrder(cur realm) {
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] SetExecutionFeeRate 100 bps
 // [INFO] CreateOrder by alice
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 5 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 5 rounds, execution fee 100 bps
 //     order   : #1 in FOO>BAR:60:0, rounds 1-5, deposit 5000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4-5
 //     escrow  : 5000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by bob
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 500 FOO per round, 3 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 500 FOO per round, 3 rounds, execution fee 100 bps
 //     order   : #2 in FOO>BAR:60:0, rounds 1-3, deposit 1500 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 6500 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1500, amountOutMin 1498
-//     round   : 1, sold 1500 FOO, swap out 1498 BAR, execution fee 14 BAR
-//     orders  : receive 1484 BAR, next round at 1234567980
-//     escrow  : 5000 FOO, 1484 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 1, sold 1500 FOO, swap out 1498 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1498 BAR before their execution fees, next round at 1234567980
+//     escrow  : 5000 FOO, 1498 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 1. 2.5 intervals late: one round of the normal size
 // [INFO] Clock at 1234568130, 210 s after the first round
 // [INFO] GetExecutableGroups: FOO>BAR:60:0 is due
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1500, amountOutMin 1498
-//     round   : 2, sold 1500 FOO, swap out 1498 BAR, execution fee 14 BAR
-//     orders  : receive 1484 BAR, next round at 1234568160
-//     escrow  : 3500 FOO, 2968 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 2, sold 1500 FOO, swap out 1498 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1498 BAR before their execution fees, next round at 1234568160
+//     escrow  : 3500 FOO, 2996 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
@@ -195,18 +195,18 @@ func claimEachOrder(cur realm) {
 // [INFO] Clock at 1234568280, 360 s after the first round
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1500, amountOutMin 1498
-//     round   : 3, sold 1500 FOO, swap out 1498 BAR, execution fee 14 BAR
-//     orders  : receive 1484 BAR, next round at 1234568340
-//     escrow  : 2000 FOO, 4452 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 3, sold 1500 FOO, swap out 1498 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1498 BAR before their execution fees, next round at 1234568340
+//     escrow  : 2000 FOO, 4494 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetGroup FOO>BAR:60:0: orderAmount 1000 FOO after bob's order ended
 //
 // [SCENARIO] 3. Ten intervals late
 // [INFO] Clock at 1234568940, 1020 s after the first round
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 998
-//     round   : 4, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
-//     orders  : receive 989 BAR, next round at 1234569000
-//     escrow  : 1000 FOO, 5441 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 4, sold 1000 FOO, swap out 998 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 998 BAR before their execution fees, next round at 1234569000
+//     escrow  : 1000 FOO, 5492 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
@@ -215,18 +215,18 @@ func claimEachOrder(cur realm) {
 // [INFO] Clock at 1234655415, 87495 s after the first round
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 998
-//     round   : 5, sold 1000 FOO, swap out 998 BAR, execution fee 9 BAR
-//     orders  : receive 989 BAR, next round at 1234655460
-//     escrow  : 0 FOO, 6430 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 5, sold 1000 FOO, swap out 998 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 998 BAR before their execution fees, next round at 1234655460
+//     escrow  : 0 FOO, 6490 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetGroup FOO>BAR:60:0: orderAmount 0 FOO, every order ended
 //
 // [SCENARIO] 5. Claims: each order was paid for its rounds only
 // [INFO] Claim order #1 by alice
-//     paid    : 4945 BAR to alice, 4945 BAR claimed in total, completed
-//     escrow  : 0 FOO, 1485 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 4942 BAR to alice, 4942 BAR claimed in total, execution fee 49 BAR at 100 bps, completed
+//     escrow  : 0 FOO, 1548 BAR, pending execution fee 0 FOO / 49 BAR
 // [INFO] Claim order #2 by bob
-//     paid    : 1483 BAR to bob, 1483 BAR claimed in total, completed
-//     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Alice was paid 4945 BAR for 5 rounds, bob 1483 BAR for 3 rounds; 2 BAR dust stays in escrow
+//     paid    : 1483 BAR to bob, 1483 BAR claimed in total, execution fee 14 BAR at 100 bps, completed
+//     escrow  : 0 FOO, 65 BAR, pending execution fee 0 FOO / 63 BAR
+// [INFO] Alice was paid 4942 BAR for 5 rounds, bob 1483 BAR for 3 rounds; 65 BAR dust stays in escrow
 //
 // [SCENARIO] done

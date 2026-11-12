@@ -4,8 +4,9 @@
 # dca_min_order_output_filetest.gno ends at the revert and this test checks
 # what follows it:
 #
-#  1. near 1:1, user1's 1000 FOO order and 1 FOO order share a round; after
-#     fees the 1 FOO order would receive 0 BAR, so ExecuteGroup reverts
+#  1. near 1:1, user1's 1000 FOO order and 1 FOO order share a round; net
+#     of its own execution fee rate, floor(gross * (10000 - rate) / 10000),
+#     the 1 FOO order would receive 0 BAR, so ExecuteGroup reverts
 #  2. the round, schedule, escrow, and order amount index are unchanged: the
 #     group is still due and the quote still reports the 1 FOO order
 #  3. once the 1 FOO order is cancelled, the round runs and pays the rest

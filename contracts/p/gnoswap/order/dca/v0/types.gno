@@ -45,15 +45,16 @@ type IDCAOrderManager interface {
 // and public batch-claim entry points.
 type IDCAOrderExecutor interface {
 	// ExecuteGroup sells the group's per-round input with a pool swap,
-	// on the pool with the best quote, and deducts the execution fee
-	// from the output.
+	// on the pool with the best quote, and credits the output to the orders;
+	// each order's execution fee is deducted when it is paid out.
 	// amountOutMin (0 disables it) is the pool output floor
 	// quoted for expectedAmountIn.
 	// If the group orderAmount differs from expectedAmountIn,
 	// the round reverts so the keeper can quote again.
 	// Passing 0 for both runs the round without a floor.
 	// Every order of the round must be credited at least
-	// max(1, minOrderAmountOut) of output, or the round reverts.
+	// max(1, minOrderAmountOut) of output after its own execution fee
+	// rate, or the round reverts.
 	ExecuteGroup(
 		_ int,
 		rlm realm,
@@ -73,13 +74,18 @@ type IDCAOrderExecutor interface {
 	// as CancelOrder does for its owner: accrued output and unsold input
 	// go to the owner. Keeper role only.
 	ForceCancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
+
+	// CollectPendingExecutionFee forwards the execution fee pending for
+	// tokenPath to the protocol fee realm. Anyone may call it.
+	CollectPendingExecutionFee(_ int, rlm realm, tokenPath string) (forwardedAmount int64, pendingAmount int64)
 }
 
 // IDCAOrderAdmin covers admin or governance operations.
 // Every rate is in basis points of BasisPointDenominator.
 type IDCAOrderAdmin interface {
-	// SetExecutionFeeRate sets the share of each execution's output,
+	// SetExecutionFeeRate sets the share of an order's gross output,
 	// in basis points, sent to the protocol fee realm.
+	// Orders snapshot it at creation; existing orders keep their rate.
 	SetExecutionFeeRate(_ int, rlm realm, executionFeeRate int64)
 
 	// AddAllowedInterval and RemoveAllowedInterval manage the intervals new

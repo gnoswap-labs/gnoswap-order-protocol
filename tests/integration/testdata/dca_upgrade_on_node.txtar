@@ -122,7 +122,9 @@ stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(3000 int64\)'
 
-## Under v1: a new order, the round of both, a claim, and a cancel
+## Under v1: a new order, the round of both, a claim, and a cancel. The round
+## credits the whole swap output (2000 FOO -> 1998 BAR); each order is paid its
+## gross 998 BAR less the 15 bps fee, floor(998 * 15 / 10000) = 1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(2 uint64\)'
 exec sleep 61
@@ -130,7 +132,7 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(2000 int64\)'
-stdout '\(1996 int64\)'
+stdout '\(1998 int64\)'
 stdout '"type":"DCAGroupExecuted"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
 stdout '\(997 int64\)'

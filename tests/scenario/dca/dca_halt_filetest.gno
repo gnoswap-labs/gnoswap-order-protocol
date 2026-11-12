@@ -364,7 +364,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     order   : #1 in FOO>BAR:60:0, rounds 1-4, deposit 4000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234567980
+//     round   : 1, sold 1000 FOO, orders receive 998 BAR, next round at 1234567980
 //
 // [SCENARIO] 1. Execute halt blocks execution and new orders
 // [INFO] SetHalted dca/execute true by admin
@@ -415,7 +415,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups still lists FOO>BAR:60:0
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 2000 FOO, orders receive 1996 BAR, next round at 1234568040
+//     round   : 2, sold 2000 FOO, orders receive 1998 BAR, next round at 1234568040
 //
 // [SCENARIO] 5. Only admin may halt or add targets; unknown targets and operations are rejected
 // [EXPECT] reverted with "unauthorized"

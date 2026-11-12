@@ -46,8 +46,9 @@ func TestKeysSortNumerically(t *testing.T) {
 		{name: "schedule keys by group at the same time", lower: ScheduleKey(60, "a"), higher: ScheduleKey(60, "b")},
 		{name: "schedule keys at the largest time", lower: ScheduleKey(math.MaxInt64-1, "z"), higher: ScheduleKey(math.MaxInt64, "a")},
 		{name: "group order keys", lower: GroupOrderKey(groupID, 9), higher: GroupOrderKey(groupID, 10)},
-		{name: "group order amount keys by amount", lower: GroupOrderAmountKey(groupID, 255, 9), higher: GroupOrderAmountKey(groupID, 256, 1)},
-		{name: "group order amount keys by id at the same amount", lower: GroupOrderAmountKey(groupID, 100, 9), higher: GroupOrderAmountKey(groupID, 100, 10)},
+		{name: "group order amount keys by fee rate first", lower: GroupOrderAmountKey(groupID, 15, math.MaxInt64, 9), higher: GroupOrderAmountKey(groupID, 16, 1, 1)},
+		{name: "group order amount keys by amount at the same fee rate", lower: GroupOrderAmountKey(groupID, 15, 255, 9), higher: GroupOrderAmountKey(groupID, 15, 256, 1)},
+		{name: "group order amount keys by id at the same amount", lower: GroupOrderAmountKey(groupID, 15, 100, 9), higher: GroupOrderAmountKey(groupID, 15, 100, 10)},
 		{name: "execution log keys by round", lower: ExecutionLogKey(1, 255), higher: ExecutionLogKey(1, 256)},
 		{name: "execution log keys by order first", lower: ExecutionLogKey(9, 1_000), higher: ExecutionLogKey(10, 1)},
 		{name: "execution log keys at the round limit", lower: ExecutionLogKey(1, ^uint64(0)), higher: ExecutionLogKey(2, 0)},
@@ -78,8 +79,26 @@ func TestOrderKeyPrefixRange(t *testing.T) {
 		{
 			name:            "group amount key of the max amount and id",
 			prefix:          GroupOrderPrefix(groupID),
-			key:             GroupOrderAmountKey(groupID, math.MaxInt64, ^uint64(0)),
+			key:             GroupOrderAmountKey(groupID, MaxExecutionFeeRate, math.MaxInt64, ^uint64(0)),
 			expectedInRange: true,
+		},
+		{
+			name:            "fee rate key of the max amount and id",
+			prefix:          GroupOrderFeeRatePrefix(groupID, 15),
+			key:             GroupOrderAmountKey(groupID, 15, math.MaxInt64, ^uint64(0)),
+			expectedInRange: true,
+		},
+		{
+			name:            "fee rate key of the next rate",
+			prefix:          GroupOrderFeeRatePrefix(groupID, 15),
+			key:             GroupOrderAmountKey(groupID, 16, 1, 0),
+			expectedInRange: false,
+		},
+		{
+			name:            "fee rate key of the previous rate",
+			prefix:          GroupOrderFeeRatePrefix(groupID, 15),
+			key:             GroupOrderAmountKey(groupID, 14, math.MaxInt64, ^uint64(0)),
+			expectedInRange: false,
 		},
 		{name: "execution log of the order", prefix: ExecutionLogPrefix(7), key: ExecutionLogKey(7, 1), expectedInRange: true},
 		{name: "execution log of the max round", prefix: ExecutionLogPrefix(7), key: ExecutionLogKey(7, ^uint64(0)), expectedInRange: true},
@@ -103,22 +122,24 @@ func TestOrderKeyPrefixRange(t *testing.T) {
 	}
 }
 
-func TestGroupOrderAmountKeyAmount(t *testing.T) {
+func TestGroupOrderAmountKeyFields(t *testing.T) {
 	groupID := MakeGroupID("a.A", "b.B", testMinute, 0)
 
 	tests := []struct {
 		name               string
+		executionFeeRate   int64
 		amountPerExecution int64
 	}{
-		{name: "one unit", amountPerExecution: 1},
-		{name: "across a byte boundary", amountPerExecution: 0x100},
-		{name: "the largest amount", amountPerExecution: math.MaxInt64},
+		{name: "one unit without a fee", executionFeeRate: 0, amountPerExecution: 1},
+		{name: "across a byte boundary", executionFeeRate: 0x100, amountPerExecution: 0x100},
+		{name: "the largest amount at the maximum rate", executionFeeRate: MaxExecutionFeeRate, amountPerExecution: math.MaxInt64},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			key := GroupOrderAmountKey(groupID, tt.amountPerExecution, 7)
+			key := GroupOrderAmountKey(groupID, tt.executionFeeRate, tt.amountPerExecution, 7)
 
+			uassert.Equal(t, tt.executionFeeRate, GroupOrderAmountKeyFeeRate(groupID, key))
 			uassert.Equal(t, tt.amountPerExecution, GroupOrderAmountKeyAmount(groupID, key))
 		})
 	}

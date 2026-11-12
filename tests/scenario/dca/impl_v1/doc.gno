@@ -13,8 +13,8 @@
 //
 // Files:
 //   - order.gno: CreateOrder, CancelOrder, Claim, ForceCancelOrder
-//   - execute.gno: ExecuteGroup, the pool swap, and the execution fee deduction
-//   - execution_fee.gno: SetExecutionFeeRate and forwarding to the protocol fee realm
+//   - execute.gno: ExecuteGroup and the pool swap; rounds credit gross output
+//   - execution_fee.gno: SetExecutionFeeRate, pending payout fees, and forwarding them to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
 //   - swap.gno: the pool swap of a round and its callback
 //   - manager.gno: per-token minimum order sizes and pair price limits
@@ -32,8 +32,9 @@
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
 // A round reverts unless it credits each of its orders at least the keeper's
-// minOrderAmountOut, and never less than one unit, of output; the smallest
-// order of the round, found in the order amount index, bounds them all.
+// minOrderAmountOut, and never less than one unit, of output after its own
+// execution fee rate. The order amount index sorts orders by fee rate, then
+// amount, so the smallest order of each fee rate bounds every order of that rate.
 // Roles: gno.land/r/gnoswap/order/keeper restricts executions and force cancellations
 // to DCAKeeperRole, and the shared pool whitelist, token minimums, and price
 // limits to WhitelistManagerRole, at deployment.

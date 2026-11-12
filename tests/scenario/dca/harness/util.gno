@@ -59,6 +59,12 @@ func Field(jsonText string, key string) string {
 	return jsonText[start : start+strings.Index(jsonText[start:], `"`)]
 }
 
+// QuotedMaxRate returns the executionFeeRate GetExecutionQuote reports for
+// a group: the highest fee rate of the orders its next round sells.
+func QuotedMaxRate(groupID string) int64 {
+	return ParseInt(Field(dca.GetExecutionQuote(groupID), "executionFeeRate"))
+}
+
 func ParseInt(value string) int64 {
 	parsed, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {

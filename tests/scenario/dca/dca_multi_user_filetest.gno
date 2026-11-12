@@ -2,7 +2,9 @@
 
 // DCA order - multiple orders with different sizes and lengths share a group;
 // joiners never share earlier rounds, finished orders stop selling, late
-// keepers do not batch missed rounds.
+// keepers do not batch missed rounds. Rounds credit the whole swap output;
+// each claim pays its pro-rata share less the order's execution fee, which
+// stays pending until the next round of the output token forwards it.
 
 package main
 
@@ -48,21 +50,22 @@ const (
 var t = &testing.T{}
 
 var (
-	adminAddr, _ = access.GetAddress(prbac.ROLE_ADMIN.String())
-	adminRealm   = testing.NewUserRealm(adminAddr)
-	poolAddr, _  = access.GetAddress(prbac.ROLE_POOL.String())
-	lpAddr       = testutils.TestAddress("lp")
-	lpRealm      = testing.NewUserRealm(lpAddr)
-	aliceAddr    = testutils.TestAddress("alice")
-	aliceRealm   = testing.NewUserRealm(aliceAddr)
-	bobAddr      = testutils.TestAddress("bob")
-	bobRealm     = testing.NewUserRealm(bobAddr)
-	carolAddr    = testutils.TestAddress("carol")
-	carolRealm   = testing.NewUserRealm(carolAddr)
-	keeperAddr   = testutils.TestAddress("keeper")
-	keeperRealm  = testing.NewUserRealm(keeperAddr)
-	fooPath      = "gno.land/r/onbloc/foo.FOO"
-	barPath      = "gno.land/r/onbloc/bar.BAR"
+	adminAddr, _       = access.GetAddress(prbac.ROLE_ADMIN.String())
+	adminRealm         = testing.NewUserRealm(adminAddr)
+	poolAddr, _        = access.GetAddress(prbac.ROLE_POOL.String())
+	protocolFeeAddr, _ = access.GetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	lpAddr             = testutils.TestAddress("lp")
+	lpRealm            = testing.NewUserRealm(lpAddr)
+	aliceAddr          = testutils.TestAddress("alice")
+	aliceRealm         = testing.NewUserRealm(aliceAddr)
+	bobAddr            = testutils.TestAddress("bob")
+	bobRealm           = testing.NewUserRealm(bobAddr)
+	carolAddr          = testutils.TestAddress("carol")
+	carolRealm         = testing.NewUserRealm(carolAddr)
+	keeperAddr         = testutils.TestAddress("keeper")
+	keeperRealm        = testing.NewUserRealm(keeperAddr)
+	fooPath            = "gno.land/r/onbloc/foo.FOO"
+	barPath            = "gno.land/r/onbloc/bar.BAR"
 )
 
 var (
@@ -196,11 +199,20 @@ func runLateKeeperRounds(cur realm) {
 }
 
 func claimProRataSplit(cur realm) {
-	println("[SCENARIO] 5. Claims match the per-round pro-rata split exactly")
+	println("[SCENARIO] 5. Claims match the per-round pro-rata split exactly, less each order's execution fee")
 
-	expectAlice := owed(1000, acc3, u256.Zero())
-	expectBob := owed(3000, acc3, acc1)
-	expectCarol := owed(500, acc5, acc1)
+	// Each order snapshotted the default 15 bps at creation.
+	for _, orderID := range []uint64{aliceID, bobID, carolID} {
+		eq(executionFeeRate, mustOrder(dca.GetOrder(orderID)).ExecutionFeeRate())
+	}
+
+	grossAlice := owed(1000, acc3, u256.Zero())
+	grossBob := owed(3000, acc3, acc1)
+	grossCarol := owed(500, acc5, acc1)
+	feeAlice, feeBob, feeCarol := feeOf(grossAlice), feeOf(grossBob), feeOf(grossCarol)
+	expectAlice := grossAlice - feeAlice
+	expectBob := grossBob - feeBob
+	expectCarol := grossCarol - feeCarol
 
 	eq(expectAlice, dca.GetClaimableAmount(aliceID))
 	eq(expectBob, dca.GetClaimableAmount(bobID))
@@ -213,14 +225,21 @@ func claimProRataSplit(cur realm) {
 	eq(expectBob, bar.BalanceOf(bobAddr))
 	eq(expectCarol, bar.BalanceOf(carolAddr))
 
+	// The payouts never call protocol_fee: their fees stay pending in escrow.
+	fees := feeAlice + feeBob + feeCarol
+	ok(fees > 0, "the payouts charge an execution fee")
+	eq(fees, dca.GetPendingExecutionFeeAmount(barPath))
+	eq(int64(0), bar.BalanceOf(protocolFeeAddr))
+
 	totalOut := out1 + out2 + out3 + out4 + out5
 	paid := expectAlice + expectBob + expectCarol
-	ok(paid <= totalOut, "paid more than received")
-	ok(totalOut-paid <= 3, "dust exceeds one unit per order")
+	dust := totalOut - paid - fees
+	ok(dust >= 0, "paid more than received")
+	ok(dust <= 3, "dust exceeds one unit per order")
 	eq(totalOut-paid, bar.BalanceOf(dca.Address()))
 	eq(int64(0), foo.BalanceOf(dca.Address()))
-	info(ufmt.Sprintf("Rounds 1-5 credited %d, %d, %d, %d, %d BAR (%d BAR); owners were paid %d BAR, %d BAR dust stays in escrow",
-		out1, out2, out3, out4, out5, totalOut, paid, totalOut-paid))
+	info(ufmt.Sprintf("Rounds 1-5 credited %d, %d, %d, %d, %d BAR (%d BAR); owners were paid %d BAR, %d BAR execution fee pending, %d BAR dust stays in escrow",
+		out1, out2, out3, out4, out5, totalOut, paid, fees, dust))
 
 	println()
 }
@@ -251,7 +270,13 @@ func pageExecutableGroups(cur realm) {
 	info("GetExecutableGroups after " + label(dayID) + ", count 1: none")
 	// A group executed between pages does not shift the cursor.
 	testing.SetRealm(keeperRealm)
+	// The next FOO -> BAR round forwards the pending BAR execution fee.
+	pending := dca.GetPendingExecutionFeeAmount(barPath)
+
 	executeGroup(cur, hourID)
+	eq(int64(0), dca.GetPendingExecutionFeeAmount(barPath))
+	eq(pending, bar.BalanceOf(protocolFeeAddr))
+	info(ufmt.Sprintf("Round 1 of %s forwarded the pending %d BAR execution fee to protocol_fee", label(hourID), pending))
 	eq(dayID, dueIDs(dca.GetExecutableGroups(first, 10)))
 	info("GetExecutableGroups after " + label(hourID) + ", count 10: " + label(dayID))
 
@@ -305,7 +330,7 @@ func executeGroup(cur realm, gid string) (int64, int64) {
 
 	info("ExecuteGroup " + label(gid) + " by keeper")
 	detail("input", "expectedAmountIn 0, amountOutMin 0")
-	detail("round", ufmt.Sprintf("%d, sold %d FOO, orders receive %d BAR, next round at %d", group.Round(), in, out, group.NextExecutionTimestamp()))
+	detail("round", ufmt.Sprintf("%d, sold %d FOO, orders receive %d BAR before their execution fees, next round at %d", group.Round(), in, out, group.NextExecutionTimestamp()))
 
 	return in, out
 }
@@ -364,6 +389,12 @@ func fund(cur realm, userRealm runtime.Realm, user address, amount int64) {
 }
 
 var q128 = u256.Zero().Lsh(u256.One(), 128)
+
+// executionFeeRate is the default execution fee rate, in bps.
+const executionFeeRate int64 = 15
+
+// feeOf is the execution fee of an order's first payout of gross output.
+func feeOf(gross int64) int64 { return gross * executionFeeRate / 10000 }
 
 func accAdd(acc *u256.Uint, out int64, rate int64) *u256.Uint {
 	delta := u256.MulDiv(u256.NewUint(uint64(out)), q128, u256.NewUint(uint64(rate)))
@@ -526,7 +557,7 @@ func setupPoolAndLiquidity(cur realm) {
 //     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 3000 FOO
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234567980
+//     round   : 1, sold 1000 FOO, orders receive 998 BAR before their execution fees, next round at 1234567980
 //
 // [SCENARIO] 2. Bob (3000 x 2) and Carol (500 x 4) join after round 1
 // [INFO] CreateOrder by bob
@@ -543,31 +574,31 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 3. Rounds 2-3 sell 4500 each; Alice and Bob end after round 3
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 4500 FOO, orders receive 4489 BAR, next round at 1234568040
+//     round   : 2, sold 4500 FOO, orders receive 4495 BAR before their execution fees, next round at 1234568040
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 3, sold 4500 FOO, orders receive 4488 BAR, next round at 1234568100
+//     round   : 3, sold 4500 FOO, orders receive 4494 BAR before their execution fees, next round at 1234568100
 //
 // [SCENARIO] 4. Late keeper: one round per call, fixed cadence keeps
 // [INFO] Clock at 1234568250: the keeper is 3.5 minutes late
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 4, sold 500 FOO, orders receive 498 BAR, next round at 1234568280
+//     round   : 4, sold 500 FOO, orders receive 498 BAR before their execution fees, next round at 1234568280
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 5, sold 500 FOO, orders receive 498 BAR, next round at 1234568340
+//     round   : 5, sold 500 FOO, orders receive 498 BAR before their execution fees, next round at 1234568340
 //
-// [SCENARIO] 5. Claims match the per-round pro-rata split exactly
+// [SCENARIO] 5. Claims match the per-round pro-rata split exactly, less each order's execution fee
 // [INFO] Claim order #1 by keeper
 //     paid    : 2991 BAR
 // [INFO] Claim order #2 by keeper
 //     paid    : 5984 BAR
 // [INFO] Claim order #3 by keeper
-//     paid    : 1993 BAR
-// [INFO] Rounds 1-5 credited 997, 4489, 4488, 498, 498 BAR (10970 BAR); owners were paid 10968 BAR, 2 BAR dust stays in escrow
+//     paid    : 1992 BAR
+// [INFO] Rounds 1-5 credited 998, 4495, 4494, 498, 498 BAR (10983 BAR); owners were paid 10967 BAR, 14 BAR execution fee pending, 2 BAR dust stays in escrow
 //
 // [SCENARIO] 6. Executable group IDs page with a cursor, oldest due first
 // [INFO] CreateOrder by alice
@@ -582,12 +613,13 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups after FOO>BAR:86400:0, count 1: none
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234573200
+//     round   : 1, sold 1000 FOO, orders receive 998 BAR before their execution fees, next round at 1234573200
+// [INFO] Round 1 of FOO>BAR:3600:0 forwarded the pending 14 BAR execution fee to protocol_fee
 // [INFO] GetExecutableGroups after FOO>BAR:3600:0, count 10: FOO>BAR:86400:0
 // [INFO] GetExecutableGroups after "garbage": error, [GNOSWAP-ORDER-DCA-015] invalid cursor || garbage
 // [INFO] ExecuteGroup FOO>BAR:86400:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 1, sold 1000 FOO, orders receive 997 BAR, next round at 1234656000
+//     round   : 1, sold 1000 FOO, orders receive 998 BAR before their execution fees, next round at 1234656000
 //
 // [SCENARIO] 7. Idle group restarts at its next slot for a new order
 // [INFO] CreateOrder by alice
@@ -596,6 +628,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GetExecutableGroups from the start, count 10: FOO>BAR:60:0
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 6, sold 1000 FOO, orders receive 996 BAR, next round at 1234570260
+//     round   : 6, sold 1000 FOO, orders receive 997 BAR before their execution fees, next round at 1234570260
 //
 // [SCENARIO] done

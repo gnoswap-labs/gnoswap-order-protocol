@@ -3,7 +3,8 @@
 The DCA proxy escrows users' input tokens and groups orders into scheduled
 rounds. A keeper executes each due group as one direct-pool swap through
 `gno.land/r/gnoswap/pool` (not the router, so no router fee applies); orders
-accrue their share of the output after the DCA execution fee.
+accrue their share of the whole output, and each payout deducts the DCA
+execution fee at the rate the order snapshotted when it was created.
 
 ## Key Files
 
@@ -46,11 +47,15 @@ Claim(cur realm, orderID uint64) int64
 CancelOrder(cur realm, orderID uint64) (int64, int64)
 ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOrderCount int) (int, uint64)
 ForceCancelOrder(cur realm, orderID uint64) (int64, int64)
+CollectPendingExecutionFee(cur realm, tokenPath string) (int64, int64)
 ```
 
-`ExecuteGroup` returns the actual input traded and output credited to orders.
+`ExecuteGroup` returns the actual input traded and output credited to orders,
+before their execution fees.
 `CancelOrder` and `ForceCancelOrder` return refunded input, then output paid.
 `ClaimGroupOrders` returns the updated-order count, then the next cursor.
+`CollectPendingExecutionFee` returns the execution fee forwarded to the
+protocol-fee realm, then the amount left pending.
 
 ### Configuration
 
@@ -155,7 +160,7 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetGroups` | group ID | `*pdca.Group` |
 | `GetGroupRoundMarks` | `RoundKey(round)` | `*pdca.RoundMark` (`nil` tree for a missing group) |
 | `GetOrdersByGroup` | `GroupOrderKey(groupID, orderID)` | `uint64` order ID |
-| `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, amountPerExecution, orderID)` | `uint64` end round |
+| `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, executionFeeRate, amountPerExecution, orderID)` | `uint64` end round |
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
 | `GetTokenMinAmountsPerExecution` | token path | `int64` minimum |
 | `GetPairPriceLimits` | `PairKey(inputToken, outputToken)` | `*pdca.PairPriceLimit` |
@@ -191,13 +196,18 @@ native coin is not accepted.
 
 `DCAOrderCreated` also reports `referenceAmountOut`: the output of selling the
 whole deposit at once when the order is placed, quoted like a round (DrySwap on
-the best whitelisted direct pool, within the pair price limit), net of the DCA execution fee at the rate in
-effect at creation (`floor(output * executionFeeRate / 10,000)`, rounded like a
-round's fee). The fee is deducted up front so that the baseline bears the same
-fee as the order's fills (`executedAmountOut`) and the two are directly
-comparable. It is `0` when no whitelisted pool can absorb the whole deposit
-within the price limit. It
-does not affect execution, and a later `SetExecutionFeeRate` does not update it.
+the best whitelisted direct pool, within the pair price limit), net of the
+order's execution fee (`floor(output * executionFeeRate / 10,000)`). The fee is
+deducted up front so that the baseline bears the same fee as the output the
+owner receives, and the two are directly comparable. It is `0` when no
+whitelisted pool can absorb the whole deposit within the price limit. It does
+not affect execution.
+
+The order snapshots the execution fee rate in effect at creation
+(`Order.ExecutionFeeRate`, also reported by `DCAOrderCreated`) and keeps it for
+its lifetime; a later `SetExecutionFeeRate` applies only to orders created
+afterwards. Each round checks the order's output at that rate (see
+[Minimum Output per Order](#minimum-output-per-order)).
 
 An order joins the group's next round and participates in the next
 `executionCount` rounds: its range is `(startRound, endRound]`, where
@@ -268,11 +278,25 @@ If no whitelisted pool can fill the round, or the pair has none, execution
 reverts.
 
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
-selected pool, expected output, expected execution fee, net expected order
-output, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
+selected pool, expected output, the highest fee rate of the orders it sells, an
+estimate of the orders' execution fees on that output and of what is left for
+the orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
 `priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
-quotes every eligible whitelisted pool, even when only one exists. `expectedAmountOut` is the pool output
-before the DCA execution fee; `expectedOrderAmountOut` is after it.
+quotes every eligible whitelisted pool, even when only one exists.
+`expectedAmountOut` is the pool output, all of it credited to the orders.
+`executionFeeRate` is the highest fee rate of the orders the next round sells
+(`0` when none does); `expectedOrderAmountOut` is
+`floor(expectedAmountOut * (10,000 - executionFeeRate) / 10,000)` and
+`expectedExecutionFeeAmount` is the rest. These are estimates, not bounds:
+orders pay their own rates when paid out, and each rounds its own cumulative
+fee, so the fees they pay on the round's output can exceed
+`expectedExecutionFeeAmount`. For example, two orders of 4 input units at
+1,000 bps, each already paid 9 gross output, earn 3 each from a round with
+output 6: the quote estimates a fee of 1, but each order pays
+`floor(12 * 1,000 / 10,000) - floor(9 * 1,000 / 10,000) = 1`, 2 in total.
+Keepers derive `amountOutMin` from `expectedAmountOut` and the per-order check
+fields, not from these estimates. The per-order check fields are described in
+[Minimum Output per Order](#minimum-output-per-order).
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.
 
@@ -281,7 +305,7 @@ The keeper should pass the quote's `amountIn` as `expectedAmountIn`, and derive
 Whenever the quoted-input check is enabled, `expectedAmountIn` must equal the
 group's current aggregate `orderAmount`; only `(expectedAmountIn, amountOutMin)
 == (0, 0)` skips that check and disables the output floor. Otherwise
-`amountOutMin` is checked against the pool swap output, before the DCA fee. If an order is added or cancelled after quoting, a positive
+`amountOutMin` is checked against the pool swap output, before any execution fee. If an order is added or cancelled after quoting, a positive
 stale input amount reverts; the contract does not scale the old output floor to
 the new group size. The keeper must quote again. A request for a round already
 executed fails the due-time check, preventing a retry from running it twice.
@@ -294,32 +318,56 @@ callback, and it pays only when the pool calls it, during a round, once, and
 only a positive input of the sold token with no positive output, at most the
 round input (otherwise `invalid swap callback`). The keeper receives no input or output token;
 `ExecuteGroup` returns the actual input traded and output credited to orders.
+The round charges no fee; it forwards the execution fee earlier payouts left
+pending for its output token (see [Execution Fees and Payout](#execution-fees-and-payout)).
 
 ## Minimum Output per Order
 
 Every order a round sells must be credited at least `max(1,
-minOrderAmountOut)` of output, in the output token's smallest unit, by that
-round. The keeper passes `minOrderAmountOut` to `ExecuteGroup`; `0` keeps the
-floor of one unit, and a negative value reverts with DCA-004. A round that
-would credit an order less is treated as lacking liquidity: `ExecuteGroup`
-reverts with `[GNOSWAP-ORDER-DCA-024] insufficient output per order`, the round
-stays due, and a keeper may retry it once the pools can pay more or the order
-leaves. The check runs in the same transaction as the swap, against the
-round's actual orders and execution fee, so it holds even when orders join or
-leave, or the fee rate changes, after the keeper's quote.
+minOrderAmountOut)` of output after its execution fee, in the output token's
+smallest unit, by that round. The keeper passes `minOrderAmountOut` to
+`ExecuteGroup`; `0` keeps the floor of one unit, and a negative value reverts
+with DCA-004. A round that would credit an order less is treated as lacking
+liquidity: `ExecuteGroup` reverts with `[GNOSWAP-ORDER-DCA-024] insufficient
+output per order`, the round stays due, and a keeper may retry it once the
+pools can pay more or the order leaves. The check runs in the same transaction
+as the swap, against the round's actual orders, so it holds even when orders
+join or leave after the keeper's quote.
 
-An order's payout grows with its `amountPerExecution`, so the check uses the
-round's smallest order and the payout formula itself:
-`floor(minAmountPerExecution * outputPerAmountX128 / 2^128) >= max(1, minOrderAmountOut)`, where
-`outputPerAmountX128` is the round's accumulator increment after the DCA fee.
-The proxy store indexes each group's orders by `amountPerExecution` in
-`orderAmountsByGroup`. `CreateOrder` adds the entry, and cancellation or
-completion removes it; a round removes the entries of finished but unclaimed
-orders it passes, as they no longer sell.
+An order's net payout at one fee rate grows with its `amountPerExecution`, so
+the check uses the smallest order of each fee rate the round sells, the payout
+formula, and that rate:
 
-`GetExecutionQuote` reports that smallest order as `minAmountPerExecution`
-(`0` when the group has no input). It is the same order the round checks, so a
-keeper can skip a round whose `expectedOrderAmountOut` cannot pay it its minimum.
+```
+gross = floor(minAmountPerExecution(rate) * outputPerAmountX128 / 2^128)
+floor(gross * (10,000 - rate) / 10,000) >= max(1, minOrderAmountOut)   for every rate
+```
+
+where `outputPerAmountX128` is the round's (gross) accumulator increment. An
+order paid `gross` at rate `r` receives at least
+`floor(gross * (10,000 - r) / 10,000)` whatever it was paid before, because its
+fee is charged on its cumulative gross output (see
+`pdca.CalculateMinNetAmountOut`). So the check holds for every order of the
+round exactly: a feeless order is not held to the rate of another order, and an
+order that pays a fee is not excused by a larger feeless one. With a positive
+rate an order needs at least two gross units per round.
+The proxy store indexes each group's orders by `executionFeeRate`, then
+`amountPerExecution`, in `orderAmountsByGroup`. `CreateOrder` adds the entry,
+and cancellation or completion removes it; a round removes the entries of
+finished but unclaimed orders it passes, as they no longer sell. A round reads
+the first selling entry of each fee rate, one seek per rate in the index.
+
+`GetExecutionQuote` reports the same orders the round checks:
+
+- `minAmountsByExecutionFeeRate`: by ascending rate, each fee rate's
+  `executionFeeRate` and its smallest selling order `minAmountPerExecution`.
+- `expectedMinOrderAmountOut`: the least output, net of its own rate, any of
+  those orders would be credited at `expectedAmountOut`: the value the round
+  compares with `max(1, minOrderAmountOut)`.
+- `minAmountPerExecution`: the smallest selling order of any rate.
+
+All are `0` or empty when the group has no input. A keeper can skip a round whose
+`expectedMinOrderAmountOut` is below its minimum.
 One small order holds back the whole group's rounds, larger orders included,
 until it is cancelled, force-cancelled, or the price moves. The
 `POOL_WHITELIST_MANAGER` sets a per-token minimum from an oracle price so new
@@ -403,19 +451,23 @@ orders included. The update time is stored and reported but not checked
 on-chain; keepers decide how old a limit may be. Changes emit
 `DCAPairPriceLimitUpdated`.
 
-## Net Accounting, Claims, and Cancellation
+## Accounting, Claims, and Cancellation
 
-After the pool swap, the DCA fee is deducted and the remaining output updates
-the group's Q128 accumulator by `floor(netOutput * 2^128 / roundInput)`. Each
-order's debt starts at the accumulator value when it joins, so it earns nothing
-from earlier rounds. Its accrued payout is `floor(amountPerExecution *
-(endAccumulator - debt) / 2^128)`. A claim of an active order advances the
-debt only by the accumulator share it pays for, `ceil(payout * 2^128 /
-amountPerExecution)`, so the remainder below one output unit stays owed and is
-paid once later rounds add it up to a whole unit. An end-round snapshot lets
-the order settle against the accumulator at its own final round, even if its
-group continues; the remainder left when the order completes or is cancelled
-stays in escrow as dust.
+After the pool swap, the whole output updates the group's Q128 accumulator by
+`floor(swapAmountOut * 2^128 / roundInput)`. Each order's debt starts at the
+accumulator value when it joins, so it earns nothing from earlier rounds. Its
+accrued gross output is `floor(amountPerExecution * (endAccumulator - debt) /
+2^128)`. Each payout deducts the order's execution fee from it (see
+[Execution Fees and Payout](#execution-fees-and-payout)). A claim of an active
+order advances the debt only by the accumulator share its gross output pays
+for, `ceil(gross * 2^128 / amountPerExecution)`, so the remainder below one
+output unit stays owed and is paid once later rounds add it up to a whole
+unit. An end-round snapshot lets the order settle against the accumulator at
+its own final round, even if its group continues; the remainder left when the
+order completes or is cancelled stays in escrow as dust. `GetClaimableAmount`
+reports what the next claim pays the owner, net of the fee;
+`Order.ClaimedAmount` is the lifetime net output paid and
+`Order.ExecutionFeeAmount` the lifetime fee.
 
 `Claim` is permissionless, but transfers accrued output only to the order owner.
 It releases logs whose complete round ranges have executed. A zero-value claim
@@ -451,24 +503,47 @@ ascending ID.
 
 ## Execution Fees and Payout
 
-The DCA execution fee is a share of the pool swap output in the output token,
-charged once per group round, not per order: `floor(swapAmountOut *
-executionFeeRate / 10,000)`. It is the only fee a round charges and is taken
-before updating the accumulator, so claims, cancellations, and group claims all
-distribute the same net output. Admin or governance may set the rate from 0
-through 1,000 bps; the v0 initial rate is 15 bps. A rate change affects later
-rounds only, not output already accrued.
+The DCA execution fee is a share of each order's gross output in the output
+token, at the rate the order snapshotted when it was created. Admin or
+governance may set the rate new orders snapshot from 0 through 1,000 bps; the
+v0 initial rate is 15 bps. A rate change applies to orders created afterwards
+only, never to existing orders.
 
-The DCA realm approves and forwards each execution fee to the protocol-fee
-realm. If that collection returns an error (including while protocol-fee
-collection is halted), the round still succeeds and the DCA execution fee is
-recorded as pending by output-token path. A panic in the protocol-fee realm,
-such as a caller check that does not allow the DCA realm, reverts the whole
-round instead; deploy against a ProtocolFee version that accepts the order
-realms (see the contributor guide). A later round with that same output
-token forwards the pending amount together with its own DCA fee; pending fees
-for other output tokens remain separate. `GetPendingExecutionFeeAmount` reports
-only this DCA execution-fee balance.
+The fee is charged by every payout (`Claim`, `ClaimGroupOrders`,
+`CancelOrder`, `ForceCancelOrder`) on the order's cumulative gross output, so
+splitting the output over many payouts never rounds the fee away:
+
+```
+paidGross = claimedAmount + executionFeeAmount
+fee       = floor((paidGross + gross) * rate / 10,000) - floor(paidGross * rate / 10,000)
+payout    = gross - fee
+```
+
+After every payout the order's lifetime fee equals
+`floor(lifetimeGross * rate / 10,000)`. A round charges no fee, and the pool
+swap no router fee.
+
+A payout keeps the fee as pending by output-token path and never calls the
+protocol-fee realm, so that realm cannot block withdrawals. Every round
+approves and forwards the pending fee of its output token to the protocol-fee
+realm, and `CollectPendingExecutionFee` lets anyone forward a token's pending
+fee when no round of that output token runs (for example after its last
+groups finish). If that collection returns an error (including while
+protocol-fee collection is halted), the round or call still succeeds and the
+fee stays pending. A panic in the protocol-fee realm, such as a caller check
+that does not allow the DCA realm, reverts the whole round instead; deploy
+against a ProtocolFee version that accepts the order realms (see the
+contributor guide). `GetPendingExecutionFeeAmount` reports only this DCA
+execution-fee balance.
+
+`DCAOrderClaimed`, `DCAOrderCancelled`, and `DCAOrderForceCancelled` report the
+payout's `grossAmount`, `executionFeeRate`, `executionFeeAmount`, and net
+`claimedAmount`, with the order's `totalClaimedAmount` and
+`totalExecutionFeeAmount`. `DCAExecutionFeeCollected` reports the fee payouts
+charged (`executionFeeAmount`), and the amount a round or
+`CollectPendingExecutionFee` forwarded (`forwardedAmount`) or left pending
+(`pendingAmount`); `CollectPendingExecutionFee` reports an empty `groupId` and
+round 0.
 
 ## Authorization, Halts, and Upgrades
 
@@ -485,7 +560,7 @@ The shared halt controls apply to DCA operations as follows:
 | Halt operation | Blocked calls |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder` |
+| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder`, `CollectPendingExecutionFee` |
 
 An execute halt also prevents new orders from joining rounds that cannot run. A
 withdraw halt does not stop rounds, and halting the limit-order target does not
@@ -515,13 +590,18 @@ pointers that could mutate proxy state.
 - A round must fill within the pair price limit. A limit left behind a falling
   market makes rounds revert until the manager updates it; a limit left behind a
   rising market protects less than intended.
-- `amountOutMin` is a pool-output floor before the DCA fee. Do not mistake
-  `expectedOrderAmountOut` for the pool-output quote or subtract the DCA fee
-  twice.
+- `amountOutMin` is a pool-output floor before any execution fee. Do not
+  mistake `expectedOrderAmountOut` for the pool-output quote or subtract the
+  execution fee twice.
+- An order's fee rate is fixed at creation. Read it from the order
+  (`ExecutionFeeRate`) or `DCAOrderCreated`, not from the current
+  `GetExecutionFeeRate`, and deduct it from the accumulator-based gross output
+  when computing claimable output off-chain.
 - A stale keeper quote is rejected when aggregate input changes; re-quote after
   any order joins or leaves the group.
 - A round reverts with DCA-024 while it would credit any of its orders less than
-  `max(1, minOrderAmountOut)` output units. A tiny `amountPerExecution` in a group whose output token is
+  `max(1, minOrderAmountOut)` output units after its own execution fee
+  rate. A tiny `amountPerExecution` in a group whose output token is
   worth more per raw unit than the input holds back every order of the group.
 - The execution-log storage deposit is not part of the input-token amount. Its
   refund follows the transaction that frees the log, which may be a keeper's
@@ -540,6 +620,7 @@ pointers that could mutate proxy state.
 - [Stale keeper
   requests](../tests/scenario/dca/dca_stale_keeper_request_filetest.gno)
 - [Execution fees](../tests/scenario/dca/dca_execution_fee_filetest.gno)
+- [Per-order execution fee rates](../tests/scenario/dca/dca_order_fee_snapshot_filetest.gno)
 - [Minimum output per order](../tests/scenario/dca/dca_min_order_output_filetest.gno)
   and its [node revert](../tests/integration/testdata/dca_min_order_output_on_node.txtar)
 - [Execution-log

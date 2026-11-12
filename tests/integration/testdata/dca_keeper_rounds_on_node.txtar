@@ -1,13 +1,27 @@
 # DCA order: keeper-only rounds with several users on an in-process node,
 # one round. ExecuteGroup is restricted to the DCA keeper role from
 # deployment: user1 (no role) is rejected and keeper1 (granted) runs the
-# round. The round charges one fee, the execution fee, sent to protocol_fee:
-# keeper1 receives no FOO and no BAR. Its reward is the storage deposit of
-# the execution logs it releases: the keeper page that pays every order and
-# completes the one-round order refunds storage to keeper1. Per-order
-# payouts are pinned exactly: each order is paid amountPerExecution * out /
-# in of the round, floored on the Q128 accumulator. Multi-round accounting is
-# covered by the filetests in tests/scenario/dca.
+# round. The round charges no fee: it credits the whole swap output (6000
+# FOO -> 5995 BAR) and, with nothing pending, forwards nothing to
+# protocol_fee. keeper1 receives no FOO and no BAR. The keeper page that
+# pays every order releases the execution log of the completed one-round
+# order, but as the first payout since the round it also stores the group
+# output token's pending execution fee entry, so on net it adds storage
+# rather than refunding it to keeper1.
+# Per-order payouts are pinned exactly: each order's gross output is
+# amountPerExecution * out / in of the round, floored on the Q128
+# accumulator, and it is paid that gross less its execution fee at the
+# default 15 bps, floor(gross * 15 / 10000):
+#
+#   order 1: gross 999,  fee 1, paid 998
+#   order 2: gross 2997, fee 4, paid 2993
+#   order 3: gross 1998, fee 2, paid 1996
+#
+# The payouts hold the 7 BAR of fees as pending in the DCA realm until
+# CollectPendingExecutionFee (callable by anyone) forwards exactly that to
+# protocol_fee (g1r340tuven27z8wq50u8d20eqrsj470082682tp); 1 BAR of rounding
+# dust stays in the DCA realm. Multi-round accounting is covered by the
+# filetests in tests/scenario/dca.
 #
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -120,9 +134,12 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 stderr 'GNOSWAP-ORDER-DCA-016'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 6000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(6000 int64\)'
-stdout '\(5987 int64\)'
+stdout '\(5995 int64\)'
 stdout '"type":"DCAGroupExecuted"'
-stdout '"type":"DCAExecutionFeeCollected"'
+stdout '"key":"executedAmountOut","value":"5995"'
+! stdout 'DCAExecutionFeeCollected'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(0 int64\)'
 
 ## The keeper earned no tokens
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$keeper1_user_addr\")"
@@ -130,27 +147,32 @@ stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"
 stdout '\(0 int64\)'
 
-## Exact per-order payouts
+## Exact per-order payouts, net of each order's execution fee
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
-stdout '\(997 int64\)'
+stdout '\(998 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(2)"
 stdout '\(2993 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(3)"
-stdout '\(1995 int64\)'
+stdout '\(1996 int64\)'
 
-## keeper1 pays every order and completes order 1; its released log refunds storage to keeper1
+## keeper1 pays every order and completes order 1, releasing its log; storing
+## the new pending fee entry outweighs the released log, so storage grows
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(3 int\)'
 stdout '\(0 uint64\)'
 stdout '"key":"releasedExecutionLogCount","value":"1"'
-stdout 'STORAGE DELTA:  -[0-9]+ bytes'
-stdout 'STORAGE REFUND: [0-9]+ugnot'
+stdout 'STORAGE DELTA:  [0-9]+ bytes'
+! stdout 'STORAGE REFUND'
+stdout '"type":"DCAExecutionFeeCollected"'
+stdout '"key":"pendingAmount","value":"7"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"
-stdout '\(997 int64\)'
+stdout '\(998 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user2_user_addr\")"
 stdout '\(2993 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user3_user_addr\")"
-stdout '\(1995 int64\)'
+stdout '\(1996 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(7 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetOrder(1)"
 stdout 'GNOSWAP-ORDER-DCA-006'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"
@@ -164,4 +186,18 @@ stdout '\(4000 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
-stdout '\(2 int64\)'
+stdout '\(8 int64\)'
+
+## The pending fees go to protocol_fee, not to the caller; only dust remains
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CollectPendingExecutionFee -args "gno.land/r/onbloc/bar.BAR" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
+stdout '\(7 int64\)'
+stdout '\(0 int64\)'
+stdout '"key":"forwardedAmount","value":"7"'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(7 int64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(1 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$keeper1_user_addr\")"
+stdout '\(0 int64\)'

@@ -4,9 +4,10 @@
 // every interval, executionCount times, at a chosen slot of the interval
 // (e.g. 09:00 UTC daily). Orders of the same pair, interval, and slot
 // form a group that keepers execute in one pool swap per round, on the
-// pair's best whitelisted pool, without the router. The execution fee is
-// deducted from each round's swap output, and the rest accrues to orders and is
-// paid by Claim, or by keepers through ClaimGroupOrders.
+// pair's best whitelisted pool, without the router. Each round's swap output
+// accrues to the orders and is paid by Claim, or by keepers through
+// ClaimGroupOrders; each payout deducts the execution fee at the rate the
+// order snapshotted when it was created.
 //
 // This package is the permanent entry point. It owns the escrow address, the
 // KV store shared by every version, and the upgrade switch; the business

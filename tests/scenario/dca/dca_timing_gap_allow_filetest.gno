@@ -136,87 +136,87 @@ func settleTheOrder(cur realm) {
 // [INFO] GrantRole DCAKeeperRole to keeper
 // [INFO] SetExecutionFeeRate 100 bps
 // [INFO] CreateOrder by alice
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 2000 FOO per round, 10 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2000 FOO per round, 10 rounds, execution fee 100 bps
 //     order   : #1 in FOO>BAR:60:0, rounds 1-10, deposit 20000 FOO, next round at 1234567920
 //     logs    : rounds 1-3, 4-6, 7-9, 10
 //     escrow  : 20000 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1998
-//     round   : 1, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR
-//     orders  : receive 1979 BAR, next round at 1234567980
-//     escrow  : 18000 FOO, 1979 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 1, sold 2000 FOO, swap out 1998 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1998 BAR before their execution fees, next round at 1234567980
+//     escrow  : 18000 FOO, 1998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 1 ran on time at t0 = 1234567920
 //
 // [SCENARIO] 1. 30s late: the next slot is exactly half an interval away and runs
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1998
-//     round   : 2, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR
-//     orders  : receive 1979 BAR, next round at 1234568040
-//     escrow  : 16000 FOO, 3958 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 2, sold 2000 FOO, swap out 1998 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1998 BAR before their execution fees, next round at 1234568040
+//     escrow  : 16000 FOO, 3996 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 2 ran at t0+90 (30s late); the next round is at t0+120
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper at t0+115 (before the slot)
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1998
-//     round   : 3, sold 2000 FOO, swap out 1998 BAR, execution fee 19 BAR
-//     orders  : receive 1979 BAR, next round at 1234568100
-//     escrow  : 14000 FOO, 5937 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 3, sold 2000 FOO, swap out 1998 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1998 BAR before their execution fees, next round at 1234568100
+//     escrow  : 14000 FOO, 5994 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 3 ran at t0+120, 30s after round 2; the next round is at t0+180
 //
 // [SCENARIO] 2. 25s late: the next slot is 35s away and runs
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1997
-//     round   : 4, sold 2000 FOO, swap out 1997 BAR, execution fee 19 BAR
-//     orders  : receive 1978 BAR, next round at 1234568160
-//     escrow  : 12000 FOO, 7915 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 4, sold 2000 FOO, swap out 1997 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1997 BAR before their execution fees, next round at 1234568160
+//     escrow  : 12000 FOO, 7991 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 4 ran at t0+205 (25s late); the next round is at t0+240
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1997
-//     round   : 5, sold 2000 FOO, swap out 1997 BAR, execution fee 19 BAR
-//     orders  : receive 1978 BAR, next round at 1234568220
-//     escrow  : 10000 FOO, 9893 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 5, sold 2000 FOO, swap out 1997 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1997 BAR before their execution fees, next round at 1234568220
+//     escrow  : 10000 FOO, 9988 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 5 ran at t0+240
 //
 // [SCENARIO] 3. Gap rate 0: a round 55s late is followed 5s later
 // [INFO] SetMinExecutionGapRate 0 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1997
-//     round   : 6, sold 2000 FOO, swap out 1997 BAR, execution fee 19 BAR
-//     orders  : receive 1978 BAR, next round at 1234568280
-//     escrow  : 8000 FOO, 11871 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 6, sold 2000 FOO, swap out 1997 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1997 BAR before their execution fees, next round at 1234568280
+//     escrow  : 8000 FOO, 11985 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 6 ran at t0+355 (55s late); the next round is at t0+360
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1996
-//     round   : 7, sold 2000 FOO, swap out 1996 BAR, execution fee 19 BAR
-//     orders  : receive 1977 BAR, next round at 1234568340
-//     escrow  : 6000 FOO, 13848 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 7, sold 2000 FOO, swap out 1996 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1996 BAR before their execution fees, next round at 1234568340
+//     escrow  : 6000 FOO, 13981 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 7 ran at t0+360, 5s later
 //
 // [SCENARIO] 4. Gap rate 2500 (15s): 45s late runs again 15s later, 50s late skips a slot
 // [INFO] SetMinExecutionGapRate 2500 bps
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1996
-//     round   : 8, sold 2000 FOO, swap out 1996 BAR, execution fee 19 BAR
-//     orders  : receive 1977 BAR, next round at 1234568400
-//     escrow  : 4000 FOO, 15825 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 8, sold 2000 FOO, swap out 1996 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1996 BAR before their execution fees, next round at 1234568400
+//     escrow  : 4000 FOO, 15977 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 8 ran at t0+465 (45s late); the next round is at t0+480
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1996
-//     round   : 9, sold 2000 FOO, swap out 1996 BAR, execution fee 19 BAR
-//     orders  : receive 1977 BAR, next round at 1234568460
-//     escrow  : 2000 FOO, 17802 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 9, sold 2000 FOO, swap out 1996 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1996 BAR before their execution fees, next round at 1234568460
+//     escrow  : 2000 FOO, 17973 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 9 ran at t0+480, 15s later
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 2000, amountOutMin 1996
-//     round   : 10, sold 2000 FOO, swap out 1996 BAR, execution fee 19 BAR
-//     orders  : receive 1977 BAR, next round at 1234568580
-//     escrow  : 0 FOO, 19779 BAR, pending execution fee 0 FOO / 0 BAR
+//     round   : 10, sold 2000 FOO, swap out 1996 BAR, max order fee rate 100 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 1996 BAR before their execution fees, next round at 1234568580
+//     escrow  : 0 FOO, 19969 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 10 ran at t0+590 (50s late); the slot at t0+600 is skipped, the next is at t0+660
 //
 // [SCENARIO] 5. Every round sold exactly the order amount
 // [INFO] Claim order #1 by alice
-//     paid    : 19778 BAR to alice, 19778 BAR claimed in total, completed
-//     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1: alice was paid 19778 BAR over 10 rounds (pro-rata floor 19779 BAR)
+//     paid    : 19769 BAR to alice, 19769 BAR claimed in total, execution fee 199 BAR at 100 bps, completed
+//     escrow  : 0 FOO, 200 BAR, pending execution fee 0 FOO / 199 BAR
+// [INFO] Order #1: alice was paid 19769 BAR over 10 rounds (pro-rata floor 19969 BAR)
 //
 // [SCENARIO] done

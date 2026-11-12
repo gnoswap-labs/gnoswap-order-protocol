@@ -89,7 +89,7 @@ func TestCreateOrderNewGroup(cur realm, t *testing.T) {
 		{name: "end-round mark count", actual: roundMark.OrderCount(), expected: int64(1)},
 		{name: "owner index", actual: d.store.GetOrdersByOwner().Has(pdca.OwnerOrderKey(testAliceAddr, orderID)), expected: true},
 		{name: "group index", actual: d.store.GetOrdersByGroup().Has(pdca.GroupOrderKey(testGroupID, orderID)), expected: true},
-		{name: "amount index", actual: d.store.GetOrderAmountsByGroup().Get(pdca.GroupOrderAmountKey(testGroupID, 1000, orderID)), expected: uint64(3)},
+		{name: "amount index", actual: d.store.GetOrderAmountsByGroup().Get(pdca.GroupOrderAmountKey(testGroupID, defaultExecutionFeeRate, 1000, orderID)), expected: uint64(3)},
 		{name: "deposit escrowed", actual: foo.BalanceOf(testEscrowAddr) - escrowBefore, expected: int64(3000)},
 		{name: "owner pays the funded deposit", actual: foo.BalanceOf(testAliceAddr), expected: ownerBefore},
 	}
@@ -686,7 +686,7 @@ func TestFinalizeOrder(cur realm, t *testing.T) {
 			d.store.GetOrders().Set(pdca.OrderKey(order.ID()), order)
 			d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(order.Owner(), order.ID()), order.ID())
 			d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(group.ID(), order.ID()), order.ID())
-			d.store.GetOrderAmountsByGroup().Set(pdca.GroupOrderAmountKey(group.ID(), order.AmountPerExecution(), order.ID()), order.EndRound())
+			d.store.GetOrderAmountsByGroup().Set(pdca.GroupOrderAmountKey(group.ID(), order.ExecutionFeeRate(), order.AmountPerExecution(), order.ID()), order.EndRound())
 
 			if tt.removeMark {
 				group.RemoveRoundMark(order.EndRound())

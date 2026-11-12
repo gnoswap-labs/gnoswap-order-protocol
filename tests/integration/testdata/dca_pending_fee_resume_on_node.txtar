@@ -1,16 +1,21 @@
-# A DCA execution fee held during a group's final round, on an in-process
-# node, at the default 15 bps. While GnoSwap halts protocol fee collection
-# the final round of FOO>BAR:60:0 runs and its execution fee (149 BAR) stays
-# pending in the DCA realm, apart from user payouts: once the only order is
-# claimed and deleted the BAR escrow is the pending fee plus 1 BAR of dust.
-# Lifting the halt alone forwards nothing and the idle group cannot run
-# (GNOSWAP-ORDER-DCA-009). The next round of another FOO>BAR group (slot 30
-# of the minute interval) forwards the held fees once with its own, and its
-# order receives the swap output less only its own execution fee. Both
-# groups' orders are created before a single clock advance, so one slot
-# serves both rounds.
+# DCA execution fees held while GnoSwap halts protocol fee collection, on
+# an in-process node, at the default 15 bps. Rounds charge no fee; each
+# payout keeps its order's fee, floor(gross * 15 / 10000), pending in the DCA
+# realm, and a round or CollectPendingExecutionFee forwards the pending fee
+# of its token to protocol_fee.
 #
-# DCA realm g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3, protocol_fee g1r340tuven27z8wq50u8d20eqrsj470082682tp.
+#  1. FOO>BAR:60:0 runs its only round (99558 BAR) with nothing pending; the
+#     claim of its order pays 99557 - 149 and keeps 149 BAR pending
+#  2. GnoSwap halts protocol fee collection: CollectPendingExecutionFee and
+#     the round of another FOO>BAR group (slot 30 of the minute interval)
+#     forward nothing, and the fee stays pending, apart from user payouts;
+#     the claim of that group's order adds its own 148 BAR fee (297 pending)
+#  3. lifting the halt alone forwards nothing and the idle groups cannot run
+#     (GNOSWAP-ORDER-DCA-009); CollectPendingExecutionFee then forwards all
+#     297 BAR at once, and only 2 BAR of rounding dust stays in the DCA realm
+#
+# Both groups' orders are created before a single clock advance, so one
+# slot serves both rounds.
 #
 loadpkg gno.land/p/nt/bptree/v0
 loadpkg gno.land/p/nt/ufmt/v0
@@ -112,57 +117,92 @@ exec sleep 61
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 
-## GnoSwap halts protocol fee collection; the final round runs and holds its fees
-gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args protocol_fee -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-stdout 'OK!'
+## FOO>BAR:60:0 runs with fee collection open; nothing is pending, so nothing is forwarded
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 99558 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stdout '\(100000 int64\)'
-stdout '\(99409 int64\)'
+stdout '\(99558 int64\)'
 stdout '"type":"DCAGroupExecuted"'
+! stdout 'DCAExecutionFeeCollected'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(0 int64\)'
+
+## The claim deletes the group's only order and keeps its fee (149) pending
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(99408 int64\)'
+stdout '"key":"grossAmount","value":"99557"'
+stdout '"key":"executionFeeAmount","value":"149"'
+stdout '"key":"pendingAmount","value":"149"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(149 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(150 int64\)'
+
+## GnoSwap halts protocol fee collection; CollectPendingExecutionFee forwards nothing
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args protocol_fee -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CollectPendingExecutionFee -args "gno.land/r/onbloc/bar.BAR" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(0 int64\)'
+stdout '\(149 int64\)'
+stdout '"key":"forwardedAmount","value":"0"'
+stdout '"key":"pendingAmount","value":"149"'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(149 int64\)'
 
-## The claim deletes the group's only order; the BAR escrow is the pending fee plus dust
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(99408 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
-stdout '\(150 int64\)'
+## The slot-30 round runs under the halt, credits its whole swap output, and leaves the fee pending
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30\")"
+stdout 'expectedAmountOut\\":\\"98781\\"'
+stdout 'expectedExecutionFeeAmount\\":\\"149\\"'
+stdout 'expectedOrderAmountOut\\":\\"98632\\"'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 100000 -args 98781 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout '\(100000 int64\)'
+stdout '\(98781 int64\)'
+stdout '"type":"DCAGroupExecuted"'
+stdout '"type":"DCAExecutionFeeCollected"'
+stdout '"key":"forwardedAmount","value":"0"'
+stdout '"key":"pendingAmount","value":"149"'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
+stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(149 int64\)'
 
-## Lifting the halt alone forwards nothing; the idle group cannot run
+## The halt does not block payouts: order 2 is paid 98780 - 148, and its fee joins the pending fee
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(98632 int64\)'
+stdout '"key":"grossAmount","value":"98780"'
+stdout '"key":"executionFeeAmount","value":"148"'
+stdout '"key":"pendingAmount","value":"297"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
+stdout '\(297 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(299 int64\)'
+
+## Lifting the halt alone forwards nothing; the idle groups cannot run
 gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args protocol_fee -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
 stderr 'GNOSWAP-ORDER-DCA-009'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stderr 'GNOSWAP-ORDER-DCA-009'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
-stdout '\(149 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
-stdout '\(150 int64\)'
+stdout '\(297 int64\)'
 
-## The slot-30 group runs its round with the fee collection resumed
-gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30\")"
-stdout 'expectedAmountOut\\":\\"98781\\"'
-stdout 'expectedExecutionFeeAmount\\":\\"148\\"'
-stdout 'expectedOrderAmountOut\\":\\"98633\\"'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 100000 -args 98781 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
-stdout '\(100000 int64\)'
-stdout '\(98633 int64\)'
+## With collection resumed, CollectPendingExecutionFee forwards all held fees at once
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CollectPendingExecutionFee -args "gno.land/r/onbloc/bar.BAR" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(297 int64\)'
+stdout '\(0 int64\)'
+stdout '"key":"forwardedAmount","value":"297"'
+stdout '"key":"pendingAmount","value":"0"'
 
-## protocol_fee received the held execution fee (149) once with this round's
-## (148); the pool swaps charge no router fee, and nothing stays pending
+## protocol_fee received exactly the held fees (149 + 148); the pool swaps charge
+## no router fee, nothing stays pending, and only dust remains in the DCA realm
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1r340tuven27z8wq50u8d20eqrsj470082682tp\")"
 stdout '\(297 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
-
-## The new order is paid its own round less its own fee; only dust remains
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-stdout '\(98632 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
 stdout '\(2 int64\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\")"

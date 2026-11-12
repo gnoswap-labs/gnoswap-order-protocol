@@ -8,6 +8,7 @@ import (
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/halt/v1"
+	orderhalt "gno.land/r/gnoswap/order/halt"
 	pf "gno.land/r/gnoswap/protocol_fee"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 )
@@ -27,8 +28,23 @@ func (l *limitOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate 
 	emitExecutionFeeRateChanged(prev.Address(), prev.PkgPath(), previousExecutionFeeRate, executionFeeRate)
 }
 
+// CollectPendingExecutionFee forwards pending fees without executing an order.
+// Anyone may call it; funds only move to the protocol fee realm.
+func (l *limitOrderImpl) CollectPendingExecutionFee(_ int, rlm realm, tokenPath string) (int64, int64) {
+	prev := l.assertIsCall(0, rlm)
+
+	assertIsNotHalted(orderhalt.OperationWithdraw)
+
+	forwardedAmount, pendingAmount := l.collectExecutionFee(0, rlm, tokenPath, 0)
+	if forwardedAmount > 0 {
+		emitExecutionFeeCollected(prev.Address(), prev.PkgPath(), 0, tokenPath, 0, forwardedAmount, pendingAmount)
+	}
+
+	return forwardedAmount, pendingAmount
+}
+
 // collectExecutionFee keeps execution fees pending while collection is halted
-// or rejected, and retries on the next fill with the same output token.
+// or rejected, and retries on the next fill or explicit collection.
 // It also runs for zero execution-fee fills so they can forward earlier pending fees.
 // It returns the amount forwarded and the amount left pending.
 func (l *limitOrderImpl) collectExecutionFee(_ int, rlm realm, tokenPath string, executionFeeAmount int64) (int64, int64) {
@@ -45,6 +61,12 @@ func (l *limitOrderImpl) collectExecutionFee(_ int, rlm realm, tokenPath string,
 		return 0, totalAmount
 	}
 
+	// Remove the pending debit before external calls so re-entry cannot collect
+	// it twice. A rejected collection restores it; an abort rolls back the call.
+	if pendingAmount > 0 {
+		pendingExecutionFees.Remove(tokenPath)
+	}
+
 	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	common.SafeGRC20Approve(0, rlm, tokenPath, protocolFeeAddress, totalAmount)
 	err := pf.AddToProtocolFee(cross(rlm), tokenPath, totalAmount)
@@ -53,10 +75,6 @@ func (l *limitOrderImpl) collectExecutionFee(_ int, rlm realm, tokenPath string,
 	if err != nil {
 		pendingExecutionFees.Set(tokenPath, totalAmount)
 		return 0, totalAmount
-	}
-
-	if pendingAmount > 0 {
-		pendingExecutionFees.Remove(tokenPath)
 	}
 
 	return totalAmount, 0

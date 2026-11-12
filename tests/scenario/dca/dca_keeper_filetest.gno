@@ -306,7 +306,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] GrantRole DCAKeeperRole to keeper by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 1000 FOO, orders receive 997 BAR
+//     result  : sold 1000 FOO, orders receive 998 BAR
 //
 // [SCENARIO] 4. A custom role can be added and assigned
 // [INFO] AddRole DCA_BACKUP_KEEPER by admin: role 4
@@ -317,7 +317,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 1000 FOO, orders receive 997 BAR
+//     result  : sold 1000 FOO, orders receive 998 BAR
 //
 // [SCENARIO] 5. Revoked keepers are rejected until rounds are public again
 // [INFO] RevokeRole DCA_BACKUP_KEEPER from bob by admin
@@ -327,6 +327,6 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetTargetFunctionRole dca/ExecuteGroup to PublicRole by admin
 // [INFO] ExecuteGroup FOO>BAR:60:0 by bob
 //     input   : expectedAmountIn 0, amountOutMin 0
-//     result  : sold 1000 FOO, orders receive 997 BAR
+//     result  : sold 1000 FOO, orders receive 998 BAR
 //
 // [SCENARIO] done

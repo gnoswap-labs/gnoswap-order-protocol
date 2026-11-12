@@ -21,6 +21,7 @@ func TestEntryPointsRejectReentry(cur realm, t *testing.T) {
 		{name: "ClaimGroupOrders", call: func(d *dcaOrderImpl, rlm realm) { d.ClaimGroupOrders(0, rlm, testGroupID, 0, 10) }},
 		{name: "SetExecutionFeeRate", call: func(d *dcaOrderImpl, rlm realm) { d.SetExecutionFeeRate(0, rlm, 10) }},
 		{name: "SetSlotStep", call: func(d *dcaOrderImpl, rlm realm) { d.SetSlotStep(0, rlm, intervalDay, intervalHour) }},
+		{name: "CollectPendingExecutionFee", call: func(d *dcaOrderImpl, rlm realm) { d.CollectPendingExecutionFee(0, rlm, testBarPath) }},
 	}
 
 	for _, tt := range tests {
@@ -196,7 +197,7 @@ func TestAssertIsValidOrderSize(cur realm, t *testing.T) {
 func TestAssertIsOrderOwner(cur realm, t *testing.T) {
 	group := newTestGroup()
 
-	order, err := pdca.NewOrder(1, testAliceAddr, group, 100, 1, 1_000, 1)
+	order, err := pdca.NewOrder(1, testAliceAddr, group, 100, 1, 0, 1_000, 1)
 	if err != nil {
 		panic(err)
 	}

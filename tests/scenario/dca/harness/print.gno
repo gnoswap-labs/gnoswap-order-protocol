@@ -124,5 +124,6 @@ func payout(o *Order, amount int64) string {
 		status = "active"
 	}
 
-	return Amount(amount, token) + " to " + Name(o.Owner) + ", " + Amount(o.Paid, token) + " claimed in total, " + status
+	return Amount(amount, token) + " to " + Name(o.Owner) + ", " + Amount(o.Paid, token) + " claimed in total, " +
+		"execution fee " + Amount(o.Fee, token) + " at " + itoa(o.Rate) + " bps, " + status
 }

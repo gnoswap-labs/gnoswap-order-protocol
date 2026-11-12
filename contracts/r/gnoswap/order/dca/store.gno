@@ -35,7 +35,7 @@ func (s StoreKey) String() string {
 //	ordersByGroup        GroupOrderKey -> orderID, active orders only
 //	pendingExecutionFees  tokenPath -> int64, fees not yet sent to protocol_fee
 //	executionLogs        ExecutionLogKey -> lastRound uint64, unreleased logs of active orders
-//	orderAmountsByGroup  GroupOrderAmountKey -> endRound, orders by amountPerExecution
+//	orderAmountsByGroup  GroupOrderAmountKey -> endRound, orders by executionFeeRate, then amountPerExecution
 //	tokenMinAmountsPerExecution  tokenPath -> int64, per-token minimum input per execution
 //	pairPriceLimits      PairKey -> *PairPriceLimit, minimum pool output per input of a pair direction
 const (

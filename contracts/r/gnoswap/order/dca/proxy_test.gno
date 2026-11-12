@@ -89,6 +89,16 @@ func proxyCalls() []proxyCall {
 			expectedResult: "21,22",
 		},
 		{
+			name:     "CollectPendingExecutionFee",
+			crossing: true,
+			call: func(cur realm) string {
+				forwarded, pending := CollectPendingExecutionFee(cross(cur), "a")
+				return ufmt.Sprintf("%d,%d", forwarded, pending)
+			},
+			expectedCall:   "CollectPendingExecutionFee(a)",
+			expectedResult: "23,24",
+		},
+		{
 			name:     "SetTokenMinAmountPerExecution",
 			crossing: true,
 			call: func(cur realm) string {
