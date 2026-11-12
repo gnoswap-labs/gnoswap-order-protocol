@@ -23,6 +23,7 @@ import (
 	"gno.land/r/gnoswap/gns"
 	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -110,7 +111,7 @@ func GrantKeeper(_ int, rlm realm, addr address) {
 func CreatePool(_ int, rlm realm, fee uint32) {
 	gns.Approve(cross(rlm), PoolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(rlm), BarPath, FooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
-	dca.AddWhitelistedPool(cross(rlm), pool.GetPoolPath(BarPath, FooPath, fee))
+	whitelist.AddWhitelistedPool(cross(rlm), pool.GetPoolPath(BarPath, FooPath, fee))
 	dca.SetPairPriceLimit(cross(rlm), FooPath, BarPath, LoosePriceLimit)
 	dca.SetPairPriceLimit(cross(rlm), BarPath, FooPath, LoosePriceLimit)
 	// LoosePriceLimit sits far from every pool price.

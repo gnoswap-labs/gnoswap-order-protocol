@@ -1,9 +1,8 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - pool whitelist: orders need a whitelisted pool for their pair,
-// rounds choose only among whitelisted pools, and admin or DCA managers manage
-// the whitelist through the proxy. One account may hold both the DCA keeper
-// and the DCA manager role.
+// DCA orders need a pool in the shared whitelist for their pair, and rounds
+// choose only among its pools. Admin and whitelist managers manage the list;
+// one account may hold both the DCA keeper and whitelist manager roles.
 
 package main
 
@@ -31,6 +30,7 @@ import (
 	"gno.land/r/gnoswap/gns"
 	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -61,6 +61,7 @@ var (
 )
 
 func main(cur realm) {
+	clearWhitelist(cur)
 	shallowPool := setupPool(cur, fee500, "100000") // low fee, thin liquidity
 	deepPool := setupPool(cur, fee3000, "10000000") // higher fee, deep liquidity
 	groupID := fooPath + ":" + barPath + ":60:0"
@@ -70,24 +71,24 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	foo.Approve(cross(cur), dca.Address(), 100_000)
 
-	println("[SCENARIO] 1. The whitelist starts empty, so no order can be created")
-	eq(0, dca.GetWhitelistedPools().Size())
+	println("[SCENARIO] 1. The shared whitelist starts empty, so no order can be created")
+	eq(0, whitelist.GetWhitelistedPools().Size())
 	aborts(cur, "[GNOSWAP-ORDER-DCA-001]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 5) })
 
-	println("[SCENARIO] 2. Whitelist changes are restricted to admin and DCA managers from deployment")
-	eq(keeper.DCAManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorAddWhitelistedPool).Uint64())
-	eq(keeper.DCAManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, keeper.SelectorRemoveWhitelistedPool).Uint64())
+	println("[SCENARIO] 2. Whitelist changes are restricted to admin and whitelist managers from deployment")
+	eq(keeper.WhitelistManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.WhitelistTarget, keeper.SelectorAddWhitelistedPool).Uint64())
+	eq(keeper.WhitelistManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.WhitelistTarget, keeper.SelectorRemoveWhitelistedPool).Uint64())
 
 	// The keeper role alone runs rounds but does not manage the whitelist.
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-016]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
+	aborts(cur, "[GNOSWAP-ORDER-WHITELIST-001]", func() { whitelist.AddWhitelistedPool(cross(cur), shallowPool) })
 
 	testing.SetRealm(adminRealm)
-	keeper.GrantRole(cross(cur), keeper.DCAManagerRole, keeperAddr)
-	dca.AddWhitelistedPool(cross(cur), shallowPool)
+	keeper.GrantRole(cross(cur), keeper.WhitelistManagerRole, keeperAddr)
+	whitelist.AddWhitelistedPool(cross(cur), shallowPool)
 
 	// Without a price limit the pair cannot take orders.
 	testing.SetRealm(aliceRealm)
@@ -102,10 +103,10 @@ func main(cur realm) {
 	dca.SetMaxPoolPriceDeviationRate(cross(cur), 0)
 
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), shallowPool) })
-	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, 100)) })
-	ok(dca.IsWhitelistedPool(shallowPool), "admin whitelisted the shallow pool")
-	ok(!dca.IsWhitelistedPool(deepPool), "the deep pool is not whitelisted yet")
+	aborts(cur, "[GNOSWAP-ORDER-WHITELIST-002]", func() { whitelist.AddWhitelistedPool(cross(cur), shallowPool) })
+	aborts(cur, "[GNOSWAP-ORDER-WHITELIST-002]", func() { whitelist.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, 100)) })
+	ok(whitelist.IsWhitelistedPool(shallowPool), "admin whitelisted the shallow pool")
+	ok(!whitelist.IsWhitelistedPool(deepPool), "the deep pool is not whitelisted yet")
 
 	println("[SCENARIO] 3. With a whitelisted pool, orders are created and rounds skip pools off the whitelist")
 	testing.SetRealm(aliceRealm)
@@ -119,19 +120,19 @@ func main(cur realm) {
 	testing.SetRealm(keeperRealm)
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 
-	println("[SCENARIO] 4. A manager whitelists the deep pool, and the next round picks it by quote")
-	dca.AddWhitelistedPool(cross(cur), deepPool)
+	println("[SCENARIO] 4. A whitelist manager adds the deep pool, and the next round picks it by quote")
+	whitelist.AddWhitelistedPool(cross(cur), deepPool)
 	// Pool paths are listed in key order: ":3000" sorts before ":500".
-	eq(deepPool+","+shallowPool, treeKeys(dca.GetWhitelistedPools()))
+	eq(deepPool+","+shallowPool, treeKeys(whitelist.GetWhitelistedPools()))
 	skipToSlot(groupID)
 	eq(deepPool, field(dca.GetExecutionQuote(groupID), "selectedPool"))
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
 
 	println("[SCENARIO] 5. Removing every pool of the pair blocks new orders and reverts rounds")
-	dca.RemoveWhitelistedPool(cross(cur), deepPool)
-	dca.RemoveWhitelistedPool(cross(cur), shallowPool)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-023]", func() { dca.RemoveWhitelistedPool(cross(cur), shallowPool) })
-	eq(0, dca.GetWhitelistedPools().Size())
+	whitelist.RemoveWhitelistedPool(cross(cur), deepPool)
+	whitelist.RemoveWhitelistedPool(cross(cur), shallowPool)
+	aborts(cur, "[GNOSWAP-ORDER-WHITELIST-002]", func() { whitelist.RemoveWhitelistedPool(cross(cur), shallowPool) })
+	eq(0, whitelist.GetWhitelistedPools().Size())
 
 	skipToSlot(groupID)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-017]", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
@@ -139,15 +140,15 @@ func main(cur realm) {
 	testing.SetRealm(aliceRealm)
 	aborts(cur, "[GNOSWAP-ORDER-DCA-001]", func() { dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 1) })
 
-	println("[SCENARIO] 6. Revoked managers cannot change the whitelist; admin restores it and rounds resume")
+	println("[SCENARIO] 6. Revoked whitelist managers cannot change the list; admin restores it and rounds resume")
 	testing.SetRealm(adminRealm)
-	keeper.RevokeRole(cross(cur), keeper.DCAManagerRole, keeperAddr)
+	keeper.RevokeRole(cross(cur), keeper.WhitelistManagerRole, keeperAddr)
 
 	testing.SetRealm(keeperRealm)
-	aborts(cur, "[GNOSWAP-ORDER-DCA-016]", func() { dca.AddWhitelistedPool(cross(cur), deepPool) })
+	aborts(cur, "[GNOSWAP-ORDER-WHITELIST-001]", func() { whitelist.AddWhitelistedPool(cross(cur), deepPool) })
 
 	testing.SetRealm(adminRealm)
-	dca.AddWhitelistedPool(cross(cur), deepPool)
+	whitelist.AddWhitelistedPool(cross(cur), deepPool)
 
 	testing.SetRealm(keeperRealm)
 	dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0)
@@ -160,6 +161,19 @@ func main(cur realm) {
 	eq(uint64(3), group.Round())
 
 	println("[SCENARIO] done")
+}
+
+func clearWhitelist(cur realm) {
+	testing.SetRealm(adminRealm)
+	poolPaths := []string{}
+	whitelist.GetWhitelistedPools().Iterate("", "", func(poolPath string, _ any) bool {
+		poolPaths = append(poolPaths, poolPath)
+		return false
+	})
+
+	for _, poolPath := range poolPaths {
+		whitelist.RemoveWhitelistedPool(cross(cur), poolPath)
+	}
 }
 
 // field extracts a string field from a flat JSON object.
@@ -255,10 +269,10 @@ func treeKeys(tree *rotree.ReadOnlyTree) string {
 }
 
 // Output:
-// [SCENARIO] 1. The whitelist starts empty, so no order can be created
-// [SCENARIO] 2. Whitelist changes are restricted to admin and DCA managers from deployment
+// [SCENARIO] 1. The shared whitelist starts empty, so no order can be created
+// [SCENARIO] 2. Whitelist changes are restricted to admin and whitelist managers from deployment
 // [SCENARIO] 3. With a whitelisted pool, orders are created and rounds skip pools off the whitelist
-// [SCENARIO] 4. A manager whitelists the deep pool, and the next round picks it by quote
+// [SCENARIO] 4. A whitelist manager adds the deep pool, and the next round picks it by quote
 // [SCENARIO] 5. Removing every pool of the pair blocks new orders and reverts rounds
-// [SCENARIO] 6. Revoked managers cannot change the whitelist; admin restores it and rounds resume
+// [SCENARIO] 6. Revoked whitelist managers cannot change the list; admin restores it and rounds resume
 // [SCENARIO] done

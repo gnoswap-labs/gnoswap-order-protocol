@@ -10,6 +10,7 @@ import (
 	"gno.land/p/onbloc/json/v0"
 
 	"gno.land/r/gnoswap/order/halt"
+	"gno.land/r/gnoswap/order/whitelist"
 )
 
 // Getters return copies of stored orders, groups, and configs.
@@ -157,16 +158,6 @@ func (d *dcaOrderImpl) GetScheduledGroups() *rotree.ReadOnlyTree {
 	return rotree.Wrap(d.store.GetScheduledGroups(), nil)
 }
 
-// IsWhitelistedPool reports whether rounds may trade on poolPath.
-func (d *dcaOrderImpl) IsWhitelistedPool(poolPath string) bool {
-	return d.store.GetWhitelistedPools().Has(poolPath)
-}
-
-// GetWhitelistedPools returns the read-only poolPath -> true whitelist.
-func (d *dcaOrderImpl) GetWhitelistedPools() *rotree.ReadOnlyTree {
-	return rotree.Wrap(d.store.GetWhitelistedPools(), nil)
-}
-
 // GetTokenMinAmountPerExecution returns the minimum input per execution set
 // for tokenPath, or 0 if none is set.
 func (d *dcaOrderImpl) GetTokenMinAmountPerExecution(tokenPath string) int64 {
@@ -311,7 +302,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		// The round fails when it credits this order nothing.
 		minAmountPerExecution, _ = d.getMinAmountPerExecution(group, group.Round()+1, false)
 
-		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
+		selectedPool, candidates := selectPool(whitelist.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath

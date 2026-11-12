@@ -33,6 +33,7 @@ import (
 	"gno.land/r/gnoswap/halt/v1"
 	dca "gno.land/r/gnoswap/order/dca"
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -333,7 +334,7 @@ func setupPoolAndLiquidity(cur realm) {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
-	dca.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, fee500))
+	whitelist.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, fee500))
 	dca.SetPairPriceLimit(cross(cur), fooPath, barPath, "1")
 	dca.SetPairPriceLimit(cross(cur), barPath, fooPath, "1")
 	// The loose limit sits far from every pool price: turn the deviation check off.

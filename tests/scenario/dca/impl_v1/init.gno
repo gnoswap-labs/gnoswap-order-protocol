@@ -80,12 +80,6 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		}
 	}
 
-	if !s.HasWhitelistedPools() {
-		if err := s.SetWhitelistedPools(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
-			return err
-		}
-	}
-
 	if !s.HasOrderAmountsByGroup() {
 		if err := s.SetOrderAmountsByGroup(0, rlm, dca.NewBPTreeN(dcaBPTreeFanOut)); err != nil {
 			return err
