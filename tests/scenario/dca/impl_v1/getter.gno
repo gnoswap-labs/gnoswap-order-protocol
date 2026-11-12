@@ -291,12 +291,23 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 
 	config := d.store.GetConfig()
 	amountIn := group.OrderAmount()
-	executionFeeRate := config.ExecutionFeeRate()
 	selectedPoolPath := ""
 	expectedAmountOut := int64(0)
 	expectedExecutionFeeAmount := int64(0)
-	minAmountPerExecution := int64(0)
+	expectedMinOrderAmountOut := int64(0)
 	candidateNodes := []*json.Node{}
+	minAmountNodes := []*json.Node{}
+
+	// The round checks the smallest order of each execution fee rate after
+	// that rate. The quote's fee and order output assume the highest rate of
+	// the orders the round sells, the most any of them pays.
+	minAmounts := []feeRateMinAmount{}
+	if amountIn > 0 {
+		minAmounts = d.getFeeRateMinAmounts(group, group.Round()+1, false)
+	}
+
+	minAmountPerExecution := minAmountPerExecutionOf(minAmounts)
+	executionFeeRate := maxExecutionFeeRateOf(minAmounts)
 
 	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
 	minOutputPerInputX128 := "0"
@@ -308,18 +319,40 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	if amountIn > 0 {
-		// The round fails when it credits this order nothing.
-		minAmountPerExecution, _ = d.getMinAmountPerExecution(group, group.Round()+1, false)
-
 		selectedPool, candidates := selectPool(d.store.GetWhitelistedPools(), priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath
 
-			expectedExecutionFeeAmount, err = pdca.CalculateExecutionFeeAmount(expectedAmountOut, executionFeeRate)
+			expectedOrderAmountOut, err := pdca.CalculateMinNetAmountOut(expectedAmountOut, executionFeeRate)
 			if err != nil {
 				panic(err.Error())
 			}
+
+			expectedExecutionFeeAmount = expectedAmountOut - expectedOrderAmountOut
+		}
+
+		// The least output the round's per-order check would compare with
+		// max(1, minOrderAmountOut).
+		outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(expectedAmountOut, amountIn)
+		if err != nil {
+			panic(err.Error())
+		}
+
+		for i, minAmount := range minAmounts {
+			orderAmountOut, err := calculateMinOrderAmountOut(minAmount, outputPerAmountX128)
+			if err != nil {
+				panic(err.Error())
+			}
+
+			if i == 0 || orderAmountOut < expectedMinOrderAmountOut {
+				expectedMinOrderAmountOut = orderAmountOut
+			}
+
+			minAmountNodes = append(minAmountNodes, json.ObjectNode("", map[string]*json.Node{
+				"executionFeeRate":      intNode(minAmount.executionFeeRate),
+				"minAmountPerExecution": intNode(minAmount.minAmountPerExecution),
+			}))
 		}
 
 		for _, candidate := range candidates {
@@ -339,33 +372,39 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	return marshal(map[string]*json.Node{
-		"groupId":                    json.StringNode("", group.ID()),
-		"inputToken":                 json.StringNode("", group.InputToken()),
-		"outputToken":                json.StringNode("", group.OutputToken()),
-		"amountIn":                   intNode(amountIn),
-		"minAmountPerExecution":      intNode(minAmountPerExecution),
-		"executable":                 json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
-		"selectedPool":               json.StringNode("", selectedPoolPath),
-		"expectedAmountOut":          intNode(expectedAmountOut),
-		"executionFeeRate":           intNode(executionFeeRate),
-		"expectedExecutionFeeAmount": intNode(expectedExecutionFeeAmount),
-		"expectedOrderAmountOut":     intNode(expectedAmountOut - expectedExecutionFeeAmount),
-		"minOutputPerInputX128":      json.StringNode("", minOutputPerInputX128),
-		"priceLimitUpdatedAt":        intNode(priceLimitUpdatedAt),
-		"candidates":                 json.ArrayNode("", candidateNodes),
+		"groupId":                      json.StringNode("", group.ID()),
+		"inputToken":                   json.StringNode("", group.InputToken()),
+		"outputToken":                  json.StringNode("", group.OutputToken()),
+		"amountIn":                     intNode(amountIn),
+		"minAmountPerExecution":        intNode(minAmountPerExecution),
+		"executable":                   json.BoolNode("", isGroupExecutable(group, time.Now().Unix())),
+		"selectedPool":                 json.StringNode("", selectedPoolPath),
+		"expectedAmountOut":            intNode(expectedAmountOut),
+		"executionFeeRate":             intNode(executionFeeRate),
+		"expectedExecutionFeeAmount":   intNode(expectedExecutionFeeAmount),
+		"expectedOrderAmountOut":       intNode(expectedAmountOut - expectedExecutionFeeAmount),
+		"expectedMinOrderAmountOut":    intNode(expectedMinOrderAmountOut),
+		"minAmountsByExecutionFeeRate": json.ArrayNode("", minAmountNodes),
+		"minOutputPerInputX128":        json.StringNode("", minOutputPerInputX128),
+		"priceLimitUpdatedAt":          intNode(priceLimitUpdatedAt),
+		"candidates":                   json.ArrayNode("", candidateNodes),
 	})
 }
 
-// calculateClaimableAmount returns what the next Claim pays.
+// calculateClaimableAmount returns what the next Claim pays the owner,
+// net of the order's execution fee.
 func calculateClaimableAmount(order *pdca.Order, group *pdca.Group) (int64, error) {
 	endAccumulatedX128, _, err := getOrderEndAccumulatedOutputPerAmountX128(order, group)
 	if err != nil {
 		return 0, err
 	}
 
-	payoutAmount, err := calculatePayout(order.AmountPerExecution(), endAccumulatedX128, order.DebtX128())
+	payout, err := calculateOrderPayout(order, endAccumulatedX128)
+	if err != nil {
+		return 0, err
+	}
 
-	return payoutAmount, err
+	return payout.claimedAmount, nil
 }
 
 // isGroupExecutable reports whether the schedule and the halts allow

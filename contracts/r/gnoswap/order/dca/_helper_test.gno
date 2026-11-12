@@ -146,6 +146,11 @@ func (m *mockDCAOrder) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64
 	return 21, 22
 }
 
+func (m *mockDCAOrder) CollectPendingExecutionFee(_ int, rlm realm, tokenPath string) (int64, int64) {
+	m.record("CollectPendingExecutionFee(%s)", tokenPath)
+	return 23, 24
+}
+
 func (m *mockDCAOrder) SetTokenMinAmountPerExecution(_ int, rlm realm, tokenPath string, minAmountPerExecution int64) {
 	m.record("SetTokenMinAmountPerExecution(%s,%d)", tokenPath, minAmountPerExecution)
 }

@@ -124,11 +124,76 @@ func CalculateExecutionFeeAmount(amount int64, executionFeeRate int64) (int64, e
 		return 0, ErrInvalidInput
 	}
 
+	return toInt64(calculateExecutionFeeAmountU256(u256.NewUint(uint64(amount)), executionFeeRate))
+}
+
+// CalculatePayoutExecutionFeeAmount returns the execution fee of a payout of
+// grossAmount to an order already paid paidGrossAmount (its claimedAmount plus
+// executionFeeAmount): fee(paidGrossAmount + grossAmount) - fee(paidGrossAmount),
+// with fee as in CalculateExecutionFeeAmount.
+//
+// The fee is charged on the order's cumulative gross output, so splitting it
+// over many payouts never rounds the fee away: after every payout the order's
+// lifetime fee equals fee(its lifetime gross output).
+// The result is at most ceil(grossAmount * executionFeeRate / BasisPointDenominator),
+// so the payout net of the fee is at least
+// CalculateMinNetAmountOut(grossAmount, executionFeeRate).
+// It returns ErrInvalidInput for a negative grossAmount or a rate outside
+// [0, MaxExecutionFeeRate].
+func CalculatePayoutExecutionFeeAmount(paidGrossAmount *u256.Uint, grossAmount int64, executionFeeRate int64) (int64, error) {
+	if grossAmount < 0 || !isValidExecutionFeeRate(executionFeeRate) {
+		return 0, ErrInvalidInput
+	}
+
+	if grossAmount == 0 || executionFeeRate == 0 {
+		return 0, nil
+	}
+
+	totalGrossAmount, overflow := u256.Zero().AddOverflow(paidGrossAmount, u256.NewUint(uint64(grossAmount)))
+	if overflow {
+		return 0, ErrOverflow
+	}
+
+	totalFeeAmount := calculateExecutionFeeAmountU256(totalGrossAmount, executionFeeRate)
+	paidFeeAmount := calculateExecutionFeeAmountU256(paidGrossAmount, executionFeeRate)
+
+	return toInt64(u256.Zero().Sub(totalFeeAmount, paidFeeAmount))
+}
+
+// CalculateMinNetAmountOut returns
+// grossAmount * (BasisPointDenominator - executionFeeRate) / BasisPointDenominator,
+// rounded down: the least an order paid grossAmount at executionFeeRate or
+// less receives after CalculatePayoutExecutionFeeAmount, whatever it was paid
+// before. A round checks its per-order output with it.
+// It returns ErrInvalidInput for a negative grossAmount or a rate outside
+// [0, MaxExecutionFeeRate].
+func CalculateMinNetAmountOut(grossAmount int64, executionFeeRate int64) (int64, error) {
+	if grossAmount < 0 || !isValidExecutionFeeRate(executionFeeRate) {
+		return 0, ErrInvalidInput
+	}
+
 	return toInt64(u256.MulDiv(
-		u256.NewUint(uint64(amount)),
-		u256.NewUint(uint64(executionFeeRate)),
+		u256.NewUint(uint64(grossAmount)),
+		u256.NewUint(uint64(BasisPointDenominator-executionFeeRate)),
 		u256.NewUint(uint64(BasisPointDenominator)),
 	))
+}
+
+// calculateExecutionFeeAmountU256 returns
+// floor(amount * executionFeeRate / BasisPointDenominator).
+// It is the single rounding rule of every execution fee.
+func calculateExecutionFeeAmountU256(amount *u256.Uint, executionFeeRate int64) *u256.Uint {
+	return u256.MulDiv(
+		amount,
+		u256.NewUint(uint64(executionFeeRate)),
+		u256.NewUint(uint64(BasisPointDenominator)),
+	)
+}
+
+// isValidExecutionFeeRate reports whether executionFeeRate is in
+// [0, MaxExecutionFeeRate].
+func isValidExecutionFeeRate(executionFeeRate int64) bool {
+	return executionFeeRate >= 0 && executionFeeRate <= MaxExecutionFeeRate
 }
 
 // CalculateOutputPerAmountX128 returns amountOut * 2^128 / amountIn,

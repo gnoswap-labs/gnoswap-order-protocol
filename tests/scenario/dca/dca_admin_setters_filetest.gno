@@ -3,10 +3,10 @@
 // DCA order - admin setter matrix. Every admin entry point rejects a
 // non-admin caller ("unauthorized") before validating its input, rejects
 // out-of-bound values with its error code, accepts both bounds, and leaves
-// the config unchanged when it rejects. The round's single execution fee
-// shares the router swap fee's bounds [0, 1000] and default 15, and
-// SetProtocolFeeRate no longer exists. The order limits take effect
-// on new orders.
+// the config unchanged when it rejects. The execution fee rate, which new
+// orders snapshot, shares the router swap fee's bounds [0, 1000] and
+// default 15, and SetProtocolFeeRate no longer exists. The order limits
+// and the fee rate take effect on new orders.
 
 package main
 
@@ -308,7 +308,7 @@ func printConfig(title string) {
 // [INFO] CreateOrder by alice: 100 FOO per round, 0 rounds
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-005]"
 // [INFO] CreateOrder by alice
-//     input   : FOO -> BAR, interval 60s, slot offset 0, 100 FOO per round, 3 rounds
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 100 FOO per round, 3 rounds, execution fee 0 bps
 //     order   : #1 in FOO>BAR:60:0, rounds 1-3, deposit 300 FOO, next round at 1234567920
 //     logs    : rounds 1-3
 //     escrow  : 300 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR

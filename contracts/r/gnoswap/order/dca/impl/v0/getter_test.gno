@@ -343,7 +343,7 @@ func TestReadOnlyTreesTrackStore(cur realm, t *testing.T) {
 		{name: "group", actual: func() any { return d.GetGroups().Get(testGroupID).(*pdca.Group).OrderAmount() }, expected: int64(1000)},
 		{name: "group index", actual: func() any { return d.GetOrdersByGroup().Get(pdca.GroupOrderKey(testGroupID, orderID)) }, expected: orderID},
 		{name: "group amount index", actual: func() any {
-			return d.GetOrderAmountsByGroup().Get(pdca.GroupOrderAmountKey(testGroupID, 1000, orderID))
+			return d.GetOrderAmountsByGroup().Get(pdca.GroupOrderAmountKey(testGroupID, defaultExecutionFeeRate, 1000, orderID))
 		}, expected: uint64(4)},
 		{name: "schedule", actual: func() any {
 			return d.GetScheduledGroups().Get(pdca.ScheduleKey(group.NextExecutionTimestamp(), testGroupID))
@@ -577,7 +577,12 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 			d.store.GetConfig().SetExecutionFeeRate(tt.executionFeeRate)
 
-			quote := d.GetExecutionQuote(tt.setup(d))
+			groupID := tt.setup(d)
+			// The quote assumes the highest fee rate of the orders the round
+			// sells; the seeded groups index one order of the whole input.
+			indexOrderAmount(d, groupID, tt.executionFeeRate, mustGroup(d, groupID).OrderAmount())
+
+			quote := d.GetExecutionQuote(groupID)
 
 			uassert.Equal(t, tt.expectedAmountIn, quoteField(quote, "amountIn"))
 			uassert.Equal(t, tt.expectedExecutable, executableField(quote))
@@ -593,10 +598,13 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			expectedAmountOut := quoteInt(quote, "expectedAmountOut")
 			expectedExecutionFee := quoteInt(quote, "expectedExecutionFeeAmount")
 
-			// The execution fee, the only fee, is taken from the expected swap output.
+			// The orders' execution fees, the only fees, take at most the
+			// highest order rate of the expected swap output, rounded up.
+			expectedOrderAmountOut, err := pdca.CalculateMinNetAmountOut(expectedAmountOut, tt.executionFeeRate)
+			uassert.NoError(t, err)
 			uassert.Equal(t, tt.expectedPool != "", expectedAmountOut > 0)
-			uassert.Equal(t, expectedAmountOut*tt.executionFeeRate/pdca.BasisPointDenominator, expectedExecutionFee)
-			uassert.Equal(t, expectedAmountOut-expectedExecutionFee, quoteInt(quote, "expectedOrderAmountOut"))
+			uassert.Equal(t, expectedAmountOut-expectedOrderAmountOut, expectedExecutionFee)
+			uassert.Equal(t, expectedOrderAmountOut, quoteInt(quote, "expectedOrderAmountOut"))
 			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "executionFeeRate"))
 		})
 	}
@@ -649,7 +657,9 @@ func TestGetExecutionQuoteOfIdleGroupWithMaxFee(cur realm, t *testing.T) {
 		expected string
 	}{
 		{name: "no input", key: "amountIn", expected: "0"},
-		{name: "the rate is still reported", key: "executionFeeRate", expected: "1000"},
+		{name: "no order sells at any rate", key: "executionFeeRate", expected: "0"},
+		{name: "no smallest order", key: "minAmountPerExecution", expected: "0"},
+		{name: "no smallest order output", key: "expectedMinOrderAmountOut", expected: "0"},
 		{name: "no execution fee", key: "expectedExecutionFeeAmount", expected: "0"},
 		{name: "nothing for the orders", key: "expectedOrderAmountOut", expected: "0"},
 		{name: "no pool selected", key: "selectedPool", expected: ""},

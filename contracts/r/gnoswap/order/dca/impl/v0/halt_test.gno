@@ -119,6 +119,13 @@ func haltEntryPoints() []haltEntryPoint {
 			},
 		},
 		{
+			name:              "CollectPendingExecutionFee",
+			stoppedByWithdraw: true,
+			call: func(cur realm, d *dcaOrderImpl, orderID uint64) {
+				callAs(cur, testMalloryAddr, func(_ int, rlm realm) { d.CollectPendingExecutionFee(0, rlm, testBarPath) })
+			},
+		},
+		{
 			name:             "ExecuteGroup",
 			stoppedByExecute: true,
 			prepare:          func(cur realm, d *dcaOrderImpl, orderID uint64) { skipToDue(d, haltGroupID) },

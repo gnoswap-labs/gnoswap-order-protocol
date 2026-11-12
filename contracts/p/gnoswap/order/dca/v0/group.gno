@@ -14,7 +14,9 @@ const roundMarkBPTreeFanout = 16
 // Its rounds run at the unix times t with t % interval == slotOffset.
 // A round sells the sum of their amountPerExecution (orderAmount)
 // in one pool swap, on the pool chosen at execution time,
-// and adds the output per unit of input to accumulatedOutputPerAmountX128.
+// and adds the gross output per unit of input to
+// accumulatedOutputPerAmountX128; each order's execution fee is deducted
+// when the order is paid out.
 type Group struct {
 	id          string
 	inputToken  string

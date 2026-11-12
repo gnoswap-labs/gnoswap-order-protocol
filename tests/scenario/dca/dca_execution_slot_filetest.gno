@@ -515,19 +515,19 @@ func treeKeys(tree *rotree.ReadOnlyTree) string {
 // [SCENARIO] 4. At 09:00 only the morning group is due
 // [INFO] GetExecutableGroups at 09:00: FOO>BAR:86400:32400
 // [INFO] ExecuteGroup FOO>BAR:86400:32400 by keeper
-//     round   : 1, sold 1500 FOO, orders receive 1496 BAR
+//     round   : 1, sold 1500 FOO, orders receive 1498 BAR
 //     next    : orderAmount 1500 FOO, next round at 1234688400
 //
 // [SCENARIO] 5. At 21:00 the evening group is due
 // [INFO] GetExecutableGroups at 21:00: FOO>BAR:86400:75600
 // [INFO] ExecuteGroup FOO>BAR:86400:75600 by keeper
-//     round   : 1, sold 2000 FOO, orders receive 1996 BAR
+//     round   : 1, sold 2000 FOO, orders receive 1998 BAR
 //     next    : orderAmount 2000 FOO, next round at 1234731600
 //
 // [SCENARIO] 6. A late keeper does not shift the slot
 // [INFO] Time is 11:00 UTC the next day (1234695600)
 // [INFO] ExecuteGroup FOO>BAR:86400:32400 by keeper
-//     round   : 2, sold 1500 FOO, orders receive 1496 BAR
+//     round   : 2, sold 1500 FOO, orders receive 1498 BAR
 //     next    : orderAmount 0 FOO, next round at 1234774800
 //
 // [SCENARIO] 7. An idle group restarts at its next slot, not at creation
@@ -574,7 +574,7 @@ func treeKeys(tree *rotree.ReadOnlyTree) string {
 // [INFO] CreateOrder by bob: daily at 21:00 UTC (a removed slot)
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-019]"
 // [INFO] ExecuteGroup FOO>BAR:86400:75600 by keeper
-//     round   : 2, sold 2000 FOO, orders receive 1996 BAR
+//     round   : 2, sold 2000 FOO, orders receive 1998 BAR
 //     next    : orderAmount 0 FOO, next round at 1234818000
 //
 // [SCENARIO] done

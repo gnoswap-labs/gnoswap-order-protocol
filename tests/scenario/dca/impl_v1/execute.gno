@@ -13,9 +13,10 @@ import (
 	"gno.land/r/gnoswap/order/halt"
 )
 
-// ExecuteGroup sells one round of a group with a pool swap,
-// deducts the execution fee from the swap output,
-// and credits the rest to the group accumulator.
+// ExecuteGroup sells one round of a group with a pool swap
+// and credits the swap output to the group accumulator.
+// Each order's execution fee is deducted when the order is paid out;
+// the round forwards the fee already pending for its output token.
 // Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
 // (DCAKeeperRole at deployment): the schedule and the swap result are checked on-chain,
 // and a failed swap reverts so the round can be retried.
@@ -65,12 +66,14 @@ func (d *dcaOrderImpl) ExecuteGroup(
 
 	emitGroupExecuted(prev.Address(), prev.PkgPath(), group, result)
 
-	if result.executionFeeAmount > 0 || result.forwardedExecutionFeeAmount > 0 || result.pendingExecutionFeeAmount > 0 {
+	if result.forwardedExecutionFeeAmount > 0 || result.pendingExecutionFeeAmount > 0 {
 		emitExecutionFeeCollected(
 			prev.Address(),
 			prev.PkgPath(),
-			group,
-			result.executionFeeAmount,
+			group.ID(),
+			group.OutputToken(),
+			group.Round(),
+			0,
 			result.forwardedExecutionFeeAmount,
 			result.pendingExecutionFeeAmount,
 		)
@@ -86,37 +89,34 @@ type groupRoundResult struct {
 	executionTimestamp int64
 	executedAmountIn   int64 // input sold, the group orderAmount
 	swapAmountOut      int64 // pool output of the round
-	executionFeeAmount int64 // execution fee deducted from swapAmountOut
-	executedAmountOut  int64 // output credited to the orders
-	executionFeeRate   int64 // basis points applied to swapAmountOut
+	executedAmountOut  int64 // output credited to the orders, before their execution fees
 	endedOrderAmount   int64 // orderAmount of the orders whose last round this was
 
-	forwardedExecutionFeeAmount int64 // sent to the protocol fee realm, pending included
-	pendingExecutionFeeAmount   int64 // held by this realm for a later round
+	forwardedExecutionFeeAmount int64 // pending execution fee sent to the protocol fee realm
+	pendingExecutionFeeAmount   int64 // execution fee still held by this realm
 }
 
 // executeGroupRound runs the group's next round: it checks the schedule
 // and the quoted input, picks the pool, swaps the whole round input within
-// the pair price limit, deducts the execution fee, and credits the accumulator.
+// the pair price limit, and credits the pool output (swapAmountOut) to the
+// accumulator per unit of the round input.
 //
-// The execution fee is executionFeeRate of the pool output (swapAmountOut),
-// in outputToken, taken after the swap and forwarded to the protocol fee realm. It is the only fee a round charges;
-// the rest is credited per unit of the round input.
-//
-// The execution fee is taken here, once per round on the group's total output,
-// rather than when orders are paid:
-// every payout path (Claim, ClaimGroupOrders, CancelOrder) then reads the
-// same net accumulator, a rate change applies only to later rounds,
-// and the fee costs one transfer per round instead of one per order.
+// The round charges no fee itself. Each order's execution fee is its own
+// snapshotted executionFeeRate of its gross output, deducted when the order
+// is paid out (Claim, ClaimGroupOrders, CancelOrder, ForceCancelOrder) and
+// held as pending. The round forwards the fee pending for its output token to
+// the protocol fee realm, so the fee still costs one transfer per round
+// instead of one per order.
 //
 // Every order of the round must be credited at least minOrderAmountOut of
-// output. A round that cannot pay its smallest order that much is treated as
-// lacking liquidity: it reverts, like a failed swap, so it can be retried.
+// output after its own execution fee rate. A round that cannot
+// pay its smallest order that much is treated as lacking liquidity: it
+// reverts, like a failed swap, so it can be retried.
 //
 // Checks-effects-interactions:
 // the round, schedule, and next orderAmount are written before the pool
 // swap, and an execution lock blocks re-entry while the swap and the
-// execution fee transfer run.
+// pending execution fee transfer run.
 // Only the swap-dependent accumulator is written after the swap.
 func (d *dcaOrderImpl) executeGroupRound(
 	_ int,
@@ -187,10 +187,10 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	// Payouts grow with amountPerExecution,
-	// so the smallest order of the round bounds every order's output.
-	minAmountPerExecution, found := d.getMinAmountPerExecution(group, round, true)
-	if !found {
+	// Net payouts grow with amountPerExecution at one fee rate,
+	// so the smallest order of each rate bounds every order's output.
+	minAmounts := d.getFeeRateMinAmounts(group, round, true)
+	if len(minAmounts) == 0 {
 		return groupRoundResult{}, makeErrorWithDetails(
 			errInvalidState,
 			ufmt.Sprintf("groupId(%s) has no indexed order for round %d", group.ID(), round),
@@ -206,21 +206,14 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	executionFeeRate := config.ExecutionFeeRate()
-
-	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(swapAmountOut, executionFeeRate)
-	if err != nil {
-		return groupRoundResult{}, err
-	}
-
-	executedAmountOut := gnsmath.SafeSubInt64(swapAmountOut, executionFeeAmount)
+	executedAmountOut := swapAmountOut
 
 	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(executedAmountOut, orderAmount)
 	if err != nil {
 		return groupRoundResult{}, err
 	}
 
-	if err := validateOrderOutput(group, minAmountPerExecution, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
+	if err := validateOrderOutput(group, minAmounts, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
 		return groupRoundResult{}, err
 	}
 
@@ -235,7 +228,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		roundMark.SnapshotAccumulatedOutputPerAmountX128(accumulatedOutputPerAmountX128)
 	}
 
-	forwardedExecutionFeeAmount, pendingExecutionFeeAmount := d.collectExecutionFee(0, rlm, group.OutputToken(), executionFeeAmount)
+	forwardedExecutionFeeAmount, pendingExecutionFeeAmount := d.collectExecutionFee(0, rlm, group.OutputToken(), 0)
 
 	if err := d.store.SetExecuting(0, rlm, false); err != nil {
 		return groupRoundResult{}, err
@@ -247,9 +240,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		executionTimestamp:          currentTimestamp,
 		executedAmountIn:            orderAmount,
 		swapAmountOut:               swapAmountOut,
-		executionFeeAmount:          executionFeeAmount,
 		executedAmountOut:           executedAmountOut,
-		executionFeeRate:            executionFeeRate,
 		endedOrderAmount:            endedOrderAmount,
 		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
 		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
