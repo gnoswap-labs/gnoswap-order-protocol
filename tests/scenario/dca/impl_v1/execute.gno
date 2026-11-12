@@ -92,6 +92,8 @@ type groupRoundResult struct {
 	executedAmountOut  int64 // output credited to the orders, before their execution fees
 	endedOrderAmount   int64 // orderAmount of the orders whose last round this was
 
+	maxExecutionFeeRate int64 // highest execution fee rate of the orders the round sold
+
 	forwardedExecutionFeeAmount int64 // pending execution fee sent to the protocol fee realm
 	pendingExecutionFeeAmount   int64 // execution fee still held by this realm
 }
@@ -109,7 +111,7 @@ type groupRoundResult struct {
 // instead of one per order.
 //
 // Every order of the round must be credited at least minOrderAmountOut of
-// output after the group's maximum execution fee rate. A round that cannot
+// output after its own execution fee rate. A round that cannot
 // pay its smallest order that much is treated as lacking liquidity: it
 // reverts, like a failed swap, so it can be retried.
 //
@@ -187,10 +189,10 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	// Payouts grow with amountPerExecution,
-	// so the smallest order of the round bounds every order's output.
-	minAmountPerExecution, found := d.getMinAmountPerExecution(group, round, true)
-	if !found {
+	// Net payouts grow with amountPerExecution at one fee rate,
+	// so the smallest order of each rate bounds every order's output.
+	minAmounts := d.getFeeRateMinAmounts(group, round, true)
+	if len(minAmounts) == 0 {
 		return groupRoundResult{}, makeErrorWithDetails(
 			errInvalidState,
 			ufmt.Sprintf("groupId(%s) has no indexed order for round %d", group.ID(), round),
@@ -213,7 +215,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		return groupRoundResult{}, err
 	}
 
-	if err := validateOrderOutput(group, minAmountPerExecution, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
+	if err := validateOrderOutput(group, minAmounts, minOrderAmountOut, outputPerAmountX128, executedAmountOut, orderAmount); err != nil {
 		return groupRoundResult{}, err
 	}
 
@@ -242,6 +244,7 @@ func (d *dcaOrderImpl) executeGroupRound(
 		swapAmountOut:               swapAmountOut,
 		executedAmountOut:           executedAmountOut,
 		endedOrderAmount:            endedOrderAmount,
+		maxExecutionFeeRate:         maxExecutionFeeRateOf(minAmounts),
 		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
 		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
 	}, nil

@@ -195,7 +195,7 @@ func changeOrdersAndConfigOnV1(cur realm) {
 	// Dave snapshots v1's 250 bps; bob keeps the 100 bps of v0.
 	h.Eq(int64(250), h.MustOrder(dca.GetOrder(daveOrder.ID)).ExecutionFeeRate())
 	h.Eq(int64(100), h.MustOrder(dca.GetOrder(bobOrder.ID)).ExecutionFeeRate())
-	h.Eq(int64(250), h.MustGroup(dca.GetGroup(minuteID)).MaxExecutionFeeRate())
+	h.Eq(int64(250), h.QuotedMaxRate(minuteID))
 
 	testing.SetRealm(erin)
 
@@ -363,7 +363,7 @@ func feeState() string {
 		dca.GetPendingExecutionFeeAmount(h.FooPath), dca.GetPendingExecutionFeeAmount(h.BarPath))
 
 	for _, gid := range []string{minuteID, twoMinID} {
-		s += ufmt.Sprintf("group %s max rate %d\n", gid, h.MustGroup(dca.GetGroup(gid)).MaxExecutionFeeRate())
+		s += ufmt.Sprintf("group %s max rate %d\n", gid, h.QuotedMaxRate(gid))
 
 		for _, id := range dca.GetOrderIDsByGroup(gid, 0, 100) {
 			o := h.MustOrder(dca.GetOrder(id))

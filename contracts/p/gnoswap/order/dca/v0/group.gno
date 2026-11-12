@@ -31,13 +31,6 @@ type Group struct {
 
 	activeOrderCount int64 // number of unfinalized orders
 
-	// maxExecutionFeeRate bounds the execution fee rate of every order
-	// selling in the group's rounds. Joining orders raise it; it restarts
-	// from the joining order's rate once no order sells (orderAmount 0).
-	// It may exceed the highest rate of the orders still selling,
-	// which only makes the per-order output check stricter.
-	maxExecutionFeeRate int64
-
 	roundMarks *bptree.BPTree // EncodeUint64(round) -> *RoundMark
 }
 
@@ -87,7 +80,6 @@ func (g *Group) CloneWithoutRoundMarks() *Group {
 		accumulatedOutputPerAmountX128: g.accumulatedOutputPerAmountX128.Clone(),
 		nextExecutionTimestamp:         g.nextExecutionTimestamp,
 		activeOrderCount:               g.activeOrderCount,
-		maxExecutionFeeRate:            g.maxExecutionFeeRate,
 		roundMarks:                     bptree.NewBPTreeN(roundMarkBPTreeFanout),
 	}
 }
@@ -116,9 +108,6 @@ func (g *Group) SetNextExecutionTimestamp(v int64) { g.nextExecutionTimestamp = 
 
 func (g *Group) ActiveOrderCount() int64     { return g.activeOrderCount }
 func (g *Group) SetActiveOrderCount(v int64) { g.activeOrderCount = v }
-
-func (g *Group) MaxExecutionFeeRate() int64     { return g.maxExecutionFeeRate }
-func (g *Group) SetMaxExecutionFeeRate(v int64) { g.maxExecutionFeeRate = v }
 
 func (g *Group) RoundMarkCount() int { return g.roundMarks.Size() }
 

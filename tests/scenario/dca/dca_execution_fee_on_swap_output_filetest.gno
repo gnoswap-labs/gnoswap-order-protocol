@@ -165,7 +165,7 @@ func boundRateLikeRouterSwapFee(cur realm) {
 	// Existing orders keep the rate they were created with.
 	h.Eq(int64(15), h.MustOrder(dca.GetOrder(aliceOrder.ID)).ExecutionFeeRate())
 	h.Eq(int64(15), h.MustOrder(dca.GetOrder(bobOrder.ID)).ExecutionFeeRate())
-	h.Eq(int64(15), h.MustGroup(dca.GetGroup(fooBar)).MaxExecutionFeeRate())
+	h.Eq(int64(15), h.QuotedMaxRate(fooBar))
 
 	println()
 }
@@ -178,7 +178,7 @@ func chargeTenPercentOnlyToNewOrders(cur realm) {
 	daveOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 100_000, 2)
 	h.Eq(int64(1000), daveOrder.Rate)
 	// Dave raises the group's bound; the quote's fee is now its 10% bound.
-	h.Eq(int64(1000), h.MustGroup(dca.GetGroup(fooBar)).MaxExecutionFeeRate())
+	h.Eq(int64(1000), h.QuotedMaxRate(fooBar))
 
 	h.SkipToNext(fooBar)
 
@@ -217,7 +217,7 @@ func payWholeOutputAtZeroRate(cur realm) {
 	erinOrder = h.Create(0, cur, h.BarPath, h.FooPath, h.Minute, 0, 70_000, 1)
 	h.Eq(int64(0), erinOrder.Rate)
 	// Bob still sells at 15 bps: the bound stays.
-	h.Eq(int64(15), h.MustGroup(dca.GetGroup(barFoo)).MaxExecutionFeeRate())
+	h.Eq(int64(15), h.QuotedMaxRate(barFoo))
 
 	h.SkipToNext(fooBar)
 	round(cur, fooBar)

@@ -31,6 +31,16 @@ func seedGroup(d *dcaOrderImpl, inputToken string, outputToken string, orderAmou
 	return groupID
 }
 
+// indexOrderAmount indexes an order of amountPerExecution at executionFeeRate
+// in a seeded group, selling in every round; it does nothing for amount 0.
+func indexOrderAmount(d *dcaOrderImpl, groupID string, executionFeeRate int64, amountPerExecution int64) {
+	if amountPerExecution <= 0 {
+		return
+	}
+
+	d.store.GetOrderAmountsByGroup().Set(pdca.GroupOrderAmountKey(groupID, executionFeeRate, amountPerExecution, 1), ^uint64(0))
+}
+
 // quoteField reads a string field of GetExecutionQuote's JSON.
 func quoteField(quote string, key string) string {
 	marker := `"` + key + `":"`
@@ -435,7 +445,7 @@ func TestExecuteGroupChargesNoFee(cur realm, t *testing.T) {
 	// A round charges no fee (the pool swap has no router fee): the whole
 	// round input is swapped, the executor is paid nothing, and the orders
 	// are credited the whole output. The quote bounds the orders' fees by
-	// the group's maximum order fee rate.
+	// the highest fee rate of the orders the round sells.
 	tests := []struct {
 		name             string
 		executionFeeRate int64
@@ -543,28 +553,35 @@ func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
 	ensureStack(cur)
 
 	// The test pools trade near 1:1, so an order of n units is credited
-	// n-1 units of gross output. The check keeps that much after the group's
-	// maximum order fee rate, rounded down: n-2 units for a small n at any
-	// positive rate below 50%.
+	// n-1 units of gross output. The check keeps that much after the order's
+	// own fee rate, rounded down: n-2 units for a small n at any positive
+	// rate below 50%.
 	tests := []struct {
 		name                string
 		amountsPerExecution []int64 // orders of three rounds each
 		executionFeeRates   []int64 // the rate each order is created at
 		minOrderAmountOut   int64
-		cancelSmallest      bool
+		cancelLast          bool
 		expectedError       string
 	}{
 		{name: "every order receives output", amountsPerExecution: []int64{1000, 3}, executionFeeRates: []int64{15, 15}},
 		{name: "the smallest order receives nothing after its fee", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 15}, expectedError: errInsufficientOrderOutput},
 		{name: "without a fee one gross unit is enough", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{0, 0}},
-		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, executionFeeRates: []int64{15, 15}, cancelSmallest: true},
+		{name: "a cancelled dust order no longer counts", amountsPerExecution: []int64{1000, 1}, executionFeeRates: []int64{15, 15}, cancelLast: true},
 		{name: "zero is raised to one unit", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 15}, minOrderAmountOut: 0, expectedError: errInsufficientOrderOutput},
 		{name: "the smallest order receives the minimum", amountsPerExecution: []int64{1000, 5}, executionFeeRates: []int64{15, 15}, minOrderAmountOut: 3},
 		{name: "the smallest order receives less than the minimum", amountsPerExecution: []int64{1000, 3}, executionFeeRates: []int64{15, 15}, minOrderAmountOut: 2, expectedError: errInsufficientOrderOutput},
 		{name: "the maximum rate", amountsPerExecution: []int64{1000, 3}, executionFeeRates: []int64{1_000, 1_000}},
-		// The bound is the group's maximum rate: a feeless dust order fails
+		// Each order is checked at its own rate: a feeless dust order passes
 		// when a larger order of the group pays a fee.
-		{name: "the group's maximum rate bounds a feeless order", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 0}, expectedError: errInsufficientOrderOutput},
+		{name: "a feeless dust order is checked without a fee", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{15, 0}},
+		{name: "a dust order is checked at its own fee", amountsPerExecution: []int64{1000, 2}, executionFeeRates: []int64{0, 15}, expectedError: errInsufficientOrderOutput},
+		// The smallest order of each rate is checked, not the smallest order
+		// at the highest rate of the group.
+		{name: "a larger order at a higher rate", amountsPerExecution: []int64{1000, 2, 3}, executionFeeRates: []int64{0, 0, 1_000}},
+		{name: "a larger order at a higher rate receives nothing after its fee", amountsPerExecution: []int64{1000, 2, 2}, executionFeeRates: []int64{0, 0, 1_000}, expectedError: errInsufficientOrderOutput},
+		{name: "a cancelled order at a higher rate no longer counts", amountsPerExecution: []int64{1000, 2, 2}, executionFeeRates: []int64{0, 0, 1_000}, cancelLast: true},
+		{name: "the smallest order of each rate receives output", amountsPerExecution: []int64{1000, 2, 3}, executionFeeRates: []int64{15, 0, 15}},
 	}
 
 	for _, tt := range tests {
@@ -578,7 +595,7 @@ func TestExecuteGroupRequiresOutputPerOrder(cur realm, t *testing.T) {
 				orderIDs = append(orderIDs, createFundedOrder(cur, d, testAliceAddr, amountPerExecution, 3))
 			}
 
-			if tt.cancelSmallest {
+			if tt.cancelLast {
 				callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, orderIDs[len(orderIDs)-1]) })
 			}
 

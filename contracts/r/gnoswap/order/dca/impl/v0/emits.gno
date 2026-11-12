@@ -64,15 +64,15 @@ func emitOrderCreated(
 		"executionLogCount", utils.FormatInt(order.ExecutionLogCount()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
 		"groupNextExecutionTimestamp", utils.FormatInt(group.NextExecutionTimestamp()),
-		"groupMaxExecutionFeeRate", utils.FormatInt(group.MaxExecutionFeeRate()),
 		"referenceAmountOut", utils.FormatInt(referenceAmountOut),
 	)
 }
 
 // emitGroupExecuted reports a round. executedAmountOut, the output credited
 // to the orders, equals swapAmountOut: orders pay their execution fees when
-// paid out. maxExecutionFeeRate is the fee rate the per-order output check
-// assumed.
+// paid out. maxExecutionFeeRate is the highest execution fee rate of the
+// orders the round sold; the per-order output check applies each order's
+// own rate.
 func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, result groupRoundResult) {
 	chain.Emit(
 		"DCAGroupExecuted",
@@ -86,7 +86,7 @@ func emitGroupExecuted(prevAddr address, prevRealm string, group *pdca.Group, re
 		"executedAmountIn", utils.FormatInt(result.executedAmountIn),
 		"swapAmountOut", utils.FormatInt(result.swapAmountOut),
 		"executedAmountOut", utils.FormatInt(result.executedAmountOut),
-		"maxExecutionFeeRate", utils.FormatInt(group.MaxExecutionFeeRate()),
+		"maxExecutionFeeRate", utils.FormatInt(result.maxExecutionFeeRate),
 		"accumulatedOutputPerAmountX128", group.AccumulatedOutputPerAmountX128().ToString(),
 		"endedOrderAmount", utils.FormatInt(result.endedOrderAmount),
 		"nextOrderAmount", utils.FormatInt(group.OrderAmount()),

@@ -95,7 +95,7 @@ func keepTheSnapshottedRate(cur realm) {
 		// bound move.
 		h.Eq(int64(15), h.MustOrder(dca.GetOrder(aliceOrder.ID)).ExecutionFeeRate())
 		h.Eq(int64(15), h.MustOrder(dca.GetOrder(bobOrder.ID)).ExecutionFeeRate())
-		h.Eq(int64(15), h.MustGroup(dca.GetGroup(groupID)).MaxExecutionFeeRate())
+		h.Eq(int64(15), h.QuotedMaxRate(groupID))
 		h.Eq(aliceClaimable, dca.GetClaimableAmount(aliceOrder.ID))
 		h.Eq(bobClaimable, dca.GetClaimableAmount(bobOrder.ID))
 
@@ -122,7 +122,7 @@ func chargeEachOrderItsOwnRate(cur realm) {
 
 	carolOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 10_000, 3)
 	h.Eq(int64(250), h.MustOrder(dca.GetOrder(carolOrder.ID)).ExecutionFeeRate())
-	h.Eq(int64(250), h.MustGroup(dca.GetGroup(groupID)).MaxExecutionFeeRate())
+	h.Eq(int64(250), h.QuotedMaxRate(groupID))
 
 	testing.SetRealm(h.AdminRealm)
 	h.SetExecutionFeeRate(0, cur, 1000)
@@ -131,7 +131,7 @@ func chargeEachOrderItsOwnRate(cur realm) {
 
 	daveOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 10_000, 3)
 	h.Eq(int64(1000), h.MustOrder(dca.GetOrder(daveOrder.ID)).ExecutionFeeRate())
-	h.Eq(int64(1000), h.MustGroup(dca.GetGroup(groupID)).MaxExecutionFeeRate())
+	h.Eq(int64(1000), h.QuotedMaxRate(groupID))
 	// Carol keeps 2.5% though the config moved on.
 	h.Eq(int64(250), h.MustOrder(dca.GetOrder(carolOrder.ID)).ExecutionFeeRate())
 

@@ -52,8 +52,8 @@ type IDCAOrderExecutor interface {
 	// the round reverts so the keeper can quote again.
 	// Passing 0 for both runs the round without a floor.
 	// Every order of the round must be credited at least
-	// max(1, minOrderAmountOut) of output after the group's maximum
-	// execution fee rate, or the round reverts.
+	// max(1, minOrderAmountOut) of output after its own execution fee
+	// rate, or the round reverts.
 	ExecuteGroup(
 		_ int,
 		rlm realm,

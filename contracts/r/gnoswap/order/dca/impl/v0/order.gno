@@ -141,12 +141,6 @@ func (d *dcaOrderImpl) createOrder(
 		return nil, nil, false, 0, makeErrorWithDetails(errInvalidExecutionCount, err.Error())
 	}
 
-	// A round checks every selling order's output after the group's maximum
-	// fee rate. With no order selling, the bound restarts from this order's rate.
-	if group.OrderAmount() == 0 || executionFeeRate > group.MaxExecutionFeeRate() {
-		group.SetMaxExecutionFeeRate(executionFeeRate)
-	}
-
 	// Store the order's execution logs now,
 	// so the owner pays their storage deposit up front.
 	pdca.AllocateExecutionLogs(d.store.GetExecutionLogs(), order)
@@ -165,7 +159,7 @@ func (d *dcaOrderImpl) createOrder(
 	d.store.GetOrders().Set(pdca.OrderKey(orderID), order)
 	d.store.GetOrdersByOwner().Set(pdca.OwnerOrderKey(owner, orderID), orderID)
 	d.store.GetOrdersByGroup().Set(pdca.GroupOrderKey(groupID, orderID), orderID)
-	d.store.GetOrderAmountsByGroup().Set(pdca.GroupOrderAmountKey(groupID, amountPerExecution, orderID), order.EndRound())
+	d.store.GetOrderAmountsByGroup().Set(pdca.GroupOrderAmountKey(groupID, executionFeeRate, amountPerExecution, orderID), order.EndRound())
 
 	// Pull funds last; a failure reverts every write above.
 	common.SafeGRC20TransferFrom(0, rlm, inputToken, owner, rlm.Address(), depositAmount)
@@ -442,7 +436,7 @@ func (d *dcaOrderImpl) finalizeOrder(order *pdca.Order, group *pdca.Group) error
 	d.store.GetOrders().Remove(pdca.OrderKey(order.ID()))
 	d.store.GetOrdersByOwner().Remove(pdca.OwnerOrderKey(order.Owner(), order.ID()))
 	d.store.GetOrdersByGroup().Remove(pdca.GroupOrderKey(group.ID(), order.ID()))
-	d.store.GetOrderAmountsByGroup().Remove(pdca.GroupOrderAmountKey(group.ID(), order.AmountPerExecution(), order.ID()))
+	d.store.GetOrderAmountsByGroup().Remove(pdca.GroupOrderAmountKey(group.ID(), order.ExecutionFeeRate(), order.AmountPerExecution(), order.ID()))
 
 	return nil
 }

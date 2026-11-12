@@ -32,7 +32,6 @@ func TestNewGroup(t *testing.T) {
 		{name: "order amount", actual: func(g *Group) any { return g.OrderAmount() }, expected: int64(0)},
 		{name: "next execution timestamp", actual: func(g *Group) any { return g.NextExecutionTimestamp() }, expected: int64(1_000)},
 		{name: "active order count", actual: func(g *Group) any { return g.ActiveOrderCount() }, expected: int64(0)},
-		{name: "max execution fee rate", actual: func(g *Group) any { return g.MaxExecutionFeeRate() }, expected: int64(0)},
 		{name: "accumulator", actual: func(g *Group) any { return g.AccumulatedOutputPerAmountX128().ToString() }, expected: "0"},
 		{name: "round marks", actual: func(g *Group) any { return g.RoundMarkCount() }, expected: 0},
 	}
@@ -57,7 +56,6 @@ func TestGroupSetters(t *testing.T) {
 		{name: "order amount at the int64 limit", set: func(g *Group) { g.SetOrderAmount(math.MaxInt64) }, get: func(g *Group) any { return g.OrderAmount() }, expected: int64(math.MaxInt64)},
 		{name: "next execution timestamp", set: func(g *Group) { g.SetNextExecutionTimestamp(2_000) }, get: func(g *Group) any { return g.NextExecutionTimestamp() }, expected: int64(2_000)},
 		{name: "active order count", set: func(g *Group) { g.SetActiveOrderCount(3) }, get: func(g *Group) any { return g.ActiveOrderCount() }, expected: int64(3)},
-		{name: "max execution fee rate", set: func(g *Group) { g.SetMaxExecutionFeeRate(30) }, get: func(g *Group) any { return g.MaxExecutionFeeRate() }, expected: int64(30)},
 		{name: "accumulator", set: func(g *Group) { g.SetAccumulatedOutputPerAmountX128(u256.NewUint(9)) }, get: func(g *Group) any { return g.AccumulatedOutputPerAmountX128().ToString() }, expected: "9"},
 		{
 			name:     "accumulator at the u256 limit",
@@ -296,7 +294,6 @@ func TestGroupCloneCopiesFields(t *testing.T) {
 	group.SetRound(4)
 	group.SetOrderAmount(300)
 	group.SetActiveOrderCount(2)
-	group.SetMaxExecutionFeeRate(30)
 	group.SetAccumulatedOutputPerAmountX128(u256.NewUint(11))
 	group.GetOrCreateRoundMark(5).SnapshotAccumulatedOutputPerAmountX128(u256.NewUint(11))
 
@@ -316,7 +313,6 @@ func TestGroupCloneCopiesFields(t *testing.T) {
 		{name: "order amount", actual: clone.OrderAmount(), expected: int64(300)},
 		{name: "next execution timestamp", actual: clone.NextExecutionTimestamp(), expected: int64(32_400)},
 		{name: "active order count", actual: clone.ActiveOrderCount(), expected: int64(2)},
-		{name: "max execution fee rate", actual: clone.MaxExecutionFeeRate(), expected: int64(30)},
 		{name: "accumulator", actual: clone.AccumulatedOutputPerAmountX128().ToString(), expected: "11"},
 		{name: "round mark count", actual: clone.RoundMarkCount(), expected: 1},
 		{name: "round mark snapshot", actual: clone.GetRoundMark(5).AccumulatedOutputPerAmountX128().ToString(), expected: "11"},

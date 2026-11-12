@@ -111,7 +111,7 @@ func earnNothingAtTheMaximumRate(cur realm) {
 	bobOrder = h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 12_345, 2)
 	h.Eq(int64(1000), bobOrder.Rate)
 	h.Eq(int64(15), aliceOrder.Rate)
-	h.Eq(int64(1000), h.ModelGroup(groupID).MaxRate)
+	h.Eq(int64(1000), h.ModelGroup(groupID).MaxRate())
 
 	h.SkipToNext(groupID)
 	run(cur, keeperB)

@@ -267,14 +267,18 @@ func GetOrdersByGroup() *rotree.ReadOnlyTree {
 }
 
 // GetOrderAmountsByGroup returns the read-only group index of orders by
-// amountPerExecution, which a round reads for its smallest order.
+// executionFeeRate, then amountPerExecution, which a round reads for the
+// smallest order of each fee rate.
 // Iterate the [pdca.GroupOrderPrefix(groupID), pdca.PrefixEnd(prefix))
-// range for one group's orders by ascending amountPerExecution, then ID.
+// range for one group's orders by ascending executionFeeRate,
+// amountPerExecution, then ID, or the
+// [pdca.GroupOrderFeeRatePrefix(groupID, rate), pdca.PrefixEnd(prefix))
+// range for the orders of one fee rate.
 // A finished order's entry stays until the order is paid out
 // or a later round of its group removes it.
 //
 // Returns:
-//   - *rotree.ReadOnlyTree: pdca.GroupOrderAmountKey(groupID, amountPerExecution, orderID) -> uint64 endRound
+//   - *rotree.ReadOnlyTree: pdca.GroupOrderAmountKey(groupID, executionFeeRate, amountPerExecution, orderID) -> uint64 endRound
 func GetOrderAmountsByGroup() *rotree.ReadOnlyTree {
 	return getImplementation().GetOrderAmountsByGroup()
 }
@@ -328,12 +332,14 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 // now: its input, the selected pool, the expected pool output, the most the
 // orders' execution fees take from that output, the least left for the
 // orders, and every candidate pool's quote or ineligibility reason.
-// Orders pay their own snapshotted fee rates when paid out; the quote
-// assumes the group's maximum order fee rate, maxExecutionFeeRate (also
-// reported as executionFeeRate), as the round's per-order check does.
-// minAmountPerExecution is the smallest order of the round:
-// the round reverts unless that order is credited at least
-// max(1, minOrderAmountOut) of output after maxExecutionFeeRate.
+// Orders pay their own snapshotted fee rates when paid out; the fee and
+// order output totals assume maxExecutionFeeRate (also reported as
+// executionFeeRate), the highest rate of the orders the round sells.
+// minAmountsByExecutionFeeRate lists, by ascending fee rate, the smallest
+// order of each rate the round sells and the output it would be credited
+// net of that rate. The round reverts unless every listed order is
+// credited at least max(1, minOrderAmountOut); expectedMinOrderAmountOut is
+// the least of them, and minAmountPerExecution the smallest order overall.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 //

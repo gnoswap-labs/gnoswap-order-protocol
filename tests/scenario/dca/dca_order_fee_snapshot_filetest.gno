@@ -5,8 +5,8 @@
 // one group created at 15 bps and at 300 bps accrue the same gross output and
 // pay their own rates when paid out. Frequent small claims cannot round the
 // fee away, because it is charged on the order's cumulative gross output.
-// The group's maximum order fee rate bounds the per-order output check and
-// restarts once no order sells. Fees of payouts after the last round of an
+// A round checks each order's output after the order's own rate, and the
+// quote's maximum rate follows the orders still selling. Fees of payouts after the last round of an
 // output token stay pending until CollectPendingExecutionFee forwards them.
 
 package main
@@ -31,9 +31,9 @@ func main(cur realm) {
 	setup(cur)
 	ordersKeepTheirRate(cur)
 	frequentClaimsPayTheCumulativeFee(cur)
-	groupMaxRateRestarts(cur)
+	maxRateFollowsSellingOrders(cur)
 	collectFeesWithoutRounds(cur)
-	rejectAFeelessDustOrderUnderAHighBound(cur)
+	checkEachOrderAtItsOwnRate(cur)
 
 	println("[SCENARIO] done")
 }
@@ -63,7 +63,7 @@ func ordersKeepTheirRate(cur realm) {
 
 	h.Eq(int64(15), aliceOrder.Rate)
 	h.Eq(int64(300), bobOrder.Rate)
-	h.Eq(int64(300), h.ModelGroup(groupID).MaxRate)
+	h.Eq(int64(300), h.ModelGroup(groupID).MaxRate())
 
 	// Lowering the rate leaves both orders as they are.
 	testing.SetRealm(h.AdminRealm)
@@ -136,8 +136,8 @@ func frequentClaimsPayTheCumulativeFee(cur realm) {
 	println()
 }
 
-func groupMaxRateRestarts(cur realm) {
-	println("[SCENARIO] 3. The group's maximum fee rate restarts once no order sells")
+func maxRateFollowsSellingOrders(cur realm) {
+	println("[SCENARIO] 3. The quote's maximum fee rate follows the orders still selling")
 
 	testing.SetRealm(h.AdminRealm)
 	h.SetExecutionFeeRate(0, cur, 1000)
@@ -145,7 +145,7 @@ func groupMaxRateRestarts(cur realm) {
 	testing.SetRealm(alice)
 
 	highOrder := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 1000, 1)
-	h.Eq(int64(1000), h.ModelGroup(groupID).MaxRate)
+	h.Eq(int64(1000), h.ModelGroup(groupID).MaxRate())
 
 	h.SkipToNext(groupID)
 	testing.SetRealm(h.KeeperRealm)
@@ -159,7 +159,7 @@ func groupMaxRateRestarts(cur realm) {
 	h.SetExecutionFeeRate(0, cur, 0)
 
 	// Next to a feeless 1000-unit order, a feeless 2-unit order is credited
-	// one gross unit: enough under the restarted 0 bps bound.
+	// one gross unit: enough at its own 0 bps rate.
 	testing.SetRealm(carol)
 
 	feelessLargeOrder := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 1000, 1)
@@ -167,7 +167,7 @@ func groupMaxRateRestarts(cur realm) {
 	testing.SetRealm(bob)
 
 	feelessOrder := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 2, 1)
-	h.Eq(int64(0), h.ModelGroup(groupID).MaxRate)
+	h.Eq(int64(0), h.ModelGroup(groupID).MaxRate())
 
 	h.SkipToNext(groupID)
 	testing.SetRealm(h.KeeperRealm)
@@ -184,7 +184,7 @@ func groupMaxRateRestarts(cur realm) {
 	h.Claim(0, cur, feelessOrder)
 	h.Ok(feelessOrder.Paid >= 1, "the feeless order is paid output")
 	h.Eq(int64(0), feelessOrder.Fee)
-	h.Info(ufmt.Sprintf("The 1000 bps order paid %d BAR of fee; after it stopped selling the bound restarted at 0 bps and the feeless 2-unit order was paid %d BAR",
+	h.Info(ufmt.Sprintf("The 1000 bps order paid %d BAR of fee; after it stopped selling the maximum rate fell to 0 bps and the feeless 2-unit order was paid %d BAR",
 		highOrder.Fee, feelessOrder.Paid))
 	println()
 }
@@ -235,8 +235,8 @@ func collectFeesWithoutRounds(cur realm) {
 }
 
 // Filetests keep the writes made before an abort, so the revert is the last step.
-func rejectAFeelessDustOrderUnderAHighBound(cur realm) {
-	println("[SCENARIO] 5. The group's maximum fee rate bounds every order's output check")
+func checkEachOrderAtItsOwnRate(cur realm) {
+	println("[SCENARIO] 5. Each order's own fee rate bounds its output check")
 
 	testing.SetRealm(h.AdminRealm)
 	h.SetExecutionFeeRate(0, cur, 1000)
@@ -247,16 +247,40 @@ func rejectAFeelessDustOrderUnderAHighBound(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.SetExecutionFeeRate(0, cur, 0)
 
-	// The feeless 2-unit order would pass alone, but the group's 10% bound
-	// leaves its one gross unit nothing.
+	// The 10% order does not hold the feeless 2-unit order to its rate:
+	// the feeless order keeps its one gross unit.
 	testing.SetRealm(bob)
-	h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 2, 1)
-	h.Eq(int64(1000), h.ModelGroup(groupID).MaxRate)
+
+	feelessOrder := h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 2, 1)
+	h.Eq(int64(1000), h.ModelGroup(groupID).MaxRate())
 
 	h.SkipToNext(groupID)
 
 	r := h.Quote(groupID)
 	h.Eq(int64(1000), r.MaxFeeRate)
+	h.Eq(int64(1), h.ParseInt(h.Field(r.JSON, "expectedMinOrderAmountOut")))
+
+	testing.SetRealm(h.KeeperRealm)
+	h.Execute(0, cur, groupID)
+
+	testing.SetRealm(bob)
+	h.Eq(int64(1), h.Claim(0, cur, feelessOrder))
+
+	// A 2-unit order at 10% keeps nothing of its one gross unit, even next
+	// to a feeless 1000-unit order.
+	testing.SetRealm(carol)
+	h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 1000, 1)
+
+	testing.SetRealm(h.AdminRealm)
+	h.SetExecutionFeeRate(0, cur, 1000)
+
+	testing.SetRealm(bob)
+	h.Create(0, cur, h.FooPath, h.BarPath, h.Minute, 0, 2, 1)
+
+	h.SkipToNext(groupID)
+
+	r = h.Quote(groupID)
+	h.Eq(int64(0), h.ParseInt(h.Field(r.JSON, "expectedMinOrderAmountOut")))
 
 	testing.SetRealm(h.KeeperRealm)
 	h.Info("ExecuteGroup " + h.Label(groupID) + " by keeper")
@@ -362,7 +386,7 @@ func rejectAFeelessDustOrderUnderAHighBound(cur realm) {
 //     escrow  : 0 FOO, 9 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] Six claims of 3574 BAR in total: per-claim rounding would charge 0 BAR, the cumulative fee is 5 BAR
 //
-// [SCENARIO] 3. The group's maximum fee rate restarts once no order sells
+// [SCENARIO] 3. The quote's maximum fee rate follows the orders still selling
 // [INFO] SetExecutionFeeRate 1000 bps
 // [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 1000 bps
@@ -399,7 +423,7 @@ func rejectAFeelessDustOrderUnderAHighBound(cur realm) {
 // [INFO] Claim order #6 by bob
 //     paid    : 1 BAR to bob, 1 BAR claimed in total, execution fee 0 BAR at 0 bps, completed
 //     escrow  : 0 FOO, 109 BAR, pending execution fee 0 FOO / 99 BAR
-// [INFO] The 1000 bps order paid 99 BAR of fee; after it stopped selling the bound restarted at 0 bps and the feeless 2-unit order was paid 1 BAR
+// [INFO] The 1000 bps order paid 99 BAR of fee; after it stopped selling the maximum rate fell to 0 bps and the feeless 2-unit order was paid 1 BAR
 //
 // [SCENARIO] 4. Payout fees after the last round wait for CollectPendingExecutionFee
 // [INFO] SetExecutionFeeRate 200 bps
@@ -426,7 +450,7 @@ func rejectAFeelessDustOrderUnderAHighBound(cur realm) {
 //     escrow  : 0 FOO, 11 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Anyone forwarded the last 199 BAR of payout fees; every charged fee reached protocol_fee
 //
-// [SCENARIO] 5. The group's maximum fee rate bounds every order's output check
+// [SCENARIO] 5. Each order's own fee rate bounds its output check
 // [INFO] SetExecutionFeeRate 1000 bps
 // [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 1000 bps
@@ -439,6 +463,25 @@ func rejectAFeelessDustOrderUnderAHighBound(cur realm) {
 //     order   : #9 in FOO>BAR:60:0, rounds 12, deposit 2 FOO, next round at 1234568280
 //     logs    : rounds 12
 //     escrow  : 1002 FOO, 11 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 1002, amountOutMin 996
+//     round   : 12, sold 1002 FOO, swap out 996 BAR, max order fee rate 1000 bps, pending execution fee forwarded 0 BAR
+//     orders  : receive 996 BAR before their execution fees, next round at 1234568340
+//     escrow  : 0 FOO, 1007 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Claim order #9 by bob
+//     paid    : 1 BAR to bob, 1 BAR claimed in total, execution fee 0 BAR at 0 bps, completed
+//     escrow  : 0 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] CreateOrder by carol
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 0 bps
+//     order   : #10 in FOO>BAR:60:0, rounds 13, deposit 1000 FOO, next round at 1234568280
+//     logs    : rounds 13
+//     escrow  : 1000 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] SetExecutionFeeRate 1000 bps
+// [INFO] CreateOrder by bob
+//     input   : FOO -> BAR, interval 60s, slot offset 0, 2 FOO per round, 1 rounds, execution fee 1000 bps
+//     order   : #11 in FOO>BAR:60:0, rounds 13, deposit 2 FOO, next round at 1234568280
+//     logs    : rounds 13
+//     escrow  : 1002 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 //

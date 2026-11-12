@@ -140,18 +140,18 @@ func createOrderAndQuote(cur realm) {
 	foo.Approve(cross(cur), dca.Address(), 30_000)
 	orderID = dca.CreateOrder(cross(cur), fooPath, barPath, minute, 0, 10_000, 3)
 
-	// The order snapshots the rate in effect at creation; the group's bound
-	// starts from it.
+	// The order snapshots the rate in effect at creation; the quote's
+	// maximum rate is the highest rate of the orders the next round sells.
 	order := mustOrder(orderID)
 	eq(executionFeeRate, order.ExecutionFeeRate())
-	eq(executionFeeRate, mustGroup().MaxExecutionFeeRate())
+	eq(executionFeeRate, parseInt(field(dca.GetExecutionQuote(groupID), "maxExecutionFeeRate")))
 	eq("0", order.ClaimedAmount().ToString())
 	eq("0", order.ExecutionFeeAmount().ToString())
 
 	info("CreateOrder by alice")
 	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 3 rounds")
 	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, deposit 30000 FOO, escrow %d FOO, execution fee rate %d bps, group max %d bps",
-		orderID, foo.BalanceOf(dca.Address()), order.ExecutionFeeRate(), mustGroup().MaxExecutionFeeRate()))
+		orderID, foo.BalanceOf(dca.Address()), order.ExecutionFeeRate(), parseInt(field(dca.GetExecutionQuote(groupID), "maxExecutionFeeRate"))))
 
 	skipToSlot(groupID)
 
@@ -305,7 +305,8 @@ func keepSnapshottedRate(cur realm) {
 	dca.SetExecutionFeeRate(cross(cur), 0)
 	printExecutionFeeRate()
 	eq(executionFeeRate, mustOrder(orderID).ExecutionFeeRate())
-	eq(executionFeeRate, mustGroup().MaxExecutionFeeRate())
+	// No round is left to sell the order, so the quote reports no rate.
+	eq(int64(0), parseInt(field(dca.GetExecutionQuote(groupID), "maxExecutionFeeRate")))
 
 	claim(cur)
 	ok(!dca.ExistsOrder(orderID), "completed order is deleted")

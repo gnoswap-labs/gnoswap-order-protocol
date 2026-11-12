@@ -66,11 +66,6 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 		g.Next = firstSlot(now, interval, slotOffset) // a new or idle group waits for its slot
 	}
 
-	// With no order selling, the joining order's rate restarts the bound.
-	if g.OrderAmount() == 0 || executionRate > g.MaxRate {
-		g.MaxRate = executionRate
-	}
-
 	o := &Order{
 		ID: id, Owner: owner, GroupID: gid, Ape: ape, Start: g.Round, End: g.Round + uint64(count),
 		Released: g.Round, Rate: executionRate, Active: true, debt: g.Acc(),
@@ -110,7 +105,7 @@ func Create(_ int, rlm realm, inputToken string, outputToken string, interval in
 type RoundQuote struct {
 	AmountIn     int64 // the whole round input, all of it swapped
 	SwapOut      int64 // pool output of the round, all of it credited to the orders
-	MaxFeeRate   int64 // the group's maximum order execution fee rate
+	MaxFeeRate   int64 // the highest execution fee rate of the orders the round sells
 	ExecutionFee int64 // the most the orders' execution fees take: SwapOut - OrderOut
 	OrderOut     int64 // floor(SwapOut * (10000 - MaxFeeRate) / 10000), the least left to the orders
 	PoolFee      uint32
@@ -131,7 +126,8 @@ func Quote(groupID string) RoundQuote {
 	r.OrderOut = ParseInt(Field(q, "expectedOrderAmountOut"))
 
 	Eq(g.OrderAmount(), r.AmountIn)
-	Eq(g.MaxRate, r.MaxFeeRate)
+	Eq(g.MaxRate(), r.MaxFeeRate)
+	Eq(g.MinOrderOut(r.AmountIn, r.SwapOut), ParseInt(Field(q, "expectedMinOrderAmountOut")))
 	Eq(r.MaxFeeRate, ParseInt(Field(q, "executionFeeRate")))
 	Eq(r.SwapOut*(BPS-r.MaxFeeRate)/BPS, r.OrderOut)
 	Eq(r.SwapOut-r.OrderOut, r.ExecutionFee)

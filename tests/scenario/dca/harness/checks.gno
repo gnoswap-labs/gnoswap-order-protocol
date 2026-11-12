@@ -32,7 +32,6 @@ func CheckAll() {
 		Eq(g.Round, group.Round())
 		Eq(g.OrderAmount(), group.OrderAmount())
 		Eq(g.ActiveCount(), group.ActiveOrderCount())
-		Eq(g.MaxRate, group.MaxExecutionFeeRate())
 		Eq(g.accs[g.Round].ToString(), group.AccumulatedOutputPerAmountX128().ToString())
 		Eq(g.Next, group.NextExecutionTimestamp())
 		Eq(g.SlotOffset, group.SlotOffset())

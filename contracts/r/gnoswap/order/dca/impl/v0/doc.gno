@@ -23,8 +23,9 @@
 // a group's next execution at least minExecutionGapRate of its interval after
 // the previous one, even after a late execution.
 // A round reverts unless it credits each of its orders at least the keeper's
-// minOrderAmountOut, and never less than one unit, of output; the smallest
-// order of the round, found in the order amount index, bounds them all.
+// minOrderAmountOut, and never less than one unit, of output after its own
+// execution fee rate. The order amount index sorts orders by fee rate, then
+// amount, so the smallest order of each fee rate bounds every order of that rate.
 // Roles: gno.land/r/gnoswap/order/keeper restricts executions and force cancellations
 // to DCAKeeperRole, and the whitelist, token minimums, and price limits to
 // DCAManagerRole, at deployment.

@@ -38,7 +38,6 @@ type Group struct {
 	TotalOut    int64 // executedAmountOut credited to orders, before their execution fees
 	LastIn      int64
 	LastOut     int64
-	MaxRate     int64 // bound of the selling orders' execution fee rates
 	Orders      []*Order
 
 	accs []*u256.Uint // accs[r]: accumulator after round r
@@ -108,6 +107,52 @@ func (g *Group) OrderAmount() int64 {
 	}
 
 	return sum
+}
+
+// MaxRate is the highest execution fee rate of the orders the next round
+// sells, 0 when none does.
+func (g *Group) MaxRate() int64 {
+	rate := int64(0)
+
+	for _, o := range g.Orders {
+		if o.Active && o.End > g.Round && o.Rate > rate {
+			rate = o.Rate
+		}
+	}
+
+	return rate
+}
+
+// MinOrderOut is the least output, net of its own execution fee rate, any
+// order the next round sells is credited when the round swaps amountIn for
+// swapOut: what the round's per-order check compares with minOrderAmountOut.
+// It is 0 when no order sells.
+func (g *Group) MinOrderOut(amountIn int64, swapOut int64) int64 {
+	if amountIn <= 0 {
+		return 0
+	}
+
+	perAmount := u256.MulDiv(u256.NewUint(uint64(swapOut)), q128, u256.NewUint(uint64(amountIn)))
+	least := int64(-1)
+
+	for _, o := range g.Orders {
+		if !o.Active || o.End <= g.Round {
+			continue
+		}
+
+		gross := u256.MulDiv(perAmount, u256.NewUint(uint64(o.Ape)), q128)
+		net := int64(u256.MulDiv(gross, u256.NewUint(uint64(BPS-o.Rate)), u256.NewUint(uint64(BPS))).Uint64())
+
+		if least < 0 || net < least {
+			least = net
+		}
+	}
+
+	if least < 0 {
+		return 0
+	}
+
+	return least
 }
 
 // ActiveCount is the number of unfinalized orders.

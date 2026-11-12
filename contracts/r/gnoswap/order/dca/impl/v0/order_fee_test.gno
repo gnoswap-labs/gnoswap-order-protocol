@@ -1,12 +1,14 @@
 package impl
 
 import (
+	"strings"
 	"testing"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	"gno.land/p/gnoswap/utils/v1"
 	uassert "gno.land/p/nt/uassert/v0"
+	"gno.land/p/nt/ufmt/v0"
 	urequire "gno.land/p/nt/urequire/v0"
 
 	"gno.land/r/gnoswap/order/halt"
@@ -56,7 +58,6 @@ func TestCreateOrderSnapshotsExecutionFeeRate(cur realm, t *testing.T) {
 
 	uassert.Equal(t, int64(15), mustOrder(d, firstOrderID).ExecutionFeeRate())
 	uassert.Equal(t, int64(300), mustOrder(d, secondOrderID).ExecutionFeeRate())
-	uassert.Equal(t, int64(300), mustGroup(d, testGroupID).MaxExecutionFeeRate())
 
 	executeDue(cur, d, testGroupID)
 
@@ -79,37 +80,68 @@ func TestCreateOrderSnapshotsExecutionFeeRate(cur realm, t *testing.T) {
 	uassert.Equal(t, firstFee+secondFee, d.GetPendingExecutionFeeAmount(testBarPath))
 }
 
-func TestGroupMaxExecutionFeeRate(cur realm, t *testing.T) {
+func TestFeeRateMinAmounts(cur realm, t *testing.T) {
 	ensureStack(cur)
 	d := newTestDCAOrder(cur)
 
-	createAt := func(owner address, executionFeeRate int64, executionCount int64) uint64 {
+	createAt := func(owner address, executionFeeRate int64, amountPerExecution int64, executionCount int64) uint64 {
 		d.store.GetConfig().SetExecutionFeeRate(executionFeeRate)
-		return createFundedOrder(cur, d, owner, 1000, executionCount)
+		return createFundedOrder(cur, d, owner, amountPerExecution, executionCount)
 	}
 
-	firstOrderID := createAt(testAliceAddr, 100, 1)
+	// nextRound formats the smallest order of each rate the next round sells.
+	nextRound := func() string {
+		group := mustGroup(d, testGroupID)
 
-	uassert.Equal(t, int64(100), mustGroup(d, testGroupID).MaxExecutionFeeRate(), "the first order sets the bound")
+		s := ""
+		for _, minAmount := range d.getFeeRateMinAmounts(group, group.Round()+1, false) {
+			s += ufmt.Sprintf("%d:%d ", minAmount.executionFeeRate, minAmount.minAmountPerExecution)
+		}
 
-	createAt(testBobAddr, 15, 1)
-	uassert.Equal(t, int64(100), mustGroup(d, testGroupID).MaxExecutionFeeRate(), "a lower rate keeps the bound")
+		return s
+	}
 
-	createAt(testBobAddr, 300, 1)
-	uassert.Equal(t, int64(300), mustGroup(d, testGroupID).MaxExecutionFeeRate(), "a higher rate raises the bound")
+	highRateOrderID := createAt(testAliceAddr, 300, 500, 3)
+	createAt(testBobAddr, 15, 2_000, 3)
+	createAt(testBobAddr, 15, 1_000, 3)
+	createAt(testAliceAddr, 100, 700, 1)
 
-	// Leaving orders keep the bound while others still sell.
-	callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, firstOrderID) })
-	uassert.Equal(t, int64(300), mustGroup(d, testGroupID).MaxExecutionFeeRate())
+	uassert.Equal(t, "15:1000 100:700 300:500 ", nextRound(), "the smallest order of each rate, by ascending rate")
 
-	// After the last round no order sells: the next order restarts the bound,
-	// even while finished orders are still unclaimed.
+	quote := d.GetExecutionQuote(testGroupID)
+	uassert.Equal(t, int64(300), quoteInt(quote, "maxExecutionFeeRate"))
+	uassert.Equal(t, int64(300), quoteInt(quote, "executionFeeRate"))
+	uassert.Equal(t, int64(500), quoteInt(quote, "minAmountPerExecution"))
+	uassert.Equal(t, 3, strings.Count(quote, `"minAmountPerExecution"`)-1, "one entry per fee rate")
+
+	// The least output of the smallest orders, each net of its own rate.
+	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(quoteInt(quote, "expectedAmountOut"), quoteInt(quote, "amountIn"))
+	urequire.NoError(t, err)
+
+	expectedMinOrderAmountOut := int64(0)
+
+	for i, minAmount := range d.getFeeRateMinAmounts(mustGroup(d, testGroupID), mustGroup(d, testGroupID).Round()+1, false) {
+		orderAmountOut, err := calculateMinOrderAmountOut(minAmount, outputPerAmountX128)
+		urequire.NoError(t, err)
+
+		if i == 0 || orderAmountOut < expectedMinOrderAmountOut {
+			expectedMinOrderAmountOut = orderAmountOut
+		}
+	}
+
+	uassert.True(t, expectedMinOrderAmountOut > 0)
+	uassert.Equal(t, expectedMinOrderAmountOut, quoteInt(quote, "expectedMinOrderAmountOut"))
+
+	// A leaving order no longer bounds the round, while others still sell.
+	callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, highRateOrderID) })
+	uassert.Equal(t, "15:1000 100:700 ", nextRound())
+	uassert.Equal(t, int64(100), quoteInt(d.GetExecutionQuote(testGroupID), "maxExecutionFeeRate"), "the maximum follows the orders still selling")
+
+	// A finished order is skipped while it is still unpaid.
 	executeDue(cur, d, testGroupID)
-	uassert.Equal(t, int64(0), mustGroup(d, testGroupID).OrderAmount())
-	uassert.True(t, mustGroup(d, testGroupID).ActiveOrderCount() > 0, "finished orders are unclaimed")
-
-	createAt(testAliceAddr, 15, 1)
-	uassert.Equal(t, int64(15), mustGroup(d, testGroupID).MaxExecutionFeeRate(), "the bound restarts")
+	uassert.Equal(t, "15:1000 ", nextRound())
+	uassert.Equal(t, int64(15), quoteInt(d.GetExecutionQuote(testGroupID), "maxExecutionFeeRate"))
+	uassert.Equal(t, int64(1_000), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
 }
 
 func TestClaimChargesCumulativeExecutionFee(cur realm, t *testing.T) {

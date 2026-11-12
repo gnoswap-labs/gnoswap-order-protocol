@@ -115,7 +115,7 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args
 stdout '\(1 uint64\)'
 stdout '"type":"DCAOrderCreated"'
 stdout '"key":"executionFeeRate","value":"200"'
-stdout '"key":"groupMaxExecutionFeeRate","value":"200"'
+! stdout 'groupMaxExecutionFeeRate'
 
 ## The rate changes to 50 bps: only orders created afterwards snapshot it
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -125,13 +125,12 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1t2am5k22
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 60 -args 0 -args 100000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(2 uint64\)'
 stdout '"key":"executionFeeRate","value":"50"'
-stdout '"key":"groupMaxExecutionFeeRate","value":"50"'
 # test1 takes it back before any round: the whole deposit is refunded
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout '\(100000 int64\)'
 stdout '\(0 int64\)'
 
-## The slot passes; the quote still applies user1's 200 bps, the group maximum
+## The slot passes; the quote applies user1's 200 bps, the highest rate of the orders still selling
 exec sleep 61
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1

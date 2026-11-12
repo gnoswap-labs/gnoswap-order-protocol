@@ -44,18 +44,33 @@ func GroupOrderKey(groupID string, orderID uint64) string {
 	return GroupOrderPrefix(groupID) + utils.EncodeUint64(orderID)
 }
 
-// GroupOrderAmountKey sorts a group's orders by amountPerExecution, then ID,
-// under GroupOrderPrefix.
+// GroupOrderFeeRatePrefix is the common prefix of the GroupOrderAmountKeys
+// of a group's orders with executionFeeRate, under GroupOrderPrefix.
+// executionFeeRate is in [0, MaxExecutionFeeRate], so its first byte is 0
+// and PrefixEnd of GroupOrderPrefix still bounds every rate's keys.
+func GroupOrderFeeRatePrefix(groupID string, executionFeeRate int64) string {
+	return GroupOrderPrefix(groupID) + utils.EncodeUint64(uint64(executionFeeRate))
+}
+
+// GroupOrderAmountKey sorts a group's orders by executionFeeRate, then
+// amountPerExecution, then ID, under GroupOrderFeeRatePrefix.
 // amountPerExecution is positive, so its first byte is below 0x80
-// and PrefixEnd still bounds the group's keys.
-func GroupOrderAmountKey(groupID string, amountPerExecution int64, orderID uint64) string {
-	return GroupOrderPrefix(groupID) + utils.EncodeUint64(uint64(amountPerExecution)) + utils.EncodeUint64(orderID)
+// and PrefixEnd of GroupOrderFeeRatePrefix still bounds the rate's keys.
+func GroupOrderAmountKey(groupID string, executionFeeRate int64, amountPerExecution int64, orderID uint64) string {
+	return GroupOrderFeeRatePrefix(groupID, executionFeeRate) + utils.EncodeUint64(uint64(amountPerExecution)) + utils.EncodeUint64(orderID)
+}
+
+// GroupOrderAmountKeyFeeRate extracts executionFeeRate from a
+// GroupOrderAmountKey of groupID.
+func GroupOrderAmountKeyFeeRate(groupID string, key string) int64 {
+	start := len(GroupOrderPrefix(groupID))
+	return int64(utils.DecodeUint64(key[start : start+8]))
 }
 
 // GroupOrderAmountKeyAmount extracts amountPerExecution from a
 // GroupOrderAmountKey of groupID.
 func GroupOrderAmountKeyAmount(groupID string, key string) int64 {
-	start := len(GroupOrderPrefix(groupID))
+	start := len(GroupOrderPrefix(groupID)) + 8
 	return int64(utils.DecodeUint64(key[start : start+8]))
 }
 

@@ -165,7 +165,7 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetGroups` | group ID | `*pdca.Group` |
 | `GetGroupRoundMarks` | `RoundKey(round)` | `*pdca.RoundMark` (`nil` tree for a missing group) |
 | `GetOrdersByGroup` | `GroupOrderKey(groupID, orderID)` | `uint64` order ID |
-| `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, amountPerExecution, orderID)` | `uint64` end round |
+| `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, executionFeeRate, amountPerExecution, orderID)` | `uint64` end round |
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
 | `GetWhitelistedPools` | pool path | `true` |
 | `GetTokenMinAmountsPerExecution` | token path | `int64` minimum |
@@ -212,8 +212,8 @@ not affect execution.
 The order snapshots the execution fee rate in effect at creation
 (`Order.ExecutionFeeRate`, also reported by `DCAOrderCreated`) and keeps it for
 its lifetime; a later `SetExecutionFeeRate` applies only to orders created
-afterwards. Joining also raises the group's `MaxExecutionFeeRate` to the order's
-rate (see [Minimum Output per Order](#minimum-output-per-order)).
+afterwards. Each round checks the order's output at that rate (see
+[Minimum Output per Order](#minimum-output-per-order)).
 
 An order joins the group's next round and participates in the next
 `executionCount` rounds: its range is `(startRound, endRound]`, where
@@ -284,17 +284,19 @@ If no whitelisted pool can fill the round, or the pair has none, execution
 reverts.
 
 `GetExecutionQuote(groupID)` returns JSON including the current `amountIn`,
-selected pool, expected output, the group's maximum order fee rate, the most
+selected pool, expected output, the highest fee rate of the orders it sells, the most
 the orders' execution fees take from that output, the least left for the
 orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
 `priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
 quotes every eligible whitelisted pool, even when only one exists.
 `expectedAmountOut` is the pool output, all of it credited to the orders.
-`maxExecutionFeeRate` (also reported as `executionFeeRate`) is the group's
-maximum order fee rate; `expectedOrderAmountOut` is
+`maxExecutionFeeRate` (also reported as `executionFeeRate`) is the highest fee
+rate of the orders the next round sells (`0` when none does);
+`expectedOrderAmountOut` is
 `floor(expectedAmountOut * (10,000 - maxExecutionFeeRate) / 10,000)` and
 `expectedExecutionFeeAmount` is the rest. Orders pay their own rates when paid
-out, so these bound the fees, as the round's per-order check does.
+out, so these bound the fees. The per-order check fields are described in
+[Minimum Output per Order](#minimum-output-per-order).
 Unknown groups return an empty string, and a due group may still fail execution
 if the pool state changes.
 
@@ -332,32 +334,41 @@ pools can pay more or the order leaves. The check runs in the same transaction
 as the swap, against the round's actual orders, so it holds even when orders
 join or leave after the keeper's quote.
 
-An order's gross payout grows with its `amountPerExecution`, and its fee rate
-is at most the group's `MaxExecutionFeeRate`, so the check uses the round's
-smallest order, the payout formula, and that rate:
+An order's net payout at one fee rate grows with its `amountPerExecution`, so
+the check uses the smallest order of each fee rate the round sells, the payout
+formula, and that rate:
 
 ```
-gross = floor(minAmountPerExecution * outputPerAmountX128 / 2^128)
-floor(gross * (10,000 - maxExecutionFeeRate) / 10,000) >= max(1, minOrderAmountOut)
+gross = floor(minAmountPerExecution(rate) * outputPerAmountX128 / 2^128)
+floor(gross * (10,000 - rate) / 10,000) >= max(1, minOrderAmountOut)   for every rate
 ```
 
 where `outputPerAmountX128` is the round's (gross) accumulator increment. An
-order paid `gross` at a rate `r` or less receives at least
+order paid `gross` at rate `r` receives at least
 `floor(gross * (10,000 - r) / 10,000)` whatever it was paid before, because its
 fee is charged on its cumulative gross output (see
-`pdca.CalculateMinNetAmountOut`). `MaxExecutionFeeRate` is raised by every
-joining order and restarts from the joining order's rate once no order sells
-(`orderAmount` 0). It may exceed the highest rate of the orders still selling,
-which only makes the check stricter; with a positive rate an order needs at
-least two gross units per round.
-The proxy store indexes each group's orders by `amountPerExecution` in
-`orderAmountsByGroup`. `CreateOrder` adds the entry, and cancellation or
-completion removes it; a round removes the entries of finished but unclaimed
-orders it passes, as they no longer sell.
+`pdca.CalculateMinNetAmountOut`). So the check holds for every order of the
+round exactly: a feeless order is not held to the rate of another order, and an
+order that pays a fee is not excused by a larger feeless one. With a positive
+rate an order needs at least two gross units per round.
+The proxy store indexes each group's orders by `executionFeeRate`, then
+`amountPerExecution`, in `orderAmountsByGroup`. `CreateOrder` adds the entry,
+and cancellation or completion removes it; a round removes the entries of
+finished but unclaimed orders it passes, as they no longer sell. A round reads
+the first selling entry of each fee rate, one seek per rate in the index.
 
-`GetExecutionQuote` reports that smallest order as `minAmountPerExecution`
-(`0` when the group has no input). It is the same order the round checks, so a
-keeper can skip a round whose `expectedOrderAmountOut` cannot pay it its minimum.
+`GetExecutionQuote` reports the same orders the round checks:
+
+- `minAmountsByExecutionFeeRate`: by ascending rate, each fee rate's
+  `executionFeeRate`, its smallest selling order `minAmountPerExecution`, and
+  the `expectedOrderAmountOut` that order would be credited net of the rate at
+  `expectedAmountOut`.
+- `expectedMinOrderAmountOut`: the least of those outputs, the value the round
+  compares with `max(1, minOrderAmountOut)` at `expectedAmountOut`.
+- `minAmountPerExecution`: the smallest selling order of any rate.
+
+All are `0` or empty when the group has no input. A keeper can skip a round whose
+`expectedMinOrderAmountOut` is below its minimum.
 One small order holds back the whole group's rounds, larger orders included,
 until it is cancelled, force-cancelled, or the price moves. The DCA manager sets a
 per-token minimum from an oracle price so that new orders are worth a set value
@@ -569,7 +580,7 @@ pointers that could mutate proxy state.
 - A stale keeper quote is rejected when aggregate input changes; re-quote after
   any order joins or leaves the group.
 - A round reverts with DCA-024 while it would credit any of its orders less than
-  `max(1, minOrderAmountOut)` output units after the group's maximum order fee
+  `max(1, minOrderAmountOut)` output units after its own execution fee
   rate. A tiny `amountPerExecution` in a group whose output token is
   worth more per raw unit than the input holds back every order of the group.
 - The execution-log storage deposit is not part of the input-token amount. Its
