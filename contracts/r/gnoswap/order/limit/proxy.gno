@@ -4,6 +4,10 @@ type expiredOrderCleanup interface {
 	CleanupExpiredOrdersByIDs(_ int, rlm realm, orderIDs string) (expired int, retryOrderIDs string)
 }
 
+type pendingExecutionFeeCollector interface {
+	CollectPendingExecutionFee(_ int, rlm realm, tokenPath string) (int64, int64)
+}
+
 // CreateOrder escrows makingAmount of tokenIn for takingAmount of tokenOut.
 // Each fill supplies its pool fee tier and price limit.
 // slippageBps=0 enforces the making/taking ratio or better.
@@ -42,6 +46,19 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // keeper policy. Reverts while execution is halted for limit orders.
 func ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
 	return getImplementation().ExecuteOrder(0, cur, orderID, maxAmountIn, poolFee, sqrtPriceLimitX96)
+}
+
+// CollectPendingExecutionFee forwards fees pending for tokenPath to the protocol
+// fee realm without another fill. Anyone may call it; the caller receives nothing.
+// Returns the amount forwarded and the amount left pending.
+// Reverts while withdrawals are halted for Limit orders.
+func CollectPendingExecutionFee(cur realm, tokenPath string) (int64, int64) {
+	collector, ok := getImplementation().(pendingExecutionFeeCollector)
+	if !ok {
+		panic(errImplDoesNotSupportFeeCollection)
+	}
+
+	return collector.CollectPendingExecutionFee(0, cur, tokenPath)
 }
 
 // CleanupExpiredOrders refunds pending orders after their deadline.
