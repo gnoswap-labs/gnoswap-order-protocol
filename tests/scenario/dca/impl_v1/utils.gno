@@ -17,6 +17,17 @@ func calculatePayout(amountPerExecution int64, endAccumulatedX128 *u256.Uint, de
 	return payoutAmount, nil
 }
 
+// calculateDebtX128AfterPayout wraps pdca.CalculateDebtX128AfterPayout,
+// reporting an invalid payout as invalid state.
+func calculateDebtX128AfterPayout(amountPerExecution int64, debtX128 *u256.Uint, payoutAmount int64) (*u256.Uint, error) {
+	nextDebtX128, err := pdca.CalculateDebtX128AfterPayout(amountPerExecution, debtX128, payoutAmount)
+	if err != nil {
+		return nil, makeErrorWithDetails(errInvalidState, err.Error())
+	}
+
+	return nextDebtX128, nil
+}
+
 // getOrderEndAccumulatedOutputPerAmountX128 returns the accumulator an order
 // is paid against, and whether all of its rounds have executed.
 func getOrderEndAccumulatedOutputPerAmountX128(order *pdca.Order, group *pdca.Group) (*u256.Uint, bool, error) {

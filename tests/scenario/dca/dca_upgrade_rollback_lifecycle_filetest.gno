@@ -436,8 +436,8 @@ func liveOrderIDs() string {
 //     orders  : receive 323 BAR, next round at 1234568220
 //     escrow  : 700 FOO, 6584 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] Claim order #4 by dave
-//     paid    : 322 BAR to dave, 646 BAR claimed in total, completed
-//     escrow  : 700 FOO, 6262 BAR, pending execution fee 0 FOO / 8 BAR
+//     paid    : 323 BAR to dave, 647 BAR claimed in total, completed
+//     escrow  : 700 FOO, 6261 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] Before the rollback: live orders [2 3], pending execution fee 8 BAR
 //
 // [SCENARIO] 4. Roll back v1 -> v0: switching back is allowed and every stored item reads back unchanged
@@ -451,46 +451,46 @@ func liveOrderIDs() string {
 // [SCENARIO] 5. On v0 again: settle the v0 orders, run orders created after the rollback, settle to zero
 // [INFO] Claim order #2 by bob
 //     paid    : 4867 BAR to bob, 9813 BAR claimed in total, completed
-//     escrow  : 700 FOO, 1395 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 700 FOO, 1394 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] CancelOrder order #3 by carol
 //     refund  : 700 FOO
 //     paid    : 1383 BAR to carol, 1383 BAR claimed in total, completed
-//     escrow  : 0 FOO, 12 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 0 FOO, 11 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] CreateOrder by frank
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 2 rounds
 //     order   : #6 in FOO>BAR:60:0, rounds 6-7, deposit 2000 FOO, next round at 1234568160
 //     logs    : rounds 6-7
-//     escrow  : 2000 FOO, 12 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 2000 FOO, 11 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] CreateOrder by gina
 //     input   : FOO -> BAR, interval 120s, slot offset 0, 500 FOO per round, 2 rounds
 //     order   : #7 in FOO>BAR:120:0, rounds 3-4, deposit 1000 FOO, next round at 1234568160
 //     logs    : rounds 3-4
-//     escrow  : 3000 FOO, 12 BAR, pending execution fee 0 FOO / 8 BAR
+//     escrow  : 3000 FOO, 11 BAR, pending execution fee 0 FOO / 8 BAR
 // [INFO] GnoSwap protocol fee halt false
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 997
 //     round   : 6, sold 1000 FOO, swap out 997 BAR, execution fee 24 BAR
 //     orders  : receive 973 BAR, next round at 1234568220
-//     escrow  : 2000 FOO, 977 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2000 FOO, 976 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
 //     input   : expectedAmountIn 500, amountOutMin 498
 //     round   : 3, sold 500 FOO, swap out 498 BAR, execution fee 12 BAR
 //     orders  : receive 486 BAR, next round at 1234568280
-//     escrow  : 1500 FOO, 1463 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1500 FOO, 1462 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #6 by frank
 //     refund  : 1000 FOO
 //     paid    : 972 BAR to frank, 972 BAR claimed in total, completed
-//     escrow  : 500 FOO, 491 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 500 FOO, 490 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:120:0 by keeper
 //     input   : expectedAmountIn 500, amountOutMin 498
 //     round   : 4, sold 500 FOO, swap out 498 BAR, execution fee 12 BAR
 //     orders  : receive 486 BAR, next round at 1234568400
-//     escrow  : 0 FOO, 977 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 976 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:120:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 1, claimed 1, next cursor 0
 //     order #7: 971 BAR to gina, 971 BAR claimed in total, completed
-//     escrow  : 0 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Total: owners were paid 16152 BAR, 6 BAR dust stays in escrow, no pending execution fee
+//     escrow  : 0 FOO, 5 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Total: owners were paid 16153 BAR, 5 BAR dust stays in escrow, no pending execution fee
 //
 // [SCENARIO] done

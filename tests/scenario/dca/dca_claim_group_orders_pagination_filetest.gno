@@ -584,103 +584,103 @@ func finishLateOrder(cur realm) {
 //     result  : examined 7, claimed 7, next cursor 7
 //     order #1: 98 BAR to u0, 197 BAR claimed in total, active, logs rounds 1-3
 //     order #2: 135 BAR to u1, 270 BAR claimed in total, active, logs rounds 1-3
-//     order #3: 171 BAR to u2, 343 BAR claimed in total, active, logs rounds 1-3
-//     order #4: 207 BAR to u3, 416 BAR claimed in total, active, logs rounds 1-3
-//     order #5: 244 BAR to u4, 489 BAR claimed in total, active, logs rounds 1-3
-//     order #6: 280 BAR to u5, 562 BAR claimed in total, active, logs rounds 1-3
+//     order #3: 172 BAR to u2, 344 BAR claimed in total, active, logs rounds 1-3
+//     order #4: 208 BAR to u3, 417 BAR claimed in total, active, logs rounds 1-3
+//     order #5: 245 BAR to u4, 490 BAR claimed in total, active, logs rounds 1-3
+//     order #6: 281 BAR to u5, 563 BAR claimed in total, active, logs rounds 1-3
 //     order #7: 317 BAR to u6, 636 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 76067 FOO, 72571 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 76067 FOO, 72567 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #7 by u6
 //     refund  : 322 FOO
 //     paid    : 0 BAR to u6, 636 BAR claimed in total, completed
-//     escrow  : 75745 FOO, 72571 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 75745 FOO, 72567 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 7, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 14
-//     order #8: 353 BAR to u7, 708 BAR claimed in total, active, logs rounds 1-3
+//     order #8: 354 BAR to u7, 709 BAR claimed in total, active, logs rounds 1-3
 //     order #9: 390 BAR to u8, 782 BAR claimed in total, active, logs rounds 1-3
-//     order #10: 426 BAR to u9, 855 BAR claimed in total, active, logs rounds 1-3
+//     order #10: 427 BAR to u9, 856 BAR claimed in total, active, logs rounds 1-3
 //     order #11: 463 BAR to u10, 929 BAR claimed in total, active, logs rounds 1-3
-//     order #12: 499 BAR to u11, 1001 BAR claimed in total, active, logs rounds 1-3
+//     order #12: 500 BAR to u11, 1002 BAR claimed in total, active, logs rounds 1-3
 //     order #13: 536 BAR to u12, 1075 BAR claimed in total, active, logs rounds 1-3
 //     order #14: 572 BAR to u13, 1148 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 69332 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 75745 FOO, 69325 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 14, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 21
 //     order #15: 609 BAR to u14, 1221 BAR claimed in total, active, logs rounds 1-3
-//     order #16: 645 BAR to u15, 1294 BAR claimed in total, active, logs rounds 1-3
+//     order #16: 646 BAR to u15, 1295 BAR claimed in total, active, logs rounds 1-3
 //     order #17: 682 BAR to u16, 1368 BAR claimed in total, active, logs rounds 1-3
-//     order #18: 718 BAR to u17, 1440 BAR claimed in total, active, logs rounds 1-3
+//     order #18: 719 BAR to u17, 1441 BAR claimed in total, active, logs rounds 1-3
 //     order #19: 755 BAR to u18, 1514 BAR claimed in total, active, logs rounds 1-3
 //     order #20: 791 BAR to u19, 1587 BAR claimed in total, active, logs rounds 1-3
-//     order #21: 827 BAR to u20, 1659 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 64305 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #21: 828 BAR to u20, 1660 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 64295 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 21, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 28
 //     order #22: 864 BAR to u21, 1733 BAR claimed in total, active, logs rounds 1-3
-//     order #23: 900 BAR to u22, 1806 BAR claimed in total, active, logs rounds 1-3
-//     order #24: 937 BAR to u23, 1879 BAR claimed in total, active, logs rounds 1-3
-//     order #25: 973 BAR to u24, 1952 BAR claimed in total, active, logs rounds 1-3
+//     order #23: 901 BAR to u22, 1807 BAR claimed in total, active, logs rounds 1-3
+//     order #24: 938 BAR to u23, 1880 BAR claimed in total, active, logs rounds 1-3
+//     order #25: 974 BAR to u24, 1953 BAR claimed in total, active, logs rounds 1-3
 //     order #26: 1010 BAR to u25, 2026 BAR claimed in total, active, logs rounds 1-3
-//     order #27: 1046 BAR to u26, 2098 BAR claimed in total, active, logs rounds 1-3
+//     order #27: 1047 BAR to u26, 2099 BAR claimed in total, active, logs rounds 1-3
 //     order #28: 1083 BAR to u27, 2172 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 57492 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 75745 FOO, 57478 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 28, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 35
-//     order #29: 1119 BAR to u28, 2245 BAR claimed in total, active, logs rounds 1-3
+//     order #29: 1120 BAR to u28, 2246 BAR claimed in total, active, logs rounds 1-3
 //     order #30: 1156 BAR to u29, 2319 BAR claimed in total, active, logs rounds 1-3
-//     order #31: 1192 BAR to u30, 2391 BAR claimed in total, active, logs rounds 1-3
+//     order #31: 1193 BAR to u30, 2392 BAR claimed in total, active, logs rounds 1-3
 //     order #32: 1229 BAR to u31, 2465 BAR claimed in total, active, logs rounds 1-3
 //     order #33: 1265 BAR to u32, 2538 BAR claimed in total, active, logs rounds 1-3
 //     order #34: 1302 BAR to u33, 2611 BAR claimed in total, active, logs rounds 1-3
-//     order #35: 1338 BAR to u34, 2684 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 48891 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #35: 1339 BAR to u34, 2685 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 48874 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 35, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 42
 //     order #36: 1375 BAR to u35, 2758 BAR claimed in total, active, logs rounds 1-3
-//     order #37: 1411 BAR to u36, 2830 BAR claimed in total, active, logs rounds 1-3
-//     order #38: 1447 BAR to u37, 2903 BAR claimed in total, active, logs rounds 1-3
+//     order #37: 1412 BAR to u36, 2831 BAR claimed in total, active, logs rounds 1-3
+//     order #38: 1448 BAR to u37, 2904 BAR claimed in total, active, logs rounds 1-3
 //     order #39: 1484 BAR to u38, 2977 BAR claimed in total, active, logs rounds 1-3
-//     order #40: 1520 BAR to u39, 3049 BAR claimed in total, active, logs rounds 1-3
+//     order #40: 1521 BAR to u39, 3050 BAR claimed in total, active, logs rounds 1-3
 //     order #41: 1557 BAR to u40, 3123 BAR claimed in total, active, logs rounds 1-3
-//     order #42: 1593 BAR to u41, 3196 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 38504 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #42: 1594 BAR to u41, 3197 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 38483 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 42, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 49
-//     order #43: 1630 BAR to u42, 3269 BAR claimed in total, active, logs rounds 1-3
-//     order #44: 1666 BAR to u43, 3342 BAR claimed in total, active, logs rounds 1-3
+//     order #43: 1631 BAR to u42, 3270 BAR claimed in total, active, logs rounds 1-3
+//     order #44: 1667 BAR to u43, 3343 BAR claimed in total, active, logs rounds 1-3
 //     order #45: 1703 BAR to u44, 3416 BAR claimed in total, active, logs rounds 1-3
 //     order #46: 1739 BAR to u45, 3489 BAR claimed in total, active, logs rounds 1-3
 //     order #47: 1776 BAR to u46, 3562 BAR claimed in total, active, logs rounds 1-3
-//     order #48: 1812 BAR to u47, 3635 BAR claimed in total, active, logs rounds 1-3
+//     order #48: 1813 BAR to u47, 3636 BAR claimed in total, active, logs rounds 1-3
 //     order #49: 1849 BAR to u48, 3709 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 26329 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 75745 FOO, 26305 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 49, maxCount 100
 //     result  : examined 7, claimed 7, next cursor 57
-//     order #50: 1885 BAR to u49, 3781 BAR claimed in total, active, logs rounds 1-3
+//     order #50: 1886 BAR to u49, 3782 BAR claimed in total, active, logs rounds 1-3
 //     order #51: 1922 BAR to u50, 3855 BAR claimed in total, active, logs rounds 1-3
 //     order #52: 1958 BAR to u51, 3928 BAR claimed in total, active, logs rounds 1-3
-//     order #53: 1994 BAR to u52, 4000 BAR claimed in total, active, logs rounds 1-3
+//     order #53: 1995 BAR to u52, 4001 BAR claimed in total, active, logs rounds 1-3
 //     order #54: 2031 BAR to u53, 4074 BAR claimed in total, active, logs rounds 1-3
-//     order #56: 2104 BAR to u55, 4220 BAR claimed in total, active, logs rounds 1-3
-//     order #57: 2140 BAR to u56, 4293 BAR claimed in total, active, logs rounds 1-3
-//     escrow  : 75745 FOO, 12295 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #56: 2105 BAR to u55, 4221 BAR claimed in total, active, logs rounds 1-3
+//     order #57: 2141 BAR to u56, 4294 BAR claimed in total, active, logs rounds 1-3
+//     escrow  : 75745 FOO, 12267 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 57, maxCount 100
 //     result  : examined 6, claimed 6, next cursor 0
 //     order #58: 2177 BAR to u57, 4367 BAR claimed in total, active, logs rounds 1-3
-//     order #59: 2213 BAR to u58, 4439 BAR claimed in total, active, logs rounds 1-3
+//     order #59: 2214 BAR to u58, 4440 BAR claimed in total, active, logs rounds 1-3
 //     order #60: 2250 BAR to u59, 4513 BAR claimed in total, active, logs rounds 1-3
-//     order #61: 2286 BAR to u60, 4586 BAR claimed in total, active, logs rounds 1-3
+//     order #61: 2287 BAR to u60, 4587 BAR claimed in total, active, logs rounds 1-3
 //     order #62: 2323 BAR to u61, 4660 BAR claimed in total, active, logs rounds 1-3
 //     order #63: 984 BAR to late, 984 BAR claimed in total, active, logs rounds 2-4
-//     escrow  : 75745 FOO, 62 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 75745 FOO, 32 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 2 claimed in 9 pages
 //
 // [SCENARIO] 4. maxOrderCount 5 below the cap: round 3 in 13 pages, originals complete
@@ -688,120 +688,120 @@ func finishLateOrder(cur realm) {
 //     input   : expectedAmountIn 74746, amountOutMin 73612
 //     round   : 3, sold 74746 FOO, swap out 73612 BAR, execution fee 368 BAR
 //     orders  : receive 73244 BAR, next round at 1234568100
-//     escrow  : 999 FOO, 73306 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 999 FOO, 73276 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 5
-//     order #1: 97 BAR to u0, 294 BAR claimed in total, completed
-//     order #2: 134 BAR to u1, 404 BAR claimed in total, completed
-//     order #3: 170 BAR to u2, 513 BAR claimed in total, completed
-//     order #4: 206 BAR to u3, 622 BAR claimed in total, completed
-//     order #5: 243 BAR to u4, 732 BAR claimed in total, completed
-//     escrow  : 999 FOO, 72456 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #1: 98 BAR to u0, 295 BAR claimed in total, completed
+//     order #2: 135 BAR to u1, 405 BAR claimed in total, completed
+//     order #3: 170 BAR to u2, 514 BAR claimed in total, completed
+//     order #4: 206 BAR to u3, 623 BAR claimed in total, completed
+//     order #5: 243 BAR to u4, 733 BAR claimed in total, completed
+//     escrow  : 999 FOO, 72424 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 5, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 11
-//     order #6: 279 BAR to u5, 841 BAR claimed in total, completed
-//     order #8: 351 BAR to u7, 1059 BAR claimed in total, completed
-//     order #9: 388 BAR to u8, 1170 BAR claimed in total, completed
-//     order #10: 424 BAR to u9, 1279 BAR claimed in total, completed
+//     order #6: 279 BAR to u5, 842 BAR claimed in total, completed
+//     order #8: 352 BAR to u7, 1061 BAR claimed in total, completed
+//     order #9: 389 BAR to u8, 1171 BAR claimed in total, completed
+//     order #10: 424 BAR to u9, 1280 BAR claimed in total, completed
 //     order #11: 460 BAR to u10, 1389 BAR claimed in total, completed
-//     escrow  : 999 FOO, 70554 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 999 FOO, 70520 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 11, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 16
-//     order #12: 496 BAR to u11, 1497 BAR claimed in total, completed
+//     order #12: 497 BAR to u11, 1499 BAR claimed in total, completed
 //     order #13: 533 BAR to u12, 1608 BAR claimed in total, completed
-//     order #14: 569 BAR to u13, 1717 BAR claimed in total, completed
-//     order #15: 605 BAR to u14, 1826 BAR claimed in total, completed
-//     order #16: 641 BAR to u15, 1935 BAR claimed in total, completed
-//     escrow  : 999 FOO, 67710 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #14: 570 BAR to u13, 1718 BAR claimed in total, completed
+//     order #15: 606 BAR to u14, 1827 BAR claimed in total, completed
+//     order #16: 641 BAR to u15, 1936 BAR claimed in total, completed
+//     escrow  : 999 FOO, 67673 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 16, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 21
 //     order #17: 678 BAR to u16, 2046 BAR claimed in total, completed
-//     order #18: 714 BAR to u17, 2154 BAR claimed in total, completed
-//     order #19: 750 BAR to u18, 2264 BAR claimed in total, completed
-//     order #20: 786 BAR to u19, 2373 BAR claimed in total, completed
-//     order #21: 823 BAR to u20, 2482 BAR claimed in total, completed
-//     escrow  : 999 FOO, 63959 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #18: 714 BAR to u17, 2155 BAR claimed in total, completed
+//     order #19: 751 BAR to u18, 2265 BAR claimed in total, completed
+//     order #20: 787 BAR to u19, 2374 BAR claimed in total, completed
+//     order #21: 823 BAR to u20, 2483 BAR claimed in total, completed
+//     escrow  : 999 FOO, 63920 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 21, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 26
-//     order #22: 859 BAR to u21, 2592 BAR claimed in total, completed
-//     order #23: 895 BAR to u22, 2701 BAR claimed in total, completed
-//     order #24: 931 BAR to u23, 2810 BAR claimed in total, completed
-//     order #25: 968 BAR to u24, 2920 BAR claimed in total, completed
-//     order #26: 1004 BAR to u25, 3030 BAR claimed in total, completed
-//     escrow  : 999 FOO, 59302 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #22: 860 BAR to u21, 2593 BAR claimed in total, completed
+//     order #23: 895 BAR to u22, 2702 BAR claimed in total, completed
+//     order #24: 932 BAR to u23, 2812 BAR claimed in total, completed
+//     order #25: 968 BAR to u24, 2921 BAR claimed in total, completed
+//     order #26: 1005 BAR to u25, 3031 BAR claimed in total, completed
+//     escrow  : 999 FOO, 59260 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 26, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 31
-//     order #27: 1040 BAR to u26, 3138 BAR claimed in total, completed
-//     order #28: 1076 BAR to u27, 3248 BAR claimed in total, completed
-//     order #29: 1113 BAR to u28, 3358 BAR claimed in total, completed
+//     order #27: 1041 BAR to u26, 3140 BAR claimed in total, completed
+//     order #28: 1077 BAR to u27, 3249 BAR claimed in total, completed
+//     order #29: 1113 BAR to u28, 3359 BAR claimed in total, completed
 //     order #30: 1149 BAR to u29, 3468 BAR claimed in total, completed
-//     order #31: 1185 BAR to u30, 3576 BAR claimed in total, completed
-//     escrow  : 999 FOO, 53739 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #31: 1186 BAR to u30, 3578 BAR claimed in total, completed
+//     escrow  : 999 FOO, 53694 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 31, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 36
-//     order #32: 1221 BAR to u31, 3686 BAR claimed in total, completed
+//     order #32: 1222 BAR to u31, 3687 BAR claimed in total, completed
 //     order #33: 1258 BAR to u32, 3796 BAR claimed in total, completed
-//     order #34: 1294 BAR to u33, 3905 BAR claimed in total, completed
-//     order #35: 1330 BAR to u34, 4014 BAR claimed in total, completed
-//     order #36: 1366 BAR to u35, 4124 BAR claimed in total, completed
-//     escrow  : 999 FOO, 47270 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #34: 1295 BAR to u33, 3906 BAR claimed in total, completed
+//     order #35: 1330 BAR to u34, 4015 BAR claimed in total, completed
+//     order #36: 1367 BAR to u35, 4125 BAR claimed in total, completed
+//     escrow  : 999 FOO, 47222 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 36, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 41
-//     order #37: 1403 BAR to u36, 4233 BAR claimed in total, completed
-//     order #38: 1439 BAR to u37, 4342 BAR claimed in total, completed
-//     order #39: 1475 BAR to u38, 4452 BAR claimed in total, completed
-//     order #40: 1511 BAR to u39, 4560 BAR claimed in total, completed
-//     order #41: 1548 BAR to u40, 4671 BAR claimed in total, completed
-//     escrow  : 999 FOO, 39894 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #37: 1403 BAR to u36, 4234 BAR claimed in total, completed
+//     order #38: 1439 BAR to u37, 4343 BAR claimed in total, completed
+//     order #39: 1476 BAR to u38, 4453 BAR claimed in total, completed
+//     order #40: 1512 BAR to u39, 4562 BAR claimed in total, completed
+//     order #41: 1549 BAR to u40, 4672 BAR claimed in total, completed
+//     escrow  : 999 FOO, 39843 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 41, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 46
-//     order #42: 1584 BAR to u41, 4780 BAR claimed in total, completed
-//     order #43: 1620 BAR to u42, 4889 BAR claimed in total, completed
-//     order #44: 1657 BAR to u43, 4999 BAR claimed in total, completed
+//     order #42: 1584 BAR to u41, 4781 BAR claimed in total, completed
+//     order #43: 1621 BAR to u42, 4891 BAR claimed in total, completed
+//     order #44: 1657 BAR to u43, 5000 BAR claimed in total, completed
 //     order #45: 1693 BAR to u44, 5109 BAR claimed in total, completed
-//     order #46: 1729 BAR to u45, 5218 BAR claimed in total, completed
-//     escrow  : 999 FOO, 31611 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #46: 1730 BAR to u45, 5219 BAR claimed in total, completed
+//     escrow  : 999 FOO, 31558 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 46, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 51
-//     order #47: 1765 BAR to u46, 5327 BAR claimed in total, completed
-//     order #48: 1802 BAR to u47, 5437 BAR claimed in total, completed
+//     order #47: 1766 BAR to u46, 5328 BAR claimed in total, completed
+//     order #48: 1802 BAR to u47, 5438 BAR claimed in total, completed
 //     order #49: 1838 BAR to u48, 5547 BAR claimed in total, completed
-//     order #50: 1874 BAR to u49, 5655 BAR claimed in total, completed
-//     order #51: 1910 BAR to u50, 5765 BAR claimed in total, completed
-//     escrow  : 999 FOO, 22422 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #50: 1874 BAR to u49, 5656 BAR claimed in total, completed
+//     order #51: 1911 BAR to u50, 5766 BAR claimed in total, completed
+//     escrow  : 999 FOO, 22367 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 51, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 57
 //     order #52: 1947 BAR to u51, 5875 BAR claimed in total, completed
-//     order #53: 1983 BAR to u52, 5983 BAR claimed in total, completed
-//     order #54: 2019 BAR to u53, 6093 BAR claimed in total, completed
-//     order #56: 2092 BAR to u55, 6312 BAR claimed in total, completed
-//     order #57: 2128 BAR to u56, 6421 BAR claimed in total, completed
-//     escrow  : 999 FOO, 12253 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #53: 1984 BAR to u52, 5985 BAR claimed in total, completed
+//     order #54: 2020 BAR to u53, 6094 BAR claimed in total, completed
+//     order #56: 2092 BAR to u55, 6313 BAR claimed in total, completed
+//     order #57: 2128 BAR to u56, 6422 BAR claimed in total, completed
+//     escrow  : 999 FOO, 12196 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 57, maxCount 5
 //     result  : examined 5, claimed 5, next cursor 62
-//     order #58: 2164 BAR to u57, 6531 BAR claimed in total, completed
-//     order #59: 2200 BAR to u58, 6639 BAR claimed in total, completed
-//     order #60: 2237 BAR to u59, 6750 BAR claimed in total, completed
-//     order #61: 2273 BAR to u60, 6859 BAR claimed in total, completed
+//     order #58: 2165 BAR to u57, 6532 BAR claimed in total, completed
+//     order #59: 2201 BAR to u58, 6641 BAR claimed in total, completed
+//     order #60: 2238 BAR to u59, 6751 BAR claimed in total, completed
+//     order #61: 2273 BAR to u60, 6860 BAR claimed in total, completed
 //     order #62: 2309 BAR to u61, 6969 BAR claimed in total, completed
-//     escrow  : 999 FOO, 1070 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 999 FOO, 1010 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 62, maxCount 5
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #63: 978 BAR to late, 1962 BAR claimed in total, active, logs rounds 2-4
-//     escrow  : 999 FOO, 92 BAR, pending execution fee 0 FOO / 0 BAR
+//     order #63: 979 BAR to late, 1963 BAR claimed in total, active, logs rounds 2-4
+//     escrow  : 999 FOO, 31 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 3 claimed in 13 pages
 // [INFO] GetOrderIDsByGroup FOO>BAR:60:0
 //     result  : orders [63] (only the late order is left)
@@ -811,12 +811,12 @@ func finishLateOrder(cur realm) {
 //     input   : expectedAmountIn 999, amountOutMin 980
 //     round   : 4, sold 999 FOO, swap out 980 BAR, execution fee 4 BAR
 //     orders  : receive 976 BAR, next round at 1234568160
-//     escrow  : 0 FOO, 1068 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 1007 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 5
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #63: 975 BAR to late, 2937 BAR claimed in total, completed
-//     escrow  : 0 FOO, 93 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Total: 63 orders received 223733 BAR, owners were paid 223640 BAR, 93 BAR dust stays in escrow
+//     order #63: 976 BAR to late, 2939 BAR claimed in total, completed
+//     escrow  : 0 FOO, 31 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Total: 63 orders received 223733 BAR, owners were paid 223702 BAR, 31 BAR dust stays in escrow
 //
 // [SCENARIO] done

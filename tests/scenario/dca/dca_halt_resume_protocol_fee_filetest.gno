@@ -387,34 +387,34 @@ func amount(v int64) string { return h.Amount(v, h.BarPath) }
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper (same round again)
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 // [INFO] Claim order #1 by alice
-//     paid    : 97108 BAR to alice, 393015 BAR claimed in total, completed
-//     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+//     paid    : 97109 BAR to alice, 393016 BAR claimed in total, completed
+//     escrow  : 0 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 6. Bob's 2-round order: the protocol fee halt covers its final round
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 100000 FOO per round, 2 rounds
 //     order   : #2 in FOO>BAR:60:0, rounds 5-6, deposit 200000 FOO, next round at 1234568100
 //     logs    : rounds 5-6
-//     escrow  : 200000 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 200000 FOO, 1 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 100000, amountOutMin 96504
 //     round   : 5, sold 100000 FOO, swap out 96504 BAR, execution fee 144 BAR
 //     orders  : receive 96360 BAR, next round at 1234568160
-//     escrow  : 100000 FOO, 96362 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 100000 FOO, 96361 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GnoSwap protocol fee halt true
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 100000, amountOutMin 95763
 //     round   : 6, sold 100000 FOO, swap out 95763 BAR, execution fee 143 BAR
 //     orders  : receive 95620 BAR, next round at 1234568220
-//     escrow  : 0 FOO, 192125 BAR, pending execution fee 0 FOO / 143 BAR
+//     escrow  : 0 FOO, 192124 BAR, pending execution fee 0 FOO / 143 BAR
 // [INFO] The minute group is idle after its final round
 //     pending : execution fee 143 BAR
 //
 // [SCENARIO] 7. Bob's claim deletes the last order; the pending fee stays apart from payouts
 // [INFO] Claim order #2 by bob
 //     paid    : 191979 BAR to bob, 191979 BAR claimed in total, completed
-//     escrow  : 0 FOO, 146 BAR, pending execution fee 0 FOO / 143 BAR
-// [INFO] BAR escrow 146 BAR = pending execution fee 143 BAR + dust 3 BAR
+//     escrow  : 0 FOO, 145 BAR, pending execution fee 0 FOO / 143 BAR
+// [INFO] BAR escrow 145 BAR = pending execution fee 143 BAR + dust 2 BAR
 //
 // [SCENARIO] 8. Resume with no round scheduled: the fee is not forwarded
 // [INFO] GnoSwap protocol fee halt false
@@ -428,18 +428,18 @@ func amount(v int64) string { return h.Amount(v, h.BarPath) }
 //     input   : FOO -> BAR, interval 3600s, slot offset 0, 100000 FOO per round, 1 rounds
 //     order   : #3 in FOO>BAR:3600:0, rounds 1, deposit 100000 FOO, next round at 1234569600
 //     logs    : rounds 1
-//     escrow  : 100000 FOO, 146 BAR, pending execution fee 0 FOO / 143 BAR
+//     escrow  : 100000 FOO, 145 BAR, pending execution fee 0 FOO / 143 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
 //     input   : expectedAmountIn 100000, amountOutMin 95030
 //     round   : 1, sold 100000 FOO, swap out 95030 BAR, execution fee 142 BAR
 //     orders  : receive 94888 BAR, next round at 1234573200
-//     escrow  : 0 FOO, 94891 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 94890 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] protocol_fee received 285 BAR
 //     held    : execution fee 143 BAR
 //     hourly  : execution fee 142 BAR
 // [INFO] Claim order #3 by carol
 //     paid    : 94887 BAR to carol, 94887 BAR claimed in total, completed
-//     escrow  : 0 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] BAR escrow 4 BAR is only the two groups' dust
+//     escrow  : 0 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] BAR escrow 3 BAR is only the two groups' dust
 //
 // [SCENARIO] done

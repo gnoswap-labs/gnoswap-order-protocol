@@ -402,3 +402,56 @@ func TestCalculatePayout(t *testing.T) {
 		})
 	}
 }
+
+func TestCalculateDebtX128AfterPayout(t *testing.T) {
+	// 1.6 units accrued to an order of 1000 per round.
+	endAccX128 := accPerUnit(16, 10_000)
+
+	tests := []struct {
+		name          string
+		rate          int64
+		debtX128      *u256.Uint
+		payout        int64
+		expectedDebt  *u256.Uint
+		expectedError error
+	}{
+		{name: "no payout keeps the debt", rate: 1_000, debtX128: u256.One(), payout: 0, expectedDebt: u256.One()},
+		{name: "moves by the paid share, rounded up", rate: 1_000, debtX128: u256.Zero(), payout: 1, expectedDebt: u256.MulDivRoundingUp(Q128(), u256.One(), u256.NewUint(1_000))},
+		{name: "adds to the previous debt", rate: 3, debtX128: Q128(), payout: 6, expectedDebt: u256.Zero().Mul(Q128(), u256.NewUint(3))},
+		{name: "zero rate", rate: 0, debtX128: u256.Zero(), payout: 1, expectedError: ErrInvalidInput},
+		{name: "negative payout", rate: 1, debtX128: u256.Zero(), payout: -1, expectedError: ErrInvalidInput},
+		{name: "past 2^256 overflows", rate: 1, debtX128: u256.Zero().Not(u256.Zero()), payout: 1, expectedError: ErrOverflow},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			debt, err := CalculateDebtX128AfterPayout(tt.rate, tt.debtX128, tt.payout)
+			if tt.expectedError != nil {
+				uassert.ErrorIs(t, err, tt.expectedError)
+				uassert.True(t, debt == nil)
+
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expectedDebt.ToString(), debt.ToString())
+		})
+	}
+
+	t.Run("keeps the remainder owed without passing the accumulator", func(t *testing.T) {
+		payout, err := CalculatePayout(1_000, endAccX128, u256.Zero())
+		urequire.NoError(t, err)
+		uassert.Equal(t, int64(1), payout)
+
+		debt, err := CalculateDebtX128AfterPayout(1_000, u256.Zero(), payout)
+		urequire.NoError(t, err)
+		uassert.True(t, debt.Lte(endAccX128))
+
+		// 0.6 stays owed; another 1.6 pays 2.
+		nextEndAccX128 := u256.Zero().Add(endAccX128, endAccX128)
+
+		payout, err = CalculatePayout(1_000, nextEndAccX128, debt)
+		urequire.NoError(t, err)
+		uassert.Equal(t, int64(2), payout)
+	})
+}

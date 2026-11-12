@@ -204,9 +204,9 @@ func keepLastAllowedInterval(cur realm) {
 //     orders  : receive 988 BAR, next round at 1234568160
 //     escrow  : 0 FOO, 990 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #1 by alice
-//     paid    : 987 BAR to alice, 3953 BAR claimed in total, completed
-//     escrow  : 0 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Order #1 settled: paid 3953 BAR, refunded 0 FOO (pro-rata floor 3953 BAR)
+//     paid    : 988 BAR to alice, 3954 BAR claimed in total, completed
+//     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Order #1 settled: paid 3954 BAR, refunded 0 FOO (pro-rata floor 3953 BAR)
 // [INFO] Order #2 settled: paid 8900 BAR, refunded 0 FOO (pro-rata floor 8900 BAR)
 // [INFO] Order #3 settled: paid 989 BAR, refunded 1000 FOO (pro-rata floor 988 BAR)
 //

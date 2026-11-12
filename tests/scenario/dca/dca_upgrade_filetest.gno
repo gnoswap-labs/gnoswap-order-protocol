@@ -415,21 +415,21 @@ func snapshot() string {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 //     result  : examined 1, claimed 1, next cursor 0
-//     order #1: 2950 BAR to alice, 3939 BAR claimed in total, completed
-//     escrow  : 0 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Total: owners were paid 13387 BAR, 3 BAR dust stays in escrow
+//     order #1: 2951 BAR to alice, 3940 BAR claimed in total, completed
+//     escrow  : 0 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Total: owners were paid 13388 BAR, 2 BAR dust stays in escrow
 //
 // [SCENARIO] 6. v1 releases the logs of orders created under v0
 // [INFO] CreateOrder by dave
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 500 FOO per round, 1 rounds
 //     order   : #5 in FOO>BAR:60:0, rounds 6, deposit 500 FOO, next round at 1234568160
 //     logs    : rounds 6
-//     escrow  : 500 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 500 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 400 FOO per round, 4 rounds
 //     order   : #6 in FOO>BAR:60:0, rounds 6-9, deposit 1600 FOO, next round at 1234568160
 //     logs    : rounds 6-8, 9
-//     escrow  : 2100 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 2100 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] UpgradeImpl by admin
 //     input   : gno.land/r/gnoswap/order/dca/impl/v1
 //     v1 init : initializer runs: 2
@@ -437,27 +437,27 @@ func snapshot() string {
 //     input   : expectedAmountIn 900, amountOutMin 898
 //     round   : 6, sold 900 FOO, swap out 898 BAR, execution fee 22 BAR
 //     orders  : receive 876 BAR, next round at 1234568220
-//     escrow  : 1200 FOO, 879 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1200 FOO, 878 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 400, amountOutMin 398
 //     round   : 7, sold 400 FOO, swap out 398 BAR, execution fee 9 BAR
 //     orders  : receive 389 BAR, next round at 1234568280
-//     escrow  : 800 FOO, 1268 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 800 FOO, 1267 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 400, amountOutMin 398
 //     round   : 8, sold 400 FOO, swap out 398 BAR, execution fee 9 BAR
 //     orders  : receive 389 BAR, next round at 1234568340
-//     escrow  : 400 FOO, 1657 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 400 FOO, 1656 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #5 by dave
 //     paid    : 486 BAR to dave, 486 BAR claimed in total, completed
-//     escrow  : 400 FOO, 1171 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 400 FOO, 1170 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #6 by bob
 //     paid    : 1167 BAR to bob, 1167 BAR claimed in total, active
 //     logs    : rounds 9
-//     escrow  : 400 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 400 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CancelOrder order #6 by bob
 //     refund  : 400 FOO
 //     paid    : 0 BAR to bob, 1167 BAR claimed in total, completed
-//     escrow  : 0 FOO, 4 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 3 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] done
