@@ -243,9 +243,9 @@ func claim(cur realm, owner runtime.Realm, o *h.Order) {
 //     escrow  : 49380 FOO, 12321 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 2 by keeperB: swap out 12320 BAR credited to the orders; pending execution fee 18 BAR went to protocol_fee; keeperB earned 0
 // [INFO] Claim order #1 by alice
-//     paid    : 12301 BAR to alice, 24614 BAR claimed in total, execution fee 36 BAR at 15 bps, active
+//     paid    : 12302 BAR to alice, 24615 BAR claimed in total, execution fee 36 BAR at 15 bps, active
 //     logs    : rounds 1-3, 4-6
-//     escrow  : 49380 FOO, 20 BAR, pending execution fee 0 FOO / 18 BAR
+//     escrow  : 49380 FOO, 19 BAR, pending execution fee 0 FOO / 18 BAR
 //
 // [SCENARIO] 4. At the 10% maximum rate the keeper still earns nothing
 // [INFO] SetExecutionFeeRate 1000 bps
@@ -253,21 +253,21 @@ func claim(cur realm, owner runtime.Realm, o *h.Order) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 12345 FOO per round, 2 rounds, execution fee 1000 bps
 //     order   : #2 in FOO>BAR:60:0, rounds 3-4, deposit 24690 FOO, next round at 1234568040
 //     logs    : rounds 3-4
-//     escrow  : 74070 FOO, 20 BAR, pending execution fee 0 FOO / 18 BAR
+//     escrow  : 74070 FOO, 19 BAR, pending execution fee 0 FOO / 18 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeperB
 //     input   : expectedAmountIn 24690, amountOutMin 24605
 //     round   : 3, sold 24690 FOO, swap out 24605 BAR, max order fee rate 1000 bps, pending execution fee forwarded 18 BAR
 //     orders  : receive 24605 BAR before their execution fees, next round at 1234568100
-//     escrow  : 49380 FOO, 24607 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 49380 FOO, 24606 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 3 by keeperB: swap out 24605 BAR credited to the orders; pending execution fee 18 BAR went to protocol_fee; keeperB earned 0
 // [INFO] Claim order #1 by alice
-//     paid    : 12283 BAR to alice, 36897 BAR claimed in total, execution fee 55 BAR at 15 bps, active
+//     paid    : 12284 BAR to alice, 36899 BAR claimed in total, execution fee 55 BAR at 15 bps, active
 //     logs    : rounds 4-6
-//     escrow  : 49380 FOO, 12324 BAR, pending execution fee 0 FOO / 19 BAR
+//     escrow  : 49380 FOO, 12322 BAR, pending execution fee 0 FOO / 19 BAR
 // [INFO] Claim order #2 by bob
 //     paid    : 11072 BAR to bob, 11072 BAR claimed in total, execution fee 1230 BAR at 1000 bps, active
 //     logs    : rounds 3-4
-//     escrow  : 49380 FOO, 1252 BAR, pending execution fee 0 FOO / 1249 BAR
+//     escrow  : 49380 FOO, 1250 BAR, pending execution fee 0 FOO / 1249 BAR
 //
 // [SCENARIO] 5. Rounds made public: anyone runs the round
 // [INFO] SetTargetFunctionRole of DCA ExecuteGroup to PublicRole by admin
@@ -275,7 +275,7 @@ func claim(cur realm, owner runtime.Realm, o *h.Order) {
 //     input   : expectedAmountIn 24690, amountOutMin 24557
 //     round   : 4, sold 24690 FOO, swap out 24557 BAR, max order fee rate 1000 bps, pending execution fee forwarded 1249 BAR
 //     orders  : receive 24557 BAR before their execution fees, next round at 1234568160
-//     escrow  : 24690 FOO, 24560 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 24690 FOO, 24558 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Round 4 by stranger: swap out 24557 BAR credited to the orders; pending execution fee 1249 BAR went to protocol_fee; stranger earned 0
 // [INFO] keeperA, keeperB, and stranger hold 0 FOO and 0 BAR
 // [INFO] protocol_fee holds 1285 BAR, every execution fee the rounds forwarded

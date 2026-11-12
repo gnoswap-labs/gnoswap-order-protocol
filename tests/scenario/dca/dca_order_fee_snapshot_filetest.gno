@@ -346,45 +346,45 @@ func checkEachOrderAtItsOwnRate(cur realm) {
 //     orders  : receive 597 BAR before their execution fees, next round at 1234568100
 //     escrow  : 2400 FOO, 600 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by carol
-//     paid    : 595 BAR to carol, 1191 BAR claimed in total, execution fee 1 BAR at 15 bps, active
+//     paid    : 596 BAR to carol, 1192 BAR claimed in total, execution fee 1 BAR at 15 bps, active
 //     logs    : rounds 3-5, 6-8
-//     escrow  : 2400 FOO, 5 BAR, pending execution fee 0 FOO / 1 BAR
+//     escrow  : 2400 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 600, amountOutMin 597
 //     round   : 5, sold 600 FOO, swap out 597 BAR, max order fee rate 15 bps, pending execution fee forwarded 1 BAR
 //     orders  : receive 597 BAR before their execution fees, next round at 1234568160
-//     escrow  : 1800 FOO, 601 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1800 FOO, 600 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by carol
-//     paid    : 595 BAR to carol, 1786 BAR claimed in total, execution fee 2 BAR at 15 bps, active
+//     paid    : 596 BAR to carol, 1788 BAR claimed in total, execution fee 2 BAR at 15 bps, active
 //     logs    : rounds 6-8
-//     escrow  : 1800 FOO, 6 BAR, pending execution fee 0 FOO / 1 BAR
+//     escrow  : 1800 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 600, amountOutMin 597
 //     round   : 6, sold 600 FOO, swap out 597 BAR, max order fee rate 15 bps, pending execution fee forwarded 1 BAR
 //     orders  : receive 597 BAR before their execution fees, next round at 1234568220
-//     escrow  : 1200 FOO, 602 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1200 FOO, 600 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by carol
-//     paid    : 595 BAR to carol, 2381 BAR claimed in total, execution fee 3 BAR at 15 bps, active
+//     paid    : 596 BAR to carol, 2384 BAR claimed in total, execution fee 3 BAR at 15 bps, active
 //     logs    : rounds 6-8
-//     escrow  : 1200 FOO, 7 BAR, pending execution fee 0 FOO / 1 BAR
+//     escrow  : 1200 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 600, amountOutMin 596
 //     round   : 7, sold 600 FOO, swap out 596 BAR, max order fee rate 15 bps, pending execution fee forwarded 1 BAR
 //     orders  : receive 596 BAR before their execution fees, next round at 1234568280
-//     escrow  : 600 FOO, 602 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 600 FOO, 599 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by carol
-//     paid    : 594 BAR to carol, 2975 BAR claimed in total, execution fee 4 BAR at 15 bps, active
+//     paid    : 595 BAR to carol, 2979 BAR claimed in total, execution fee 4 BAR at 15 bps, active
 //     logs    : rounds 6-8
-//     escrow  : 600 FOO, 8 BAR, pending execution fee 0 FOO / 1 BAR
+//     escrow  : 600 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 600, amountOutMin 596
 //     round   : 8, sold 600 FOO, swap out 596 BAR, max order fee rate 15 bps, pending execution fee forwarded 1 BAR
 //     orders  : receive 596 BAR before their execution fees, next round at 1234568340
-//     escrow  : 0 FOO, 603 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 599 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #3 by carol
-//     paid    : 594 BAR to carol, 3569 BAR claimed in total, execution fee 5 BAR at 15 bps, completed
-//     escrow  : 0 FOO, 9 BAR, pending execution fee 0 FOO / 1 BAR
-// [INFO] Six claims of 3574 BAR in total: per-claim rounding would charge 0 BAR, the cumulative fee is 5 BAR
+//     paid    : 595 BAR to carol, 3574 BAR claimed in total, execution fee 5 BAR at 15 bps, completed
+//     escrow  : 0 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
+// [INFO] Six claims of 3579 BAR in total: per-claim rounding would charge 0 BAR, the cumulative fee is 5 BAR
 //
 // [SCENARIO] 3. The quote's maximum fee rate follows the orders still selling
 // [INFO] SetExecutionFeeRate 1000 bps
@@ -392,37 +392,37 @@ func checkEachOrderAtItsOwnRate(cur realm) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 1000 bps
 //     order   : #4 in FOO>BAR:60:0, rounds 9, deposit 1000 FOO, next round at 1234568280
 //     logs    : rounds 9
-//     escrow  : 1000 FOO, 9 BAR, pending execution fee 0 FOO / 1 BAR
+//     escrow  : 1000 FOO, 4 BAR, pending execution fee 0 FOO / 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1000, amountOutMin 995
 //     round   : 9, sold 1000 FOO, swap out 995 BAR, max order fee rate 1000 bps, pending execution fee forwarded 1 BAR
 //     orders  : receive 995 BAR before their execution fees, next round at 1234568340
-//     escrow  : 0 FOO, 1003 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] SetExecutionFeeRate 0 bps
 // [INFO] CreateOrder by carol
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 0 bps
 //     order   : #5 in FOO>BAR:60:0, rounds 10, deposit 1000 FOO, next round at 1234568280
 //     logs    : rounds 10
-//     escrow  : 1000 FOO, 1003 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1000 FOO, 998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 2 FOO per round, 1 rounds, execution fee 0 bps
 //     order   : #6 in FOO>BAR:60:0, rounds 10, deposit 2 FOO, next round at 1234568280
 //     logs    : rounds 10
-//     escrow  : 1002 FOO, 1003 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1002 FOO, 998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1002, amountOutMin 997
 //     round   : 10, sold 1002 FOO, swap out 997 BAR, max order fee rate 0 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 997 BAR before their execution fees, next round at 1234568340
-//     escrow  : 0 FOO, 2000 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 1995 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #4 by alice
 //     paid    : 895 BAR to alice, 895 BAR claimed in total, execution fee 99 BAR at 1000 bps, completed
-//     escrow  : 0 FOO, 1105 BAR, pending execution fee 0 FOO / 99 BAR
+//     escrow  : 0 FOO, 1100 BAR, pending execution fee 0 FOO / 99 BAR
 // [INFO] Claim order #5 by carol
 //     paid    : 995 BAR to carol, 995 BAR claimed in total, execution fee 0 BAR at 0 bps, completed
-//     escrow  : 0 FOO, 110 BAR, pending execution fee 0 FOO / 99 BAR
+//     escrow  : 0 FOO, 105 BAR, pending execution fee 0 FOO / 99 BAR
 // [INFO] Claim order #6 by bob
 //     paid    : 1 BAR to bob, 1 BAR claimed in total, execution fee 0 BAR at 0 bps, completed
-//     escrow  : 0 FOO, 109 BAR, pending execution fee 0 FOO / 99 BAR
+//     escrow  : 0 FOO, 104 BAR, pending execution fee 0 FOO / 99 BAR
 // [INFO] The 1000 bps order paid 99 BAR of fee; after it stopped selling the maximum rate fell to 0 bps and the feeless 2-unit order was paid 1 BAR
 //
 // [SCENARIO] 4. Payout fees after the last round wait for CollectPendingExecutionFee
@@ -431,23 +431,23 @@ func checkEachOrderAtItsOwnRate(cur realm) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 1 rounds, execution fee 200 bps
 //     order   : #7 in FOO>BAR:60:0, rounds 11, deposit 10000 FOO, next round at 1234568280
 //     logs    : rounds 11
-//     escrow  : 10000 FOO, 109 BAR, pending execution fee 0 FOO / 99 BAR
+//     escrow  : 10000 FOO, 104 BAR, pending execution fee 0 FOO / 99 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 10000, amountOutMin 9955
 //     round   : 11, sold 10000 FOO, swap out 9955 BAR, max order fee rate 200 bps, pending execution fee forwarded 99 BAR
 //     orders  : receive 9955 BAR before their execution fees, next round at 1234568340
-//     escrow  : 0 FOO, 9965 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 9960 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #7 by alice
 //     paid    : 9755 BAR to alice, 9755 BAR claimed in total, execution fee 199 BAR at 200 bps, completed
-//     escrow  : 0 FOO, 210 BAR, pending execution fee 0 FOO / 199 BAR
+//     escrow  : 0 FOO, 205 BAR, pending execution fee 0 FOO / 199 BAR
 // [INFO] GnoSwap protocol fee halt true
 // [INFO] CollectPendingExecutionFee BAR by carol
 //     fee     : forwarded 0 BAR, pending 199 BAR
-//     escrow  : 0 FOO, 210 BAR, pending execution fee 0 FOO / 199 BAR
+//     escrow  : 0 FOO, 205 BAR, pending execution fee 0 FOO / 199 BAR
 // [INFO] GnoSwap protocol fee halt false
 // [INFO] CollectPendingExecutionFee BAR by carol
 //     fee     : forwarded 199 BAR, pending 0 BAR
-//     escrow  : 0 FOO, 11 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Anyone forwarded the last 199 BAR of payout fees; every charged fee reached protocol_fee
 //
 // [SCENARIO] 5. Each order's own fee rate bounds its output check
@@ -456,32 +456,32 @@ func checkEachOrderAtItsOwnRate(cur realm) {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 1000 bps
 //     order   : #8 in FOO>BAR:60:0, rounds 12, deposit 1000 FOO, next round at 1234568280
 //     logs    : rounds 12
-//     escrow  : 1000 FOO, 11 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1000 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] SetExecutionFeeRate 0 bps
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 2 FOO per round, 1 rounds, execution fee 0 bps
 //     order   : #9 in FOO>BAR:60:0, rounds 12, deposit 2 FOO, next round at 1234568280
 //     logs    : rounds 12
-//     escrow  : 1002 FOO, 11 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1002 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1002, amountOutMin 996
 //     round   : 12, sold 1002 FOO, swap out 996 BAR, max order fee rate 1000 bps, pending execution fee forwarded 0 BAR
 //     orders  : receive 996 BAR before their execution fees, next round at 1234568340
-//     escrow  : 0 FOO, 1007 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 1002 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] Claim order #9 by bob
 //     paid    : 1 BAR to bob, 1 BAR claimed in total, execution fee 0 BAR at 0 bps, completed
-//     escrow  : 0 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 0 FOO, 1001 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] CreateOrder by carol
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1000 FOO per round, 1 rounds, execution fee 0 bps
 //     order   : #10 in FOO>BAR:60:0, rounds 13, deposit 1000 FOO, next round at 1234568280
 //     logs    : rounds 13
-//     escrow  : 1000 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1000 FOO, 1001 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] SetExecutionFeeRate 1000 bps
 // [INFO] CreateOrder by bob
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 2 FOO per round, 1 rounds, execution fee 1000 bps
 //     order   : #11 in FOO>BAR:60:0, rounds 13, deposit 2 FOO, next round at 1234568280
 //     logs    : rounds 13
-//     escrow  : 1002 FOO, 1006 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 1002 FOO, 1001 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 //

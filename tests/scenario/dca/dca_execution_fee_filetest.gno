@@ -593,8 +593,8 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 6. While collection is halted, round 3 and the collector keep the fee pending
 // [INFO] GnoSwap protocol fee halt true by admin
 // [INFO] Claim order #1 by alice
-//     paid    : 9882 BAR of 9982 BAR gross, execution fee 100 BAR at 100 bps
-//     total   : claimed 19773 BAR, execution fee 199 BAR, pending execution fee 100 BAR
+//     paid    : 9883 BAR of 9983 BAR gross, execution fee 100 BAR at 100 bps
+//     total   : claimed 19774 BAR, execution fee 199 BAR, pending execution fee 100 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 0, amountOutMin 0
 //     round   : 3, sold 10000 FOO, orders receive 9975 BAR, next round at 1234568100
@@ -612,10 +612,10 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetExecutionFeeRate by admin
 //     config  : executionFeeRate 0 bps
 // [INFO] Claim order #1 by alice
-//     paid    : 9874 BAR of 9974 BAR gross, execution fee 100 BAR at 100 bps
-//     total   : claimed 29647 BAR, execution fee 299 BAR, pending execution fee 100 BAR
+//     paid    : 9875 BAR of 9975 BAR gross, execution fee 100 BAR at 100 bps
+//     total   : claimed 29649 BAR, execution fee 299 BAR, pending execution fee 100 BAR
 // [INFO] CollectPendingExecutionFee BAR by keeper
 //     fee     : forwarded 100 BAR, pending 0 BAR
-// [INFO] Rounds credited 29949 BAR; alice was paid 29647 BAR, protocol_fee received 299 BAR, 3 BAR dust stays in escrow
+// [INFO] Rounds credited 29949 BAR; alice was paid 29649 BAR, protocol_fee received 299 BAR, 1 BAR dust stays in escrow
 //
 // [SCENARIO] done

@@ -189,8 +189,10 @@ func chargeTenPercentOnlyToNewOrders(cur realm) {
 	round(cur, barFoo)
 
 	// Alice and dave sold the same input this round: equal gross output,
-	// fees at 15 bps and at 10%.
-	h.Eq(aliceOrder.OwedGross(), daveOrder.OwedGross())
+	// fees at 15 bps and at 10%. Alice's earlier claims may carry a remainder
+	// below one unit, which can add one unit to hers.
+	carried := aliceOrder.OwedGross() - daveOrder.OwedGross()
+	h.Ok(carried >= 0 && carried <= 1, "equal gross output up to a carried unit")
 
 	testing.SetRealm(alice)
 
@@ -386,9 +388,9 @@ func claim(cur realm, o *h.Order) int64 {
 //     escrow  : 270486 FOO, 239328 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 2 of BAR>FOO:60:0 credited the whole 70485 FOO; protocol_fee received the 105 FOO pending; the keeper received nothing
 // [INFO] Claim order #2 by alice
-//     paid    : 99177 BAR to alice, 198585 BAR claimed in total, execution fee 298 BAR at 15 bps, active
+//     paid    : 99178 BAR to alice, 198586 BAR claimed in total, execution fee 298 BAR at 15 bps, active
 //     logs    : rounds 1-3, 4
-//     escrow  : 270486 FOO, 140151 BAR, pending execution fee 0 FOO / 149 BAR
+//     escrow  : 270486 FOO, 140150 BAR, pending execution fee 0 FOO / 149 BAR
 //
 // [SCENARIO] 5. The bound is 10%: 1000 bps accepted, 1001 rejected
 // [INFO] SetExecutionFeeRate 1001 bps by admin
@@ -401,27 +403,27 @@ func claim(cur realm, o *h.Order) int64 {
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 100000 FOO per round, 2 rounds, execution fee 1000 bps
 //     order   : #4 in FOO>BAR:60:0, rounds 3-4, deposit 200000 FOO, next round at 1234568040
 //     logs    : rounds 3-4
-//     escrow  : 470486 FOO, 140151 BAR, pending execution fee 0 FOO / 149 BAR
+//     escrow  : 470486 FOO, 140150 BAR, pending execution fee 0 FOO / 149 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 200000, amountOutMin 197424
 //     round   : 3, sold 200000 FOO, swap out 197424 BAR, max order fee rate 1000 bps, pending execution fee forwarded 149 BAR
 //     orders  : receive 197424 BAR before their execution fees, next round at 1234568100
-//     escrow  : 270486 FOO, 337426 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 270486 FOO, 337425 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 3 of FOO>BAR:60:0 credited the whole 197424 BAR; protocol_fee received the 149 BAR pending; the keeper received nothing
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
 //     input   : expectedAmountIn 70000, amountOutMin 71200
 //     round   : 3, sold 70000 BAR, swap out 71200 FOO, max order fee rate 15 bps, pending execution fee forwarded 0 FOO
 //     orders  : receive 71200 FOO before their execution fees, next round at 1234568100
-//     escrow  : 341686 FOO, 267426 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 341686 FOO, 267425 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 3 of BAR>FOO:60:0 credited the whole 71200 FOO; protocol_fee received the 0 FOO pending; the keeper received nothing
 // [INFO] Claim order #2 by alice
-//     paid    : 98563 BAR to alice, 297148 BAR claimed in total, execution fee 446 BAR at 15 bps, active
+//     paid    : 98564 BAR to alice, 297150 BAR claimed in total, execution fee 446 BAR at 15 bps, active
 //     logs    : rounds 4
-//     escrow  : 341686 FOO, 168863 BAR, pending execution fee 0 FOO / 148 BAR
+//     escrow  : 341686 FOO, 168861 BAR, pending execution fee 0 FOO / 148 BAR
 // [INFO] Claim order #4 by dave
 //     paid    : 88840 BAR to dave, 88840 BAR claimed in total, execution fee 9871 BAR at 1000 bps, active
 //     logs    : rounds 3-4
-//     escrow  : 341686 FOO, 80023 BAR, pending execution fee 0 FOO / 10019 BAR
+//     escrow  : 341686 FOO, 80021 BAR, pending execution fee 0 FOO / 10019 BAR
 //
 // [SCENARIO] 7. Erin joins at a zero rate: her payout is her whole gross output
 // [INFO] router.SetSwapFee 15 bps by admin: router swap fee is now 15 bps
@@ -430,40 +432,40 @@ func claim(cur realm, o *h.Order) int64 {
 //     input   : BAR -> FOO, interval 60s, slot offset 0, 70000 BAR per round, 1 rounds, execution fee 0 bps
 //     order   : #5 in BAR>FOO:60:0, rounds 4, deposit 70000 BAR, next round at 1234568100
 //     logs    : rounds 4
-//     escrow  : 341686 FOO, 150023 BAR, pending execution fee 0 FOO / 10019 BAR
+//     escrow  : 341686 FOO, 150021 BAR, pending execution fee 0 FOO / 10019 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 200000, amountOutMin 195452
 //     round   : 4, sold 200000 FOO, swap out 195452 BAR, max order fee rate 1000 bps, pending execution fee forwarded 10019 BAR
 //     orders  : receive 195452 BAR before their execution fees, next round at 1234568160
-//     escrow  : 141686 FOO, 335456 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 141686 FOO, 335454 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 4 of FOO>BAR:60:0 credited the whole 195452 BAR; protocol_fee received the 10019 BAR pending; the keeper received nothing
 // [INFO] ExecuteGroup BAR>FOO:60:0 by keeper
 //     input   : expectedAmountIn 140000, amountOutMin 143429
 //     round   : 4, sold 140000 BAR, swap out 143429 FOO, max order fee rate 15 bps, pending execution fee forwarded 0 FOO
 //     orders  : receive 143429 FOO before their execution fees, next round at 1234568160
-//     escrow  : 285115 FOO, 195456 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 285115 FOO, 195454 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] round 4 of BAR>FOO:60:0 credited the whole 143429 FOO; protocol_fee received the 0 FOO pending; the keeper received nothing
 // [INFO] Claim order #5 by erin
 //     paid    : 71714 FOO to erin, 71714 FOO claimed in total, execution fee 0 FOO at 0 bps, completed
-//     escrow  : 213401 FOO, 195456 BAR, pending execution fee 0 FOO / 0 BAR
+//     escrow  : 213401 FOO, 195454 BAR, pending execution fee 0 FOO / 0 BAR
 //
 // [SCENARIO] 8. Claims pay the net output of every round; the fees reach protocol_fee; the keeper holds nothing
 // [INFO] Claim order #2 by alice
-//     paid    : 97579 BAR to alice, 394727 BAR claimed in total, execution fee 592 BAR at 15 bps, completed
-//     escrow  : 213401 FOO, 97877 BAR, pending execution fee 0 FOO / 146 BAR
+//     paid    : 97580 BAR to alice, 394730 BAR claimed in total, execution fee 592 BAR at 15 bps, completed
+//     escrow  : 213401 FOO, 97874 BAR, pending execution fee 0 FOO / 146 BAR
 // [INFO] Claim order #3 by bob
-//     paid    : 213079 FOO to bob, 283295 FOO claimed in total, execution fee 425 FOO at 15 bps, completed
-//     escrow  : 322 FOO, 97877 BAR, pending execution fee 320 FOO / 146 BAR
+//     paid    : 213080 FOO to bob, 283296 FOO claimed in total, execution fee 425 FOO at 15 bps, completed
+//     escrow  : 321 FOO, 97874 BAR, pending execution fee 320 FOO / 146 BAR
 // [INFO] Claim order #4 by dave
-//     paid    : 87953 BAR to dave, 176793 BAR claimed in total, execution fee 19643 BAR at 1000 bps, completed
-//     escrow  : 322 FOO, 9924 BAR, pending execution fee 320 FOO / 9918 BAR
+//     paid    : 87954 BAR to dave, 176794 BAR claimed in total, execution fee 19643 BAR at 1000 bps, completed
+//     escrow  : 321 FOO, 9920 BAR, pending execution fee 320 FOO / 9918 BAR
 // [INFO] CollectPendingExecutionFee FOO by carol
 //     fee     : forwarded 320 FOO, pending 0 FOO
-//     escrow  : 2 FOO, 9924 BAR, pending execution fee 0 FOO / 9918 BAR
+//     escrow  : 1 FOO, 9920 BAR, pending execution fee 0 FOO / 9918 BAR
 // [INFO] CollectPendingExecutionFee BAR by carol
 //     fee     : forwarded 9918 BAR, pending 0 BAR
-//     escrow  : 2 FOO, 6 BAR, pending execution fee 0 FOO / 0 BAR
-// [INFO] Paid: alice 394727 BAR (fee 592 at 15 bps), dave 176793 BAR (fee 19643 at 10%), bob 283295 FOO (fee 425 at 15 bps), erin 71714 FOO (fee 0 at 0)
+//     escrow  : 1 FOO, 2 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] Paid: alice 394730 BAR (fee 592 at 15 bps), dave 176794 BAR (fee 19643 at 10%), bob 283296 FOO (fee 425 at 15 bps), erin 71714 FOO (fee 0 at 0)
 //     fees    : 425 FOO, 20235 BAR received by protocol_fee
 //
 // [SCENARIO] done
