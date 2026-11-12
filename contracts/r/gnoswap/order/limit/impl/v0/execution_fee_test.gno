@@ -251,11 +251,13 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 	// A non-keeper can retry, but a protocol fee halt retains custody.
 	testing.SetRealm(testing.NewUserRealm(unitBob))
 
-	forwarded, pending := lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
-	uassert.Equal(t, int64(0), forwarded)
-	uassert.Equal(t, pendingBefore, pending)
-	uassert.Equal(t, escrowBefore, bar.BalanceOf(lo.Address()))
-	uassert.Equal(t, pendingBefore, lo.GetPendingExecutionFeeAmount(unitBarPath))
+	for i := 0; i < 2; i++ {
+		forwarded, pending := lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
+		uassert.Equal(t, int64(0), forwarded)
+		uassert.Equal(t, pendingBefore, pending)
+		uassert.Equal(t, escrowBefore, bar.BalanceOf(lo.Address()))
+		uassert.Equal(t, pendingBefore, lo.GetPendingExecutionFeeAmount(unitBarPath))
+	}
 
 	feeSettlementSetProtocolFeeHalt(cur, false)
 
@@ -274,7 +276,7 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 	unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationExecute, true)
 	testing.SetRealm(testing.NewUserRealm(unitBob))
 
-	forwarded, pending = lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
+	forwarded, pending := lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
 	uassert.Equal(t, pendingBefore, forwarded)
 	uassert.Equal(t, int64(0), pending)
 	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))

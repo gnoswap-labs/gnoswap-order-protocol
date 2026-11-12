@@ -46,10 +46,15 @@ CreateOrder(cur realm, tokenIn, tokenOut string, makingAmount, takingAmount, sli
 ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64)
 CancelOrder(cur realm, orderID uint64) int64
 CleanupExpiredOrders(cur realm, startAfterOrderID uint64, maxOrders int) (int, uint64)
+CleanupExpiredOrdersByIDs(cur realm, orderIDs string) (int, string)
+CollectPendingExecutionFee(cur realm, tokenPath string) (int64, int64)
 ```
 
 `ExecuteOrder` returns `(actualInput, poolOutput)`. The second value is before
 the Limit execution fee; it is not the amount credited to the owner.
+
+`CollectPendingExecutionFee` returns `(forwardedAmount, pendingAmount)` in raw
+token units. Anyone can call it; only the ProtocolFee realm receives funds.
 
 ### Configuration
 
@@ -241,9 +246,22 @@ forwards the fee delta to the ProtocolFee realm. If ProtocolFee collection is
 halted or rejects collection, Limit records the amount as pending by output
 token and keeps those tokens in custody; this does not block the fill or owner
 payout. A later fill with that same output token retries the accumulated amount,
-even if that fill's own fee is zero. Cancellation and expiry cleanup do not
-remove pending execution fees. Query a token's held amount with
+even if that fill's own fee is zero. Alternatively, anyone can call
+`CollectPendingExecutionFee` to forward it without another fill, including after
+the final order has completed. Cancellation and expiry cleanup do not remove
+pending execution fees. Query a token's held amount with
 `GetPendingExecutionFeeAmount(tokenPath)`.
+
+Standalone collection respects Limit/global withdrawal halts, but not execution
+halts. While ProtocolFee collection is halted, it returns `(0, pendingAmount)`
+without changing storage or emitting an event. An empty balance or a rejected
+collection also emits no standalone collection event; rejected fees remain pending.
+
+Successful standalone collection emits `LimitExecutionFeeCollected` with
+`orderId=0` and `executionFeeAmount=0`, plus `prevAddr`, `prevRealm`, `tokenPath`,
+`forwardedAmount`, and `pendingAmount`. The zero order ID identifies token-level
+collection of already-earned fees, not a new fill or an order record to look up.
+Fill-triggered collection continues to carry the real order ID and fee delta.
 
 After a partial fill, every positive input remainder stays escrowed and indexed,
 regardless of its size. There is no automatic refund or completion for small
@@ -279,6 +297,15 @@ cursor can retry the skipped order after the missing balance is restored.
 Cleanup can continue to later expired orders and refund any that are sufficiently
 funded.
 
+`CleanupExpiredOrdersByIDs` is a public alternative that examines only the supplied
+IDs, without scanning intervening live orders. Pass a strictly increasing,
+comma-separated list of canonical positive decimal IDs, for example `"3,9,12"`.
+The list is bounded by `MaxCleanupBatchSize` (and the 500-order hard cap).
+An empty string returns `(0, "")`; invalid input reverts before any refunds.
+Missing or already-settled IDs are ignored. The result is
+`(expiredCount, retryOrderIDs)`, where the retry CSV contains existing unexpired
+or underfunded orders. Refunds still go to the owners, never the cleanup caller.
+
 Owner cancellation is different: it does not skip an underfunded refund. It
 attempts the transfer directly, so insufficient proxy balance makes
 `CancelOrder` panic/revert and rolls back the cancellation.
@@ -296,7 +323,7 @@ The shared halt controls apply to Limit operations as follows:
 | Halt operation | Blocked calls |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteOrder` |
-| `withdraw` | `CancelOrder`, `CleanupExpiredOrders` |
+| `withdraw` | `CancelOrder`, `CleanupExpiredOrders`, `CleanupExpiredOrdersByIDs`, `CollectPendingExecutionFee` |
 
 A halt for `all` also applies to Limit. These checks apply to admins and keepers
 as well: an admin cannot bypass a halted operation. ProtocolFee collection halt
