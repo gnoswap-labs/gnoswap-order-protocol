@@ -373,7 +373,18 @@ func (d *dcaOrderImpl) claimOrder(
 		return orderPayout{}, releasedCount, false, nil
 	}
 
-	order.SetDebtX128(endAccumulatedX128)
+	// An active order's debt moves only by the gross output paid,
+	// so the remainder below one unit stays owed until later rounds
+	// add it up to a whole unit; a completed order settles at its end.
+	nextDebtX128 := endAccumulatedX128
+	if !isLastRoundExecuted {
+		nextDebtX128, err = calculateDebtX128AfterPayout(order.AmountPerExecution(), order.DebtX128(), payout.grossAmount)
+		if err != nil {
+			return orderPayout{}, 0, false, err
+		}
+	}
+
+	order.SetDebtX128(nextDebtX128)
 	recordOrderPayout(order, payout)
 	d.addPendingExecutionFee(group.OutputToken(), payout.executionFeeAmount)
 

@@ -449,12 +449,16 @@ After the pool swap, the whole output updates the group's Q128 accumulator by
 accumulator value when it joins, so it earns nothing from earlier rounds. Its
 accrued gross output is `floor(amountPerExecution * (endAccumulator - debt) /
 2^128)`. Each payout deducts the order's execution fee from it (see
-[Execution Fees and Payout](#execution-fees-and-payout)) and advances the debt;
-an end-round snapshot lets the order settle against the accumulator at its own
-final round, even if its group continues. The fractional remainders from these
-floors can remain as escrow dust. `GetClaimableAmount` reports what the next
-claim pays the owner, net of the fee; `Order.ClaimedAmount` is the lifetime net
-output paid and `Order.ExecutionFeeAmount` the lifetime fee.
+[Execution Fees and Payout](#execution-fees-and-payout)). A claim of an active
+order advances the debt only by the accumulator share its gross output pays
+for, `ceil(gross * 2^128 / amountPerExecution)`, so the remainder below one
+output unit stays owed and is paid once later rounds add it up to a whole
+unit. An end-round snapshot lets the order settle against the accumulator at
+its own final round, even if its group continues; the remainder left when the
+order completes or is cancelled stays in escrow as dust. `GetClaimableAmount`
+reports what the next claim pays the owner, net of the fee;
+`Order.ClaimedAmount` is the lifetime net output paid and
+`Order.ExecutionFeeAmount` the lifetime fee.
 
 `Claim` is permissionless, but transfers accrued output only to the order owner.
 It releases logs whose complete round ranges have executed. A zero-value claim

@@ -6,10 +6,11 @@ package limit
 const ErrSpoofedRealm = "spoofed realm"
 
 const (
-	errImplNotInitialized = "implementation is not initialized"
-	errInvalidImpl        = "impl is not an ILimitOrder"
-	errInvalidDomainStore = "domainStore is not an ILimitOrderStore"
-	errNilConfig          = "config is nil"
+	errImplNotInitialized                = "implementation is not initialized"
+	errInvalidImpl                       = "impl is not an ILimitOrder"
+	errInvalidDomainStore                = "domainStore is not an ILimitOrderStore"
+	errNilConfig                         = "config is nil"
+	errImplDoesNotSupportTargetedCleanup = "implementation does not support targeted expired-order cleanup"
 
 	// errInvalidSwapCallback is returned by an order's swap callback for a
 	// call it must not pay.

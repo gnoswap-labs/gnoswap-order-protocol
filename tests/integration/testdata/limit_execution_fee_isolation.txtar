@@ -54,7 +54,6 @@ gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aq
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 stdout 'OK!'
-gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -150,7 +149,7 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzj
 stdout '\(1 int64\)'
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/check_pending_custody.gno
 
-# Only the later FOO-output fill flushes FOO's bucket; custody and every temporary allowance finish at zero.
+# Only the later FOO-output fill flushes FOO's bucket; custody is exact and ProtocolFee allowances are zero.
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_bar_foo_order.gno
 stdout '"key":"orderId","value":"4"'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 4 -args 400 -args 500 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
@@ -191,7 +190,6 @@ func main(cur realm) {
 package main
 
 import (
-    "chain"
     prbac "gno.land/p/gnoswap/rbac/v1"
     "gno.land/r/gnoswap/access/v1"
     "gno.land/r/gnoswap/common"
@@ -202,7 +200,6 @@ import (
 
 func main(cur realm) {
     protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-    routerAddress := chain.PackageAddress("gno.land/r/gnoswap/router")
     if lo.GetOrders().Size() != 0 || lo.GetOrdersByOwner().Size() != 0 {
         panic("settled orders must be absent from both indexes")
     }
@@ -212,9 +209,8 @@ func main(cur realm) {
         common.BalanceOf("gno.land/r/onbloc/bar.BAR", lo.Address()) != barExecutionFee {
         panic("Limit custody must equal the outstanding token-specific execution fees")
     }
-    if foo.Allowance(lo.Address(), protocolFeeAddress) != 0 || bar.Allowance(lo.Address(), protocolFeeAddress) != 0 ||
-        foo.Allowance(lo.Address(), routerAddress) != 0 || bar.Allowance(lo.Address(), routerAddress) != 0 {
-        panic("Router allowances must remain zero and ProtocolFee allowances must be cleared")
+    if foo.Allowance(lo.Address(), protocolFeeAddress) != 0 || bar.Allowance(lo.Address(), protocolFeeAddress) != 0 {
+        panic("ProtocolFee allowances must be cleared")
     }
 }
 -- create_foo_bar_order.gno --

@@ -18,7 +18,6 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -27,7 +26,6 @@ import (
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/pool"
 	"gno.land/r/gnoswap/position"
-	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -57,7 +55,7 @@ type cleanupCase struct {
 type cleanupMixedState struct {
 	cases                   []cleanupCase
 	pending, protocolBefore int64
-	protocol, routerAddr    address
+	protocol                address
 	cleaner                 address
 }
 
@@ -77,7 +75,6 @@ func setupCleanupMixedOwners(cur realm) *cleanupMixedState {
 	keeperAddr := testutils.TestAddress("cleanup-keeper")
 	cleaner := testutils.TestAddress("cleanup-outsider")
 	protocol := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	routerAddr := access.MustGetAddress(prbac.ROLE_ROUTER.String())
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
@@ -86,7 +83,6 @@ func setupCleanupMixedOwners(cur realm) *cleanupMixedState {
 	bar.Approve(cross(cur), poolAddr, maxApprove)
 	position.Mint(cross(cur), barPath, fooPath, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, admin, "")
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetMaxCleanupBatchSize(cross(cur), 5)
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	h.RegisterName(admin, "admin")
@@ -102,9 +98,8 @@ func setupCleanupMixedOwners(cur realm) *cleanupMixedState {
 	}
 
 	return &cleanupMixedState{
-		protocol:   protocol,
-		routerAddr: routerAddr,
-		cleaner:    cleaner,
+		protocol: protocol,
+		cleaner:  cleaner,
 	}
 }
 
@@ -160,7 +155,7 @@ func seedMixedOwnerCleanup(cur realm, state *cleanupMixedState) {
 
 	state.pending = state.cases[3].fee
 	state.protocolBefore = bar.BalanceOf(state.protocol)
-	assertCleanupState(state.cases, state.pending, state.protocolBefore, state.protocol, state.routerAddr)
+	assertCleanupState(state.cases, state.pending, state.protocolBefore, state.protocol)
 	testing.SkipHeights(121)
 	h.Info("mixed-owner scan seeded")
 	h.Detail("orders submitted", len(state.cases))
@@ -208,7 +203,7 @@ func runMixedOwnerCleanupPass(cur realm, pass int, state *cleanupMixedState) int
 			panic("cleanup cursor must advance even on a page without refunds")
 		}
 
-		assertCleanupState(state.cases, state.pending, state.protocolBefore, state.protocol, state.routerAddr)
+		assertCleanupState(state.cases, state.pending, state.protocolBefore, state.protocol)
 		h.Eq(int64(0), foo.BalanceOf(state.cleaner))
 		h.Eq(int64(0), bar.BalanceOf(state.cleaner))
 		h.Info("cleanup page checked against independent submission model")
@@ -274,7 +269,7 @@ func modelCleanup(cases []cleanupCase, start uint64, limit int, now int64) (int,
 	return refunds, 0
 }
 
-func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, protocol, routerAddr address) {
+func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, protocol address) {
 	var held, spent, paid [3]int64
 
 	live, totalHeld := 0, int64(0)
@@ -325,8 +320,6 @@ func assertCleanupState(cases []cleanupCase, pending, protocolBefore int64, prot
 	h.Eq(pending, lo.GetPendingExecutionFeeAmount(barPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(protocolBefore, bar.BalanceOf(protocol))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocol))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), protocol))
 }

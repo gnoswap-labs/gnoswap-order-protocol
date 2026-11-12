@@ -18,14 +18,12 @@ import (
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
-	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	protocolHalt "gno.land/r/gnoswap/halt/v1"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
 	pf "gno.land/r/gnoswap/protocol_fee"
-	"gno.land/r/gnoswap/router"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -41,14 +39,13 @@ const (
 )
 
 var (
-	donationAdminAddr, _  = access.GetAddress(prbac.ROLE_ADMIN.String())
-	donationAdminRealm    = testing.NewUserRealm(donationAdminAddr)
-	donationRouterAddr, _ = access.GetAddress(prbac.ROLE_ROUTER.String())
-	donationProtocolAddr  = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
-	donationAliceAddr     = testutils.TestAddress("donation-alice")
-	donationAliceRealm    = testing.NewUserRealm(donationAliceAddr)
-	donationKeeperAddr    = testutils.TestAddress("donation-keeper")
-	donationKeeperRealm   = testing.NewUserRealm(donationKeeperAddr)
+	donationAdminAddr, _ = access.GetAddress(prbac.ROLE_ADMIN.String())
+	donationAdminRealm   = testing.NewUserRealm(donationAdminAddr)
+	donationProtocolAddr = access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	donationAliceAddr    = testutils.TestAddress("donation-alice")
+	donationAliceRealm   = testing.NewUserRealm(donationAliceAddr)
+	donationKeeperAddr   = testutils.TestAddress("donation-keeper")
+	donationKeeperRealm  = testing.NewUserRealm(donationKeeperAddr)
 )
 
 type donationScenarioState struct {
@@ -80,14 +77,12 @@ func setupDonatedTokenScenario(cur realm, state *donationScenarioState) {
 
 	testing.SetRealm(donationAdminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, donationKeeperAddr)
-	router.SetSwapFee(cross(cur), 0)
 	lo.SetExecutionFeeRate(cross(cur), donationExecutionFeeRate)
 	h.RegisterName(donationAdminAddr, "admin")
 	h.RegisterName(donationAliceAddr, "alice")
 	h.RegisterName(donationKeeperAddr, "keeper")
 	h.PrintConfig()
 	protocolHalt.SetOperationStatus(cross(cur), protocolHalt.OpTypeProtocolFee, false)
-	h.Eq(uint64(0), router.GetSwapFee())
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationFooPath))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(donationBarPath))
 
@@ -229,8 +224,6 @@ func donationProtocolFeeAccounting(tokenPath string) int64 {
 }
 
 func donationAssertNoSpenderAllowances() {
-	h.Eq(int64(0), foo.Allowance(lo.Address(), donationRouterAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), donationRouterAddr))
 	h.Eq(int64(0), foo.Allowance(lo.Address(), donationProtocolAddr))
 	h.Eq(int64(0), bar.Allowance(lo.Address(), donationProtocolAddr))
 }

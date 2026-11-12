@@ -63,10 +63,12 @@ func createOrders(cur realm) {
 }
 
 func claimAfterEveryRound(cur realm) {
-	println("[SCENARIO] 2. After every round each owner claims exactly the new output, net of its fee")
+	println("[SCENARIO] 2. After every round each owner claims its accrued output, net of its fee")
 
 	g := h.ModelGroup(groupID)
 	feeLastRound := int64(0)
+
+	totalOut, totalPaid, totalFee := int64(0), int64(0), int64(0)
 
 	for g.OrderAmount() > 0 {
 		h.SkipToNext(groupID)
@@ -81,6 +83,7 @@ func claimAfterEveryRound(cur realm) {
 
 		paidRound := int64(0)
 		feeRound := int64(0)
+		totalOut += out
 
 		for i, o := range orders {
 			if !o.Active {
@@ -123,8 +126,13 @@ func claimAfterEveryRound(cur realm) {
 			}
 		}
 
-		h.Ok(paidRound+feeRound <= out && out-paidRound-feeRound <= int64(len(orders)),
-			"a round's claims and fees take its output minus dust")
+		// A claim may also pay the remainder carried from earlier rounds,
+		// so only the running totals are bounded: each order holds back
+		// less than one unit.
+		totalPaid += paidRound
+		totalFee += feeRound
+		h.Ok(totalPaid+totalFee <= totalOut && totalOut-totalPaid-totalFee <= int64(len(orders)),
+			"claims and fees take the output so far minus dust")
 		h.Eq(feeRound, h.PendingExecutionFee(h.BarPath))
 		feeLastRound = feeRound
 		h.Info(ufmt.Sprintf("Round %d settled: orders received %d BAR, owners claimed %d BAR, %d BAR execution fee pending",

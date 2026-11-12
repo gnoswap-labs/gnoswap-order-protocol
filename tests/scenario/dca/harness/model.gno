@@ -256,15 +256,23 @@ func (o *Order) releaseLogs() {
 	}
 }
 
-// settle moves the debt to the end accumulator and books a payout: the net
-// output to the owner and the execution fee kept pending. It returns the
-// net output.
-func (o *Order) settle() int64 {
+// settle books a payout: the net output to the owner and the execution fee
+// kept pending. It returns the net output. A finished order's debt moves to
+// its end accumulator; an active order's debt moves by gross * 2^128 / ape,
+// rounded up, so the remainder below one unit stays owed.
+func (o *Order) settle(isFinished bool) int64 {
+	gross := o.OwedGross()
 	fee := o.OwedFee()
-	amount := o.OwedGross() - fee
+	amount := gross - fee
 	token := ModelGroup(o.GroupID).OutputToken
 
-	o.debt = o.endAcc().Clone()
+	if isFinished {
+		o.debt = o.endAcc().Clone()
+	} else {
+		settled := u256.MulDivRoundingUp(u256.NewUint(uint64(gross)), q128, u256.NewUint(uint64(o.Ape)))
+		o.debt = u256.Zero().Add(o.debt, settled)
+	}
+
 	o.Paid += amount
 	o.Fee += fee
 	o.Settled++
@@ -287,7 +295,7 @@ func (o *Order) pay() (int64, bool) {
 		return 0, false
 	}
 
-	amount := o.settle()
+	amount := o.settle(isEnded)
 
 	if isEnded {
 		o.finalize()

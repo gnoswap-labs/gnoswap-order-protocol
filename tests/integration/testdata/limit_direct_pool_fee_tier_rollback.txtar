@@ -41,7 +41,7 @@ loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
-loadpkg gno.land/r/demo/limit_router_rollback $WORK/observer
+loadpkg gno.land/r/demo/limit_direct_pool_fee_tier_rollback $WORK/observer
 
 adduser user1
 gnoland start
@@ -60,13 +60,13 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -arg
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
 stdout '"type":"LimitOrderCreated"'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_router_rollback -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/limit_direct_pool_fee_tier_rollback -func Capture -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 # The supported fee-3000 pool exists but has no liquidity; execution does not
 # fall back to the order pair's fee-500 pool.
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 1000 -args 3000 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stderr 'invalid swap callback'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_router_rollback.Unchanged()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_fee_tier_rollback.Unchanged()"
 stdout '\(true bool\)'
 
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).FilledInput()"
@@ -84,6 +84,7 @@ stdout '\(9000 int64\)'
 
 # A fee-500 selection fills the order using its stored FOO-to-BAR pair.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|[12][0-9]{9}|3[0]{9})([^0-9]|$)'
 stdout '"type":"LimitOrderFilled"'
 stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"poolOutput","value":"398"'
@@ -100,15 +101,13 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrdersByOwner().
 stdout '\(1 int\)'
 gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\")"
 stdout '\(600 int64\)'
-gnokey query vm/qeval --data "gno.land/r/onbloc/foo.Allowance(\"g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se\", \"g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp\")"
-stdout '\(0 int64\)'
 
 -- observer/gnomod.toml --
-module = "gno.land/r/demo/limit_router_rollback"
+module = "gno.land/r/demo/limit_direct_pool_fee_tier_rollback"
 gno = "0.9"
 
 -- observer/observer.gno --
-package limit_router_rollback
+package limit_direct_pool_fee_tier_rollback
 
 import (
     "chain"
@@ -124,10 +123,8 @@ const barPath = "gno.land/r/onbloc/bar.BAR"
 type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
-    routerFoo, routerBar int64
     protocolFoo, protocolBar int64
     pendingExecutionFeeFoo, pendingExecutionFeeBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
 }
 
@@ -145,15 +142,12 @@ var savedGlobal, savedOwner int
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolFoo: foo.BalanceOf(protocol), protocolBar: bar.BalanceOf(protocol),
         pendingExecutionFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingExecutionFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
-        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
     }
 }

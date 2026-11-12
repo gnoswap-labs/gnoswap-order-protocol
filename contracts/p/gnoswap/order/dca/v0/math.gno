@@ -237,6 +237,29 @@ func CalculatePayout(amountPerExecution int64, endAccumulatedX128 *u256.Uint, de
 	return toInt64(owedAmount)
 }
 
+// CalculateDebtX128AfterPayout returns the debt of an order after it is
+// paid payoutAmount: debtX128 + payoutAmount * 2^128 / amountPerExecution,
+// rounded up.
+// The debt moves only by the accumulator share that payoutAmount pays for,
+// so the remainder CalculatePayout rounds down stays owed and is paid once
+// it adds up to a whole unit.
+// Rounding up never moves the debt past the end accumulator that paid out
+// payoutAmount, so no payout is counted twice.
+func CalculateDebtX128AfterPayout(amountPerExecution int64, debtX128 *u256.Uint, payoutAmount int64) (*u256.Uint, error) {
+	if amountPerExecution <= 0 || payoutAmount < 0 {
+		return nil, ErrInvalidInput
+	}
+
+	settledX128 := u256.MulDivRoundingUp(u256.NewUint(uint64(payoutAmount)), q128, u256.NewUint(uint64(amountPerExecution)))
+
+	nextDebtX128, overflow := u256.Zero().AddOverflow(debtX128, settledX128)
+	if overflow {
+		return nil, ErrOverflow
+	}
+
+	return nextDebtX128, nil
+}
+
 // toInt64 converts a non-negative u256 to int64, or returns ErrOverflow.
 func toInt64(v *u256.Uint) (int64, error) {
 	if v.Gt(maxInt64U256) {

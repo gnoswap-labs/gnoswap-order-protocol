@@ -258,7 +258,7 @@ func Cancel(_ int, rlm realm, o *Order) (int64, int64) {
 		wantRefund = o.Ape * int64(o.End-g.Round)
 	}
 
-	wantClaim := o.settle()
+	wantClaim := o.settle(true)
 	o.Refunded = wantRefund
 	o.finalize()
 

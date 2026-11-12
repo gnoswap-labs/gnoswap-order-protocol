@@ -38,7 +38,7 @@ loadpkg gno.land/r/gnoswap/position/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
-loadpkg gno.land/r/demo/limit_reversed_route_shared_custody $WORK/observer
+loadpkg gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody $WORK/observer
 
 adduser user1
 adduser user2
@@ -89,10 +89,10 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).TokenOu
 stdout '\("gno.land/r/onbloc/foo.FOO" string\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2).RemainingInput()"
 stdout '\(900 int64\)'
-gnokey maketx call -pkgpath gno.land/r/demo/limit_reversed_route_shared_custody -func Capture -args 1 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.Unchanged()"
+gnokey maketx call -pkgpath gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody -func Capture -args 1 -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.Unchanged()"
 stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
 # A supported fee tier without a created FOO/BAR pool fails before either live
@@ -103,15 +103,16 @@ stdout '\(true bool\)'
 ! stdout '"type":"LimitOrderCompleted"'
 ! stdout '"type":"LimitExecutionFeeCollected"'
 ! stdout '"type":"LimitOrderExpired"'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.Unchanged()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.Unchanged()"
 stdout '\(true bool\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
 # A fee selection of 500 fills the FOO-to-BAR order; the opposite owner's BAR
 # principal remains intact until its own stored BAR-to-FOO order executes.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 1 -args 400 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|[12][0-9]{9}|3[0]{9})([^0-9]|$)'
 stdout '"key":"route","value":"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:500"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"amountIn","value":"400"'
@@ -127,12 +128,13 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user2_user_addr
 stdout '\(9100 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
 # The second fill derives BAR-to-FOO direction from order 2, with the same fee tier.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args 2 -args 300 -args 500 -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
 stdout '"type":"LimitOrderFilled"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|[12][0-9]{9}|3[0]{9})([^0-9]|$)'
 stdout '"key":"route","value":"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"'
 stdout '"key":"orderId","value":"2"'
 stdout '"key":"amountIn","value":"300"'
@@ -146,16 +148,18 @@ gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"$user2_user_addr
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/foo.FOO\")"
 stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
 # Both orders can refund their own unfilled principal after successful execution.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '\(600 int64\)'
 stdout '"type":"LimitOrderCancelled"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1000000000)([^0-9]|$)'
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args 2 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user2
 stdout '\(600 int64\)'
 stdout '"type":"LimitOrderCancelled"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1000000000)([^0-9]|$)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(2) == nil"
@@ -176,15 +180,15 @@ gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecution
 stdout '\(0 int64\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetPendingExecutionFeeAmount(\"gno.land/r/onbloc/bar.BAR\")"
 stdout '\(0 int64\)'
-gnokey query vm/qeval --data "gno.land/r/demo/limit_reversed_route_shared_custody.NoSpenderAllowances()"
+gnokey query vm/qeval --data "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody.NoSpenderAllowances()"
 stdout '\(true bool\)'
 
 -- observer/gnomod.toml --
-module = "gno.land/r/demo/limit_reversed_route_shared_custody"
+module = "gno.land/r/demo/limit_direct_pool_reverse_direction_shared_custody"
 gno = "0.9"
 
 -- observer/observer.gno --
-package limit_reversed_route_shared_custody
+package limit_direct_pool_reverse_direction_shared_custody
 
 import (
     "chain"

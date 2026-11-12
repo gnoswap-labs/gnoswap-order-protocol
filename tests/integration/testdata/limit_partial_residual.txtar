@@ -57,7 +57,6 @@ stdout 'OK!'
 
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args "10000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "10000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/router -func SetSwapFee -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args "50" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/grant_observer.gno
 gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1 $WORK/create_order.gno
@@ -134,12 +133,10 @@ var residualReady bool
 type ledger struct {
     ownerFoo, ownerBar int64
     escrowFoo, escrowBar int64
-    routerFoo, routerBar int64
     protocolBalanceFoo, protocolBalanceBar int64
     pendingFeeFoo, pendingFeeBar int64
     collectedFoo, collectedBar int64
     ownerAllowanceFoo, ownerAllowanceBar int64
-    routerAllowanceFoo, routerAllowanceBar int64
     protocolAllowanceFoo, protocolAllowanceBar int64
 }
 
@@ -154,17 +151,14 @@ func protocolFees(tokenPath string) int64 {
 
 func balances(owner address) ledger {
     proxy := lo.Address()
-    router := chain.PackageAddress("gno.land/r/gnoswap/router")
     protocol := chain.PackageAddress("gno.land/r/gnoswap/protocol_fee")
     return ledger{
         ownerFoo: foo.BalanceOf(owner), ownerBar: bar.BalanceOf(owner),
         escrowFoo: foo.BalanceOf(proxy), escrowBar: bar.BalanceOf(proxy),
-        routerFoo: foo.BalanceOf(router), routerBar: bar.BalanceOf(router),
         protocolBalanceFoo: foo.BalanceOf(protocol), protocolBalanceBar: bar.BalanceOf(protocol),
         pendingFeeFoo: lo.GetPendingExecutionFeeAmount(fooPath), pendingFeeBar: lo.GetPendingExecutionFeeAmount(barPath),
         collectedFoo: protocolFees(fooPath), collectedBar: protocolFees(barPath),
         ownerAllowanceFoo: foo.Allowance(owner, proxy), ownerAllowanceBar: bar.Allowance(owner, proxy),
-        routerAllowanceFoo: foo.Allowance(proxy, router), routerAllowanceBar: bar.Allowance(proxy, router),
         protocolAllowanceFoo: foo.Allowance(proxy, protocol), protocolAllowanceBar: bar.Allowance(proxy, protocol),
     }
 }
@@ -194,12 +188,10 @@ func ExecuteFirst(cur realm, id uint64, amount int64, poolFee uint32, sqrtPriceL
         current.GrossOutput() != output || current.ExecutionFee() != fee ||
         after.ownerFoo != before.ownerFoo || after.ownerBar-before.ownerBar != output-fee ||
         after.escrowFoo != before.escrowFoo-6000 || after.escrowBar != before.escrowBar ||
-        after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolBalanceFoo != before.protocolBalanceFoo || after.protocolBalanceBar-before.protocolBalanceBar != fee ||
         after.pendingFeeFoo != 0 || after.pendingFeeBar != 0 ||
         after.collectedFoo != before.collectedFoo || after.collectedBar-before.collectedBar != fee ||
         after.ownerAllowanceFoo != before.ownerAllowanceFoo || after.ownerAllowanceBar != before.ownerAllowanceBar ||
-        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||
         globalBefore != 1 || ownerBefore != 1 || lo.GetOrders().Size() != 1 || lo.GetOrdersByOwner().Size() != 1 ||
         !lo.GetOrders().Has(plimit.OrderKey(id)) ||
@@ -252,7 +244,6 @@ func ExecuteResidual(cur realm, id uint64, amount int64, poolFee uint32, sqrtPri
         after.ownerFoo != before.ownerFoo ||
         after.ownerBar-before.ownerBar != output-incrementalFee ||
         after.escrowFoo != before.escrowFoo-actualInput || after.escrowBar != before.escrowBar ||
-        after.routerFoo != before.routerFoo || after.routerBar != before.routerBar ||
         after.protocolBalanceFoo != before.protocolBalanceFoo ||
         after.protocolBalanceBar-before.protocolBalanceBar != incrementalFee ||
         after.pendingFeeFoo != 0 || after.pendingFeeBar != 0 ||
@@ -260,7 +251,6 @@ func ExecuteResidual(cur realm, id uint64, amount int64, poolFee uint32, sqrtPri
         after.collectedBar-before.collectedBar != incrementalFee ||
         after.ownerAllowanceFoo != initialLedger.ownerAllowanceFoo ||
         after.ownerAllowanceBar != initialLedger.ownerAllowanceBar ||
-        after.routerAllowanceFoo != 0 || after.routerAllowanceBar != 0 ||
         after.protocolAllowanceFoo != 0 || after.protocolAllowanceBar != 0 ||
         current == nil || current.FilledInput() != 9950 || current.RefundedInput() != 0 ||
         current.RemainingInput() != 50 || current.GrossOutput() != cumulativeOutput ||

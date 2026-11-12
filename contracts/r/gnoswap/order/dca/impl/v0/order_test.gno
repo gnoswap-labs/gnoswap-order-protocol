@@ -538,6 +538,43 @@ func TestClaimReleasesLogsWithoutPayout(cur realm, t *testing.T) {
 	uassert.Equal(t, "0", order.ClaimedAmount().ToString())
 }
 
+func TestClaimCarriesSubUnitRemainder(cur realm, t *testing.T) {
+	ensureStack(cur)
+	d := newTestDCAOrder(cur)
+
+	orderID := createFundedOrder(cur, d, testAliceAddr, 1000, 4)
+	executeDue(cur, d, testGroupID)
+
+	// As if round 1 paid out already, so the escrow holds its output.
+	order := mustOrder(d, orderID)
+	group := mustGroup(d, testGroupID)
+	order.SetDebtX128(group.AccumulatedOutputPerAmountX128())
+
+	// Each step accrues 1.6 units to the order of 1000 per round.
+	stepX128 := u256.MulDiv(pdca.Q128(), u256.NewUint(16), u256.NewUint(10_000))
+
+	tests := []struct {
+		name            string
+		expectedClaimed int64
+	}{
+		{name: "pays the whole unit and keeps 0.6 owed", expectedClaimed: 1},
+		{name: "pays the carried 0.6 with the next 1.6", expectedClaimed: 2},
+	}
+
+	for _, tt := range tests {
+		group.SetAccumulatedOutputPerAmountX128(u256.Zero().Add(group.AccumulatedOutputPerAmountX128(), stepX128))
+
+		claimed := int64(0)
+
+		callAs(cur, testAliceAddr, func(_ int, rlm realm) { claimed = d.Claim(0, rlm, orderID) })
+
+		uassert.Equal(t, tt.expectedClaimed, claimed, tt.name)
+	}
+
+	uassert.Equal(t, "3", order.ClaimedAmount().ToString())
+	uassert.True(t, order.DebtX128().Lt(group.AccumulatedOutputPerAmountX128()))
+}
+
 func TestClaimFails(cur realm, t *testing.T) {
 	ensureStack(cur)
 

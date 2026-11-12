@@ -4,7 +4,7 @@ import (
 	"chain"
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
-	"gno.land/p/gnoswap/utils/v1"
+	utils "gno.land/p/gnoswap/utils/v1"
 )
 
 func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
@@ -85,6 +85,16 @@ func emitOrderInputRefunded(name string, prevAddr address, prevRealm string, ord
 		"filledInput", utils.FormatInt(order.FilledInput()), "remainingInput", utils.FormatInt(order.RemainingInput()),
 		"grossOutput", utils.FormatInt(order.GrossOutput()), "cumulativeExecutionFee", utils.FormatInt(order.ExecutionFee()),
 		"userOutput", utils.FormatInt(order.GrossOutput()-order.ExecutionFee()),
+	)
+}
+
+func emitOrderCleanupInsufficientBalance(prevAddr address, prevRealm string, order *plimit.Order, refund, balance int64) {
+	chain.Emit(
+		"LimitOrderCleanupInsufficientBalance",
+		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
+		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
+		"tokenIn", order.TokenIn(),
+		"refundAmount", utils.FormatInt(refund), "balance", utils.FormatInt(balance),
 	)
 }
 

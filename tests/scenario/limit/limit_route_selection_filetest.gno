@@ -48,7 +48,6 @@ var (
 	adminAddr, _                   = access.GetAddress(prbac.ROLE_ADMIN.String())
 	adminRealm                     = testing.NewUserRealm(adminAddr)
 	poolAddr, _                    = access.GetAddress(prbac.ROLE_POOL.String())
-	routerAddr, _                  = access.GetAddress(prbac.ROLE_ROUTER.String())
 	lpAddr                         = testutils.TestAddress("limit-dynamic-lp")
 	lpRealm                        = testing.NewUserRealm(lpAddr)
 	aliceAddr                      = testutils.TestAddress("limit-dynamic-alice")
@@ -153,14 +152,14 @@ func executeShallowRoute(cur realm) {
 	keeperFooBefore = foo.BalanceOf(keeperAddr)
 	protocolFeeFooBefore = foo.BalanceOf(protocolFeeAddr)
 	protocolFeeAccountingFooBefore = feeAccruedByProtocolFee(fooPath)
-	actualInput1, routerOutput1 := h.Execute(0, cur, orderID, 10000, 500, "0")
+	actualInput1, poolOutput1 := h.Execute(0, cur, orderID, 10000, 500, "0")
 	h.Eq(int64(10000), actualInput1)
-	h.Eq(shallowOutput, routerOutput1)
-	firstOutput = routerOutput1
-	firstFee = h.FeeFor(routerOutput1, lo.GetOrder(orderID).ExecutionFeeRate())
+	h.Eq(shallowOutput, poolOutput1)
+	firstOutput = poolOutput1
+	firstFee = h.FeeFor(poolOutput1, lo.GetOrder(orderID).ExecutionFeeRate())
 
 	h.Eq(aliceBarBeforeFill1, bar.BalanceOf(aliceAddr))
-	h.Eq(aliceFooBeforeFill1+routerOutput1-firstFee, foo.BalanceOf(aliceAddr))
+	h.Eq(aliceFooBeforeFill1+poolOutput1-firstFee, foo.BalanceOf(aliceAddr))
 	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
 	h.Eq(keeperFooBefore, foo.BalanceOf(keeperAddr))
 	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= firstFee, "protocol_fee must receive the Limit execution fee")
@@ -168,8 +167,6 @@ func executeShallowRoute(cur realm) {
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(barEscrowBefore+10000, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(plimit.OrderStatusPartiallyFilled, lo.GetOrder(orderID).Status(time.Now().Unix()))
 
 	println()
@@ -208,15 +205,15 @@ func executeNewBestRoute(cur realm) {
 
 	testing.SetRealm(keeperRealm)
 
-	actualInput2, routerOutput2 := h.Execute(0, cur, orderID, 10000, 100, "0")
+	actualInput2, poolOutput2 := h.Execute(0, cur, orderID, 10000, 100, "0")
 	h.Eq(int64(10000), actualInput2)
 
-	totalOutput := firstOutput + routerOutput2
+	totalOutput := firstOutput + poolOutput2
 	totalFee := h.FeeFor(totalOutput, orderSnapshot.ExecutionFeeRate())
 	fee2 := totalFee - firstFee
 
 	h.Eq(aliceBarBeforeFill2, bar.BalanceOf(aliceAddr))
-	h.Eq(aliceFooBeforeFill2+routerOutput2-fee2, foo.BalanceOf(aliceAddr))
+	h.Eq(aliceFooBeforeFill2+poolOutput2-fee2, foo.BalanceOf(aliceAddr))
 	h.Ok(foo.BalanceOf(protocolFeeAddr)-protocolFeeFooBefore >= totalFee, "protocol_fee must receive the cumulative Limit execution fee")
 	h.Ok(feeAccruedByProtocolFee(fooPath)-protocolFeeAccountingFooBefore >= totalFee, "protocol_fee must account for the cumulative Limit execution fee")
 	h.Eq(devopsFooBefore, foo.BalanceOf(devopsAddr))
@@ -224,8 +221,6 @@ func executeNewBestRoute(cur realm) {
 	h.Eq(int64(0), foo.Allowance(lo.Address(), protocolFeeAddr))
 	h.Eq(int64(0), lo.GetPendingExecutionFeeAmount(fooPath))
 	h.Eq(barEscrowBefore, bar.BalanceOf(lo.Address()))
-	h.Eq(int64(0), foo.Allowance(lo.Address(), routerAddr))
-	h.Eq(int64(0), bar.Allowance(lo.Address(), routerAddr))
 	h.Eq(true, lo.GetOrder(orderID) == nil)
 	orders := lo.GetOrders()
 	ownerOrders := lo.GetOrdersByOwner()

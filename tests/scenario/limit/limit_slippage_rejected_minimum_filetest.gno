@@ -31,12 +31,12 @@ import (
 )
 
 const (
-	slippageRejectFeeTier             uint32 = 500
-	slippageRejectApprove             int64  = 9223372036854775806
-	slippageRejectAmount              int64  = 10000
-	slippageRejectExecutionFeeRate    int64  = 15
-	slippageRejectOwnerNetMinimum     int64  = 9500
-	slippageRejectMinimumRouterOutput int64  = 9514
+	slippageRejectFeeTier            uint32 = 500
+	slippageRejectApprove            int64  = 9223372036854775806
+	slippageRejectAmount             int64  = 10000
+	slippageRejectExecutionFeeRate   int64  = 15
+	slippageRejectOwnerNetMinimum    int64  = 9500
+	slippageRejectMinimumGrossOutput int64  = 9514
 )
 
 var (
@@ -57,7 +57,7 @@ var (
 	ownerFooBefore            int64
 	fooEscrowBefore           int64
 	initialRouteQuote         int64
-	minimumRouterOutput       int64
+	minimumGrossOutput        int64
 )
 
 func main(cur realm) {
@@ -118,19 +118,19 @@ func createMinimumOutputOrder(cur realm) {
 	h.Eq(int64(slippageRejectAmount), order.RemainingInput())
 	h.Eq(fooEscrowBefore+slippageRejectAmount, foo.BalanceOf(lo.Address()))
 
-	expectedRouterMinimum := (slippageRejectOwnerNetMinimum-1)*10000/
+	expectedGrossOutput := (slippageRejectOwnerNetMinimum-1)*10000/
 		(10000-slippageRejectExecutionFeeRate) + 1
-	h.Eq(slippageRejectMinimumRouterOutput, expectedRouterMinimum)
+	h.Eq(slippageRejectMinimumGrossOutput, expectedGrossOutput)
 
-	actualRouterMinimum, err := order.GetMinimumOutput(slippageRejectAmount)
+	actualMinimumGrossOutput, err := order.GetMinimumOutput(slippageRejectAmount)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	minimumRouterOutput = actualRouterMinimum
-	h.Eq(expectedRouterMinimum, minimumRouterOutput)
+	minimumGrossOutput = actualMinimumGrossOutput
+	h.Eq(expectedGrossOutput, minimumGrossOutput)
 	h.Detail("owner-net order minimum", h.Amount(slippageRejectOwnerNetMinimum, slippageRejectBarPath))
-	h.Detail("fee-adjusted Router minimum", h.Amount(minimumRouterOutput, slippageRejectBarPath))
+	h.Detail("fee-adjusted gross output minimum", h.Amount(minimumGrossOutput, slippageRejectBarPath))
 	h.PrintConfig()
 
 	quotedInput, quotedOutput, err := router.DrySwapRoute(
@@ -149,7 +149,7 @@ func createMinimumOutputOrder(cur realm) {
 	}
 
 	h.Ok(initialRouteQuote > 0, "pre-move Router quote must be positive")
-	h.Ok(initialRouteQuote >= minimumRouterOutput, "pre-move Router quote must meet the fee-adjusted minimum")
+	h.Ok(initialRouteQuote >= minimumGrossOutput, "pre-move Router quote must meet the fee-adjusted minimum")
 
 	println()
 }
@@ -191,8 +191,8 @@ func movePoolBeforeKeeperFill(cur realm) {
 	}
 
 	h.Ok(afterSwapQuote > 0, "post-move Router quote must be positive")
-	h.Ok(initialRouteQuote >= minimumRouterOutput, "pre-move Router quote must meet the fee-adjusted minimum")
-	h.Ok(afterSwapQuote < minimumRouterOutput, "external swap must move the Router quote below the fee-adjusted minimum")
+	h.Ok(initialRouteQuote >= minimumGrossOutput, "pre-move Router quote must meet the fee-adjusted minimum")
+	h.Ok(afterSwapQuote < minimumGrossOutput, "external swap must move the Router quote below the fee-adjusted minimum")
 
 	h.Eq(slippageRejectAmount, lo.GetOrder(orderID).RemainingInput())
 	h.Eq(fooEscrowBefore+slippageRejectAmount, foo.BalanceOf(lo.Address()))
@@ -201,7 +201,7 @@ func movePoolBeforeKeeperFill(cur realm) {
 	h.Detail("swap input", h.Amount(bobFooBeforeSwap-foo.BalanceOf(slippageRejectBobAddr), slippageRejectFooPath))
 	h.Detail("swap output", h.Amount(bar.BalanceOf(slippageRejectBobAddr)-bobBarBeforeSwap, slippageRejectBarPath))
 	h.Detail("owner-net order minimum", h.Amount(slippageRejectOwnerNetMinimum, slippageRejectBarPath))
-	h.Detail("fee-adjusted Router minimum", h.Amount(minimumRouterOutput, slippageRejectBarPath))
+	h.Detail("fee-adjusted gross output minimum", h.Amount(minimumGrossOutput, slippageRejectBarPath))
 	h.Detail("pre-move Router quote", h.Amount(initialRouteQuote, slippageRejectBarPath))
 	h.Detail("post-move Router quote", h.Amount(afterSwapQuote, slippageRejectBarPath))
 	h.Detail("order ID", orderID)
@@ -238,7 +238,7 @@ func rejectBelowMinimum(cur realm) {
 //     escrow  : 10000 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //     owner-net order minimum: 9500 BAR
-//     fee-adjusted Router minimum: 9514 BAR
+//     fee-adjusted gross output minimum: 9514 BAR
 // [INFO] Limit configuration
 //     fees    : execution fee 15 bps
 //     amounts : minimum input 100 raw units
@@ -250,7 +250,7 @@ func rejectBelowMinimum(cur realm) {
 //     swap input: 5000000 FOO
 //     swap output: 3425939 BAR
 //     owner-net order minimum: 9500 BAR
-//     fee-adjusted Router minimum: 9514 BAR
+//     fee-adjusted gross output minimum: 9514 BAR
 //     pre-move Router quote: 9985 BAR
 //     post-move Router quote: 4694 BAR
 //     order ID: 1
