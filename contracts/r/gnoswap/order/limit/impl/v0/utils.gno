@@ -44,7 +44,7 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, makingAmo
 		return makeErrorWithDetails(errInvalidTokenOut, err.Error())
 	}
 
-	if !whitelist.HasWhitelistedPool(tokenIn, tokenOut) {
+	if !whitelist.HasWhitelistedPool(whitelist.TargetLimit, tokenIn, tokenOut) {
 		return makeErrorWithDetails(errPoolNotWhitelisted, tokenIn+":"+tokenOut)
 	}
 

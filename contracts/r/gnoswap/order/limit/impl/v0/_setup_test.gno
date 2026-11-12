@@ -60,8 +60,8 @@ func unitPrepare(cur realm) {
 		unitLastPoolTime = time.Now().Unix()
 	}
 
-	if !whitelist.IsWhitelistedPool(poolPath) {
-		whitelist.AddWhitelistedPool(cross(cur), poolPath)
+	if !whitelist.IsWhitelistedPool(whitelist.TargetLimit, poolPath) {
+		whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetLimit, poolPath)
 	}
 }
 
