@@ -11,6 +11,7 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 	uassert "gno.land/p/nt/uassert/v0"
 
+	"gno.land/r/gnoswap/order/whitelist"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -670,7 +671,7 @@ func TestExecuteGroupSwapsDirectlyOnThePool(cur realm, t *testing.T) {
 	// The round output is the whole pool quote:
 	// no router fee is taken on the pool swap, and orders pay their
 	// execution fees when paid out.
-	selectedPool, _ := selectPool(d.store.GetWhitelistedPools(), testLoosePriceLimit(), 0, testFooPath, testBarPath, 1_000, false)
+	selectedPool, _ := selectPool(whitelist.GetWhitelistedPools(whitelist.TargetDCA), testLoosePriceLimit(), 0, testFooPath, testBarPath, 1_000, false)
 	uassert.True(t, selectedPool != nil, "the round has a pool")
 
 	quotedAmountOut, _, err := quoteExactIn(testFooPath, testBarPath, selectedPool.fee, selectedPool.sqrtPriceLimitX96, 1_000)
@@ -699,7 +700,7 @@ func TestExecuteGroupRejectsOutputBelowAmountOutMinAfterSwap(cur realm, t *testi
 	createFundedOrder(cur, d, testAliceAddr, 1_000, 1)
 	skipToDue(d, testGroupID)
 
-	quotedAmountOut := quoteReferenceAmountOut(d.store.GetWhitelistedPools(), testLoosePriceLimit(), 0, testFooPath, testBarPath, 1_000)
+	quotedAmountOut := quoteReferenceAmountOut(whitelist.GetWhitelistedPools(whitelist.TargetDCA), testLoosePriceLimit(), 0, testFooPath, testBarPath, 1_000)
 	uassert.True(t, quotedAmountOut > 0, "the round is quoted")
 
 	// One unit above the pool output reverts the round after the swap.

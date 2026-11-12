@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
-	bptree "gno.land/p/nt/bptree/v0"
 	ufmt "gno.land/p/nt/ufmt/v0"
 
 	"gno.land/r/gnoswap/pool"
@@ -47,9 +46,16 @@ type poolCandidate struct {
 
 func (c *poolCandidate) isEligible() bool { return c.ineligibleCode == "" }
 
+// poolWhitelist is the read-only membership contract used by pool selection.
+// Production passes the common whitelist realm's read-only view; focused
+// selection tests use an in-memory tree.
+type poolWhitelist interface {
+	Has(key string) bool
+}
+
 // getCandidatePools returns the whitelisted pools of the pair,
 // ordered by fee tier.
-func getCandidatePools(whitelistedPools *bptree.BPTree, inputToken string, outputToken string) []*poolCandidate {
+func getCandidatePools(whitelistedPools poolWhitelist, inputToken string, outputToken string) []*poolCandidate {
 	tickSpacings := pool.GetFeeAmountTickSpacings()
 
 	fees := make([]int, 0, len(tickSpacings))
@@ -77,7 +83,7 @@ func getCandidatePools(whitelistedPools *bptree.BPTree, inputToken string, outpu
 // pool (nil if none can fill it) with all candidates.
 // quoteAll quotes every pool, even when the pair has only one.
 func selectPool(
-	whitelistedPools *bptree.BPTree,
+	whitelistedPools poolWhitelist,
 	limit *pdca.PairPriceLimit,
 	maxDeviationRate int64,
 	inputToken string,
@@ -136,7 +142,7 @@ func selectPool(
 // the whole order would return. Order fills are measured against it. It is 0
 // when no pool can absorb the whole amount within the limit.
 func quoteReferenceAmountOut(
-	whitelistedPools *bptree.BPTree,
+	whitelistedPools poolWhitelist,
 	limit *pdca.PairPriceLimit,
 	maxDeviationRate int64,
 	inputToken string,
@@ -155,7 +161,7 @@ func quoteReferenceAmountOut(
 // round, it returns an error listing each candidate's reason.
 // A pair without a whitelisted pool has no candidates.
 func selectRoundPool(
-	whitelistedPools *bptree.BPTree,
+	whitelistedPools poolWhitelist,
 	limit *pdca.PairPriceLimit,
 	maxDeviationRate int64,
 	group *pdca.Group,

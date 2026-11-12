@@ -165,6 +165,7 @@ func reverseRouteSetupPool(cur realm) {
 		cross(cur), reverseRouteBarPath, reverseRouteFooPath, reverseRouteFeeTier,
 		gnsmath.TickMathGetSqrtRatioAtTick(0).ToString(),
 	)
+	h.WhitelistPool(0, cur, reverseRouteBarPath, reverseRouteFooPath, reverseRouteFeeTier)
 	foo.Transfer(cross(cur), reverseRouteLPAddr, 50_000_000)
 	bar.Transfer(cross(cur), reverseRouteLPAddr, 50_000_000)
 

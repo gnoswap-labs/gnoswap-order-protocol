@@ -22,7 +22,7 @@ package dca
 //
 // Parameters:
 //   - inputToken, outputToken: at least one whitelisted direct pool must
-//     connect them (see AddWhitelistedPool).
+//     connect them (see gno.land/r/gnoswap/order/whitelist.AddWhitelistedPool).
 //   - interval: one of GetConfig().AllowedIntervals().
 //   - slotOffset: seconds after each interval boundary of the unix epoch at
 //     which rounds run, a multiple of GetConfig().SlotStep(interval)
@@ -210,38 +210,16 @@ func SetSlotStep(cur realm, interval int64, slotStep int64) {
 	getImplementation().SetSlotStep(0, cur, interval, slotStep)
 }
 
-// AddWhitelistedPool lets rounds trade on poolPath, an existing GnoSwap pool
-// ("token0:token1:fee"). New orders need at least one whitelisted pool
-// for their pair, and rounds only choose among the pair's whitelisted pools.
-//
-// Admin, governance, or accounts holding the role assigned to the
-// AddWhitelistedPool selector in gno.land/r/gnoswap/order/keeper
-// (DCAManagerRole at deployment).
-func AddWhitelistedPool(cur realm, poolPath string) {
-	getImplementation().AddWhitelistedPool(0, cur, poolPath)
-}
-
-// RemoveWhitelistedPool stops rounds from trading on poolPath.
-// Existing groups keep running on the pair's other whitelisted pools;
-// a round of a pair with none left reverts until one is whitelisted again.
-//
-// Admin, governance, or accounts holding the role assigned to the
-// RemoveWhitelistedPool selector in gno.land/r/gnoswap/order/keeper
-// (DCAManagerRole at deployment).
-func RemoveWhitelistedPool(cur realm, poolPath string) {
-	getImplementation().RemoveWhitelistedPool(0, cur, poolPath)
-}
-
 // SetTokenMinAmountPerExecution sets the minimum input per execution of new
 // orders selling tokenPath, in raw token units, applied on top of the global
 // minimum (see SetOrderLimits); 0 removes it.
-// The DCA manager derives it from an oracle price, so every order is worth a
+// The whitelist manager derives it from an oracle price, so every order is worth a
 // set value per round whatever the token's decimals.
 // Existing orders are unaffected.
 //
 // Admin, governance, or accounts holding the role assigned to the
 // SetTokenMinAmountPerExecution selector in gno.land/r/gnoswap/order/keeper
-// (DCAManagerRole at deployment).
+// (WhitelistManagerRole at deployment).
 func SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64) {
 	getImplementation().SetTokenMinAmountPerExecution(0, cur, tokenPath, minAmountPerExecution)
 }
@@ -263,7 +241,7 @@ func SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExec
 //
 // Admin, governance, or accounts holding the role assigned to the
 // SetPairPriceLimit selector in gno.land/r/gnoswap/order/keeper
-// (DCAManagerRole at deployment).
+// (WhitelistManagerRole at deployment).
 func SetPairPriceLimit(cur realm, inputToken string, outputToken string, minOutputPerInputX128 string) {
 	getImplementation().SetPairPriceLimit(0, cur, inputToken, outputToken, minOutputPerInputX128)
 }

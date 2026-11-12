@@ -5,190 +5,19 @@ import (
 	"testing"
 	"time"
 
-	"gno.land/p/gnoswap/order/access/manager/v0"
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/order/keeper"
-	pool "gno.land/r/gnoswap/pool"
+	"gno.land/r/gnoswap/order/whitelist"
 )
 
-// restrictWhitelist assigns the whitelist selectors on the implementation
-// path to role, as the keeper realm does on the proxy path at deployment.
-func restrictWhitelist(cur realm, role manager.RoleId) {
-	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
-	keeper.SetTargetFunctionRoles(
-		cross(cur),
-		testEscrowPath,
-		[]manager.Selector{keeper.SelectorAddWhitelistedPool, keeper.SelectorRemoveWhitelistedPool},
-		role,
-	)
-}
-
-// resetWhitelistWiring clears the memberships the whitelist tests set.
+// resetWhitelistWiring clears shared whitelist entries and test memberships.
 func resetWhitelistWiring(cur realm) {
+	clearTestWhitelist(cur)
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, testKeeperAddr)
-	keeper.RevokeRole(cross(cur), keeper.DCAManagerRole, testKeeperAddr)
-}
-
-func TestAddWhitelistedPool(cur realm, t *testing.T) {
-	ensureStack(cur)
-	shallowPool := ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
-	missingPool := pool.GetPoolPath(testFooPath, testBazPath, testFee500)
-
-	tests := []struct {
-		name          string
-		caller        address
-		grant         manager.RoleId // role granted to testKeeperAddr, AdminRole (zero) for none
-		whitelisted   []string       // whitelist before the call
-		poolPath      string
-		expectedError string
-	}{
-		{name: "admin adds a pool", caller: testAdminAddr, poolPath: shallowPool},
-		{name: "dca manager adds a pool", caller: testKeeperAddr, grant: keeper.DCAManagerRole, poolPath: shallowPool},
-		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
-		{name: "non-manager is rejected", caller: testMalloryAddr, poolPath: shallowPool, expectedError: errNotKeeper},
-		{name: "limit keeper is rejected", caller: testKeeperAddr, grant: keeper.LimitKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
-		{name: "missing pool", caller: testAdminAddr, poolPath: missingPool, expectedError: errInvalidWhitelistedPool},
-		{name: "empty pool path", caller: testAdminAddr, poolPath: "", expectedError: errInvalidWhitelistedPool},
-		{name: "already whitelisted", caller: testAdminAddr, whitelisted: []string{shallowPool}, poolPath: shallowPool, expectedError: errInvalidWhitelistedPool},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrderWithoutWhitelist(cur)
-			for _, poolPath := range tt.whitelisted {
-				d.store.GetWhitelistedPools().Set(poolPath, true)
-			}
-
-			restrictWhitelist(cur, keeper.DCAManagerRole)
-
-			if tt.grant != manager.AdminRole {
-				keeper.GrantRole(cross(cur), tt.grant, testKeeperAddr)
-			}
-
-			add := func() {
-				callAs(cur, tt.caller, func(_ int, rlm realm) { d.AddWhitelistedPool(0, rlm, tt.poolPath) })
-			}
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, add)
-				uassert.Equal(t, len(tt.whitelisted), d.store.GetWhitelistedPools().Size())
-			} else {
-				add()
-				uassert.True(t, d.IsWhitelistedPool(tt.poolPath))
-			}
-
-			resetWhitelistWiring(cur)
-		})
-	}
-}
-
-func TestRemoveWhitelistedPool(cur realm, t *testing.T) {
-	ensureStack(cur)
-	shallowPool := ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
-	deepPool := ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
-
-	tests := []struct {
-		name          string
-		caller        address
-		grant         manager.RoleId
-		poolPath      string
-		expectedError string
-	}{
-		{name: "admin removes a pool", caller: testAdminAddr, poolPath: shallowPool},
-		{name: "dca manager removes a pool", caller: testKeeperAddr, grant: keeper.DCAManagerRole, poolPath: shallowPool},
-		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
-		{name: "non-manager is rejected", caller: testMalloryAddr, poolPath: shallowPool, expectedError: errNotKeeper},
-		{name: "limit keeper is rejected", caller: testKeeperAddr, grant: keeper.LimitKeeperRole, poolPath: shallowPool, expectedError: errNotKeeper},
-		{name: "not whitelisted", caller: testAdminAddr, poolPath: "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100", expectedError: errInvalidWhitelistedPool},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrderWithoutWhitelist(cur)
-			d.store.GetWhitelistedPools().Set(shallowPool, true)
-			d.store.GetWhitelistedPools().Set(deepPool, true)
-
-			restrictWhitelist(cur, keeper.DCAManagerRole)
-
-			if tt.grant != manager.AdminRole {
-				keeper.GrantRole(cross(cur), tt.grant, testKeeperAddr)
-			}
-
-			remove := func() {
-				callAs(cur, tt.caller, func(_ int, rlm realm) { d.RemoveWhitelistedPool(0, rlm, tt.poolPath) })
-			}
-
-			if tt.expectedError != "" {
-				uassert.AbortsContains(t, cur, tt.expectedError, remove)
-				uassert.Equal(t, 2, d.store.GetWhitelistedPools().Size())
-			} else {
-				remove()
-				uassert.False(t, d.IsWhitelistedPool(tt.poolPath))
-				uassert.True(t, d.IsWhitelistedPool(deepPool), "other pools stay whitelisted")
-			}
-
-			resetWhitelistWiring(cur)
-		})
-	}
-}
-
-func TestWhitelistCallsRejectedWhileExecuting(cur realm, t *testing.T) {
-	ensureStack(cur)
-	shallowPool := ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
-
-	tests := []struct {
-		name string
-		call func(d *dcaOrderImpl, rlm realm)
-	}{
-		{name: "add pool", call: func(d *dcaOrderImpl, rlm realm) { d.AddWhitelistedPool(0, rlm, shallowPool) }},
-		{name: "remove pool", call: func(d *dcaOrderImpl, rlm realm) { d.RemoveWhitelistedPool(0, rlm, shallowPool) }},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(cur realm, t *testing.T) {
-			d := newTestDCAOrder(cur)
-			d.store.SetExecuting(0, cur, true)
-
-			// The lock is checked before the caller is authorized.
-			uassert.PanicsContains(t, cur, errReentrant, func() {
-				tt.call(d, cur)
-			})
-		})
-	}
-}
-
-func TestGetWhitelistedPools(cur realm, t *testing.T) {
-	d := newTestDCAOrderWithoutWhitelist(cur)
-	for _, poolPath := range []string{"c", "a", "b"} {
-		d.store.GetWhitelistedPools().Set(poolPath, true)
-	}
-
-	tests := []struct {
-		name     string
-		offset   int
-		count    int
-		expected string
-	}{
-		{name: "all in key order", offset: 0, count: 10, expected: "a,b,c"},
-		{name: "first page", offset: 0, count: 2, expected: "a,b"},
-		{name: "second page", offset: 2, count: 2, expected: "c"},
-		{name: "past the end", offset: 3, count: 2, expected: ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			poolPaths := []string{}
-			d.GetWhitelistedPools().IterateByOffset(tt.offset, tt.count, func(key string, _ any) bool {
-				poolPaths = append(poolPaths, key)
-				return false
-			})
-
-			uassert.Equal(t, tt.expected, strings.Join(poolPaths, ","))
-		})
-	}
+	keeper.RevokeRole(cross(cur), keeper.WhitelistManagerRole, testKeeperAddr)
 }
 
 func TestCreateOrderRequiresWhitelistedPool(cur realm, t *testing.T) {
@@ -209,8 +38,9 @@ func TestCreateOrderRequiresWhitelistedPool(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrderWithoutWhitelist(cur)
+			setTestWhitelist(cur, tt.whitelisted...)
+
 			for _, poolPath := range tt.whitelisted {
-				d.store.GetWhitelistedPools().Set(poolPath, true)
 				setTestLoosePriceLimits(d.store.GetPairPriceLimits(), poolPath)
 			}
 
@@ -294,7 +124,8 @@ func TestExecuteGroupTradesOnWhitelistedPools(cur realm, t *testing.T) {
 			createFundedOrder(cur, d, testAliceAddr, 1000, 2)
 
 			for _, poolPath := range tt.removed {
-				callAs(cur, testAdminAddr, func(_ int, rlm realm) { d.RemoveWhitelistedPool(0, rlm, poolPath) })
+				testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+				whitelist.RemoveWhitelistedPool(cross(cur), whitelist.TargetDCA, poolPath)
 			}
 
 			skipToDue(d, keeperGroupID)

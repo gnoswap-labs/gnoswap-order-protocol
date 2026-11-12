@@ -81,12 +81,13 @@ func TestAssertIsValidPair(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			whitelistedPools := newTestWhitelist(testStackPoolPaths()...)
+			setTestWhitelist(cur, testStackPoolPaths()...)
+
 			if tt.emptyWhitelist {
-				whitelistedPools = newTestWhitelist()
+				setTestWhitelist(cur)
 			}
 
-			call := func() { assertIsValidPair(whitelistedPools, tt.inputToken, tt.outputToken) }
+			call := func() { assertIsValidPair(tt.inputToken, tt.outputToken) }
 			if tt.expectedPanic != "" {
 				uassert.PanicsContains(t, cur, tt.expectedPanic, call)
 				return

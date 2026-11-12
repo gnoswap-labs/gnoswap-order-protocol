@@ -40,6 +40,8 @@ loadpkg gno.land/r/gnoswap/position/v1
 loadpkg gno.land/r/gnoswap/router/v1
 loadpkg gno.land/p/gnoswap/order/limit/v0
 loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/p/gnoswap/order/whitelist/v0
+loadpkg gno.land/r/gnoswap/order/whitelist
 loadpkg gno.land/r/gnoswap/order/limit/impl/v0
 loadpkg gno.land/r/gnoswap/order/limit/impl/v1
 loadpkg gno.land/r/demo/limit_upgrade $WORK/observer
@@ -51,6 +53,7 @@ gnokey maketx send -send 2000000000ugnot -to $user1_user_addr -gas-fee 100000000
 
 gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "79228162514264337593543950336" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args limit -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "-10000" -args "10000" -args "10000000" -args "10000000" -args "0" -args "0" -args "9999999999" -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1

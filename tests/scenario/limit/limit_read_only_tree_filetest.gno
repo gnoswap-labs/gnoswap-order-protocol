@@ -51,6 +51,7 @@ func setupReadOnlyTree(cur realm) address {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, readOnlyTreeFeeTier, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, barPath, fooPath, readOnlyTreeFeeTier)
 	foo.Transfer(cross(cur), ownerAddr, 10000)
 
 	testing.SetRealm(testing.NewUserRealm(ownerAddr))

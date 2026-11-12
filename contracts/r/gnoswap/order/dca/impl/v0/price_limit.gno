@@ -12,8 +12,9 @@ import (
 // Pair price limits.
 //
 // A pair direction (inputToken -> outputToken) trades only with a price limit
-// set by the DCA manager: minOutputPerInputX128, the least pool output, in raw
-// outputToken units before the execution fee, per raw inputToken unit, in Q128.
+// set by the whitelist manager from an oracle price: minOutputPerInputX128,
+// the least pool output, in raw outputToken units before the execution fee,
+// per raw inputToken unit, in Q128.
 //
 // Every quote and swap of the pair passes it to the pool as sqrtPriceLimitX96,
 // after removing the pool's fee tier, so that:

@@ -8,6 +8,7 @@ import (
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
+	"gno.land/r/gnoswap/order/whitelist"
 	"gno.land/r/gnoswap/pool"
 )
 
@@ -67,6 +68,11 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, max
 	now := time.Now().Unix()
 	if err := validateExecution(order, maxAmountIn, now); err != nil {
 		return orderExecutionResult{}, err
+	}
+
+	poolPath := pool.GetPoolPath(order.TokenIn(), order.TokenOut(), poolFee)
+	if !whitelist.IsWhitelistedPool(whitelist.TargetLimit, poolPath) {
+		return orderExecutionResult{}, makeErrorWithDetails(errPoolNotWhitelisted, poolPath)
 	}
 
 	zeroForOne := order.TokenIn() < order.TokenOut()

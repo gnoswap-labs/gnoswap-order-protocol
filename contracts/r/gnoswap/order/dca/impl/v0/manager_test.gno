@@ -13,14 +13,14 @@ import (
 )
 
 // restrictManagerSettings assigns the manager setting selectors on the proxy
-// path to DCAManagerRole, as the keeper realm does at deployment.
+// path to WhitelistManagerRole, as the keeper realm does at deployment.
 func restrictManagerSettings(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	keeper.SetTargetFunctionRoles(
 		cross(cur),
 		testEscrowPath,
 		[]manager.Selector{keeper.SelectorSetTokenMinAmountPerExecution, keeper.SelectorSetPairPriceLimit},
-		keeper.DCAManagerRole,
+		keeper.WhitelistManagerRole,
 	)
 }
 
@@ -47,8 +47,8 @@ func TestSetTokenMinAmountPerExecution(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "admin sets a minimum", caller: testAdminAddr, tokenPath: testFooPath, amount: 5_000, expected: 5_000},
-		{name: "dca manager sets a minimum", caller: testKeeperAddr, grant: keeper.DCAManagerRole, tokenPath: testFooPath, amount: 5_000, expected: 5_000},
-		{name: "dca manager updates a minimum", caller: testKeeperAddr, grant: keeper.DCAManagerRole, before: 1_000, tokenPath: testFooPath, amount: 5_000, expected: 5_000},
+		{name: "whitelist manager sets a minimum", caller: testKeeperAddr, grant: keeper.WhitelistManagerRole, tokenPath: testFooPath, amount: 5_000, expected: 5_000},
+		{name: "whitelist manager updates a minimum", caller: testKeeperAddr, grant: keeper.WhitelistManagerRole, before: 1_000, tokenPath: testFooPath, amount: 5_000, expected: 5_000},
 		{name: "zero removes the minimum", caller: testAdminAddr, before: 1_000, tokenPath: testFooPath, amount: 0, expected: 0},
 		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, tokenPath: testFooPath, amount: 5_000, expectedError: errNotKeeper},
 		{name: "non-manager is rejected", caller: testMalloryAddr, tokenPath: testFooPath, amount: 5_000, expectedError: errNotKeeper},
@@ -150,8 +150,8 @@ func TestSetPairPriceLimit(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "admin sets a limit", caller: testAdminAddr, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
-		{name: "dca manager sets a limit", caller: testKeeperAddr, grant: keeper.DCAManagerRole, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
-		{name: "dca manager updates a limit", caller: testKeeperAddr, grant: keeper.DCAManagerRole, before: "500", inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
+		{name: "whitelist manager sets a limit", caller: testKeeperAddr, grant: keeper.WhitelistManagerRole, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
+		{name: "whitelist manager updates a limit", caller: testKeeperAddr, grant: keeper.WhitelistManagerRole, before: "500", inputToken: testFooPath, outputToken: testBarPath, value: "1000", expected: "1000"},
 		{name: "zero removes the limit", caller: testAdminAddr, before: "500", inputToken: testFooPath, outputToken: testBarPath, value: "0"},
 		{name: "dca keeper is rejected", caller: testKeeperAddr, grant: keeper.DCAKeeperRole, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expectedError: errNotKeeper},
 		{name: "non-manager is rejected", caller: testMalloryAddr, inputToken: testFooPath, outputToken: testBarPath, value: "1000", expectedError: errNotKeeper},
@@ -286,7 +286,7 @@ func TestForceCancelOrder(cur realm, t *testing.T) {
 		expectedError string
 	}{
 		{name: "dca keeper force-cancels an order", caller: testKeeperAddr, grant: keeper.DCAKeeperRole},
-		{name: "dca manager is rejected", caller: testKeeperAddr, grant: keeper.DCAManagerRole, expectedError: errNotKeeper},
+		{name: "whitelist manager is rejected", caller: testKeeperAddr, grant: keeper.WhitelistManagerRole, expectedError: errNotKeeper},
 		{name: "owner is rejected", caller: testAliceAddr, expectedError: errNotKeeper},
 		{name: "admin is rejected", caller: testAdminAddr, expectedError: errNotKeeper},
 	}

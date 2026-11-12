@@ -70,6 +70,7 @@ func setup(cur realm) {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, barPath, fooPath, fee500)
 	foo.Transfer(cross(cur), aliceAddr, 10000)
 	foo.Transfer(cross(cur), bobAddr, 10000)
 

@@ -5,6 +5,7 @@ import (
 
 	plimit "gno.land/p/gnoswap/order/limit/v0"
 	"gno.land/r/gnoswap/common"
+	"gno.land/r/gnoswap/order/whitelist"
 )
 
 func (l *limitOrderImpl) getOrder(orderID uint64) (*plimit.Order, error) {
@@ -41,6 +42,10 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, makingAmo
 
 	if err := common.ValidateRegistered(tokenOut); err != nil {
 		return makeErrorWithDetails(errInvalidTokenOut, err.Error())
+	}
+
+	if !whitelist.HasWhitelistedPool(whitelist.TargetLimit, tokenIn, tokenOut) {
+		return makeErrorWithDetails(errPoolNotWhitelisted, tokenIn+":"+tokenOut)
 	}
 
 	config := l.store.GetConfig()

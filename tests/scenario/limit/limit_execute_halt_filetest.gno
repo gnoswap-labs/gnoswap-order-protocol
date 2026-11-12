@@ -3,6 +3,7 @@
 package main
 
 import (
+	h "gno.land/r/gnoswap/scenario/order/limit/harness"
 	"testing"
 	"time"
 
@@ -63,6 +64,7 @@ func setupHaltScenario(cur realm) haltScenario {
 	lo.SetExecutionFeeRate(cross(cur), 0)
 	gns.Approve(cross(cur), poolAddress, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputToken, outputToken, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, inputToken, outputToken, 500)
 	foo.Transfer(cross(cur), owner, 10_000_000)
 	bar.Transfer(cross(cur), owner, 10_000_000)
 

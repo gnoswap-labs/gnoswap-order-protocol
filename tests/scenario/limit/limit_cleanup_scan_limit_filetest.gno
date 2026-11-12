@@ -47,6 +47,7 @@ func setupCleanupScanLimit(cur realm) address {
 	cleaner := testutils.TestAddress("prefix-cleaner")
 
 	testing.SetRealm(testing.NewUserRealm(admin))
+	h.CreatePool(0, cur, 500)
 	lo.SetMaxCleanupBatchSize(cross(cur), 16)
 	h.RegisterName(admin, "admin")
 	h.RegisterName(owners[0], "alice")

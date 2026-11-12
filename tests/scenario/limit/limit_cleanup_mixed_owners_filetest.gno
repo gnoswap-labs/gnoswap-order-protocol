@@ -79,6 +79,7 @@ func setupCleanupMixedOwners(cur realm) *cleanupMixedState {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	h.WhitelistPool(0, cur, barPath, fooPath, 500)
 	foo.Approve(cross(cur), poolAddr, maxApprove)
 	bar.Approve(cross(cur), poolAddr, maxApprove)
 	position.Mint(cross(cur), barPath, fooPath, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, admin, "")

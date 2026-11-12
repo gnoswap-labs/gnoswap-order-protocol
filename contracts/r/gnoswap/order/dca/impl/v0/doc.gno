@@ -7,7 +7,6 @@
 //   - execution_fee.gno: SetExecutionFeeRate, pending payout fees, and forwarding them to the protocol fee realm
 //   - pool_selection.gno: choosing the pool of a round
 //   - swap.gno: the pool swap of a round and its callback
-//   - whitelist.gno: the pools rounds may trade on
 //   - manager.gno: per-token minimum order sizes and pair price limits
 //   - price_limit.gno: converting a pair price limit to a swap price limit
 //   - claim_group_orders.gno: ClaimGroupOrders
@@ -15,7 +14,7 @@
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// The executed amount is protected by the pair price limit the DCA manager
+// The executed amount is protected by the pair price limit the whitelist manager
 // sets from an oracle price, which every quote and swap passes to the pool as
 // its price limit, by the best-quote pool selection, and by the keeper's
 // amountOutMin, quoted for the round's input. The price limit also bounds the
@@ -27,8 +26,8 @@
 // execution fee rate. The order amount index sorts orders by fee rate, then
 // amount, so the smallest order of each fee rate bounds every order of that rate.
 // Roles: gno.land/r/gnoswap/order/keeper restricts executions and force cancellations
-// to DCAKeeperRole, and the whitelist, token minimums, and price limits to
-// DCAManagerRole, at deployment.
+// to DCAKeeperRole, and the shared pool whitelist, token minimums, and price
+// limits to WhitelistManagerRole, at deployment.
 //
 // Keepers earn storage deposits: each order stores one execution log per
 // three rounds at creation, paid by its owner. Claim and ClaimGroupOrders

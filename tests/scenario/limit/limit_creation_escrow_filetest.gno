@@ -40,17 +40,19 @@ var (
 )
 
 func main(cur realm) {
-	setupScenario()
+	setupScenario(cur)
 	scenarioExecutionFeePolicy(cur)
 	scenarioCreateOrder(cur)
 	scenarioUnauthorizedAttempts(cur)
 	println("[SCENARIO] done")
 }
 
-func setupScenario() {
+func setupScenario(cur realm) {
 	h.RegisterName(adminAddr, "admin")
 	h.RegisterName(aliceAddr, "Alice")
 	h.RegisterName(bobAddr, "Bob")
+	testing.SetRealm(adminRealm)
+	h.CreatePool(0, cur, 500)
 }
 
 func scenarioExecutionFeePolicy(cur realm) {

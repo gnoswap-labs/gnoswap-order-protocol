@@ -11,6 +11,7 @@ import (
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/gnoswap/order/whitelist"
 )
 
 // assertIsAdminCall runs the checks shared by admin entry points
@@ -64,10 +65,10 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 }
 
 // assertIsManagerCall runs the checks shared by the manager entry points
-// (pool whitelist, token minimums, pair price limits) and returns the calling
-// realm. Admin and governance may always call them; other callers need the
-// role gno.land/r/gnoswap/order/keeper assigns to selector on target, the DCA
-// proxy package path (DCAManagerRole at deployment).
+// (token minimums and pair price limits) and returns the calling realm.
+// Admin and governance may always call them; other callers need the
+// WhitelistManagerRole that gno.land/r/gnoswap/order/keeper assigns on the DCA
+// proxy package path.
 func (d *dcaOrderImpl) assertIsManagerCall(_ int, rlm realm, selector manager.Selector) realm {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
@@ -90,12 +91,12 @@ func isAdminOrGovernance(caller address) bool {
 
 // assertIsValidPair checks that inputToken and outputToken differ
 // and that at least one whitelisted direct pool connects them.
-func assertIsValidPair(whitelistedPools *bptree.BPTree, inputToken string, outputToken string) {
+func assertIsValidPair(inputToken string, outputToken string) {
 	if inputToken == outputToken {
 		panic(makeErrorWithDetails(errInvalidToken, ufmt.Sprintf("inputToken and outputToken are both %s", inputToken)).Error())
 	}
 
-	if len(getCandidatePools(whitelistedPools, inputToken, outputToken)) == 0 {
+	if !whitelist.HasWhitelistedPool(whitelist.TargetDCA, inputToken, outputToken) {
 		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no whitelisted pool for %s -> %s", inputToken, outputToken)).Error())
 	}
 }

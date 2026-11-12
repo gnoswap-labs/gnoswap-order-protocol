@@ -14,6 +14,8 @@ import (
 
 	_ "gno.land/r/gnoswap/common/v1"
 	_ "gno.land/r/gnoswap/order/limit/impl/v0"
+	_ "gno.land/r/gnoswap/pool/v1"
+	_ "gno.land/r/gnoswap/protocol_fee/v1"
 	_ "gno.land/r/gnoswap/rbac/v1"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -63,6 +65,7 @@ func createInitialDeadlineOrder(cur realm, state *deadlinePolicyState) {
 	println("[SCENARIO] 1. Initial deadline policy accepts the existing order's expiry")
 	testing.SetRealm(adminRealm)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
+	h.CreatePool(0, cur, 500)
 	lo.SetOrderDeadlines(cross(cur), 60, 7776000)
 	h.PrintConfig()
 	foo.Transfer(cross(cur), aliceAddr, 5000)

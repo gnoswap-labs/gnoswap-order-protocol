@@ -14,6 +14,7 @@ import (
 	"gno.land/r/gnoswap/gns"
 	"gno.land/r/gnoswap/order/keeper"
 	lo "gno.land/r/gnoswap/order/limit"
+	"gno.land/r/gnoswap/order/whitelist"
 	"gno.land/r/gnoswap/pool"
 	_ "gno.land/r/gnoswap/pool/v1"
 	"gno.land/r/gnoswap/position"
@@ -47,18 +48,21 @@ func unitPrepare(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, unitKeeper)
 
-	if pool.ExistsPoolPath(pool.GetPoolPath(unitBarPath, unitFooPath, 500)) {
-		return
+	poolPath := pool.GetPoolPath(unitBarPath, unitFooPath, 500)
+	if !pool.ExistsPoolPath(poolPath) {
+		poolAddress := access.MustGetAddress(prbac.ROLE_POOL.String())
+		gns.Approve(cross(cur), poolAddress, pool.GetPoolCreationFee())
+		pool.CreatePool(cross(cur), unitBarPath, unitFooPath, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+		foo.Approve(cross(cur), poolAddress, unitMaxApprove)
+		bar.Approve(cross(cur), poolAddress, unitMaxApprove)
+		position.Mint(cross(cur), unitBarPath, unitFooPath, 500, -10000, 10000,
+			"100000000", "100000000", "0", "0", time.Now().Unix()+3600, unitAdmin, "")
+		unitLastPoolTime = time.Now().Unix()
 	}
 
-	poolAddress := access.MustGetAddress(prbac.ROLE_POOL.String())
-	gns.Approve(cross(cur), poolAddress, pool.GetPoolCreationFee())
-	pool.CreatePool(cross(cur), unitBarPath, unitFooPath, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
-	foo.Approve(cross(cur), poolAddress, unitMaxApprove)
-	bar.Approve(cross(cur), poolAddress, unitMaxApprove)
-	position.Mint(cross(cur), unitBarPath, unitFooPath, 500, -10000, 10000,
-		"100000000", "100000000", "0", "0", time.Now().Unix()+3600, unitAdmin, "")
-	unitLastPoolTime = time.Now().Unix()
+	if !whitelist.IsWhitelistedPool(whitelist.TargetLimit, poolPath) {
+		whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetLimit, poolPath)
+	}
 }
 
 func unitCreate(cur realm, owner address, making, taking, expiresAt int64) uint64 {

@@ -1,8 +1,8 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - manager settings with the deployment roles: the DCA manager
-// role sets per-token minimum order sizes and pair price limits, the DCA
-// keeper role runs rounds and force-cancels orders, and neither role can do the
+// DCA order - manager settings with the deployment roles: the whitelist manager
+// role sets per-token minimum order sizes and pair price limits, the DCA keeper
+// role runs rounds and force-cancels orders, and neither role can do the
 // other's work.
 //
 // A round sells only within the pair price limit, whatever amountOutMin the
@@ -47,9 +47,9 @@ func main(cur realm) {
 func setup(cur realm) {
 	testing.SetRealm(h.AdminRealm)
 	h.Setup(0, cur)
-	keeper.GrantRole(cross(cur), keeper.DCAManagerRole, managerAddr)
+	keeper.GrantRole(cross(cur), keeper.WhitelistManagerRole, managerAddr)
 	dca.SetMaxPoolPriceDeviationRate(cross(cur), h.DefaultMaxPoolPriceDeviationRate)
-	h.Info("Setup by admin; manager granted DCAManagerRole")
+	h.Info("Setup by admin; manager granted WhitelistManagerRole")
 	println()
 }
 
@@ -61,16 +61,18 @@ func checkDeploymentRoles() {
 	}
 
 	for _, selector := range []manager.Selector{
-		keeper.SelectorAddWhitelistedPool,
-		keeper.SelectorRemoveWhitelistedPool,
 		keeper.SelectorSetTokenMinAmountPerExecution,
 		keeper.SelectorSetPairPriceLimit,
 	} {
-		h.Eq(keeper.DCAManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, selector).Uint64())
+		h.Eq(keeper.WhitelistManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.DCATarget, selector).Uint64())
+	}
+
+	for _, selector := range []manager.Selector{keeper.SelectorAddWhitelistedPool, keeper.SelectorRemoveWhitelistedPool} {
+		h.Eq(keeper.WhitelistManagerRole.Uint64(), keeper.GetTargetFunctionRole(keeper.WhitelistTarget, selector).Uint64())
 	}
 
 	h.Info("ExecuteGroup, ForceCancelOrder: DCA_ORDER_KEEPER")
-	h.Info("AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: DCA_ORDER_MANAGER")
+	h.Info("AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: POOL_WHITELIST_MANAGER")
 	println()
 }
 
@@ -184,11 +186,11 @@ func skipToSlot(groupID string) {
 
 // Output:
 // [INFO] GrantRole DCAKeeperRole to keeper
-// [INFO] Setup by admin; manager granted DCAManagerRole
+// [INFO] Setup by admin; manager granted WhitelistManagerRole
 //
 // [SCENARIO] 1. Deployment assigns rounds and force cancellations to keepers, settings to managers
 // [INFO] ExecuteGroup, ForceCancelOrder: DCA_ORDER_KEEPER
-// [INFO] AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: DCA_ORDER_MANAGER
+// [INFO] AddWhitelistedPool, RemoveWhitelistedPool, SetTokenMinAmountPerExecution, SetPairPriceLimit: POOL_WHITELIST_MANAGER
 //
 // [SCENARIO] 2. The manager sets a FOO minimum; the keeper cannot
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"

@@ -353,7 +353,6 @@ func TestReadOnlyTreesTrackStore(cur realm, t *testing.T) {
 		}, expected: int64(1)},
 		{name: "execution logs", actual: func() any { return d.GetExecutionLogs().Size() }, expected: 2},
 		{name: "first execution log", actual: func() any { return d.GetExecutionLogs().Get(pdca.ExecutionLogKey(orderID, 1)) }, expected: uint64(3)},
-		{name: "whitelisted pools", actual: func() any { return d.GetWhitelistedPools().Size() > 0 }, expected: true},
 	}
 
 	for _, tt := range tests {
@@ -375,7 +374,6 @@ func TestReadOnlyTreesRejectWrites(cur realm, t *testing.T) {
 		"orders by group":        d.GetOrdersByGroup,
 		"scheduled groups":       d.GetScheduledGroups,
 		"execution logs":         d.GetExecutionLogs,
-		"whitelisted pools":      d.GetWhitelistedPools,
 		"pending execution fees": d.GetPendingExecutionFees,
 	}
 

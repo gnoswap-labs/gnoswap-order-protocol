@@ -5,7 +5,7 @@ import (
 )
 
 // PairPriceLimit is the minimum pool output a round of one pair direction
-// accepts per unit of input, set by the DCA manager from an oracle price.
+// accepts per unit of input, set by the whitelist manager from an oracle price.
 //
 // minOutputPerInputX128 is raw outputToken units, before the execution fee,
 // per raw inputToken unit, in Q128 fixed point.

@@ -11,6 +11,7 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
+	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
 	"gno.land/r/onbloc/bar"
@@ -66,6 +67,15 @@ func CreatePool(_ int, rlm realm, fee uint32) {
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	gns.Approve(cross(rlm), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(rlm), barPath, fooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
+	WhitelistPool(0, rlm, barPath, fooPath, fee)
+}
+
+// WhitelistPool records an existing direct pool through the shared order whitelist.
+func WhitelistPool(_ int, rlm realm, token0, token1 string, fee uint32) {
+	poolPath := pool.GetPoolPath(token0, token1, fee)
+	if !whitelist.IsWhitelistedPool(whitelist.TargetLimit, poolPath) {
+		whitelist.AddWhitelistedPool(cross(rlm), whitelist.TargetLimit, poolPath)
+	}
 }
 
 func Fund(_ int, rlm realm, tokenPath string, to address, amount int64) {

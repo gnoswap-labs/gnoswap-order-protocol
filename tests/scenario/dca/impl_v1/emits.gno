@@ -268,16 +268,6 @@ func emitAllowedIntervalUpdated(prevAddr address, prevRealm string, interval int
 	)
 }
 
-func emitWhitelistedPoolUpdated(prevAddr address, prevRealm string, poolPath string, whitelisted bool) {
-	chain.Emit(
-		"DCAWhitelistedPoolUpdated",
-		"prevAddr", prevAddr.String(),
-		"prevRealm", prevRealm,
-		"poolPath", poolPath,
-		"whitelisted", utils.FormatBool(whitelisted),
-	)
-}
-
 // emitOrderForceCancelled reports an order closed by a keeper with ForceCancelOrder.
 // It carries the same fields as DCAOrderCancelled; the order's status is
 // cancelled, and its output and refund went to the owner.

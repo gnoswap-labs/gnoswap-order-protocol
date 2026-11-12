@@ -27,7 +27,6 @@ const (
 	errInvalidSlotStep         = "[GNOSWAP-ORDER-DCA-020] invalid slot step"
 	errHalted                  = "[GNOSWAP-ORDER-DCA-021] operation halted"
 	errAmountInMismatch        = "[GNOSWAP-ORDER-DCA-022] round input does not match the quote"
-	errInvalidWhitelistedPool  = "[GNOSWAP-ORDER-DCA-023] invalid whitelisted pool"
 	errInsufficientOrderOutput = "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 	errInsufficientSwapOutput  = "[GNOSWAP-ORDER-DCA-025] swap output below amountOutMin"
 	errInvalidPriceLimit       = "[GNOSWAP-ORDER-DCA-026] invalid price limit"

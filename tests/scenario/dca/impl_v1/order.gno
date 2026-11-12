@@ -12,6 +12,7 @@ import (
 	"gno.land/r/gnoswap/common"
 	"gno.land/r/gnoswap/order/halt"
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/gnoswap/order/whitelist"
 )
 
 // CreateOrder escrows the order input
@@ -43,7 +44,7 @@ func (d *dcaOrderImpl) CreateOrder(
 
 	config := d.store.GetConfig()
 
-	assertIsValidPair(d.store.GetWhitelistedPools(), inputToken, outputToken)
+	assertIsValidPair(inputToken, outputToken)
 	assertHasPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken)
 	assertIsAllowedInterval(config, interval)
 	assertIsAllowedSlot(config, interval, slotOffset)
@@ -65,7 +66,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	// The order's execution fee is deducted up front, as its payouts deduct
 	// it, so the reference is comparable with the output the owner receives.
 	referenceSwapAmountOut := quoteReferenceAmountOut(
-		d.store.GetWhitelistedPools(),
+		whitelist.GetWhitelistedPools(whitelist.TargetDCA),
 		getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken),
 		config.MaxPoolPriceDeviationRate(),
 		inputToken,
