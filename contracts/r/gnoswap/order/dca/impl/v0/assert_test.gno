@@ -81,6 +81,7 @@ func TestAssertIsValidPair(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			setTestWhitelist(cur, testStackPoolPaths()...)
+
 			if tt.emptyWhitelist {
 				setTestWhitelist(cur)
 			}

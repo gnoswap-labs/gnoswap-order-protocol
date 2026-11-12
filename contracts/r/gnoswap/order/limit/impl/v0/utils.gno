@@ -43,6 +43,7 @@ func (l *limitOrderImpl) validateCreateOrder(tokenIn, tokenOut string, makingAmo
 	if err := common.ValidateRegistered(tokenOut); err != nil {
 		return makeErrorWithDetails(errInvalidTokenOut, err.Error())
 	}
+
 	if !whitelist.HasWhitelistedPool(tokenIn, tokenOut) {
 		return makeErrorWithDetails(errPoolNotWhitelisted, tokenIn+":"+tokenOut)
 	}

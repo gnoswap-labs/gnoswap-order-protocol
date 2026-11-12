@@ -68,6 +68,7 @@ func (l *limitOrderImpl) executeOrder(_ int, rlm realm, order *plimit.Order, max
 	if err := validateExecution(order, maxAmountIn, now); err != nil {
 		return orderExecutionResult{}, err
 	}
+
 	poolPath := pool.GetPoolPath(order.TokenIn(), order.TokenOut(), poolFee)
 	if !whitelist.IsWhitelistedPool(poolPath) {
 		return orderExecutionResult{}, makeErrorWithDetails(errPoolNotWhitelisted, poolPath)

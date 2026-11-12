@@ -161,6 +161,7 @@ func newTestDCAOrder(cur realm) *dcaOrderImpl {
 			break
 		}
 	}
+
 	d := newTestDCAOrderWithoutWhitelist(cur)
 	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
 
@@ -195,6 +196,7 @@ func setTestLoosePriceLimits(pairPriceLimits *bptree.BPTree, poolPath string) {
 // admin API. Tests retain no mutable view of the shared tree.
 func clearTestWhitelist(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+
 	pools := whitelist.GetWhitelistedPools()
 	for pools.Size() > 0 {
 		poolPath, _ := pools.GetByIndex(0)
@@ -206,6 +208,7 @@ func clearTestWhitelist(cur realm) {
 func setTestWhitelist(cur realm, poolPaths ...string) {
 	clearTestWhitelist(cur)
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+
 	for _, poolPath := range poolPaths {
 		whitelist.AddWhitelistedPool(cross(cur), poolPath)
 	}
@@ -215,6 +218,7 @@ func setTestWhitelist(cur realm, poolPaths ...string) {
 // initialized mock store with an empty shared whitelist.
 func newTestDCAOrderWithoutWhitelist(cur realm) *dcaOrderImpl {
 	clearTestWhitelist(cur)
+
 	s := newMockDCAOrderStore()
 	if err := initStoreData(0, cur, s); err != nil {
 		panic(err.Error())

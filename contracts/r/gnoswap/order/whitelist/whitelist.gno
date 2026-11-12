@@ -79,6 +79,7 @@ func HasWhitelistedPool(tokenIn, tokenOut string) bool {
 
 func assertIsManagerCall(_ int, rlm realm, selector manager.Selector) realm {
 	common.AssertIsNotHandleNativeCoin()
+
 	prev := rlm.Previous()
 	caller := prev.Address()
 

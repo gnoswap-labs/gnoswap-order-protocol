@@ -59,12 +59,15 @@ func TestPoolManagementAuthorization(cur realm, t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			whitelistedPools = bptree.NewBPTreeN(16)
+
 			testing.SetRealm(testing.NewUserRealm(adminAddr))
+
 			if tt.role != manager.AdminRole {
 				keeper.GrantRole(cross(cur), tt.role, managerAddr)
 			}
 
 			testing.SetRealm(testing.NewUserRealm(managerAddr))
+
 			if tt.allowed {
 				AddWhitelistedPool(cross(cur), path)
 				uassert.True(t, IsWhitelistedPool(path))
@@ -81,6 +84,7 @@ func TestPoolManagementAuthorization(cur realm, t *testing.T) {
 			}
 
 			testing.SetRealm(testing.NewUserRealm(adminAddr))
+
 			if tt.role != manager.AdminRole {
 				keeper.RevokeRole(cross(cur), tt.role, managerAddr)
 			}
@@ -92,6 +96,7 @@ func TestPoolValidationAndPairMembership(cur realm, t *testing.T) {
 	path := ensurePool(cur, 500)
 	otherPath := ensurePool(cur, 3000)
 	whitelistedPools = bptree.NewBPTreeN(16)
+
 	testing.SetRealm(testing.NewUserRealm(adminAddr))
 
 	uassert.False(t, HasWhitelistedPool(fooPath, barPath))
