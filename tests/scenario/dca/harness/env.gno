@@ -111,7 +111,7 @@ func GrantKeeper(_ int, rlm realm, addr address) {
 func CreatePool(_ int, rlm realm, fee uint32) {
 	gns.Approve(cross(rlm), PoolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(rlm), BarPath, FooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
-	whitelist.AddWhitelistedPool(cross(rlm), pool.GetPoolPath(BarPath, FooPath, fee))
+	whitelist.AddWhitelistedPool(cross(rlm), whitelist.TargetDCA, pool.GetPoolPath(BarPath, FooPath, fee))
 	dca.SetPairPriceLimit(cross(rlm), FooPath, BarPath, LoosePriceLimit)
 	dca.SetPairPriceLimit(cross(rlm), BarPath, FooPath, LoosePriceLimit)
 	// LoosePriceLimit sits far from every pool price.

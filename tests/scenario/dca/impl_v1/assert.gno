@@ -96,7 +96,7 @@ func assertIsValidPair(inputToken string, outputToken string) {
 		panic(makeErrorWithDetails(errInvalidToken, ufmt.Sprintf("inputToken and outputToken are both %s", inputToken)).Error())
 	}
 
-	if !whitelist.HasWhitelistedPool(inputToken, outputToken) {
+	if !whitelist.HasWhitelistedPool(whitelist.TargetDCA, inputToken, outputToken) {
 		panic(makeErrorWithDetails(errInvalidPool, ufmt.Sprintf("no whitelisted pool for %s -> %s", inputToken, outputToken)).Error())
 	}
 }

@@ -190,7 +190,7 @@ func setupPool(cur realm, fee uint32, liquidity string) string {
 	testing.SetRealm(adminRealm)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
-	whitelist.AddWhitelistedPool(cross(cur), pool.GetPoolPath(barPath, fooPath, fee))
+	whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetDCA, pool.GetPoolPath(barPath, fooPath, fee))
 	dca.SetPairPriceLimit(cross(cur), fooPath, barPath, "1")
 	dca.SetPairPriceLimit(cross(cur), barPath, fooPath, "1")
 	// The loose limit sits far from every pool price: turn the deviation check off.
