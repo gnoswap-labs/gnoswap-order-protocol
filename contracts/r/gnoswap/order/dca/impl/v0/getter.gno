@@ -332,8 +332,8 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 			expectedExecutionFeeAmount = expectedAmountOut - expectedOrderAmountOut
 		}
 
-		// What the round's per-order check would compare with
-		// max(1, minOrderAmountOut), per fee rate and overall.
+		// The least output the round's per-order check would compare with
+		// max(1, minOrderAmountOut).
 		outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(expectedAmountOut, amountIn)
 		if err != nil {
 			panic(err.Error())
@@ -350,9 +350,8 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 			}
 
 			minAmountNodes = append(minAmountNodes, json.ObjectNode("", map[string]*json.Node{
-				"executionFeeRate":       intNode(minAmount.executionFeeRate),
-				"minAmountPerExecution":  intNode(minAmount.minAmountPerExecution),
-				"expectedOrderAmountOut": intNode(orderAmountOut),
+				"executionFeeRate":      intNode(minAmount.executionFeeRate),
+				"minAmountPerExecution": intNode(minAmount.minAmountPerExecution),
 			}))
 		}
 

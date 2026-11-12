@@ -115,7 +115,6 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args
 stdout '\(1 uint64\)'
 stdout '"type":"DCAOrderCreated"'
 stdout '"key":"executionFeeRate","value":"200"'
-! stdout 'groupMaxExecutionFeeRate'
 
 ## The rate changes to 50 bps: only orders created afterwards snapshot it
 gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 50 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1

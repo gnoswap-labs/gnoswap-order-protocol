@@ -336,10 +336,10 @@ func GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error) {
 // order output totals assume maxExecutionFeeRate (also reported as
 // executionFeeRate), the highest rate of the orders the round sells.
 // minAmountsByExecutionFeeRate lists, by ascending fee rate, the smallest
-// order of each rate the round sells and the output it would be credited
-// net of that rate. The round reverts unless every listed order is
-// credited at least max(1, minOrderAmountOut); expectedMinOrderAmountOut is
-// the least of them, and minAmountPerExecution the smallest order overall.
+// order of each rate the round sells. The round reverts unless every listed
+// order is credited at least max(1, minOrderAmountOut) net of its rate;
+// expectedMinOrderAmountOut is the least such output at expectedAmountOut,
+// and minAmountPerExecution the smallest order overall.
 // Keepers set amountOutMin from expectedAmountOut
 // and pass amountIn as expectedAmountIn.
 //

@@ -360,11 +360,10 @@ the first selling entry of each fee rate, one seek per rate in the index.
 `GetExecutionQuote` reports the same orders the round checks:
 
 - `minAmountsByExecutionFeeRate`: by ascending rate, each fee rate's
-  `executionFeeRate`, its smallest selling order `minAmountPerExecution`, and
-  the `expectedOrderAmountOut` that order would be credited net of the rate at
-  `expectedAmountOut`.
-- `expectedMinOrderAmountOut`: the least of those outputs, the value the round
-  compares with `max(1, minOrderAmountOut)` at `expectedAmountOut`.
+  `executionFeeRate` and its smallest selling order `minAmountPerExecution`.
+- `expectedMinOrderAmountOut`: the least output, net of its own rate, any of
+  those orders would be credited at `expectedAmountOut`: the value the round
+  compares with `max(1, minOrderAmountOut)`.
 - `minAmountPerExecution`: the smallest selling order of any rate.
 
 All are `0` or empty when the group has no input. A keeper can skip a round whose
