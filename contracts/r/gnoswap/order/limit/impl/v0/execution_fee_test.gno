@@ -10,6 +10,7 @@ import (
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/access/v1"
+	"gno.land/r/gnoswap/order/halt"
 	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
@@ -217,6 +218,82 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 	uassert.Equal(t, int64(990), lo.CancelOrder(cross(cur), secondOrderID))
 	uassert.True(t, lo.GetOrder(secondOrderID) == nil, "cleanup removes the remaining order")
 	uassert.True(t, lo.GetOrdersByOwner().Get(plimit.OwnerOrderKey(unitBob, secondOrderID)) == nil, "cleanup removes the owner index")
+}
+
+func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
+	unitPrepare(cur)
+
+	previousConfig := lo.GetConfig()
+	defer unitRestoreConfig(cur, previousConfig)
+
+	previousFeeHalt := feeSettlementIsProtocolFeeHalted()
+	defer feeSettlementSetProtocolFeeHalt(cur, previousFeeHalt)
+
+	previousSwitches := unitHaltTransitionClearSwitches(cur)
+	defer unitHaltTransitionRestoreSwitches(cur, previousSwitches)
+
+	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+	lo.SetExecutionFeeRate(cross(cur), 1_000)
+	orderID := unitCreate(cur, unitAlice, 1_000, 1, time.Now().Unix()+3600)
+	feeSettlementSetProtocolFeeHalt(cur, true)
+	_, output := unitExecute(cur, orderID, 1_000)
+	uassert.True(t, output > 0)
+	uassert.True(t, lo.GetOrder(orderID) == nil, "the last order is fully settled")
+
+	pendingBefore := lo.GetPendingExecutionFeeAmount(unitBarPath)
+	uassert.True(t, pendingBefore > 0, "the last fill leaves a fee to collect")
+
+	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
+	protocolFeeBefore := bar.BalanceOf(protocolFeeAddress)
+	escrowBefore := bar.BalanceOf(lo.Address())
+	callerBefore := bar.BalanceOf(unitBob)
+
+	// A non-keeper can retry, but a protocol fee halt retains custody.
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+
+	for i := 0; i < 2; i++ {
+		forwarded, pending := lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
+		uassert.Equal(t, int64(0), forwarded)
+		uassert.Equal(t, pendingBefore, pending)
+		uassert.Equal(t, escrowBefore, bar.BalanceOf(lo.Address()))
+		uassert.Equal(t, pendingBefore, lo.GetPendingExecutionFeeAmount(unitBarPath))
+	}
+
+	feeSettlementSetProtocolFeeHalt(cur, false)
+
+	for _, target := range []string{halt.TargetLimit, halt.TargetAll} {
+		unitSetOrderHalt(cur, target, halt.OperationWithdraw, true)
+		testing.SetRealm(testing.NewUserRealm(unitBob))
+		uassert.AbortsContains(t, cur, errHalted, func() {
+			lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
+		})
+		uassert.Equal(t, pendingBefore, lo.GetPendingExecutionFeeAmount(unitBarPath))
+		uassert.Equal(t, escrowBefore, bar.BalanceOf(lo.Address()))
+		unitSetOrderHalt(cur, target, halt.OperationWithdraw, false)
+	}
+
+	// Execution halts do not prevent forwarding already-earned fees.
+	unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationExecute, true)
+	testing.SetRealm(testing.NewUserRealm(unitBob))
+
+	forwarded, pending := lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
+	uassert.Equal(t, pendingBefore, forwarded)
+	uassert.Equal(t, int64(0), pending)
+	uassert.Equal(t, int64(0), lo.GetPendingExecutionFeeAmount(unitBarPath))
+	uassert.Equal(t, pendingBefore, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore)
+	uassert.Equal(t, -pendingBefore, bar.BalanceOf(lo.Address())-escrowBefore)
+	uassert.Equal(t, callerBefore, bar.BalanceOf(unitBob))
+	uassert.Equal(t, int64(0), bar.Allowance(lo.Address(), protocolFeeAddress))
+
+	// Repeating collection or choosing an unrelated token cannot spend custody.
+	for _, tokenPath := range []string{unitBarPath, unitFooPath} {
+		forwarded, pending = lo.CollectPendingExecutionFee(cross(cur), tokenPath)
+		uassert.Equal(t, int64(0), forwarded)
+		uassert.Equal(t, int64(0), pending)
+	}
+
+	uassert.Equal(t, pendingBefore, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore)
+	uassert.Equal(t, callerBefore, bar.BalanceOf(unitBob))
 }
 
 func TestCollectExecutionFeeOverflow(cur realm, t *testing.T) {

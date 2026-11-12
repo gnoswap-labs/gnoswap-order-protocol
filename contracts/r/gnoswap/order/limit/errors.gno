@@ -11,6 +11,7 @@ const (
 	errInvalidDomainStore                = "domainStore is not an ILimitOrderStore"
 	errNilConfig                         = "config is nil"
 	errImplDoesNotSupportTargetedCleanup = "implementation does not support targeted expired-order cleanup"
+	errImplDoesNotSupportFeeCollection   = "implementation does not support pending execution fee collection"
 
 	// errInvalidSwapCallback is returned by an order's swap callback for a
 	// call it must not pay.

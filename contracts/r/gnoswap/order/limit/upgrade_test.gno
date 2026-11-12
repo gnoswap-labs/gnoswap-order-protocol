@@ -269,6 +269,16 @@ func TestTargetedCleanupCapabilityIsOptionalForLegacyImplementations(cur realm, 
 	})
 }
 
+func TestPendingFeeCollectionCapabilityIsOptionalForLegacyImplementations(cur realm, t *testing.T) {
+	resetTestState()
+	registerVersion(cur, implV0)
+
+	testing.SetRealm(testing.NewUserRealm(adminAddr))
+	uassert.AbortsContains(t, cur, errImplDoesNotSupportFeeCollection, func() {
+		CollectPendingExecutionFee(cross(cur), "gno.land/r/onbloc/bar.BAR")
+	})
+}
+
 // stubLimitOrder satisfies plimit.ILimitOrder so a version can be registered;
 // the tests never call it.
 type stubLimitOrder struct{}
