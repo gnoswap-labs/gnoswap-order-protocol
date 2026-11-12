@@ -23,8 +23,7 @@ active.
 | [`upgrade.gno`](../contracts/r/gnoswap/order/dca/upgrade.gno) | Implementation registration and activation |
 | [`impl/v0/order.gno`](../contracts/r/gnoswap/order/dca/impl/v0/order.gno) | Order creation, input escrow, cancellation, and individual claims |
 | [`impl/v0/execute.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execute.gno) | Due-round execution, swap, accumulator update, and output accounting |
-| [`impl/v0/pool_selection.gno`](../contracts/r/gnoswap/order/dca/impl/v0/pool_selection.gno) | Direct-pool discovery, quote ranking, and execution selection |
-| [`impl/v0/whitelist.gno`](../contracts/r/gnoswap/order/dca/impl/v0/whitelist.gno) | Pool whitelist management |
+| [`impl/v0/pool_selection.gno`](../contracts/r/gnoswap/order/dca/impl/v0/pool_selection.gno) | Direct-pool discovery, quote ranking, and execution selection using the shared whitelist |
 | [`impl/v0/manager.gno`](../contracts/r/gnoswap/order/dca/impl/v0/manager.gno) / [`price_limit.gno`](../contracts/r/gnoswap/order/dca/impl/v0/price_limit.gno) | Per-token minimum order sizes, pair price limits, and their conversion to swap price limits |
 | [`impl/v0/claim_group_orders.gno`](../contracts/r/gnoswap/order/dca/impl/v0/claim_group_orders.gno) | Bounded group claims and order-ID cursor paging |
 | [`impl/v0/execution_fee.gno`](../contracts/r/gnoswap/order/dca/impl/v0/execution_fee.gno) | DCA execution-fee rate and protocol-fee forwarding |
@@ -68,12 +67,13 @@ SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
-Admin, governance, or DCA manager entry points (see
-[Manager Settings](#manager-settings)):
+Admin, governance, or the `POOL_WHITELIST_MANAGER` role manages the independent
+pool whitelist through
+[`gno.land/r/gnoswap/order/whitelist`](../contracts/r/gnoswap/order/whitelist/whitelist.gno)
+(see [Pool Whitelist](#pool-whitelist)). DCA minimum-input and price-limit
+settings remain on the DCA realm and use the same role:
 
 ```go
-AddWhitelistedPool(cur realm, poolPath string)
-RemoveWhitelistedPool(cur realm, poolPath string)
 SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64)
 SetPairPriceLimit(cur realm, inputToken, outputToken, minOutputPerInputX128 string)
 ```
@@ -117,11 +117,6 @@ GetOrderIDsByGroup(groupID string, startAfterID uint64, count int) []uint64
 GetScheduledGroups() *rotree.ReadOnlyTree
 GetExecutableGroups(cursor string, count int) ([]*pdca.Group, error)
 GetExecutionQuote(groupID string) string
-
-// Pool whitelist
-IsWhitelistedPool(poolPath string) bool
-GetWhitelistedPools() *rotree.ReadOnlyTree
-
 // Manager settings
 GetTokenMinAmountPerExecution(tokenPath string) int64
 GetMinAmountPerExecution(tokenPath string) int64
@@ -162,7 +157,6 @@ entries, iterate from the prefix to `pdca.PrefixEnd(prefix)`.
 | `GetOrdersByGroup` | `GroupOrderKey(groupID, orderID)` | `uint64` order ID |
 | `GetOrderAmountsByGroup` | `GroupOrderAmountKey(groupID, amountPerExecution, orderID)` | `uint64` end round |
 | `GetScheduledGroups` | `ScheduleKey(nextExecutionTimestamp, groupID)` | group ID |
-| `GetWhitelistedPools` | pool path | `true` |
 | `GetTokenMinAmountsPerExecution` | token path | `int64` minimum |
 | `GetPairPriceLimits` | `PairKey(inputToken, outputToken)` | `*pdca.PairPriceLimit` |
 | `GetPendingExecutionFees` | token path | `int64` amount |
@@ -327,34 +321,49 @@ orders it passes, as they no longer sell.
 (`0` when the group has no input). It is the same order the round checks, so a
 keeper can skip a round whose `expectedOrderAmountOut` cannot pay it its minimum.
 One small order holds back the whole group's rounds, larger orders included,
-until it is cancelled, force-cancelled, or the price moves. The DCA manager sets a
-per-token minimum from an oracle price so that new orders are worth a set value
-per round whatever the token's decimals, and a keeper may close a blocking
-order with `ForceCancelOrder`, which pays the owner as `CancelOrder` would.
+until it is cancelled, force-cancelled, or the price moves. The
+`POOL_WHITELIST_MANAGER` sets a per-token minimum from an oracle price so new
+orders are worth a set value per round whatever the token's decimals. A keeper
+may close a blocking order with `ForceCancelOrder`, which pays the owner as
+`CancelOrder` would.
 
-## Pool Whitelist
+The independent DCA pool list is owned by
+[`gno.land/r/gnoswap/order/whitelist`](../contracts/r/gnoswap/order/whitelist/state.gno),
+not by the DCA proxy. It is separate from the Limit list. The realm exposes
+these calls; write calls include `cur realm` and callers pass `cross(cur)`:
 
-The proxy store keeps the pools rounds may trade on in `whitelistedPools`. It
-starts empty at deployment, so pools must be whitelisted before the first order.
+```go
+AddWhitelistedPool(cur realm, target, poolPath string)
+RemoveWhitelistedPool(cur realm, target, poolPath string)
+IsWhitelistedPool(target, poolPath string) bool
+GetWhitelistedPools(target string) *rotree.ReadOnlyTree
+HasWhitelistedPool(target, tokenIn, tokenOut string) bool
+```
 
-`AddWhitelistedPool` accepts an existing pool path (`token0:token1:fee`) that is
-not already whitelisted; `RemoveWhitelistedPool` accepts a whitelisted path.
-Admin or governance may always call them. Other callers need the role the keeper
-realm assigns to each selector on the DCA target, `DCA_ORDER_MANAGER` at
-deployment. Changes emit `DCAWhitelistedPoolUpdated`. A pair also needs a price
-limit per direction before its orders can trade.
+Pass `"dca"` (`whitelist.TargetDCA`) as `target` for DCA. The whitelist starts
+empty; adding an existing pool path (`token0:token1:fee`) explicitly enables it
+for that target. No prior DCA proxy-owned pool list is implicitly migrated.
+`GetWhitelistedPools` returns that target's read-only `poolPath -> true` tree;
+`HasWhitelistedPool` reports whether an existing direct pool for the pair is
+allowed.
 
-Removing a pool does not touch existing orders. Their rounds keep trading on the
-pair's other whitelisted pools and revert while the pair has none, until a pool
-is whitelisted again. `GetExecutableGroups` does not check the whitelist, so it
-can list such a group. `GetWhitelistedPools` exposes the paths in key order.
+Admin or governance may add or remove pools. Other callers need
+`WhitelistManagerRole` (role 3, label `POOL_WHITELIST_MANAGER`) assigned to the
+`AddWhitelistedPool` and `RemoveWhitelistedPool` selectors on the whitelist
+realm path `gno.land/r/gnoswap/order/whitelist`, rather than on the DCA path.
+Updates emit `OrderWhitelistedPoolUpdated` with the `target` attribute.
+
+Removing a pool does not affect order cancellation, claims, or refunds. DCA
+execution selects from the remaining whitelisted direct pools, and fails when
+none can fill the round. `GetExecutableGroups` does not check the whitelist, so
+it can list a group with no currently eligible pool.
 
 ## Manager Settings
 
-The DCA manager (`DCA_ORDER_MANAGER`, role 3, at deployment; admin and governance
-too) derives two settings from an off-chain oracle price. The role is kept
-apart from the keeper role (`DCA_ORDER_KEEPER`), so one leaked key cannot both
-pick a round's pool or price and run it.
+`POOL_WHITELIST_MANAGER` (role 3; admin and governance too) manages DCA token
+minimums and pair price limits. The role is assigned to these selectors on the
+DCA realm path, unlike pool-list selectors which are assigned on the separate
+whitelist realm path.
 
 `SetTokenMinAmountPerExecution(tokenPath, amount)` sets the minimum input per
 execution of new orders selling a registered token, in raw units; `0` removes
@@ -466,8 +475,10 @@ only this DCA execution-fee balance.
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
 to the owner. Only the owner may cancel. Only DCA keepers may execute groups and
 force-cancel orders. Admin or governance controls configuration and `UpgradeImpl`.
-Admin, governance, and DCA managers manage the pool whitelist, the token
-minimums, and the pair price limits.
+Admin or governance, and the `POOL_WHITELIST_MANAGER` role for its assigned
+selectors, manage the shared pool whitelist, DCA token minimums, and pair price
+limits. Whitelist management calls are made on the whitelist realm, not through
+the DCA proxy.
 
 The shared halt controls apply to DCA operations as follows:
 

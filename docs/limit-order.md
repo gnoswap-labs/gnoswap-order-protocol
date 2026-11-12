@@ -114,12 +114,47 @@ RegisterInitializer(cur realm, initializer func(_ int, rlm realm, orderStore pli
 for implementation packages under the Limit realm path, not ordinary order
 callers.
 
+## Pool Whitelist
+
+Limit uses its own list in the independent
+[`gno.land/r/gnoswap/order/whitelist`](../contracts/r/gnoswap/order/whitelist/state.gno)
+realm; the list is separate from DCA's. The whitelist realm exposes these calls
+(write calls include `cur realm`; callers pass `cross(cur)`):
+
+```go
+AddWhitelistedPool(cur realm, target, poolPath string)
+RemoveWhitelistedPool(cur realm, target, poolPath string)
+IsWhitelistedPool(target, poolPath string) bool
+GetWhitelistedPools(target string) *rotree.ReadOnlyTree
+HasWhitelistedPool(target, tokenIn, tokenOut string) bool
+```
+
+Pass `"limit"` (`whitelist.TargetLimit`) for Limit. Its list starts empty;
+adding an existing pool path (`token0:token1:fee`) explicitly enables that pool
+for Limit. No prior DCA proxy-owned pool list is implicitly migrated.
+`GetWhitelistedPools` returns the selected target's read-only `poolPath -> true`
+tree; `HasWhitelistedPool` reports whether an existing direct pool for the pair
+is allowed.
+
+Admin or governance may manage the list. Other callers need role 3,
+`WhitelistManagerRole` (`POOL_WHITELIST_MANAGER`), assigned to the add/remove
+selectors on the whitelist realm path
+`gno.land/r/gnoswap/order/whitelist` (not the Limit path). Changes emit
+`OrderWhitelistedPoolUpdated`, including the `target` attribute.
+
+Order creation requires at least one allowed existing direct pool for the
+token pair. Each fill also checks that the specifically selected fee-tier pool
+is allowed, so removing that pool prevents further fills that select it.
+Removing a pool does not disable owner cancellation or keeper expiry cleanup:
+both remain available to refund the remaining input.
+
 ## Creation Terms and Configuration
 
 `CreateOrder` takes raw token units. The caller approves the Limit realm at
 [`Address()`](../contracts/r/gnoswap/order/limit/state.gno) for `makingAmount`;
 creation transfers that full input amount into Limit custody. It does not spend
-a token allowance for `tokenOut` or require a pool to exist yet.
+a token allowance for `tokenOut`. The pair must have at least one existing
+direct pool allowed by the Limit whitelist (see [Pool Whitelist](#pool-whitelist)).
 
 The order records the owner, token paths, `makingAmount`, `takingAmount`,
 `slippageBps`, creation/expiry timestamps, and the current execution-fee rate.
@@ -201,12 +236,13 @@ cancellation.
 
 ## Pool Selection and Price Limits
 
-The order stores no pool. Each `ExecuteOrder` caller supplies `poolFee`, selecting
-one direct pool for the order's `tokenIn`/`tokenOut` pair. Limit calls `pool.Swap`
-directly; it does not use Router, find the best pool, or accept route arrays,
-quote shares, multi-hop paths, or split routes. No Router swap fee is charged.
-An order can be created without a matching pool and use different fee tiers
-for later fills as liquidity changes.
+The order stores no pool. Each `ExecuteOrder` caller supplies `poolFee`,
+selecting one direct pool for the order's `tokenIn`/`tokenOut` pair. The selected
+pool must be allowed by the Limit whitelist at fill time. Limit calls
+`pool.Swap` directly; it does not use Router, find the best pool, or accept route
+arrays, quote shares, multi-hop paths, or split routes. No Router swap fee is
+charged. Different allowed fee tiers can be used for later fills as liquidity
+changes.
 
 `sqrtPriceLimitX96` is a decimal string:
 
