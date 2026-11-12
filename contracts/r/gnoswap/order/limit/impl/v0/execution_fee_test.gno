@@ -222,10 +222,13 @@ func TestExecuteOrderDefersAndFlushesPendingFeeOnZeroFeeFill(cur realm, t *testi
 
 func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 	unitPrepare(cur)
+
 	previousConfig := lo.GetConfig()
 	defer unitRestoreConfig(cur, previousConfig)
+
 	previousFeeHalt := feeSettlementIsProtocolFeeHalted()
 	defer feeSettlementSetProtocolFeeHalt(cur, previousFeeHalt)
+
 	previousSwitches := unitHaltTransitionClearSwitches(cur)
 	defer unitHaltTransitionRestoreSwitches(cur, previousSwitches)
 
@@ -239,6 +242,7 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 
 	pendingBefore := lo.GetPendingExecutionFeeAmount(unitBarPath)
 	uassert.True(t, pendingBefore > 0, "the last fill leaves a fee to collect")
+
 	protocolFeeAddress := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 	protocolFeeBefore := bar.BalanceOf(protocolFeeAddress)
 	escrowBefore := bar.BalanceOf(lo.Address())
@@ -246,6 +250,7 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 
 	// A non-keeper can retry, but a protocol fee halt retains custody.
 	testing.SetRealm(testing.NewUserRealm(unitBob))
+
 	forwarded, pending := lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
 	uassert.Equal(t, int64(0), forwarded)
 	uassert.Equal(t, pendingBefore, pending)
@@ -253,6 +258,7 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 	uassert.Equal(t, pendingBefore, lo.GetPendingExecutionFeeAmount(unitBarPath))
 
 	feeSettlementSetProtocolFeeHalt(cur, false)
+
 	for _, target := range []string{halt.TargetLimit, halt.TargetAll} {
 		unitSetOrderHalt(cur, target, halt.OperationWithdraw, true)
 		testing.SetRealm(testing.NewUserRealm(unitBob))
@@ -267,6 +273,7 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 	// Execution halts do not prevent forwarding already-earned fees.
 	unitSetOrderHalt(cur, halt.TargetLimit, halt.OperationExecute, true)
 	testing.SetRealm(testing.NewUserRealm(unitBob))
+
 	forwarded, pending = lo.CollectPendingExecutionFee(cross(cur), unitBarPath)
 	uassert.Equal(t, pendingBefore, forwarded)
 	uassert.Equal(t, int64(0), pending)
@@ -282,6 +289,7 @@ func TestCollectPendingExecutionFeeWithoutAnotherFill(cur realm, t *testing.T) {
 		uassert.Equal(t, int64(0), forwarded)
 		uassert.Equal(t, int64(0), pending)
 	}
+
 	uassert.Equal(t, pendingBefore, bar.BalanceOf(protocolFeeAddress)-protocolFeeBefore)
 	uassert.Equal(t, callerBefore, bar.BalanceOf(unitBob))
 }

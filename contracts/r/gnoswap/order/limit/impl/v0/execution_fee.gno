@@ -32,6 +32,7 @@ func (l *limitOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate 
 // Anyone may call it; funds only move to the protocol fee realm.
 func (l *limitOrderImpl) CollectPendingExecutionFee(_ int, rlm realm, tokenPath string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
+
 	assertIsNotHalted(orderhalt.OperationWithdraw)
 
 	forwardedAmount, pendingAmount := l.collectExecutionFee(0, rlm, tokenPath, 0)
