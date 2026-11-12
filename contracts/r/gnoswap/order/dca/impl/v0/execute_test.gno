@@ -468,7 +468,7 @@ func TestExecuteGroupChargesNoFee(cur realm, t *testing.T) {
 			swapAmountOut := quoteInt(quote, "expectedAmountOut")
 			minOrderAmountOut, err := pdca.CalculateMinNetAmountOut(swapAmountOut, tt.executionFeeRate)
 			uassert.NoError(t, err)
-			uassert.Equal(t, tt.executionFeeRate, quoteInt(quote, "maxExecutionFeeRate"))
+			uassert.Equal(t, tt.executionFeeRate, quoteInt(quote, "executionFeeRate"))
 			uassert.Equal(t, swapAmountOut-minOrderAmountOut, quoteInt(quote, "expectedExecutionFeeAmount"))
 			uassert.Equal(t, minOrderAmountOut, quoteInt(quote, "expectedOrderAmountOut"))
 

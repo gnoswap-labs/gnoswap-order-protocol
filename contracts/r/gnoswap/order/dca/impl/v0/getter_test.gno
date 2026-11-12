@@ -606,7 +606,6 @@ func TestGetExecutionQuote(cur realm, t *testing.T) {
 			uassert.Equal(t, expectedAmountOut-expectedOrderAmountOut, expectedExecutionFee)
 			uassert.Equal(t, expectedOrderAmountOut, quoteInt(quote, "expectedOrderAmountOut"))
 			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "executionFeeRate"))
-			uassert.Equal(t, utils.FormatInt(tt.executionFeeRate), quoteField(quote, "maxExecutionFeeRate"))
 		})
 	}
 }
@@ -659,7 +658,6 @@ func TestGetExecutionQuoteOfIdleGroupWithMaxFee(cur realm, t *testing.T) {
 	}{
 		{name: "no input", key: "amountIn", expected: "0"},
 		{name: "no order sells at any rate", key: "executionFeeRate", expected: "0"},
-		{name: "no maximum rate", key: "maxExecutionFeeRate", expected: "0"},
 		{name: "no smallest order", key: "minAmountPerExecution", expected: "0"},
 		{name: "no smallest order output", key: "expectedMinOrderAmountOut", expected: "0"},
 		{name: "no execution fee", key: "expectedExecutionFeeAmount", expected: "0"},

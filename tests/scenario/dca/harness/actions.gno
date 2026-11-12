@@ -121,14 +121,13 @@ func Quote(groupID string) RoundQuote {
 	r := RoundQuote{JSON: q}
 	r.AmountIn = ParseInt(Field(q, "amountIn"))
 	r.SwapOut = ParseInt(Field(q, "expectedAmountOut"))
-	r.MaxFeeRate = ParseInt(Field(q, "maxExecutionFeeRate"))
+	r.MaxFeeRate = ParseInt(Field(q, "executionFeeRate"))
 	r.ExecutionFee = ParseInt(Field(q, "expectedExecutionFeeAmount"))
 	r.OrderOut = ParseInt(Field(q, "expectedOrderAmountOut"))
 
 	Eq(g.OrderAmount(), r.AmountIn)
 	Eq(g.MaxRate(), r.MaxFeeRate)
 	Eq(g.MinOrderOut(r.AmountIn, r.SwapOut), ParseInt(Field(q, "expectedMinOrderAmountOut")))
-	Eq(r.MaxFeeRate, ParseInt(Field(q, "executionFeeRate")))
 	Eq(r.SwapOut*(BPS-r.MaxFeeRate)/BPS, r.OrderOut)
 	Eq(r.SwapOut-r.OrderOut, r.ExecutionFee)
 	Ok(!strings.Contains(q, "protocolFee"), "the quote has no separate protocol fee")

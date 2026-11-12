@@ -290,10 +290,9 @@ orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
 `priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
 quotes every eligible whitelisted pool, even when only one exists.
 `expectedAmountOut` is the pool output, all of it credited to the orders.
-`maxExecutionFeeRate` (also reported as `executionFeeRate`) is the highest fee
-rate of the orders the next round sells (`0` when none does);
-`expectedOrderAmountOut` is
-`floor(expectedAmountOut * (10,000 - maxExecutionFeeRate) / 10,000)` and
+`executionFeeRate` is the highest fee rate of the orders the next round sells
+(`0` when none does); `expectedOrderAmountOut` is
+`floor(expectedAmountOut * (10,000 - executionFeeRate) / 10,000)` and
 `expectedExecutionFeeAmount` is the rest. Orders pay their own rates when paid
 out, so these bound the fees. The per-order check fields are described in
 [Minimum Output per Order](#minimum-output-per-order).

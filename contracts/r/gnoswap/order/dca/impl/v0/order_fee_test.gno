@@ -109,7 +109,6 @@ func TestFeeRateMinAmounts(cur realm, t *testing.T) {
 	uassert.Equal(t, "15:1000 100:700 300:500 ", nextRound(), "the smallest order of each rate, by ascending rate")
 
 	quote := d.GetExecutionQuote(testGroupID)
-	uassert.Equal(t, int64(300), quoteInt(quote, "maxExecutionFeeRate"))
 	uassert.Equal(t, int64(300), quoteInt(quote, "executionFeeRate"))
 	uassert.Equal(t, int64(500), quoteInt(quote, "minAmountPerExecution"))
 	uassert.Equal(t, 3, strings.Count(quote, `"minAmountPerExecution"`)-1, "one entry per fee rate")
@@ -135,12 +134,12 @@ func TestFeeRateMinAmounts(cur realm, t *testing.T) {
 	// A leaving order no longer bounds the round, while others still sell.
 	callAs(cur, testAliceAddr, func(_ int, rlm realm) { d.CancelOrder(0, rlm, highRateOrderID) })
 	uassert.Equal(t, "15:1000 100:700 ", nextRound())
-	uassert.Equal(t, int64(100), quoteInt(d.GetExecutionQuote(testGroupID), "maxExecutionFeeRate"), "the maximum follows the orders still selling")
+	uassert.Equal(t, int64(100), quoteInt(d.GetExecutionQuote(testGroupID), "executionFeeRate"), "the rate follows the orders still selling")
 
 	// A finished order is skipped while it is still unpaid.
 	executeDue(cur, d, testGroupID)
 	uassert.Equal(t, "15:1000 ", nextRound())
-	uassert.Equal(t, int64(15), quoteInt(d.GetExecutionQuote(testGroupID), "maxExecutionFeeRate"))
+	uassert.Equal(t, int64(15), quoteInt(d.GetExecutionQuote(testGroupID), "executionFeeRate"))
 	uassert.Equal(t, int64(1_000), quoteInt(d.GetExecutionQuote(testGroupID), "minAmountPerExecution"))
 }
 

@@ -8,7 +8,7 @@
 // fee pending until the next round of the output token forwards it to
 // protocol_fee. Orders created after a change use the new rate, so orders
 // at 15 bps, 2.5% and 10% in one group pay different fees on equal gross
-// output, and the group's maximum rate bounds the quote. While GnoSwap
+// output, and the highest rate of the selling orders bounds the quote. While GnoSwap
 // protocol fee collection is halted claims keep working and rounds keep the
 // fees pending; the first round after the resume forwards all of them.
 // The keeper earns nothing.
@@ -138,7 +138,7 @@ func chargeEachOrderItsOwnRate(cur realm) {
 	h.SkipToNext(groupID)
 
 	r := round(cur)
-	// The quote bounds the fees by the group's maximum, 10%.
+	// The quote bounds the fees by the highest selling rate, 10%.
 	h.Eq(int64(1000), r.MaxFeeRate)
 	h.Eq(r.SwapOut-r.SwapOut*9/10, r.ExecutionFee)
 

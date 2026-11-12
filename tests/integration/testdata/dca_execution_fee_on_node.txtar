@@ -136,7 +136,6 @@ gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -ga
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
 stdout 'expectedAmountOut\\":\\"99558\\"'
 stdout 'executionFeeRate\\":\\"200\\"'
-stdout 'maxExecutionFeeRate\\":\\"200\\"'
 stdout 'expectedExecutionFeeAmount\\":\\"1992\\"'
 stdout 'expectedOrderAmountOut\\":\\"97566\\"'
 ! stdout 'protocolFee'
@@ -150,7 +149,6 @@ stdout '\(99558 int64\)'
 stdout '"type":"DCAGroupExecuted"'
 stdout '"key":"swapAmountOut","value":"99558"'
 stdout '"key":"executedAmountOut","value":"99558"'
-stdout '"key":"maxExecutionFeeRate","value":"200"'
 ! stdout 'DCAExecutionFeeCollected'
 
 ## Nothing reached protocol_fee; the keeper got nothing; the DCA realm holds the whole output

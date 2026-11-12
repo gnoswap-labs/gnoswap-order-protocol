@@ -381,7 +381,6 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 		"selectedPool":                 json.StringNode("", selectedPoolPath),
 		"expectedAmountOut":            intNode(expectedAmountOut),
 		"executionFeeRate":             intNode(executionFeeRate),
-		"maxExecutionFeeRate":          intNode(executionFeeRate),
 		"expectedExecutionFeeAmount":   intNode(expectedExecutionFeeAmount),
 		"expectedOrderAmountOut":       intNode(expectedAmountOut - expectedExecutionFeeAmount),
 		"expectedMinOrderAmountOut":    intNode(expectedMinOrderAmountOut),

@@ -79,7 +79,7 @@ func Claim(cur realm, orderID uint64) int64 {
 //     The round reverts if the orderAmount differs;
 //     0 is accepted only with amountOutMin 0.
 //   - minOrderAmountOut: the least output every order of the round must be
-//     credited after the group's maximum execution fee rate
+//     credited after its own execution fee rate
 //     (see GetExecutionQuote), in the output token's smallest unit; 0 means 1.
 //     The round reverts when its smallest order would receive less.
 //

@@ -92,8 +92,6 @@ type groupRoundResult struct {
 	executedAmountOut  int64 // output credited to the orders, before their execution fees
 	endedOrderAmount   int64 // orderAmount of the orders whose last round this was
 
-	maxExecutionFeeRate int64 // highest execution fee rate of the orders the round sold
-
 	forwardedExecutionFeeAmount int64 // pending execution fee sent to the protocol fee realm
 	pendingExecutionFeeAmount   int64 // execution fee still held by this realm
 }
@@ -244,7 +242,6 @@ func (d *dcaOrderImpl) executeGroupRound(
 		swapAmountOut:               swapAmountOut,
 		executedAmountOut:           executedAmountOut,
 		endedOrderAmount:            endedOrderAmount,
-		maxExecutionFeeRate:         maxExecutionFeeRateOf(minAmounts),
 		forwardedExecutionFeeAmount: forwardedExecutionFeeAmount,
 		pendingExecutionFeeAmount:   pendingExecutionFeeAmount,
 	}, nil

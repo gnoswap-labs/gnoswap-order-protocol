@@ -205,7 +205,7 @@ func quoteRound(groupID string, minAmountPerExecution int64, maxFeeRate int64) h
 	h.Eq(maxFeeRate, r.MaxFeeRate)
 
 	h.Info("GetExecutionQuote " + h.Label(groupID))
-	h.Detail("result", ufmt.Sprintf("amountIn %d FOO, expected swap out %d BAR, minAmountPerExecution %d FOO, maxExecutionFeeRate %d bps, expected order output %d BAR",
+	h.Detail("result", ufmt.Sprintf("amountIn %d FOO, expected swap out %d BAR, minAmountPerExecution %d FOO, executionFeeRate %d bps, expected order output %d BAR",
 		r.AmountIn, r.SwapOut, minAmountPerExecution, r.MaxFeeRate, r.OrderOut))
 	h.Detail("smallest", ufmt.Sprintf("%d FOO earns %d BAR gross; the smallest order of each rate keeps at least %s BAR",
 		minAmountPerExecution, grossOf(r, minAmountPerExecution), h.Field(r.JSON, "expectedMinOrderAmountOut")))
@@ -244,7 +244,7 @@ func netOf(r h.RoundQuote, ape int64, rate int64) int64 {
 //     logs    : rounds 1-2
 //     escrow  : 2004 FOO, 0 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, maxExecutionFeeRate 0 bps, expected order output 1000 BAR
+//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, executionFeeRate 0 bps, expected order output 1000 BAR
 //     smallest: 2 FOO earns 1 BAR gross; the smallest order of each rate keeps at least 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1002, amountOutMin 1000
@@ -252,7 +252,7 @@ func netOf(r h.RoundQuote, ape int64, rate int64) int64 {
 //     orders  : receive 1000 BAR before their execution fees, next round at 1234567980
 //     escrow  : 1002 FOO, 1000 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, maxExecutionFeeRate 0 bps, expected order output 1000 BAR
+//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, executionFeeRate 0 bps, expected order output 1000 BAR
 //     smallest: 2 FOO earns 1 BAR gross; the smallest order of each rate keeps at least 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
 //     input   : expectedAmountIn 1002, amountOutMin 1000
@@ -276,7 +276,7 @@ func netOf(r h.RoundQuote, ape int64, rate int64) int64 {
 //     logs    : rounds 1-2
 //     escrow  : 2006 FOO, 1997 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:3600:0
-//     result  : amountIn 1003 FOO, expected swap out 1001 BAR, minAmountPerExecution 3 FOO, maxExecutionFeeRate 15 bps, expected order output 999 BAR
+//     result  : amountIn 1003 FOO, expected swap out 1001 BAR, minAmountPerExecution 3 FOO, executionFeeRate 15 bps, expected order output 999 BAR
 //     smallest: 3 FOO earns 2 BAR gross; the smallest order of each rate keeps at least 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
 //     input   : expectedAmountIn 1003, amountOutMin 1001
@@ -284,7 +284,7 @@ func netOf(r h.RoundQuote, ape int64, rate int64) int64 {
 //     orders  : receive 1001 BAR before their execution fees, next round at 1234573200
 //     escrow  : 1003 FOO, 2998 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:3600:0
-//     result  : amountIn 1003 FOO, expected swap out 1001 BAR, minAmountPerExecution 3 FOO, maxExecutionFeeRate 15 bps, expected order output 999 BAR
+//     result  : amountIn 1003 FOO, expected swap out 1001 BAR, minAmountPerExecution 3 FOO, executionFeeRate 15 bps, expected order output 999 BAR
 //     smallest: 3 FOO earns 2 BAR gross; the smallest order of each rate keeps at least 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:3600:0 by keeper
 //     input   : expectedAmountIn 1003, amountOutMin 1001
@@ -309,7 +309,7 @@ func netOf(r h.RoundQuote, ape int64, rate int64) int64 {
 //     logs    : rounds 1
 //     escrow  : 1002 FOO, 3994 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:86400:0
-//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, maxExecutionFeeRate 15 bps, expected order output 998 BAR
+//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, executionFeeRate 15 bps, expected order output 998 BAR
 //     smallest: 2 FOO earns 1 BAR gross; the smallest order of each rate keeps at least 1 BAR
 // [INFO] ExecuteGroup FOO>BAR:86400:0 by keeper
 //     input   : expectedAmountIn 1002, amountOutMin 1000
@@ -334,7 +334,7 @@ func netOf(r h.RoundQuote, ape int64, rate int64) int64 {
 //     logs    : rounds 3
 //     escrow  : 1002 FOO, 4993 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] GetExecutionQuote FOO>BAR:60:0
-//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, maxExecutionFeeRate 15 bps, expected order output 998 BAR
+//     result  : amountIn 1002 FOO, expected swap out 1000 BAR, minAmountPerExecution 2 FOO, executionFeeRate 15 bps, expected order output 998 BAR
 //     smallest: 2 FOO earns 1 BAR gross; the smallest order of each rate keeps at least 0 BAR
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-024] insufficient output per order"
 // [INFO] The 1002 FOO round cannot leave its 2 FOO order 1 BAR after the order's own 15 bps rate

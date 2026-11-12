@@ -144,28 +144,27 @@ func createOrderAndQuote(cur realm) {
 	// maximum rate is the highest rate of the orders the next round sells.
 	order := mustOrder(orderID)
 	eq(executionFeeRate, order.ExecutionFeeRate())
-	eq(executionFeeRate, parseInt(field(dca.GetExecutionQuote(groupID), "maxExecutionFeeRate")))
+	eq(executionFeeRate, parseInt(field(dca.GetExecutionQuote(groupID), "executionFeeRate")))
 	eq("0", order.ClaimedAmount().ToString())
 	eq("0", order.ExecutionFeeAmount().ToString())
 
 	info("CreateOrder by alice")
 	detail("input", "FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 3 rounds")
-	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, deposit 30000 FOO, escrow %d FOO, execution fee rate %d bps, group max %d bps",
-		orderID, foo.BalanceOf(dca.Address()), order.ExecutionFeeRate(), parseInt(field(dca.GetExecutionQuote(groupID), "maxExecutionFeeRate"))))
+	detail("order", ufmt.Sprintf("#%d in FOO>BAR:60:0, deposit 30000 FOO, escrow %d FOO, execution fee rate %d bps, quote rate %d bps",
+		orderID, foo.BalanceOf(dca.Address()), order.ExecutionFeeRate(), parseInt(field(dca.GetExecutionQuote(groupID), "executionFeeRate"))))
 
 	skipToSlot(groupID)
 
 	quote = dca.GetExecutionQuote(groupID)
 	swapOut := parseInt(field(quote, "expectedAmountOut"))
 	orderOut := swapOut * (pdca.BasisPointDenominator - executionFeeRate) / pdca.BasisPointDenominator
-	eq(executionFeeRate, parseInt(field(quote, "maxExecutionFeeRate")))
 	eq(executionFeeRate, parseInt(field(quote, "executionFeeRate")))
 	eq(orderOut, parseInt(field(quote, "expectedOrderAmountOut")))
 	eq(swapOut-orderOut, parseInt(field(quote, "expectedExecutionFeeAmount")))
 	info("GetExecutionQuote FOO>BAR:60:0")
 	detail("round", "sells "+field(quote, "amountIn")+" FOO, swap out "+field(quote, "expectedAmountOut")+" BAR")
 	detail("pool", field(quote, "selectedPool"))
-	detail("fee", "max order rate "+field(quote, "maxExecutionFeeRate")+" bps, at most "+field(quote, "expectedExecutionFeeAmount")+" BAR")
+	detail("fee", "max order rate "+field(quote, "executionFeeRate")+" bps, at most "+field(quote, "expectedExecutionFeeAmount")+" BAR")
 	detail("orders", "keep at least "+field(quote, "expectedOrderAmountOut")+" BAR")
 	println()
 }
@@ -306,7 +305,7 @@ func keepSnapshottedRate(cur realm) {
 	printExecutionFeeRate()
 	eq(executionFeeRate, mustOrder(orderID).ExecutionFeeRate())
 	// No round is left to sell the order, so the quote reports no rate.
-	eq(int64(0), parseInt(field(dca.GetExecutionQuote(groupID), "maxExecutionFeeRate")))
+	eq(int64(0), parseInt(field(dca.GetExecutionQuote(groupID), "executionFeeRate")))
 
 	claim(cur)
 	ok(!dca.ExistsOrder(orderID), "completed order is deleted")
@@ -564,7 +563,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [SCENARIO] 2. Alice creates a 3-round order at 100 bps; the quote bounds the fee
 // [INFO] CreateOrder by alice
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 10000 FOO per round, 3 rounds
-//     order   : #1 in FOO>BAR:60:0, deposit 30000 FOO, escrow 30000 FOO, execution fee rate 100 bps, group max 100 bps
+//     order   : #1 in FOO>BAR:60:0, deposit 30000 FOO, escrow 30000 FOO, execution fee rate 100 bps, quote rate 100 bps
 // [INFO] GetExecutionQuote FOO>BAR:60:0
 //     round   : sells 10000 FOO, swap out 9991 BAR
 //     pool    : gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500
