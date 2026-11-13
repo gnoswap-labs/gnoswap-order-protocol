@@ -50,8 +50,9 @@ func (d *dcaOrderImpl) ExecuteGroup(
 		minOrderAmountOut = minOrderAmountOutFloor
 	}
 
-	prev := rlm.Previous()
-	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
+	assertIsAuthorizedKeeper(rlm.PkgPath(), caller)
 
 	group, err := d.getGroup(groupID)
 	if err != nil {
@@ -65,12 +66,12 @@ func (d *dcaOrderImpl) ExecuteGroup(
 		panic(err.Error())
 	}
 
-	emitGroupExecuted(prev.Address(), prev.PkgPath(), group, result)
+	emitGroupExecuted(caller, callerPkgPath, group, result)
 
 	if result.forwardedExecutionFeeAmount > 0 || result.pendingExecutionFeeAmount > 0 {
 		emitExecutionFeeCollected(
-			prev.Address(),
-			prev.PkgPath(),
+			caller,
+			callerPkgPath,
 			group.ID(),
 			group.OutputToken(),
 			group.Round(),

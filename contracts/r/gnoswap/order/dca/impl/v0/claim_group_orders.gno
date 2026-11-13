@@ -38,16 +38,17 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 		panic(err.Error())
 	}
 
-	prev := rlm.Previous()
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
 
-	result, err := d.claimGroupOrders(0, rlm, prev.Address(), prev.PkgPath(), group, startAfterOrderID, maxOrderCount)
+	result, err := d.claimGroupOrders(0, rlm, caller, callerPkgPath, group, startAfterOrderID, maxOrderCount)
 	if err != nil {
 		panic(err.Error())
 	}
 
 	emitGroupOrdersClaimed(
-		prev.Address(),
-		prev.PkgPath(),
+		caller,
+		callerPkgPath,
 		groupID,
 		result.examinedOrderCount,
 		result.claimedOrderCount,
@@ -55,7 +56,7 @@ func (d *dcaOrderImpl) ClaimGroupOrders(_ int, rlm realm, groupID string, startA
 		result.nextCursor,
 	)
 
-	emitPayoutExecutionFee(prev.Address(), prev.PkgPath(), group, result.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+	emitPayoutExecutionFee(caller, callerPkgPath, group, result.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
 
 	return result.claimedOrderCount, result.nextCursor
 }

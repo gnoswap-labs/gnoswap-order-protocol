@@ -24,8 +24,10 @@ func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate in
 	common.AssertIsNotHandleNativeCoin()
 	d.assertIsNotExecuting()
 
-	prev := rlm.Previous()
-	access.AssertIsAdminOrGovernance(prev.Address())
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
+
+	access.AssertIsAdminOrGovernance(caller)
 
 	config := d.store.GetConfig()
 	previousExecutionFeeRate := config.ExecutionFeeRate()
@@ -37,7 +39,7 @@ func (d *dcaOrderImpl) SetExecutionFeeRate(_ int, rlm realm, executionFeeRate in
 		).Error())
 	}
 
-	emitExecutionFeeRateChanged(prev.Address(), prev.PkgPath(), previousExecutionFeeRate, executionFeeRate)
+	emitExecutionFeeRateChanged(caller, callerPkgPath, previousExecutionFeeRate, executionFeeRate)
 }
 
 // CollectPendingExecutionFee forwards the execution fee pending for
@@ -52,7 +54,8 @@ func (d *dcaOrderImpl) CollectPendingExecutionFee(_ int, rlm realm, tokenPath st
 	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
-	prev := rlm.Previous()
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
 
 	// The execution lock blocks re-entry while the protocol fee realm pulls
 	// the fee, as it does during a round.
@@ -67,7 +70,7 @@ func (d *dcaOrderImpl) CollectPendingExecutionFee(_ int, rlm realm, tokenPath st
 	}
 
 	if forwardedAmount > 0 || pendingAmount > 0 {
-		emitExecutionFeeCollected(prev.Address(), prev.PkgPath(), "", tokenPath, 0, 0, forwardedAmount, pendingAmount)
+		emitExecutionFeeCollected(caller, callerPkgPath, "", tokenPath, 0, 0, forwardedAmount, pendingAmount)
 	}
 
 	return forwardedAmount, pendingAmount

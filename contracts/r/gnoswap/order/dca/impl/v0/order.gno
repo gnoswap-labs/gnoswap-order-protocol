@@ -38,8 +38,9 @@ func (d *dcaOrderImpl) CreateOrder(
 	assertIsNotHalted(halt.OperationExecute)
 	d.assertIsNotExecuting()
 
-	prev := rlm.Previous()
-	caller := prev.Address()
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
+
 	access.AssertIsValidAddress(caller)
 
 	config := d.store.GetConfig()
@@ -58,7 +59,7 @@ func (d *dcaOrderImpl) CreateOrder(
 	}
 
 	if isNewGroup {
-		emitGroupCreated(caller, prev.PkgPath(), group)
+		emitGroupCreated(caller, callerPkgPath, group)
 	}
 
 	// The escrow transfer does not touch the pools, so this quotes the state
@@ -82,7 +83,7 @@ func (d *dcaOrderImpl) CreateOrder(
 
 	referenceAmountOut := gnsmath.SafeSubInt64(referenceSwapAmountOut, referenceExecutionFeeAmount)
 
-	emitOrderCreated(caller, prev.PkgPath(), order, group, depositAmount, referenceAmountOut)
+	emitOrderCreated(caller, callerPkgPath, order, group, depositAmount, referenceAmountOut)
 
 	return order.ID()
 }
@@ -179,8 +180,8 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
-	prev := rlm.Previous()
-	caller := prev.Address()
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
 
 	order, group, err := d.getOrderWithGroup(orderID)
 	if err != nil {
@@ -189,19 +190,19 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 
 	assertIsOrderOwner(order, caller)
 
-	result, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
+	result, err := d.cancelOrder(0, rlm, caller, callerPkgPath, order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
 	if result.isCompleted {
 		// Every round already executed: a completion, not a cancellation.
-		emitOrderClaimed(caller, prev.PkgPath(), order, group, result.payout, pdca.OrderStatusCompleted)
+		emitOrderClaimed(caller, callerPkgPath, order, group, result.payout, pdca.OrderStatusCompleted)
 	} else {
-		emitOrderCancelled(caller, prev.PkgPath(), order, group, result.payout, result.refundedAmount)
+		emitOrderCancelled(caller, callerPkgPath, order, group, result.payout, result.refundedAmount)
 	}
 
-	emitPayoutExecutionFee(caller, prev.PkgPath(), group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+	emitPayoutExecutionFee(caller, callerPkgPath, group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
 
 	return result.refundedAmount, result.payout.claimedAmount
 }
@@ -231,8 +232,8 @@ func (d *dcaOrderImpl) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64
 	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
-	prev := rlm.Previous()
-	caller := prev.Address()
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
 
 	if !keeper.IsAuthorized(rlm.PkgPath(), keeper.SelectorForceCancelOrder, caller) {
 		panic(makeErrorWithDetails(errNotKeeper, ufmt.Sprintf("caller(%s) selector(%s)", caller.String(), string(keeper.SelectorForceCancelOrder))).Error())
@@ -249,14 +250,14 @@ func (d *dcaOrderImpl) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64
 		panic(err.Error())
 	}
 
-	result, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
+	result, err := d.cancelOrder(0, rlm, caller, callerPkgPath, order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	emitOrderForceCancelled(caller, prev.PkgPath(), order, group, result.payout, result.refundedAmount, reason)
+	emitOrderForceCancelled(caller, callerPkgPath, order, group, result.payout, result.refundedAmount, reason)
 
-	emitPayoutExecutionFee(caller, prev.PkgPath(), group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+	emitPayoutExecutionFee(caller, callerPkgPath, group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
 
 	return result.refundedAmount, result.payout.claimedAmount
 }
@@ -488,19 +489,20 @@ func (d *dcaOrderImpl) Claim(_ int, rlm realm, orderID uint64) int64 {
 	assertIsNotHalted(halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
-	prev := rlm.Previous()
+	caller := rlm.Previous().Address()
+	callerPkgPath := rlm.Previous().PkgPath()
 
 	order, group, err := d.getOrderWithGroup(orderID)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	payout, _, _, err := d.claimOrder(0, rlm, prev.Address(), prev.PkgPath(), order, group)
+	payout, _, _, err := d.claimOrder(0, rlm, caller, callerPkgPath, order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	emitPayoutExecutionFee(prev.Address(), prev.PkgPath(), group, payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
+	emitPayoutExecutionFee(caller, callerPkgPath, group, payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
 
 	return payout.claimedAmount
 }
