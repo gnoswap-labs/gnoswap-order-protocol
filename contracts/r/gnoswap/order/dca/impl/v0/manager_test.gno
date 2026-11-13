@@ -602,3 +602,41 @@ func TestForceCancelOrderShrinksAnOverCapacityRoundOrderByOrder(cur realm, t *te
 
 	uassert.Equal(t, int64(100_000), executedAmountIn)
 }
+
+// TestForceCancelOrderRejectsAnOrderOfAnEmptyPool: a pool without liquidity
+// quotes a partial fill of nothing, so no smaller round fills and the
+// order stays, whatever its size.
+func TestForceCancelOrderRejectsAnOrderOfAnEmptyPool(cur realm, t *testing.T) {
+	ensureStack(cur)
+	ensurePublicRounds(cur)
+
+	emptyPool := ensureEmptyPool(cur, testBarPath, testFooPath, testFee10000)
+
+	d := newTestDCAOrderWithoutWhitelist(cur)
+	setTestWhitelist(cur, emptyPool)
+
+	defer resetWhitelistWiring(cur)
+
+	// A valid limit 2% below the empty pool's tick-0 rate.
+	limit := testPriceLimitFromPool(emptyPool, testFooPath, testBarPath, 200)
+	d.store.GetPairPriceLimits().Set(pdca.PairKey(testFooPath, testBarPath), pdca.NewPairPriceLimit(limit.MinOutputPerInputX128(), time.Now().Unix()))
+
+	orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+	skipToDue(d, testGroupID)
+
+	reason, err := forceCancelReasonOf(d, orderID)
+	uassert.ErrorContains(t, err, errOrderNotBlocking)
+	uassert.ErrorContains(t, err, "fills part of the round")
+	uassert.Equal(t, "", reason)
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorForceCancelOrder, keeper.DCAKeeperRole)
+	grantTestKeeper(cur, keeper.DCAKeeperRole)
+
+	uassert.AbortsContains(t, cur, errOrderNotBlocking, func() {
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+			d.ForceCancelOrder(0, rlm, orderID)
+		})
+	})
+	uassert.True(t, d.ExistsOrder(orderID), "the order stays")
+}

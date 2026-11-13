@@ -499,14 +499,14 @@ leaves its group:
 | --- | --- |
 | `below_min_amount` | `amountPerExecution` is below `GetMinAmountPerExecution(inputToken)` now |
 | `no_order_output` | the next round is due and, quoted as `ExecuteGroup` would run it now, credits the order less than one output unit after its execution fee |
-| `exceeds_pool_capacity` | the next round is due, no pool can fill it as quoted now while a pool fills part of it within the price limit (`partial_fill`), and no order of the round has a larger `amountPerExecution` |
+| `exceeds_pool_capacity` | the next round is due, no pool can fill it as quoted now while a pool fills part of it within the price limit (`partial_fill` with some output; an empty pool's partial fill of nothing does not count), and no order of the round has a larger `amountPerExecution` |
 
 A round that needs several orders gone is shrunk one call at a time, each
 taking a largest order, until it fills; the remaining orders are then healthy
 again. Any other order reverts with `order does not block its group`,
 including a smaller order of an over-capacity round and one whose round fails
-for every order alike (no price limit, pools past it or without a price, or a
-failed quote).
+for every order alike (no price limit, pools past it, without a price or
+without liquidity, or a failed quote).
 `DCAOrderForceCancelled` carries the `DCAOrderCancelled` fields and `reason`.
 As with every release, the freed execution-log deposit goes to the transaction
 signer; the conditions keep keepers from closing healthy orders for it.

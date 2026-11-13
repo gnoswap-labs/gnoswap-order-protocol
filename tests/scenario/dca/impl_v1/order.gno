@@ -300,8 +300,9 @@ func (d *dcaOrderImpl) forceCancelReason(order *pdca.Order, group *pdca.Group, c
 
 	if selectedPool == nil {
 		// The round is too large only when a pool fills part of it within
-		// the price limit; a missing price limit, a pool past its limit or
-		// without a price, or a failed quote blocks every order alike.
+		// the price limit, with some output; a missing price limit, a pool
+		// past its limit or without a price or liquidity, or a failed quote
+		// blocks every order alike.
 		if !hasPartialFill(candidates) {
 			return "", makeErrorWithDetails(
 				errOrderNotBlocking,
@@ -346,10 +347,12 @@ func (d *dcaOrderImpl) forceCancelReason(order *pdca.Order, group *pdca.Group, c
 }
 
 // hasPartialFill reports whether a candidate pool fills only part of the
-// round within the price limit, so that a smaller round may fill.
+// round within the price limit, with some output, so that a smaller round
+// may fill. A pool that swaps nothing, such as one without liquidity, also
+// reports codePartialFill but cannot fill any smaller round.
 func hasPartialFill(candidates []*poolCandidate) bool {
 	for _, candidate := range candidates {
-		if candidate.ineligibleCode == codePartialFill {
+		if candidate.ineligibleCode == codePartialFill && candidate.partialAmountOut > 0 {
 			return true
 		}
 	}
