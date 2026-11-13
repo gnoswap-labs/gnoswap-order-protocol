@@ -205,12 +205,21 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 	return result.refundedAmount, result.payout.claimedAmount
 }
 
-// ForceCancelOrder closes an order that blocks its group's rounds,
-// such as one too small to be credited any output or one too large for the
-// pair's pools, exactly as CancelOrder would for its owner:
-// accrued output and unsold input go to the owner, never to the caller.
-// The freed storage deposit of its execution logs goes to the transaction
-// signer, as for any release.
+// ForceCancelOrder closes an order that blocks its group's rounds exactly as
+// CancelOrder would for its owner: accrued output and unsold input go to the
+// owner, never to the caller. The freed storage deposit of its execution logs
+// goes to the transaction signer, as for any release.
+//
+// The order must have rounds left and meet one of the conditions checked
+// on-chain by forceCancelReason, reported as the event's reason:
+//   - below_min_amount: its amountPerExecution is below the minimum a new
+//     order selling its token needs now
+//   - no_order_output: the next round is due and, as quoted now, would credit
+//     it less than minOrderAmountOutFloor after its execution fee
+//   - exceeds_pool_capacity: the next round is due, no pool can fill it
+//     as quoted now, and one could without this order
+//
+// Any other order is rejected, so a keeper cannot close healthy orders.
 //
 // Only keepers allowed by gno.land/r/gnoswap/order/keeper may call it
 // (DCAKeeperRole at deployment).
@@ -232,21 +241,101 @@ func (d *dcaOrderImpl) ForceCancelOrder(_ int, rlm realm, orderID uint64) (int64
 		panic(err.Error())
 	}
 
+	// Check before the order leaves its group, against the state it blocks.
+	reason, err := d.forceCancelReason(order, group, time.Now().Unix())
+	if err != nil {
+		panic(err.Error())
+	}
+
 	result, err := d.cancelOrder(0, rlm, caller, prev.PkgPath(), order, group)
 	if err != nil {
 		panic(err.Error())
 	}
 
-	if result.isCompleted {
-		// Every round already executed: a completion, not a force cancellation.
-		emitOrderClaimed(caller, prev.PkgPath(), order, group, result.payout, pdca.OrderStatusCompleted)
-	} else {
-		emitOrderForceCancelled(caller, prev.PkgPath(), order, group, result.payout, result.refundedAmount)
-	}
+	emitOrderForceCancelled(caller, prev.PkgPath(), order, group, result.payout, result.refundedAmount, reason)
 
 	emitPayoutExecutionFee(caller, prev.PkgPath(), group, result.payout.executionFeeAmount, d.pendingExecutionFeeAmount(group.OutputToken()))
 
 	return result.refundedAmount, result.payout.claimedAmount
+}
+
+// Reasons ForceCancelOrder accepts, reported by DCAOrderForceCancelled.
+const (
+	forceCancelBelowMinAmount      = "below_min_amount"
+	forceCancelNoOrderOutput       = "no_order_output"
+	forceCancelExceedsPoolCapacity = "exceeds_pool_capacity"
+)
+
+// forceCancelReason returns why the order blocks its group, or
+// errOrderNotBlocking if it does not (see ForceCancelOrder).
+// The round conditions quote the group's next round as ExecuteGroup would
+// run it at currentTimestamp, so they hold only while that round is due.
+func (d *dcaOrderImpl) forceCancelReason(order *pdca.Order, group *pdca.Group, currentTimestamp int64) (string, error) {
+	nextRound := group.Round() + 1
+	if nextRound > order.EndRound() {
+		// Every round executed: Claim completes it.
+		return "", makeErrorWithDetails(errOrderNotBlocking, ufmt.Sprintf("orderId(%d) has no round left", order.ID()))
+	}
+
+	if order.AmountPerExecution() < d.minAmountPerExecution(group.InputToken()) {
+		return forceCancelBelowMinAmount, nil
+	}
+
+	// An active order sells in every round up to its last, so it sells in
+	// the next one; it blocks rounds only while that round is due.
+	if !isGroupExecutable(group, currentTimestamp) {
+		return "", makeErrorWithDetails(
+			errOrderNotBlocking,
+			ufmt.Sprintf("orderId(%d): groupId(%s) has no due round", order.ID(), group.ID()),
+		)
+	}
+
+	config := d.store.GetConfig()
+	whitelistedPools := whitelist.GetWhitelistedPools(whitelist.TargetDCA)
+	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
+	amountIn := group.OrderAmount()
+
+	selectedPool, _ := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
+
+	if selectedPool == nil {
+		// The round cannot be filled. It is this order's fault only if the
+		// round fills without it; a missing or stale price, or a pool
+		// past its limit, blocks every order alike.
+		otherAmountIn := gnsmath.SafeSubInt64(amountIn, order.AmountPerExecution())
+		if otherAmountIn > 0 {
+			otherPool, _ := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), otherAmountIn, true)
+			if otherPool != nil {
+				return forceCancelExceedsPoolCapacity, nil
+			}
+		}
+
+		return "", makeErrorWithDetails(
+			errOrderNotBlocking,
+			ufmt.Sprintf("orderId(%d): groupId(%s) has no eligible pool without it either", order.ID(), group.ID()),
+		)
+	}
+
+	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(selectedPool.quotedAmountOut, amountIn)
+	if err != nil {
+		return "", err
+	}
+
+	orderAmountOut, err := calculateMinOrderAmountOut(
+		feeRateMinAmount{executionFeeRate: order.ExecutionFeeRate(), minAmountPerExecution: order.AmountPerExecution()},
+		outputPerAmountX128,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	if orderAmountOut < minOrderAmountOutFloor {
+		return forceCancelNoOrderOutput, nil
+	}
+
+	return "", makeErrorWithDetails(
+		errOrderNotBlocking,
+		ufmt.Sprintf("orderId(%d) would be credited %d in the next round", order.ID(), orderAmountOut),
+	)
 }
 
 // orderCancelResult describes a closed order.

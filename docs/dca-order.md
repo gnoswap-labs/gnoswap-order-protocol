@@ -489,13 +489,23 @@ from future rounds, releases its remaining logs, and deletes the active record.
 If all rounds already executed, cancellation instead completes the order: it
 pays accrued output and refunds no input.
 
-`ForceCancelOrder` is keeper-only (`DCA_ORDER_KEEPER` at deployment) and closes any
-active order exactly as `CancelOrder` would for its owner: accrued output and
-unsold input go to the owner, and `DCAOrderForceCancelled` is emitted with the
-`DCAOrderCancelled` fields. Keepers use it for orders that block their group's
-rounds, such as one too small to be credited any output or one too large for the
-pair's pools. As with every release, the freed execution-log deposit goes to the
-transaction signer.
+`ForceCancelOrder` is keeper-only (`DCA_ORDER_KEEPER` at deployment) and closes
+an active order that blocks its group's rounds exactly as `CancelOrder` would
+for its owner: accrued output and unsold input go to the owner. The order must
+have rounds left and meet one of these conditions, checked on-chain before it
+leaves its group:
+
+| `reason` | Condition |
+| --- | --- |
+| `below_min_amount` | `amountPerExecution` is below `GetMinAmountPerExecution(inputToken)` now |
+| `no_order_output` | the next round is due and, quoted as `ExecuteGroup` would run it now, credits the order less than one output unit after its execution fee |
+| `exceeds_pool_capacity` | the next round is due, no pool can fill it as quoted now, and one could fill it without this order |
+
+Any other order reverts with `order does not block its group`, including one
+whose round fails for every order (no price limit, or pools past it).
+`DCAOrderForceCancelled` carries the `DCAOrderCancelled` fields and `reason`.
+As with every release, the freed execution-log deposit goes to the transaction
+signer; the conditions keep keepers from closing healthy orders for it.
 
 `ClaimGroupOrders` is permissionless and pays each owner's output as `Claim`
 does. It examines at most `min(maxOrderCount, maxClaimBatchSize)` active group

@@ -114,12 +114,21 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
 }
 
-// ForceCancelOrder closes an order that blocks its group's rounds, for example one
-// too small to be credited any output (see minOrderAmountOut of
-// ExecuteGroup) or one too large for the pair's pools. As with CancelOrder,
-// accrued output and unsold input go to the order owner; the caller receives
-// nothing but the freed storage deposit of the order's execution logs.
-// It returns the refunded input and the output paid.
+// ForceCancelOrder closes an order that blocks its group's rounds. As with
+// CancelOrder, accrued output and unsold input go to the order owner; the
+// caller receives nothing but the freed storage deposit of the order's
+// execution logs. It returns the refunded input and the output paid.
+//
+// The order must have rounds left and be, as checked on-chain:
+//   - below the minimum per execution a new order of its token needs now
+//     (reason below_min_amount), or
+//   - in a due round that, as quoted now, credits it less than one output
+//     unit after its execution fee (no_order_output), or
+//   - in a due round no pool can fill as quoted now, which one could fill
+//     without it (exceeds_pool_capacity).
+//
+// Any other order reverts with "order does not block its group".
+// DCAOrderForceCancelled reports the reason.
 //
 // Only accounts holding the role assigned to the ForceCancelOrder selector in
 // gno.land/r/gnoswap/order/keeper (DCAKeeperRole at deployment).

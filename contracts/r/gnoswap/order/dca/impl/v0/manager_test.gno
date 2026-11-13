@@ -2,6 +2,7 @@ package impl
 
 import (
 	"testing"
+	"time"
 
 	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
@@ -9,6 +10,7 @@ import (
 	uassert "gno.land/p/nt/uassert/v0"
 
 	"gno.land/r/gnoswap/order/keeper"
+	"gno.land/r/gnoswap/pool"
 	"gno.land/r/onbloc/foo"
 )
 
@@ -295,6 +297,8 @@ func TestForceCancelOrder(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			d := newTestDCAOrder(cur)
 			orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+			// Raising the token minimum makes the order eligible.
+			d.store.GetTokenMinAmountsPerExecution().Set(testFooPath, int64(2_000))
 
 			testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 			keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorForceCancelOrder, keeper.DCAKeeperRole)
@@ -326,4 +330,187 @@ func TestForceCancelOrder(cur realm, t *testing.T) {
 			resetWhitelistWiring(cur)
 		})
 	}
+}
+
+// forceCancelReasonOf returns forceCancelReason of an order now.
+func forceCancelReasonOf(d *dcaOrderImpl, orderID uint64) (string, error) {
+	order, group, err := d.getOrderWithGroup(orderID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return d.forceCancelReason(order, group, time.Now().Unix())
+}
+
+func TestForceCancelReason(cur realm, t *testing.T) {
+	ensureStack(cur)
+	ensurePublicRounds(cur)
+
+	deepPool := pool.GetPoolPath(testBarPath, testFooPath, testFee3000)
+
+	// tightenLimit sets the FOO>BAR limit 2% under the deep pool's rate,
+	// so a round fills only what the pools hold within 2% of their price.
+	tightenLimit := func(d *dcaOrderImpl) {
+		limit := testPriceLimitFromPool(deepPool, testFooPath, testBarPath, 200)
+		getPairPriceLimit(d.store.GetPairPriceLimits(), testFooPath, testBarPath).Update(limit.MinOutputPerInputX128(), time.Now().Unix())
+	}
+
+	tests := []struct {
+		name     string
+		setup    func(d *dcaOrderImpl) uint64 // returns the order to check
+		expected string                       // reason; "" when not blocking
+	}{
+		{
+			name: "healthy order before its round is due",
+			setup: func(d *dcaOrderImpl) uint64 {
+				return createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+			},
+		},
+		{
+			name: "healthy order in a due round",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+		},
+		{
+			name: "order below the current token minimum",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+				d.store.GetTokenMinAmountsPerExecution().Set(testFooPath, int64(1_001))
+
+				return orderID
+			},
+			expected: forceCancelBelowMinAmount,
+		},
+		{
+			name: "order at the current token minimum",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+				d.store.GetTokenMinAmountsPerExecution().Set(testFooPath, int64(1_000))
+
+				return orderID
+			},
+		},
+		{
+			name: "dust order credited no output in a due round",
+			setup: func(d *dcaOrderImpl) uint64 {
+				createFundedOrder(cur, d, testAliceAddr, 10_000, 3)
+				orderID := createFundedOrder(cur, d, testBobAddr, 1, 3)
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+			expected: forceCancelNoOrderOutput,
+		},
+		{
+			name: "dust order before its round is due",
+			setup: func(d *dcaOrderImpl) uint64 {
+				createFundedOrder(cur, d, testAliceAddr, 10_000, 3)
+				return createFundedOrder(cur, d, testBobAddr, 1, 3)
+			},
+		},
+		{
+			name: "order too large for the pools within the limit",
+			setup: func(d *dcaOrderImpl) uint64 {
+				createFundedOrder(cur, d, testAliceAddr, 1_000, 1)
+				orderID := createFundedOrder(cur, d, testBobAddr, 10_000_000, 1)
+				tightenLimit(d)
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+			expected: forceCancelExceedsPoolCapacity,
+		},
+		{
+			name: "small order in a round blocked by a larger one",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 1)
+				createFundedOrder(cur, d, testBobAddr, 10_000_000, 1)
+				tightenLimit(d)
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+		},
+		{
+			name: "only order of a round no pool can fill",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testBobAddr, 10_000_000, 1)
+				tightenLimit(d)
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+		},
+		{
+			name: "every order when the pair has no price limit",
+			setup: func(d *dcaOrderImpl) uint64 {
+				createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+				orderID := createFundedOrder(cur, d, testBobAddr, 1_000, 3)
+				d.store.GetPairPriceLimits().Remove(pdca.PairKey(testFooPath, testBarPath))
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+		},
+		{
+			name: "order whose rounds all executed",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 1)
+				d.store.GetTokenMinAmountsPerExecution().Set(testFooPath, int64(2_000))
+				executeDue(cur, d, testGroupID)
+
+				return orderID
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrder(cur)
+			orderID := tt.setup(d)
+
+			reason, err := forceCancelReasonOf(d, orderID)
+			if tt.expected == "" {
+				uassert.ErrorContains(t, err, errOrderNotBlocking)
+				uassert.Equal(t, "", reason)
+
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, reason)
+		})
+	}
+}
+
+func TestForceCancelOrderRejectsAHealthyOrder(cur realm, t *testing.T) {
+	ensureStack(cur)
+
+	d := newTestDCAOrder(cur)
+	orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 3)
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	keeper.SetTargetFunctionRole(cross(cur), testEscrowPath, keeper.SelectorForceCancelOrder, keeper.DCAKeeperRole)
+	grantTestKeeper(cur, keeper.DCAKeeperRole)
+
+	defer resetWhitelistWiring(cur)
+
+	ownerInputBefore := foo.BalanceOf(testAliceAddr)
+
+	uassert.AbortsContains(t, cur, errOrderNotBlocking, func() {
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+			d.ForceCancelOrder(0, rlm, orderID)
+		})
+	})
+
+	uassert.True(t, d.ExistsOrder(orderID), "the order stays")
+	uassert.Equal(t, ownerInputBefore, foo.BalanceOf(testAliceAddr))
+
+	logs, err := d.GetOrderExecutionLogs(orderID, 10)
+	uassert.NoError(t, err)
+	uassert.Equal(t, 1, len(logs), "its execution log stays")
 }

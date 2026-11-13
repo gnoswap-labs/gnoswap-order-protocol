@@ -139,10 +139,20 @@ func runWithinThePriceLimit(cur realm) {
 }
 
 func forceCancelAnOrder(cur realm) {
-	println("[SCENARIO] 4. The keeper force-cancels the order; the owner receives the refund and output")
+	println("[SCENARIO] 4. The keeper force-cancels a blocking order; the owner receives the refund and output")
 
 	testing.SetRealm(managerRealm)
 	h.Aborts("[GNOSWAP-ORDER-DCA-016]", func() { dca.ForceCancelOrder(cross(cur), 1) })
+
+	// A healthy order cannot be force-cancelled.
+	testing.SetRealm(h.KeeperRealm)
+	h.Aborts("[GNOSWAP-ORDER-DCA-028]", func() { dca.ForceCancelOrder(cross(cur), 1) })
+	h.Info("ForceCancelOrder #1 by keeper while it blocks nothing: rejected")
+
+	// Raising the FOO minimum above the order's amount makes it eligible.
+	testing.SetRealm(managerRealm)
+	dca.SetTokenMinAmountPerExecution(cross(cur), h.FooPath, 5_001)
+	h.Info("SetTokenMinAmountPerExecution FOO 5001 by manager")
 
 	aliceFoo := h.BalanceOf(h.FooPath, alice.Address())
 	aliceBar := h.BalanceOf(h.BarPath, alice.Address())
@@ -203,8 +213,11 @@ func skipToSlot(groupID string) {
 // [INFO] SetPairPriceLimit FOO>BAR 5% below the pool rate by manager
 // [INFO] ExecuteGroup by keeper with amountOutMin 0: sold 5000 FOO within the limit
 //
-// [SCENARIO] 4. The keeper force-cancels the order; the owner receives the refund and output
+// [SCENARIO] 4. The keeper force-cancels a blocking order; the owner receives the refund and output
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-016]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-028]"
+// [INFO] ForceCancelOrder #1 by keeper while it blocks nothing: rejected
+// [INFO] SetTokenMinAmountPerExecution FOO 5001 by manager
 // [INFO] ForceCancelOrder #1 by keeper: 10000 FOO refunded and the round's BAR paid to alice
 //
 // [SCENARIO] done
