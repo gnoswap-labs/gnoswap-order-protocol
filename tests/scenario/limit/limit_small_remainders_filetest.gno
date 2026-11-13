@@ -110,9 +110,10 @@ func scenarioKeeperRefundsExpiredRemainder(cur realm) {
 func scenarioWithdrawalHaltKeepsRemainder(cur realm) {
 	println("[SCENARIO] 3. A withdrawal halt keeps a 100-unit remainder escrowed until cancellation resumes")
 	createRemainderOrder(cur)
+	fillLeavingRemainder(cur, 100)
 	testing.SetRealm(adminRealm)
 	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, true)
-	fillLeavingRemainder(cur, 100)
+	h.Eq(true, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	testing.SetRealm(ownerRealm)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
 		lo.CancelOrder(cross(cur), orderID)

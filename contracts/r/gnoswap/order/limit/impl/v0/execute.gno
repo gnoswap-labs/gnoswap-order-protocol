@@ -17,7 +17,7 @@ import (
 func (l *limitOrderImpl) ExecuteOrder(_ int, rlm realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
 	prev := l.assertIsCall(0, rlm)
 
-	assertIsNotHalted(halt.OperationExecute)
+	assertIsNotHalted(halt.OperationExecute, halt.OperationWithdraw)
 	assertIsAuthorizedKeeper(rlm.PkgPath(), prev.Address())
 
 	order, err := l.getOrder(orderID)

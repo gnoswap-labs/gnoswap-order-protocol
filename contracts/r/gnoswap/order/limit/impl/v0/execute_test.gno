@@ -489,8 +489,17 @@ func TestLimitKeeperGrantRevokeRegrantSettlesOneFundedOrder(cur realm, t *testin
 }
 
 func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testing.T) {
-	for _, target := range []string{halt.TargetLimit, halt.TargetAll} {
-		t.Run(target, func(cur realm, t *testing.T) {
+	tests := []struct {
+		target    string
+		operation string
+	}{
+		{halt.TargetLimit, halt.OperationExecute},
+		{halt.TargetAll, halt.OperationExecute},
+		{halt.TargetLimit, halt.OperationWithdraw},
+		{halt.TargetAll, halt.OperationWithdraw},
+	}
+	for _, tt := range tests {
+		t.Run(tt.target+"/"+tt.operation, func(cur realm, t *testing.T) {
 			unitPrepare(cur)
 
 			previousConfig := lo.GetConfig()
@@ -539,14 +548,14 @@ func TestHaltTransitionResumesPartiallyFilledPendingFeeOrder(cur realm, t *testi
 
 			beforeReject := unitReadSettlement(orderID, unitAlice)
 
-			unitSetOrderHalt(cur, target, halt.OperationExecute, true)
+			unitSetOrderHalt(cur, tt.target, tt.operation, true)
 			testing.SetRealm(testing.NewUserRealm(unitKeeper))
 			uassert.AbortsContains(t, cur, errHalted, func() {
 				lo.ExecuteOrder(cross(cur), orderID, remainingBeforeReject, 500, "0")
 			})
 			unitAssertSettlementUnchanged(t, beforeReject, orderID, unitAlice)
 
-			unitSetOrderHalt(cur, target, halt.OperationExecute, false)
+			unitSetOrderHalt(cur, tt.target, tt.operation, false)
 			feeSettlementSetProtocolFeeHalt(cur, false)
 			unitPrepare(cur)
 

@@ -149,13 +149,13 @@ func exerciseExecuteHalt(cur realm) {
 }
 
 func exerciseWithdrawalHalt(cur realm) {
-	println("[SCENARIO] 2. A Limit withdrawal halt allows creation and keeper/admin fills but blocks cancellation and cleanup")
+	println("[SCENARIO] 2. A Limit withdrawal halt allows creation but blocks execution, cancellation, and cleanup")
 
 	withdrawInputBefore := foo.BalanceOf(alice)
 	withdrawOutputBefore := bar.BalanceOf(alice)
 	withdrawHaltedID, withdrawCreatedID := createWithdrawalHaltOrders(cur, withdrawInputBefore)
 	rejectWithdrawalHaltRefunds(cur, withdrawHaltedID, withdrawInputBefore, withdrawOutputBefore)
-	gross, fee := fillDuringWithdrawalHalt(cur, withdrawHaltedID, withdrawInputBefore, withdrawOutputBefore)
+	gross, fee := fillAfterWithdrawalHalt(cur, withdrawHaltedID, withdrawInputBefore, withdrawOutputBefore)
 	recoverWithdrawalHalt(cur, withdrawHaltedID, withdrawCreatedID, withdrawInputBefore, withdrawOutputBefore, gross, fee)
 
 	println()
@@ -213,12 +213,33 @@ func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputB
 	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
-	h.Info("withdrawal halt rejected owner cancellation and public cleanup")
+	for _, caller := range []address{keeperAddr, admin} {
+		testing.SetRealm(testing.NewUserRealm(caller))
+		h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
+			lo.ExecuteOrder(cross(cur), orderID, 200, 500, "0")
+		})
+		h.Eq(plimit.OrderStatusOpen, lo.GetOrder(orderID).Status(time.Now().Unix()))
+		h.Eq(int64(0), lo.GetOrder(orderID).FilledInput())
+		h.Eq(int64(0), lo.GetOrder(orderID).RefundedInput())
+		h.Eq(int64(1000), lo.GetOrder(orderID).RemainingInput())
+		h.Eq(int64(1100), foo.BalanceOf(lo.Address()))
+		h.Eq(inputBefore-1100, foo.BalanceOf(alice))
+		h.Eq(outputBefore, bar.BalanceOf(alice))
+		h.Eq(2, lo.GetOrders().Size())
+		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID)))
+		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
+		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
+	}
+	h.Info("withdrawal halt rejected owner cancellation, public cleanup, and keeper/admin execution")
 	h.PrintOrder(orderID)
 	h.PrintEscrow()
 }
 
-func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefore int64) (int64, int64) {
+func fillAfterWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefore int64) (int64, int64) {
+	testing.SetRealm(testing.NewUserRealm(admin))
+	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
+	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
 	testing.SetRealm(testing.NewUserRealm(keeperAddr))
 
 	keeperInput, keeperOutput := h.Execute(0, cur, orderID, 200, 500, "0")
@@ -251,11 +272,7 @@ func fillDuringWithdrawalHalt(cur realm, orderID uint64, inputBefore, outputBefo
 	h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 
-	h.Info("withdrawal halt permits keeper and admin fills")
-
-	testing.SetRealm(testing.NewUserRealm(admin))
-	halt.SetHalted(cross(cur), halt.TargetLimit, halt.OperationWithdraw, false)
-	h.Eq(false, halt.IsHalted(halt.TargetLimit, halt.OperationWithdraw))
+	h.Info("keeper and admin fills resumed after withdrawal recovery")
 
 	return gross, fee
 }
@@ -718,7 +735,7 @@ func cleanupDuringDCAHalts(cur realm) {
 //     escrow  : 0 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
 //
-// [SCENARIO] 2. A Limit withdrawal halt allows creation and keeper/admin fills but blocks cancellation and cleanup
+// [SCENARIO] 2. A Limit withdrawal halt allows creation but blocks execution, cancellation, and cleanup
 // [INFO] CreateOrder by owner
 //     input   : FOO -> BAR, deposit 1000 FOO, minimum output 900 BAR
 //     debited : 1000 FOO from owner
@@ -741,7 +758,9 @@ func cleanupDuringDCAHalts(cur realm) {
 //     pending : 0 FOO / 0 BAR execution fees
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
 // [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
-// [INFO] withdrawal halt rejected owner cancellation and public cleanup
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [EXPECT] reverted with "[GNOSWAP-ORDER-LIMIT-022]"
+// [INFO] withdrawal halt rejected owner cancellation, public cleanup, and keeper/admin execution
 //     order   : #2 by owner, FOO -> BAR, OPEN
 //     terms   : 1000 FOO for 900 BAR, slippage 0 bps, execution fee 15 bps, expires at 1234571490
 //     settled : filled 0 FOO, refunded 0 FOO, remaining 1000 FOO
@@ -773,7 +792,7 @@ func cleanupDuringDCAHalts(cur realm) {
 //     indexes : 2 global, 2 owner entries
 //     escrow  : 700 FOO, 0 BAR
 //     pending : 0 FOO / 0 BAR execution fees
-// [INFO] withdrawal halt permits keeper and admin fills
+// [INFO] keeper and admin fills resumed after withdrawal recovery
 // [INFO] CancelOrder #3 by owner
 //     refund  : 100 FOO
 //     settled : previously filled 0 FOO, gross 0 BAR, execution fee 0 BAR
