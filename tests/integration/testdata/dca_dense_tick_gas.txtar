@@ -1,0 +1,395 @@
+# Real concentrated liquidity initializes every tick through the DCA price limit:
+# fee 100 at spacing 1 and fee 500 at spacing 10. Each successful round consumes
+# 100,000 input across many initialized ticks; each 1,000,000-input round quotes
+# as a partial fill at the configured price limit and fails atomically on-chain.
+# Measured quote and ExecuteGroup transactions use the Keeper's 2B gas ceiling; pool,
+# liquidity, and order setup are separate transactions.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/r/onbloc/baz
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/p/gnoswap/order/whitelist/v0
+loadpkg gno.land/r/gnoswap/order/whitelist
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+loadpkg gno.land/r/demo/dca_dense_ticks $WORK/dense
+adduser user1
+
+gnoland start
+
+# Create one shallow-liquidity pool at each required fee tier.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 100 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/baz.BAZ" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args dca -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args dca -args "gno.land/r/onbloc/baz.BAZ:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 330073895913310309559473369208815165112 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/baz.BAZ" -args 330073895913310309559473369208815165112 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMaxPoolPriceDeviationRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetSlotStep -args 60 -args 30 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# Fund the helper and grant exact allowances for genuine position and DCA calls.
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/fund_dense.gno
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func ApproveTokens -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# Build 310 fee-100 positions at each one-tick interval and 31 fee-500
+# positions at each ten-tick interval; these mint calls initialize real ticks.
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintAnchor100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 1 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 33 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 65 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 97 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 129 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 161 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 193 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 225 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 257 -args 32 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense100 -args 289 -args 21 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintAnchor500 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense500 -args 10 -args 10 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense500 -args 110 -args 10 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MintDense500 -args 210 -args 10 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.DensePoolsReady()'
+stdout '\(true bool\)'
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CaptureOutputBalances -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# Create one fully fillable and one deliberately oversized round per tier.
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CreateSuccess100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CreateLarge100 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CreateSuccess500 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CreateLarge500 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+
+# Both offsets are due after the minute boundary; two blocks advance chain time.
+exec sleep 61
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+# Public quotes confirm each fee tier can fill the smaller amount across its
+# actual initialized ticks and reject the oversized amount at the price limit.
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MeasureQuote -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+stdout 'selectedPool\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100'
+stdout 'amountIn\\":\\"100000'
+stdout 'expectedAmountOut\\":\\"[1-9][0-9]+'
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MeasureQuote -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+stdout 'amountIn\\":\\"1000000'
+stdout 'ineligibleCode\\":\\"partial_fill'
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MeasureQuote -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+stdout 'selectedPool\\":\\"gno.land/r/onbloc/baz.BAZ:gno.land/r/onbloc/foo.FOO:500'
+stdout 'amountIn\\":\\"100000'
+stdout 'expectedAmountOut\\":\\"[1-9][0-9]+'
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func MeasureQuote -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:30" -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+stdout 'amountIn\\":\\"1000000'
+stdout 'ineligibleCode\\":\\"partial_fill'
+
+# These successful public rounds measure real initialized-tick traversal.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 100000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(100000 int64\)'
+stdout '"type":"DCAGroupExecuted"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.WalkedFee100()'
+stdout '\(true bool\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(1 int\)'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 100000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(100000 int64\)'
+stdout '"type":"DCAGroupExecuted"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.WalkedFee500()'
+stdout '\(true bool\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:0" -args 0 -args 10 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(1 int\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CaptureRollback -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# A partial fill at the limit is a failed DeliverTx, not just simulation; the
+# tick, round, and escrow checks below prove the transaction rolled back.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30" -args 1000000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-010\] swap result mismatch'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.RollbackFee100()'
+stdout '\(true bool\)'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:30" -args 1000000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test test1
+stderr 'GNOSWAP-ORDER-DCA-010\] swap result mismatch'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.RollbackFee500()'
+stdout '\(true bool\)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.OutputsPaid()'
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/dca_dense_ticks -func CancelFailedOrders -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(2000000 int64\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetOrders().Size()'
+stdout '\(0 int\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetExecutionLogs().Size()'
+stdout '\(0 int\)'
+
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_dense_ticks.CleanState()'
+stdout '\(true bool\)'
+
+-- dense/gnomod.toml --
+module = "gno.land/r/demo/dca_dense_ticks"
+gno = "0.9"
+
+-- dense/dense.gno --
+package dca_dense_ticks
+
+import (
+	"chain"
+	"gno.land/r/gnoswap/order/dca"
+	"gno.land/r/gnoswap/pool"
+	"gno.land/r/gnoswap/position"
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/baz"
+	"gno.land/r/onbloc/foo"
+)
+
+const (
+	packagePath = "gno.land/r/demo/dca_dense_ticks"
+	barPath     = "gno.land/r/onbloc/bar.BAR"
+	bazPath     = "gno.land/r/onbloc/baz.BAZ"
+	fooPath     = "gno.land/r/onbloc/foo.FOO"
+	pool100Path = "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:100"
+	pool500Path = "gno.land/r/onbloc/baz.BAZ:gno.land/r/onbloc/foo.FOO:500"
+	group100    = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:30"
+	group500    = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/baz.BAZ:60:30"
+)
+
+var (
+	success100ID uint64
+	large100ID   uint64
+	success500ID uint64
+	large500ID   uint64
+	barBefore    int64
+	bazBefore    int64
+)
+
+var poolBarBefore, poolBazBefore int64
+var savedTick100, savedTick500 int32
+var savedNext100, savedNext500 int64
+var savedBalances ledger
+
+type ledger struct {
+	escrowFoo, escrowBar, escrowBaz int64
+	ownerFoo, ownerBar, ownerBaz int64
+	poolFoo, poolBar, poolBaz int64
+}
+
+func balances() ledger {
+	poolAddr := chain.PackageAddress("gno.land/r/gnoswap/pool")
+	return ledger{
+		foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address()), baz.BalanceOf(dca.Address()),
+		foo.BalanceOf(Address()), bar.BalanceOf(Address()), baz.BalanceOf(Address()),
+		foo.BalanceOf(poolAddr), bar.BalanceOf(poolAddr), baz.BalanceOf(poolAddr),
+	}
+}
+
+func CaptureRollback(cur realm) {
+	tick100, err := pool.GetSlot0Tick(pool100Path)
+	if err != nil { panic(err.Error()) }
+	tick500, err := pool.GetSlot0Tick(pool500Path)
+	if err != nil { panic(err.Error()) }
+	g100, err := dca.GetGroup(group100)
+	if err != nil { panic(err.Error()) }
+	g500, err := dca.GetGroup(group500)
+	if err != nil { panic(err.Error()) }
+	savedTick100, savedTick500 = tick100, tick500
+	savedNext100, savedNext500 = g100.NextExecutionTimestamp(), g500.NextExecutionTimestamp()
+	savedBalances = balances()
+}
+
+func MeasureQuote(cur realm, groupID string) string {
+	return dca.GetExecutionQuote(groupID)
+}
+
+func Address() address {
+	return chain.PackageAddress(packagePath)
+}
+
+func ApproveTokens(cur realm) {
+	bar.Approve(cross(cur), chain.PackageAddress("gno.land/r/gnoswap/pool"), 1000000)
+	baz.Approve(cross(cur), chain.PackageAddress("gno.land/r/gnoswap/pool"), 500000)
+	foo.Approve(cross(cur), chain.PackageAddress("gno.land/r/gnoswap/pool"), 20000)
+	foo.Approve(cross(cur), dca.Address(), 2200000)
+}
+
+func MintAnchor100(cur realm) {
+	position.Mint(cross(cur), barPath, fooPath, 100, -1, 1, "1000", "1000", "0", "0", 9999999999, Address(), "")
+}
+
+func MintDense100(cur realm, start int32, count int64) {
+	if count < 1 || count > 32 {
+		panic("dense fee-100 mint batch must contain 1..32 ranges")
+	}
+	for i := int64(0); i < count; i++ {
+		lower := start + int32(i)
+		position.Mint(cross(cur), barPath, fooPath, 100, lower, lower+1, "1000", "1000", "0", "0", 9999999999, Address(), "")
+	}
+}
+
+func MintAnchor500(cur realm) {
+	position.Mint(cross(cur), bazPath, fooPath, 500, -10, 10, "10000", "10000", "0", "0", 9999999999, Address(), "")
+}
+
+func MintDense500(cur realm, start int32, count int64) {
+	if count < 1 || count > 32 {
+		panic("dense fee-500 mint batch must contain 1..32 ranges")
+	}
+	for i := int64(0); i < count; i++ {
+		lower := start + int32(i)*10
+		position.Mint(cross(cur), bazPath, fooPath, 500, lower, lower+10, "10000", "10000", "0", "0", 9999999999, Address(), "")
+	}
+}
+
+func DensePoolsReady() bool {
+	spacing100, err100 := pool.GetTickSpacing(pool100Path)
+	spacing500, err500 := pool.GetTickSpacing(pool500Path)
+	if err100 != nil || err500 != nil || spacing100 != 1 || spacing500 != 10 {
+		return false
+	}
+	if !allTicksInitialized(pool100Path, 1, 310, 1) || !allTicksInitialized(pool500Path, 10, 310, 10) {
+		return false
+	}
+	liquidity100, err100 := pool.GetLiquidity(pool100Path)
+	liquidity500, err500 := pool.GetLiquidity(pool500Path)
+	return err100 == nil && err500 == nil && liquidity100 != "0" && liquidity500 != "0"
+}
+
+func allTicksInitialized(poolPath string, first, last, step int32) bool {
+	for tick := first; tick <= last; tick += step {
+		initialized, err := pool.GetTickInitialized(poolPath, tick)
+		if err != nil || !initialized {
+			return false
+		}
+	}
+	return true
+}
+
+func CaptureOutputBalances(cur realm) {
+	barBefore = bar.BalanceOf(Address())
+	bazBefore = baz.BalanceOf(Address())
+	poolAddr := chain.PackageAddress("gno.land/r/gnoswap/pool")
+	poolBarBefore, poolBazBefore = bar.BalanceOf(poolAddr), baz.BalanceOf(poolAddr)
+}
+
+func CreateSuccess100(cur realm) {
+	success100ID = dca.CreateOrder(cross(cur), fooPath, barPath, 60, 0, 100000, 1)
+}
+
+func CreateLarge100(cur realm) {
+	large100ID = dca.CreateOrder(cross(cur), fooPath, barPath, 60, 30, 1000000, 1)
+}
+
+func CreateSuccess500(cur realm) {
+	success500ID = dca.CreateOrder(cross(cur), fooPath, bazPath, 60, 0, 100000, 1)
+}
+
+func CreateLarge500(cur realm) {
+	large500ID = dca.CreateOrder(cross(cur), fooPath, bazPath, 60, 30, 1000000, 1)
+}
+
+func WalkedFee100() bool {
+	tick, err := pool.GetSlot0Tick(pool100Path)
+	return err == nil && tick >= 50
+}
+
+func WalkedFee500() bool {
+	tick, err := pool.GetSlot0Tick(pool500Path)
+	return err == nil && tick >= 50
+}
+
+func RollbackFee100() bool {
+	group, err := dca.GetGroup(group100)
+	tick, tickErr := pool.GetSlot0Tick(pool100Path)
+	return err == nil && tickErr == nil && group.Round() == 0 && tick == savedTick100 &&
+		group.NextExecutionTimestamp() == savedNext100 && group.OrderAmount() == 1000000 &&
+		dca.ExistsOrder(large100ID) && balances() == savedBalances
+}
+
+func RollbackFee500() bool {
+	group, err := dca.GetGroup(group500)
+	tick, tickErr := pool.GetSlot0Tick(pool500Path)
+	return err == nil && tickErr == nil && group.Round() == 0 && tick == savedTick500 &&
+		group.NextExecutionTimestamp() == savedNext500 && group.OrderAmount() == 1000000 &&
+		dca.ExistsOrder(large500ID) && balances() == savedBalances
+}
+
+func OutputsPaid() bool {
+	poolAddr := chain.PackageAddress("gno.land/r/gnoswap/pool")
+	paidBar, paidBaz := bar.BalanceOf(Address())-barBefore, baz.BalanceOf(Address())-bazBefore
+	return paidBar >= 97000 && paidBaz >= 97000 &&
+		paidBar+bar.BalanceOf(dca.Address()) == poolBarBefore-bar.BalanceOf(poolAddr) &&
+		paidBaz+baz.BalanceOf(dca.Address()) == poolBazBefore-baz.BalanceOf(poolAddr)
+}
+
+func CancelFailedOrders(cur realm) int64 {
+	refund100, _ := dca.CancelOrder(cross(cur), large100ID)
+	refund500, _ := dca.CancelOrder(cross(cur), large500ID)
+	return refund100 + refund500
+}
+
+func CleanState() bool {
+	return dca.GetOrders().Size() == 0 && dca.GetOrdersByOwner().Size() == 0 &&
+		dca.GetExecutionLogs().Size() == 0 && foo.BalanceOf(dca.Address()) == 0
+}
+
+-- fund_dense.gno --
+package main
+
+import (
+	dense "gno.land/r/demo/dca_dense_ticks"
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/baz"
+	"gno.land/r/onbloc/foo"
+)
+
+func main(cur realm) {
+	bar.Transfer(cross(cur), dense.Address(), 1000000)
+	baz.Transfer(cross(cur), dense.Address(), 500000)
+	foo.Transfer(cross(cur), dense.Address(), 2300000)
+}

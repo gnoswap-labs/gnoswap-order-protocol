@@ -1,0 +1,365 @@
+# Real, native-backed WUGNOT in both directions through both order proxies.
+# Wallet deposits mint WUGNOT; order swaps, payouts and refunds must never unwrap or burn it.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/bptree/rotree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/p/gnoswap/order/limit/v0
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/r/gnoswap/order/limit
+loadpkg gno.land/p/gnoswap/order/whitelist/v0
+loadpkg gno.land/r/gnoswap/order/whitelist
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+loadpkg gno.land/r/gnoswap/order/limit/impl/v0
+loadpkg gno.land/r/demo/wrapped_order_checks $WORK/checks
+
+adduser user1
+adduser keeper1
+gnoland start
+
+gnokey maketx send -send 20000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx send -send 20000000000ugnot -to $keeper1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Deposit -send 20000000ugnot -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Deposit -send 20000ugnot -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/gnoland/wugnot.wugnot" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "79228162514264337593543950336" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args "dca" -args "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args "limit" -args "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/gnoland/wugnot.wugnot" -args "gno.land/r/onbloc/foo.FOO" -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/gnoland/wugnot.wugnot" -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMaxPoolPriceDeviationRate -args "0" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v" -args "9223372036854775806" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/gnoland/wugnot.wugnot" -args "gno.land/r/onbloc/foo.FOO" -args "500" -args "-10000" -args "10000" -args "10000000" -args "10000000" -args "0" -args "0" -args "9999999999" -args "$test1_user_addr" -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args "1" -args "$keeper1_user_addr" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args "2" -args "$keeper1_user_addr" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args "100" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetExecutionFeeRate -args "100" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args "$user1_user_addr" -args "20000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Approve -args "g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3" -args "20000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoland/wugnot -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "20000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3" -args "20000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args "g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se" -args "20000" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/gnoland/wugnot.wugnot" -args "gno.land/r/onbloc/foo.FOO" -args "60" -args "0" -args "1000" -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/gnoland/wugnot.wugnot" -args "60" -args "0" -args "1000" -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetOrderDeadlines -args 300 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+# Limit: partial execution pays wrapped output as WUGNOT; cancellation refunds unsold input.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/gnoland/wugnot.wugnot" -args "gno.land/r/onbloc/foo.FOO" -args "2000" -args "1800" -args "0" -args "9223372036854775807" -args "gno.land/r/gnoland/wugnot.wugnot" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureLimit -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args "1" -args "1000" -args "500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.LimitPartialSettled()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureLimit -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.LimitRefunded()"
+stdout '\(true bool\)'
+
+# Limit: partial execution pays wrapped output as WUGNOT; cancellation refunds unsold input.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/gnoland/wugnot.wugnot" -args "2000" -args "1800" -args "0" -args "9223372036854775807" -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureLimit -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func ExecuteOrder -args "2" -args "1000" -args "500" -args "0" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.LimitPartialSettled()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureLimit -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CancelOrder -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.LimitRefunded()"
+stdout '\(true bool\)'
+
+# Both minute groups are due after the same clock advance.
+exec sleep 61
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureDCA -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/onbloc/foo.FOO:60:0" -args "1000" -args "900" -args "1" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.DCARoundSettled()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureDCA -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.DCAClaimed()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureDCA -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args "1" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.DCARefunded()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureDCA -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/gnoland/wugnot.wugnot:60:0" -args "1000" -args "900" -args "1" -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.DCARoundSettled()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureDCA -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.DCAClaimed()"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/demo/wrapped_order_checks -func CaptureDCA -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CancelOrder -args "2" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.DCARefunded()"
+stdout '\(true bool\)'
+
+gnokey query vm/qeval --data "gno.land/r/demo/wrapped_order_checks.Finished()"
+stdout '\(true bool\)'
+
+-- checks/gnomod.toml --
+module = "gno.land/r/demo/wrapped_order_checks"
+gno = "0.9"
+
+-- checks/checks.gno --
+package wrapped_order_checks
+
+import (
+    "chain"
+    plimit "gno.land/p/gnoswap/order/limit/v0"
+    dca "gno.land/r/gnoswap/order/dca"
+    lo "gno.land/r/gnoswap/order/limit"
+    "gno.land/r/gnoland/wugnot"
+    "gno.land/r/onbloc/foo"
+)
+
+const wrapped = "gno.land/r/gnoland/wugnot.wugnot"
+const other = "gno.land/r/onbloc/foo.FOO"
+
+var owner address
+var proxy address
+var input, output string
+var savedID uint64
+var savedOwnerIn, savedOwnerOut, savedEscrowIn, savedEscrowOut int64
+var savedPoolIn, savedPoolOut, savedSupply, savedClaimable int64
+var savedRound uint64
+var savedGroup string
+var savedLimit plimit.Order
+
+func balance(token string, addr address) int64 {
+    if token == wrapped { return wugnot.BalanceOf(addr) }
+    if token == other { return foo.BalanceOf(addr) }
+    panic("unexpected token")
+}
+
+func captureBalances() {
+    savedOwnerIn = balance(input, owner)
+    savedOwnerOut = balance(output, owner)
+    savedEscrowIn = balance(input, proxy)
+    savedEscrowOut = balance(output, proxy)
+    pool := chain.PackageAddress("gno.land/r/gnoswap/pool")
+    savedPoolIn = balance(input, pool)
+    savedPoolOut = balance(output, pool)
+    savedSupply = wugnot.TotalSupply()
+}
+
+func CaptureLimit(cur realm, id uint64) {
+    order := lo.GetOrder(id)
+    if order == nil { panic("missing Limit order") }
+    savedLimit = *order
+    savedID, owner, proxy = id, order.Owner(), lo.Address()
+    input, output = order.TokenIn(), order.TokenOut()
+    captureBalances()
+}
+
+func LimitPartialSettled() bool {
+    order := lo.GetOrder(savedID)
+    if order == nil { return false }
+    net := order.GrossOutput() - order.ExecutionFee()
+    pool := chain.PackageAddress("gno.land/r/gnoswap/pool")
+    return savedLimit.FilledInput() == 0 && order.FilledInput() == 1000 && order.RemainingInput() == 1000 &&
+        order.ExecutionFee() > 0 && net >= 900 &&
+        balance(input, owner) == savedOwnerIn && balance(output, owner)-savedOwnerOut == net &&
+        savedEscrowIn-balance(input, proxy) == 1000 && balance(output, proxy) == savedEscrowOut &&
+        balance(input, pool)-savedPoolIn == 1000 && savedPoolOut-balance(output, pool) == order.GrossOutput() &&
+        wugnot.TotalSupply() == savedSupply
+}
+
+func LimitRefunded() bool {
+    return savedLimit.RemainingInput() == 1000 && lo.GetOrder(savedID) == nil &&
+        balance(input, owner)-savedOwnerIn == 1000 && balance(output, owner) == savedOwnerOut &&
+        savedEscrowIn-balance(input, proxy) == 1000 && balance(output, proxy) == savedEscrowOut &&
+        !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(owner, savedID)) &&
+        wugnot.TotalSupply() == savedSupply
+}
+
+func CaptureDCA(cur realm, id uint64) {
+    order, err := dca.GetOrder(id)
+    if err != nil { panic(err.Error()) }
+    group, err := dca.GetGroup(order.GroupID())
+    if err != nil { panic(err.Error()) }
+    savedID, owner, proxy = id, order.Owner(), dca.Address()
+    input, output = group.InputToken(), group.OutputToken()
+    savedGroup, savedRound = group.ID(), group.Round()
+    savedClaimable = dca.GetClaimableAmount(id)
+    captureBalances()
+}
+
+func DCARoundSettled() bool {
+    group, err := dca.GetGroup(savedGroup)
+    if err != nil { return false }
+    pool := chain.PackageAddress("gno.land/r/gnoswap/pool")
+    gross := balance(output, proxy)-savedEscrowOut
+    return savedRound == 0 && group.Round() == 1 && group.OrderAmount() == 1000 &&
+        balance(input, owner) == savedOwnerIn && balance(output, owner) == savedOwnerOut &&
+        savedEscrowIn-balance(input, proxy) == 1000 && gross >= 900 &&
+        balance(input, pool)-savedPoolIn == 1000 && savedPoolOut-balance(output, pool) == gross &&
+        dca.GetClaimableAmount(savedID) >= 900 && wugnot.TotalSupply() == savedSupply
+}
+
+func DCAClaimed() bool {
+    order, err := dca.GetOrder(savedID)
+    if err != nil { return false }
+    return savedClaimable >= 900 && dca.GetClaimableAmount(savedID) == 0 &&
+        balance(input, owner) == savedOwnerIn && balance(output, owner)-savedOwnerOut == savedClaimable &&
+        balance(input, proxy) == savedEscrowIn && savedEscrowOut-balance(output, proxy) == savedClaimable &&
+        order.ClaimedAmount().ToString() != "0" && order.ExecutionFeeAmount().ToString() != "0" &&
+        wugnot.TotalSupply() == savedSupply
+}
+
+func DCARefunded() bool {
+    group, err := dca.GetGroup(savedGroup)
+    if err != nil { return false }
+    return savedRound == 1 && !dca.ExistsOrder(savedID) &&
+        group.Round() == 1 && group.OrderAmount() == 0 && group.ActiveOrderCount() == 0 &&
+        balance(input, owner)-savedOwnerIn == 1000 && balance(output, owner) == savedOwnerOut &&
+        savedEscrowIn-balance(input, proxy) == 1000 && balance(output, proxy) == savedEscrowOut &&
+        wugnot.TotalSupply() == savedSupply
+}
+
+func Finished() bool {
+    return lo.GetOrders().Size() == 0 && lo.GetOrdersByOwner().Size() == 0 &&
+        dca.GetOrders().Size() == 0 && dca.GetOrdersByOwner().Size() == 0 && dca.GetOrdersByGroup().Size() == 0 &&
+        wugnot.BalanceOf(lo.Address()) == 0 && foo.BalanceOf(lo.Address()) == 0 &&
+        wugnot.TotalSupply() == 20020000 &&
+        dca.GetPendingExecutionFeeAmount(wrapped) > 0 && dca.GetPendingExecutionFeeAmount(other) > 0
+}

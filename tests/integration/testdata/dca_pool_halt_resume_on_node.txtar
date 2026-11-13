@@ -1,0 +1,289 @@
+# GnoSwap's protocol Pool halt blocks a due DCA ExecuteGroup on a real node.
+# A public-API snapshot proves the failed DeliverTx leaves token balances,
+# order, escrow, round, schedule, and execution log unchanged. Lifting the Pool
+# halt lets the same keeper execute the still-due group once; its output is
+# claimable and paid to the order owner. This is the protocol halt in
+# gnoswap/halt/v1, not the separate order-execution halt.
+#
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/r/gnoswap/halt/v1
+
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/p/gnoswap/order/whitelist/v0
+loadpkg gno.land/r/gnoswap/order/whitelist
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+loadpkg gno.land/r/demo/dca_pool_halt_snapshot $WORK/pool_halt_snapshot
+
+adduser user1
+adduser keeper1
+
+gnoland start
+
+## Fund the owner and the authorized keeper with gas
+gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1000000000ugnot -to $keeper1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+
+## Seed a real 0.05% BAR/FOO pool with 10M liquidity on both sides
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args dca -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 306254130228844617117037146688591390310 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+# Keep the documented 20% favorable-price deviation guard enabled; at tick 0
+# the configured 90% minimum output/input ratio is within its allowed range.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMaxPoolPriceDeviationRate -args 2000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+
+## Fund an owner order and authorize keeper1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 2000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -args 2000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 2000 -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\(1 uint64\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $keeper1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"RoleGranted"'
+
+## The group is due with its complete 2000 FOO still in DCA escrow
+exec sleep 61
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
+stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
+stdout 'amountIn\\":\\"2000'
+stdout 'expectedAmountOut\\":\\"1998'
+
+## Admin sets the protocol Pool halt. The due DCA group remains public and due.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args pool -args true -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"SetOperationStatus"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/halt/v1.IsHaltedPool()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutableGroups(\"\", 10)"
+stdout 'gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0'
+gnokey maketx call -pkgpath gno.land/r/demo/dca_pool_halt_snapshot -func SaveSnapshot -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout 'OK!'
+
+## The real pool-swap halt aborts the transaction after DCA's tentative writes;
+## node rollback leaves balances, order, round, schedule, and logs unchanged.
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test keeper1
+stderr 'halted: pool'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
+gnokey query vm/qeval --data "gno.land/r/demo/dca_pool_halt_snapshot.SnapshotMatches()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/demo/dca_pool_halt_snapshot.ExecutedRounds()"
+stdout '\(0 uint64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1)"
+stdout '\(0 int64\)'
+
+## Lift only the protocol Pool halt; the same authorized keeper now executes
+## the same due group. The order output is credited and available to claim.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/halt/v1 -func SetOperationStatus -args pool -args false -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '"type":"SetOperationStatus"'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/halt/v1.IsHaltedPool()"
+stdout '\(false bool\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test keeper1
+stdout '\(2000 int64\)'
+stdout '"type":"DCAGroupExecuted"'
+gnokey query vm/qeval --data "gno.land/r/demo/dca_pool_halt_snapshot.ExecutedRounds()"
+stdout '\(1 uint64\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1) > 0"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetScheduledGroups().Size()"
+stdout '\(0 int\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/foo.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\")"
+stdout '\(0 int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3\") > 0"
+stdout '\(true bool\)'
+
+## The attempt to execute that already-run round is not due and cannot add a
+## second log or payout; the post-execution snapshot remains unchanged.
+gnokey maketx call -pkgpath gno.land/r/demo/dca_pool_halt_snapshot -func SaveSnapshot -args $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test keeper1
+stdout 'OK!'
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 2000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 3000000000 -simulate=skip -broadcast -chainid=tendermint_test keeper1
+stderr 'GNOSWAP-ORDER-DCA-009'
+stdout 'HEIGHT:\s+[1-9][0-9]*'
+stdout 'TX HASH:\s+\S+'
+gnokey query vm/qeval --data "gno.land/r/demo/dca_pool_halt_snapshot.SnapshotMatches()"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetClaimableAmount(1) > 0"
+stdout '\(true bool\)'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func Claim -args 1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+stdout '\([1-9][0-9]* int64\)'
+gnokey query vm/qeval --data "gno.land/r/onbloc/bar.BalanceOf(\"$user1_user_addr\") > 0"
+stdout '\(true bool\)'
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.ExistsOrder(1)"
+stdout '\(false bool\)'
+
+-- pool_halt_snapshot/gnomod.toml --
+module = "gno.land/r/demo/dca_pool_halt_snapshot"
+gno = "0.9"
+
+-- pool_halt_snapshot/pool_halt_snapshot.gno --
+package dca_pool_halt_snapshot
+
+import (
+	"strconv"
+	"strings"
+
+	pdca "gno.land/p/gnoswap/order/dca/v0"
+	"gno.land/r/gnoswap/halt/v1"
+	"gno.land/r/gnoswap/order/dca"
+	"gno.land/r/gnoswap/pool"
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/foo"
+)
+
+const (
+	fooPath     = "gno.land/r/onbloc/foo.FOO"
+	barPath     = "gno.land/r/onbloc/bar.BAR"
+	poolPath    = "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500"
+	groupID     = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0"
+	poolAddress = "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v"
+)
+
+var (
+	snapshotOwner address
+	savedSnapshot string
+)
+
+func ExecutedRounds() uint64 {
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	return group.Round()
+}
+
+func stateSnapshot(owner address) string {
+	order, err := dca.GetOrder(1)
+	if err != nil {
+		panic(err.Error())
+	}
+	group, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+	logs, err := dca.GetOrderExecutionLogs(1, 10)
+	if err != nil {
+		panic(err.Error())
+	}
+	due, err := dca.GetExecutableGroups("", 10)
+	if err != nil {
+		panic(err.Error())
+	}
+	price, err := pool.GetSlot0SqrtPriceX96(poolPath)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	schedule := dca.GetScheduledGroups()
+	logState := strconv.Itoa(len(logs))
+	for _, log := range logs {
+		logState += ":" + strconv.FormatUint(log.FirstRound(), 10) +
+			"-" + strconv.FormatUint(log.LastRound(), 10) +
+			"-" + strconv.FormatInt(log.AmountIn(), 10)
+	}
+	dueState := strconv.Itoa(len(due))
+	for _, dueGroup := range due {
+		dueState += ":" + dueGroup.ID() +
+			"-" + strconv.FormatUint(dueGroup.Round(), 10) +
+			"-" + strconv.FormatInt(dueGroup.OrderAmount(), 10)
+	}
+
+	return strings.Join([]string{
+		strconv.FormatInt(foo.BalanceOf(owner), 10),
+		strconv.FormatInt(bar.BalanceOf(owner), 10),
+		strconv.FormatInt(foo.BalanceOf(dca.Address()), 10),
+		strconv.FormatInt(bar.BalanceOf(dca.Address()), 10),
+		strconv.FormatInt(foo.BalanceOf(address(poolAddress)), 10),
+		strconv.FormatInt(bar.BalanceOf(address(poolAddress)), 10),
+		strconv.FormatInt(dca.GetClaimableAmount(1), 10),
+		strconv.FormatUint(order.ID(), 10),
+		order.GroupID(),
+		strconv.FormatInt(order.AmountPerExecution(), 10),
+		strconv.FormatInt(order.ExecutionCount(), 10),
+		strconv.FormatUint(order.StartRound(), 10),
+		strconv.FormatUint(order.EndRound(), 10),
+		strconv.FormatInt(order.ExecutionFeeRate(), 10),
+		order.ClaimedAmount().ToString(),
+		order.ExecutionFeeAmount().ToString(),
+		strconv.FormatUint(group.Round(), 10),
+		strconv.FormatInt(group.OrderAmount(), 10),
+		strconv.FormatInt(group.NextExecutionTimestamp(), 10),
+		group.AccumulatedOutputPerAmountX128().ToString(),
+		strconv.FormatInt(group.ActiveOrderCount(), 10),
+		strconv.Itoa(dca.GetGroupRoundMarks(groupID).Size()),
+		strconv.Itoa(dca.GetOrders().Size()),
+		strconv.Itoa(dca.GetOrdersByOwner().Size()),
+		strconv.Itoa(dca.GetOrdersByGroup().Size()),
+		strconv.Itoa(dca.GetOrderAmountsByGroup().Size()),
+		strconv.Itoa(dca.GetExecutionLogs().Size()),
+		strconv.Itoa(schedule.Size()),
+		strconv.FormatBool(schedule.Has(pdca.ScheduleKey(group.NextExecutionTimestamp(), groupID))),
+		logState,
+		dueState,
+		price,
+		strconv.FormatBool(halt.IsHaltedPool()),
+	}, "|")
+}
+
+func SaveSnapshot(_ realm, owner address) {
+	snapshotOwner = owner
+	savedSnapshot = stateSnapshot(owner)
+}
+
+func SnapshotMatches() bool {
+	return savedSnapshot != "" && stateSnapshot(snapshotOwner) == savedSnapshot
+}

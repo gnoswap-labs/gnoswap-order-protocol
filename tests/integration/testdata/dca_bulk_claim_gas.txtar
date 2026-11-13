@@ -1,0 +1,239 @@
+# Exercise the configured DCA maxima on-node: create and cancel one order with
+# 10,000 scheduled executions without executing those rounds, then execute and
+# claim a full 500-order page. Setup is excluded from the measured calls.
+# Create/cancel/execute are capped at 2B gas; the maximum-page claim at 3B.
+loadpkg gno.land/p/nt/bptree/v0
+loadpkg gno.land/p/nt/ufmt/v0
+loadpkg gno.land/p/onbloc/json/v0
+loadpkg gno.land/p/nt/ownable/v0
+loadpkg gno.land/p/nt/grc20/v0
+loadpkg gno.land/p/nt/grc721/v0
+loadpkg gno.land/r/sys/users
+loadpkg gno.land/r/gnoland/wugnot
+loadpkg gno.land/r/nt/grc20reg/v0
+loadpkg gno.land/r/onbloc/foo
+loadpkg gno.land/r/onbloc/bar
+loadpkg gno.land/p/gnoswap/uint256/v1
+loadpkg gno.land/p/gnoswap/int256/v1
+loadpkg gno.land/p/gnoswap/gnsmath/v1
+loadpkg gno.land/p/gnoswap/store/v1
+loadpkg gno.land/p/gnoswap/version_manager/v1
+loadpkg gno.land/p/gnoswap/utils/v1
+loadpkg gno.land/r/gnoswap/access/v1
+loadpkg gno.land/r/gnoswap/rbac/v1
+loadpkg gno.land/r/gnoswap/common
+loadpkg gno.land/r/gnoswap/common/v1
+loadpkg gno.land/r/gnoswap/referral/v1
+loadpkg gno.land/r/gnoswap/gns
+loadpkg gno.land/r/gnoswap/gnft
+loadpkg gno.land/r/gnoswap/gov/xgns
+loadpkg gno.land/r/gnoswap/emission
+loadpkg gno.land/r/gnoswap/protocol_fee
+loadpkg gno.land/r/gnoswap/protocol_fee/v1
+loadpkg gno.land/r/gnoswap/pool
+loadpkg gno.land/r/gnoswap/position
+loadpkg gno.land/r/gnoswap/router
+loadpkg gno.land/r/gnoswap/pool/v1
+loadpkg gno.land/r/gnoswap/position/v1
+loadpkg gno.land/r/gnoswap/router/v1
+loadpkg gno.land/p/gnoswap/order/access/manager/v0
+loadpkg gno.land/r/gnoswap/order/keeper
+loadpkg gno.land/r/gnoswap/order/halt
+loadpkg gno.land/p/gnoswap/order/dca/v0
+loadpkg gno.land/r/gnoswap/order/dca
+loadpkg gno.land/p/gnoswap/order/whitelist/v0
+loadpkg gno.land/r/gnoswap/order/whitelist
+loadpkg gno.land/r/gnoswap/order/dca/impl/v0
+loadpkg gno.land/r/demo/dca_bulk_claim $WORK/bulk
+adduser user1
+
+gnoland start
+
+# A fee-500 BAR/FOO pool can execute the later single DCA round.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/pool -func CreatePool -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args 79228162514264337593543950336 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/onbloc/bar -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/position -func Mint -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 500 -args "-10000" -args "10000" -args 10000000 -args 10000000 -args 0 -args 0 -args 9999999999 -args $test1_user_addr -args "" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout 'OK!'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args dca -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 306254130228844617117037146688591390310 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetPairPriceLimit -args "gno.land/r/onbloc/bar.BAR" -args "gno.land/r/onbloc/foo.FOO" -args 306254130228844617117037146688591390310 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetOrderLimits -args 1 -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetMaxClaimBatchSize -args 500 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/keeper -func GrantRole -args 1 -args $test1_user_addr -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+gnokey maketx run -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1 $WORK/fund_bulk.gno
+
+# Maximum execution-count create/cancel is measured separately; no round runs.
+# 3,334 reserved logs need more than the CLI's default storage-deposit allowance.
+# Permit up to 300M ugnot of refundable storage deposit without raising the gas cap.
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func CreateMaxOrder -gas-fee 100000000ugnot -gas-wanted 2000000000 -max-deposit 300000000ugnot -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetOrders().Size()'
+stdout '\(1 int\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetExecutionLogs().Size()'
+stdout '\(3334 int\)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_bulk_claim.MaxOrderState()'
+stdout '\(true bool\)'
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func CancelMaxOrder -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(10000 int64\)'
+stdout '\(0 int64\)'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_bulk_claim.MaxOrderRefunded()'
+stdout '\(true bool\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetExecutionLogs().Size()'
+stdout '\(0 int\)'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func SetExecutionFeeRate -args 1000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+
+# Create the 500 one-round orders in bounded groups of 20; this is setup, not
+# included in the measured claim transaction.
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx call -pkgpath gno.land/r/demo/dca_bulk_claim -func SeedClaimBatch -args 20 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|[12][0-9]{9}|3000000000)([^0-9]|$)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetOrders().Size()'
+stdout '\(500 int\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetOrdersByOwner().Size()'
+stdout '\(500 int\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetExecutionLogs().Size()'
+stdout '\(500 int\)'
+
+# Wait for the first minute round and advance chain time with two blocks.
+exec sleep 61
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey maketx send -send 1ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
+gnokey query vm/qeval --data "gno.land/r/gnoswap/order/dca.GetExecutionQuote(\"gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0\")"
+stdout 'amountIn\\":\\"50000'
+stdout 'selectedPool\\":\\"gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500'
+
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ExecuteGroup -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 50000 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 2000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(50000 int64\)'
+stdout '"type":"DCAGroupExecuted"'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
+
+# One public call pays every owner, releases all 500 one-round logs, and removes
+# the final-order/index records. A repeat cannot pay or release them again.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 500 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(500 int\)'
+stdout '\(0 uint64\)'
+stdout 'GAS USED:\s+([1-9][0-9]{0,8}|[12][0-9]{9}|3000000000)([^0-9]|$)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetOrders().Size()'
+stdout '\(0 int\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetOrdersByOwner().Size()'
+stdout '\(0 int\)'
+gnokey query vm/qeval --data 'gno.land/r/gnoswap/order/dca.GetExecutionLogs().Size()'
+stdout '\(0 int\)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_bulk_claim.ClaimState()'
+stdout '\(true bool\)'
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 500 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
+stdout '\(0 int\)'
+stdout '\(0 uint64\)'
+gnokey query vm/qeval --data 'gno.land/r/demo/dca_bulk_claim.ClaimState()'
+stdout '\(true bool\)'
+
+-- bulk/gnomod.toml --
+module = "gno.land/r/demo/dca_bulk_claim"
+gno = "0.9"
+
+-- bulk/bulk.gno --
+package dca_bulk_claim
+
+import (
+	"chain"
+	"gno.land/r/gnoswap/order/dca"
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/foo"
+)
+
+const (
+	packagePath = "gno.land/r/demo/dca_bulk_claim"
+	barPath     = "gno.land/r/onbloc/bar.BAR"
+	fooPath     = "gno.land/r/onbloc/foo.FOO"
+	claimGroup  = "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0"
+)
+
+var maxOrderID uint64
+
+func Address() address {
+	return chain.PackageAddress(packagePath)
+}
+
+func CreateMaxOrder(cur realm) {
+	bar.Approve(cross(cur), dca.Address(), 10000)
+	maxOrderID = dca.CreateOrder(cross(cur), barPath, fooPath, 60, 0, 1, 10000)
+}
+
+func CancelMaxOrder(cur realm) (int64, int64) {
+	return dca.CancelOrder(cross(cur), maxOrderID)
+}
+
+func SeedClaimBatch(cur realm, count int64) {
+	if count < 1 || count > 20 {
+		panic("claim-order setup batches must contain 1..20 orders")
+	}
+	foo.Approve(cross(cur), dca.Address(), count*100)
+	for i := int64(0); i < count; i++ {
+		dca.CreateOrder(cross(cur), fooPath, barPath, 60, 0, 100, 1)
+	}
+}
+
+func MaxOrderState() bool {
+	return dca.GetOrders().Size() == 1 && dca.GetOrdersByOwner().Size() == 1 &&
+		dca.GetExecutionLogs().Size() == 3334
+}
+
+func MaxOrderRefunded() bool {
+	return dca.GetOrders().Size() == 0 && dca.GetOrdersByOwner().Size() == 0 &&
+		dca.GetExecutionLogs().Size() == 0 && bar.BalanceOf(Address()) == 10000
+}
+
+
+func ClaimState() bool {
+	// Each of 500 orders earns 99 gross units, pays 9 units at 1000 bps,
+	// and receives 90 net units; the original 10,000 BAR remains the owner's.
+	return bar.BalanceOf(Address()) == 55000 && dca.GetPendingExecutionFeeAmount(barPath) == 4500 &&
+		foo.BalanceOf(Address()) == 0 &&
+		foo.BalanceOf(dca.Address()) == 0 && dca.GetOrders().Size() == 0 &&
+		dca.GetOrdersByOwner().Size() == 0 && dca.GetExecutionLogs().Size() == 0 &&
+		len(dca.GetOrderIDsByGroup(claimGroup, 0, 600)) == 0
+}
+
+-- fund_bulk.gno --
+package main
+
+import (
+	bulk "gno.land/r/demo/dca_bulk_claim"
+	"gno.land/r/onbloc/bar"
+	"gno.land/r/onbloc/foo"
+)
+
+func main(cur realm) {
+	bar.Transfer(cross(cur), bulk.Address(), 10000)
+	foo.Transfer(cross(cur), bulk.Address(), 50000)
+}
