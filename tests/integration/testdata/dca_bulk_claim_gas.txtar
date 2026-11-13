@@ -47,7 +47,7 @@ loadpkg gno.land/r/gnoswap/order/dca/impl/v0
 loadpkg gno.land/r/demo/dca_bulk_claim $WORK/bulk
 adduser user1
 
-gnoland start
+gnoland start -no-parallel
 gnokey maketx call -pkgpath gno.land/r/gnoswap/rbac/v1 -func RegisterRole -args order_dca -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 # A fee-500 BAR/FOO pool can execute the later single DCA round.
