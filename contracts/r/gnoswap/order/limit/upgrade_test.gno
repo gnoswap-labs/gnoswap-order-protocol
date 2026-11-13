@@ -141,6 +141,7 @@ func TestRegisterInitializerRejectsNilWithoutReservingVersion(cur realm, t *test
 			}
 
 			testing.SetRealm(testing.NewCodeRealm(tt.candidate))
+
 			abort := revive(func() {
 				RegisterInitializer(cross(cur), nil)
 			})
