@@ -58,7 +58,7 @@ func growV0Indexes(cur realm, state *crossVersionTreeState) {
 	println("[SCENARIO] 1. V0 grows both indexes beyond the tree fanout and retains its read-only callback")
 
 	for i := 1; i <= treeOrderCount; i++ {
-		id := lo.CreateOrder(cross(cur), treeFooPath, treeBarPath, 1000, 900, 0, time.Now().Unix()+3600)
+		id := lo.CreateOrder(cross(cur), treeFooPath, treeBarPath, 1000, 900, 0, time.Now().Unix()+3600, treeFooPath)
 		h.Eq(uint64(i), id)
 	}
 
@@ -83,7 +83,7 @@ func churnForeignIndexesOnV1(cur realm, state *crossVersionTreeState) {
 	}
 
 	for i := 1; i <= treeOrderCount; i++ {
-		id := lo.CreateOrder(cross(cur), treeFooPath, treeBarPath, 1000, 900, 0, time.Now().Unix()+3600)
+		id := lo.CreateOrder(cross(cur), treeFooPath, treeBarPath, 1000, 900, 0, time.Now().Unix()+3600, treeFooPath)
 		h.Eq(uint64(treeOrderCount+i), id)
 	}
 

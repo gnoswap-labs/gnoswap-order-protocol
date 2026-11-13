@@ -101,7 +101,7 @@ import (
 func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
-        200000, 100000, 0, time.Now().Unix()+3600,
+        200000, 100000, 0, time.Now().Unix()+3600, "gno.land/r/onbloc/foo.FOO",
     )
 }
 
@@ -116,7 +116,7 @@ import (
 func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
-        1000, 10000, 0, time.Now().Unix()+3600,
+        1000, 10000, 0, time.Now().Unix()+3600, "gno.land/r/onbloc/foo.FOO",
     )
 }
 

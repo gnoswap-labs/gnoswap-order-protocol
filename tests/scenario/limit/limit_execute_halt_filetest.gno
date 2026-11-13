@@ -73,7 +73,7 @@ func setupHaltScenario(cur realm) haltScenario {
 	bar.Approve(cross(cur), poolAddress, approve)
 	position.Mint(cross(cur), inputToken, outputToken, 500, -10000, 10000, "1000000", "1000000", "0", "0", time.Now().Unix()+3600, owner, "")
 	foo.Approve(cross(cur), lo.Address(), approve)
-	orderID := lo.CreateOrder(cross(cur), inputToken, outputToken, 1000, 900, 0, time.Now().Unix()+3600)
+	orderID := lo.CreateOrder(cross(cur), inputToken, outputToken, 1000, 900, 0, time.Now().Unix()+3600, inputToken)
 	outputBefore := bar.BalanceOf(owner)
 
 	return haltScenario{

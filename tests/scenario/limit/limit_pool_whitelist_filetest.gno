@@ -86,7 +86,7 @@ func rejectOrderWithoutWhitelistedPair(cur realm) {
 	allowanceBefore := foo.Allowance(whitelistOwner, lo.Address())
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-025]", func() {
-		lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 1000, 900, 0, time.Now().Unix()+3600)
+		lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 1000, 900, 0, time.Now().Unix()+3600, whitelistFooPath)
 	})
 
 	h.Eq(ownerInputBefore, foo.BalanceOf(whitelistOwner))
@@ -101,10 +101,10 @@ func rejectOrderWithoutWhitelistedPair(cur realm) {
 	h.Eq(false, whitelist.IsWhitelistedPool(whitelist.TargetLimit, alternatePoolPath))
 	testing.SetRealm(whitelistOwnerRealm)
 
-	whitelistOrderID = lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 1000, 900, 0, time.Now().Unix()+3600)
+	whitelistOrderID = lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 1000, 900, 0, time.Now().Unix()+3600, whitelistFooPath)
 	h.Eq(uint64(1), whitelistOrderID)
 	h.Eq(int64(1000), lo.GetOrder(whitelistOrderID).RemainingInput())
-	whitelistCleanupOrderID = lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 100, 90, 0, time.Now().Unix()+300)
+	whitelistCleanupOrderID = lo.CreateOrder(cross(cur), whitelistFooPath, whitelistBarPath, 100, 90, 0, time.Now().Unix()+300, whitelistFooPath)
 	h.Eq(uint64(2), whitelistCleanupOrderID)
 	println()
 }

@@ -118,7 +118,7 @@ func scenarioRejectedAndValidCreates(cur realm) {
 	allowanceBeforeRejectedCreate := foo.Allowance(aliceAddr, lo.Address())
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-004]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 999, 900, 0, time.Now().Unix()+3600)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 999, 900, 0, time.Now().Unix()+3600, fooPath)
 	})
 	h.Eq(aliceFooBefore, foo.BalanceOf(aliceAddr))
 	h.Eq(inputEscrowBefore, foo.BalanceOf(lo.Address()))

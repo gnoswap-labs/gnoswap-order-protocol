@@ -141,7 +141,7 @@ func rejectRegistryKey(cur realm, description, inputKey, outputKey, code string)
 
 func assertInvalidRegistryOrderNoEffects(cur realm, inputKey, outputKey, code string) {
 	h.Aborts(0, cur, code, func() {
-		lo.CreateOrder(cross(cur), inputKey, outputKey, registryTestAmount, 900, 0, expiresAt)
+		lo.CreateOrder(cross(cur), inputKey, outputKey, registryTestAmount, 900, 0, expiresAt, inputKey)
 	})
 	h.Eq(inputBalanceBefore, inputToken.BalanceOf(owner))
 	h.Eq(outputBalanceBefore, outputToken.BalanceOf(owner))

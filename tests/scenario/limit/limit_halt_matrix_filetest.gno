@@ -97,7 +97,7 @@ func exerciseExecuteHalt(cur realm) {
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600, fooPath)
 	})
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(int64(1000), foo.BalanceOf(lo.Address()))
@@ -333,7 +333,7 @@ func rejectGlobalExecuteOperations(cur realm, expiringID, refundableID uint64, i
 	h.Eq(outputBefore, bar.BalanceOf(alice))
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 100, 90, 0, time.Now().Unix()+3600, fooPath)
 	})
 	h.Eq(true, lo.GetOrder(refundableID+1) == nil)
 	h.Eq(1, lo.GetOrders().Size())

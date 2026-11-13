@@ -13,6 +13,8 @@ type pendingExecutionFeeCollector interface {
 // slippageBps=0 enforces the making/taking ratio or better.
 // expiresAt must be positive and within the configured duration bounds.
 // The execution fee rate is snapshotted into each new order.
+// baseToken must be tokenIn (Sell) or tokenOut (Buy); it is emitted only as
+// creation metadata and does not affect the order's execution terms.
 // The caller must first approve Address() for makingAmount.
 // Reverts while execution is halted for Limit orders.
 func CreateOrder(
@@ -23,8 +25,9 @@ func CreateOrder(
 	takingAmount int64,
 	slippageBps int64,
 	expiresAt int64,
+	baseToken string,
 ) uint64 {
-	return getImplementation().CreateOrder(0, cur, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt)
+	return getImplementation().CreateOrder(0, cur, tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt, baseToken)
 }
 
 // CancelOrder refunds the remaining input and removes the order from the indexes.

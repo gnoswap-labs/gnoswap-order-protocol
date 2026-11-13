@@ -78,10 +78,10 @@ func createInitialDeadlineOrder(cur realm, state *deadlinePolicyState) {
 	tooLongInitialExpiry := state.baseTime + 7776001
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-008]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooShortInitialExpiry)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooShortInitialExpiry, fooPath)
 	})
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-009]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooLongInitialExpiry)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooLongInitialExpiry, fooPath)
 	})
 
 	state.oldExpiry = state.baseTime + 1200
@@ -116,7 +116,7 @@ func tightenDeadlinePolicy(cur realm, state *deadlinePolicyState) {
 	tooShortExpiry := time.Now().Unix() + 1200
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-008]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooShortExpiry)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, tooShortExpiry, fooPath)
 	})
 	h.Eq(balanceBeforeRejectedCreate, foo.BalanceOf(aliceAddr))
 	h.Eq(escrowBeforeRejectedCreate, foo.BalanceOf(lo.Address()))
@@ -124,7 +124,7 @@ func tightenDeadlinePolicy(cur realm, state *deadlinePolicyState) {
 	h.Eq(1, lo.GetOrders().Size())
 	h.Eq(1, lo.GetOrdersByOwner().Size())
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-007]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, 0)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, 0, fooPath)
 	})
 	h.Eq(balanceBeforeRejectedCreate, foo.BalanceOf(aliceAddr))
 	h.Eq(escrowBeforeRejectedCreate, foo.BalanceOf(lo.Address()))
@@ -135,7 +135,7 @@ func tightenDeadlinePolicy(cur realm, state *deadlinePolicyState) {
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(aliceAddr, state.oldOrderID)))
 	h.Eq(true, lo.GetOrder(2) == nil)
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-007]", func() {
-		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, -1)
+		lo.CreateOrder(cross(cur), fooPath, barPath, 1000, 900, 0, -1, fooPath)
 	})
 	h.Eq(balanceBeforeRejectedCreate, foo.BalanceOf(aliceAddr))
 	h.Eq(escrowBeforeRejectedCreate, foo.BalanceOf(lo.Address()))
