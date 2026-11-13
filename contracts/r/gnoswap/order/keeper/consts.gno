@@ -6,16 +6,16 @@ import (
 
 // Roles registered at deployment.
 const (
-	DCAKeeperRole        manager.RoleId = 1
-	LimitKeeperRole      manager.RoleId = 2
-	WhitelistManagerRole manager.RoleId = 3
+	DCAKeeperRole   manager.RoleId = 1
+	LimitKeeperRole manager.RoleId = 2
+	PoolManagerRole manager.RoleId = 3
 )
 
 // Role labels registered at deployment.
 const (
-	DCAKeeperLabel        = "DCA_ORDER_KEEPER"
-	LimitKeeperLabel      = "LIMIT_ORDER_KEEPER"
-	WhitelistManagerLabel = "POOL_WHITELIST_MANAGER"
+	DCAKeeperLabel   = "DCA_ORDER_KEEPER"
+	LimitKeeperLabel = "LIMIT_ORDER_KEEPER"
+	PoolManagerLabel = "POOL_MANAGER"
 )
 
 // Order realm targets and keeper selectors.

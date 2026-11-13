@@ -34,7 +34,7 @@ func TestDefaultRoles(t *testing.T) {
 	}{
 		{name: "dca keeper", role: DCAKeeperRole, expectedLabel: DCAKeeperLabel},
 		{name: "limit keeper", role: LimitKeeperRole, expectedLabel: LimitKeeperLabel},
-		{name: "whitelist manager", role: WhitelistManagerRole, expectedLabel: WhitelistManagerLabel},
+		{name: "pool manager", role: PoolManagerRole, expectedLabel: PoolManagerLabel},
 		{name: "admin role is not registered", role: manager.AdminRole, expectedLabel: ""},
 		{name: "unregistered role", role: testUnregisteredRole, expectedLabel: ""},
 	}
@@ -56,12 +56,12 @@ func TestGetRolesJSON(t *testing.T) {
 	}{
 		{
 			name:     "deployment roles",
-			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"POOL_WHITELIST_MANAGER"}]`,
+			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"POOL_MANAGER"}]`,
 		},
 		{
 			name:     "with a custom role",
 			labels:   []string{"LIQUIDATOR"},
-			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"POOL_WHITELIST_MANAGER"},{"id":"4","label":"LIQUIDATOR"}]`,
+			expected: `[{"id":"1","label":"DCA_ORDER_KEEPER"},{"id":"2","label":"LIMIT_ORDER_KEEPER"},{"id":"3","label":"POOL_MANAGER"},{"id":"4","label":"LIQUIDATOR"}]`,
 		},
 	}
 
@@ -87,10 +87,10 @@ func TestDefaultTargetFunctionRoles(t *testing.T) {
 	}{
 		{name: "dca rounds are restricted to dca keepers", target: DCATarget, selector: SelectorExecuteGroup, expected: DCAKeeperRole},
 		{name: "dca force cancellations are restricted to dca keepers", target: DCATarget, selector: SelectorForceCancelOrder, expected: DCAKeeperRole},
-		{name: "whitelist additions require whitelist managers", target: WhitelistTarget, selector: SelectorAddWhitelistedPool, expected: WhitelistManagerRole},
-		{name: "whitelist removals require whitelist managers", target: WhitelistTarget, selector: SelectorRemoveWhitelistedPool, expected: WhitelistManagerRole},
-		{name: "dca token minimums require whitelist managers", target: DCATarget, selector: SelectorSetTokenMinAmountPerExecution, expected: WhitelistManagerRole},
-		{name: "dca price limits require whitelist managers", target: DCATarget, selector: SelectorSetPairPriceLimit, expected: WhitelistManagerRole},
+		{name: "whitelist additions require pool managers", target: WhitelistTarget, selector: SelectorAddWhitelistedPool, expected: PoolManagerRole},
+		{name: "whitelist removals require pool managers", target: WhitelistTarget, selector: SelectorRemoveWhitelistedPool, expected: PoolManagerRole},
+		{name: "dca token minimums require pool managers", target: DCATarget, selector: SelectorSetTokenMinAmountPerExecution, expected: PoolManagerRole},
+		{name: "dca price limits require pool managers", target: DCATarget, selector: SelectorSetPairPriceLimit, expected: PoolManagerRole},
 		{name: "limit single-pool fills are restricted to limit keepers", target: LimitTarget, selector: SelectorExecuteOrder, expected: LimitKeeperRole},
 		{name: "unassigned selector", target: DCATarget, selector: "ClaimGroupOrders", expected: manager.AdminRole},
 		{name: "unknown target", target: testTarget, selector: SelectorExecuteGroup, expected: manager.AdminRole},
@@ -113,8 +113,8 @@ func TestAddRole(cur realm, t *testing.T) {
 		expectedRole  manager.RoleId
 		expectedError string
 	}{
-		{name: "admin adds a custom role", caller: testAdminAddr, label: "LIQUIDATOR", expectedRole: WhitelistManagerRole + 1},
-		{name: "max label length", caller: testAdminAddr, label: strings.Repeat("A", maxLabelLength), expectedRole: WhitelistManagerRole + 1},
+		{name: "admin adds a custom role", caller: testAdminAddr, label: "LIQUIDATOR", expectedRole: PoolManagerRole + 1},
+		{name: "max label length", caller: testAdminAddr, label: strings.Repeat("A", maxLabelLength), expectedRole: PoolManagerRole + 1},
 		{name: "non-admin", caller: testMalloryAddr, label: "LIQUIDATOR", expectedError: "unauthorized"},
 		{name: "empty label", caller: testAdminAddr, label: "", expectedError: errInvalidLabel},
 		{name: "label too long", caller: testAdminAddr, label: strings.Repeat("A", maxLabelLength+1), expectedError: errInvalidLabel},

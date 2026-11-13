@@ -14,7 +14,7 @@
 //   - getter.gno: read-only queries
 //   - assert.gno, utils.gno: shared checks and helpers
 //
-// The executed amount is protected by the pair price limit the whitelist manager
+// The executed amount is protected by the pair price limit the pool manager
 // sets from an oracle price, which every quote and swap passes to the pool as
 // its price limit, by the best-quote pool selection, and by the keeper's
 // amountOutMin, quoted for the round's input. The price limit also bounds the
@@ -27,7 +27,7 @@
 // amount, so the smallest order of each fee rate bounds every order of that rate.
 // Roles: gno.land/r/gnoswap/order/keeper restricts executions and force cancellations
 // to DCAKeeperRole, and the shared pool whitelist, token minimums, and price
-// limits to WhitelistManagerRole, at deployment.
+// limits to PoolManagerRole, at deployment.
 //
 // Keepers earn storage deposits: each order stores one execution log per
 // three rounds at creation, paid by its owner. Claim and ClaimGroupOrders

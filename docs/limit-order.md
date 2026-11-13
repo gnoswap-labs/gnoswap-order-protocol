@@ -142,10 +142,15 @@ tree; `HasWhitelistedPool` reports whether an existing direct pool for the pair
 is allowed.
 
 Admin or governance may manage the list. Other callers need role 3,
-`WhitelistManagerRole` (`POOL_WHITELIST_MANAGER`), assigned to the add/remove
+`PoolManagerRole` (`POOL_MANAGER`), assigned to the add/remove
 selectors on the whitelist realm path
 `gno.land/r/gnoswap/order/whitelist` (not the Limit path). Changes emit
 `OrderWhitelistedPoolUpdated`, including the `target` attribute.
+
+The same role intentionally manages both DCA and Limit whitelists and
+[DCA's token minimums and pair price limits](dca-order.md#manager-settings).
+There is no target-specific manager-role split; role 3 alone does not authorize
+order execution or force cancellation.
 
 Order creation requires at least one allowed existing direct pool for the
 token pair. Each fill also checks that the specifically selected fee-tier pool

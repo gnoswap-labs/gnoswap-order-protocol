@@ -49,7 +49,7 @@ func TestPoolManagementAuthorization(cur realm, t *testing.T) {
 		role    manager.RoleId
 		allowed bool
 	}{
-		{name: "whitelist manager", role: keeper.WhitelistManagerRole, allowed: true},
+		{name: "pool manager", role: keeper.PoolManagerRole, allowed: true},
 		{name: "dca keeper cannot manage pools", role: keeper.DCAKeeperRole},
 		{name: "limit keeper cannot manage pools", role: keeper.LimitKeeperRole},
 		{name: "unprivileged caller", role: manager.AdminRole},

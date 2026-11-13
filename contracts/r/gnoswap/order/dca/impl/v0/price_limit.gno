@@ -12,7 +12,7 @@ import (
 // Pair price limits.
 //
 // A pair direction (inputToken -> outputToken) trades only with a price limit
-// set by the whitelist manager from an oracle price: minOutputPerInputX128,
+// set by the pool manager from an oracle price: minOutputPerInputX128,
 // the least pool output, in raw outputToken units before the execution fee,
 // per raw inputToken unit, in Q128.
 //
