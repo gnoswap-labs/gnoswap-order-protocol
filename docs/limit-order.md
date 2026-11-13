@@ -365,7 +365,10 @@ The shared halt controls apply to Limit operations as follows:
 | Halt operation | Blocked calls |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteOrder` |
-| `withdraw` | `CancelOrder`, `CleanupExpiredOrders`, `CleanupExpiredOrdersByIDs`, `CollectPendingExecutionFee` |
+| `withdraw` | `ExecuteOrder`, `CancelOrder`, `CleanupExpiredOrders`, `CleanupExpiredOrdersByIDs`, `CollectPendingExecutionFee` |
+
+Either an execute or withdraw halt blocks fills. Only the execute halt blocks
+new orders; creation remains allowed during a withdraw-only halt.
 
 A halt for `all` also applies to Limit. These checks apply to admins and keepers
 as well: an admin cannot bypass a halted operation. ProtocolFee collection halt

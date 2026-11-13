@@ -255,8 +255,8 @@ inheriting a stale slot.
 
 `GetExecutableGroups("", count)` returns due groups oldest-first. Continue
 paging with `pdca.FormatScheduleCursor` for the last result; this cursor fixes a
-position in the schedule index. Execution halts make this getter return no
-groups.
+position in the schedule index. An `execute` or `withdraw` halt for `dca` or
+`all` makes this getter return no groups.
 
 ## Execution, Pool Choice, and Quotes
 
@@ -283,6 +283,9 @@ estimate of the orders' execution fees on that output and of what is left for
 the orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
 `priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
 quotes every eligible whitelisted pool, even when only one exists.
+The quote's `executable` flag is true only when the group has input, is due, and
+neither halt operation is active for `dca` or `all`. It does not guarantee that
+a pool can execute the round.
 `expectedAmountOut` is the pool output, all of it credited to the orders.
 `executionFeeRate` is the highest fee rate of the orders the next round sells
 (`0` when none does); `expectedOrderAmountOut` is
@@ -563,11 +566,12 @@ The shared halt controls apply to DCA operations as follows:
 | Halt operation | Blocked calls |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder`, `CollectPendingExecutionFee` |
+| `withdraw` | `ExecuteGroup`, `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder`, `CollectPendingExecutionFee` |
 
-An execute halt also prevents new orders from joining rounds that cannot run. A
-withdraw halt does not stop rounds, and halting the limit-order target does not
-affect DCA. The `all` halt target also applies to DCA.
+Either an execute or withdraw halt blocks rounds. Only the execute halt blocks
+new orders; creation remains allowed during a withdraw-only halt. Halting the
+limit-order target does not affect DCA. The same operation on the `all` target
+also applies to DCA.
 
 Order, execution, and admin configuration methods reject re-entry while a group
 swap is in progress. The execution lock is stored in the proxy, and
