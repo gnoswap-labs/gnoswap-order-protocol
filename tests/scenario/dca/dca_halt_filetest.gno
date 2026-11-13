@@ -162,7 +162,7 @@ func haltAnotherTarget(cur realm) {
 }
 
 func haltWithdrawForEveryTarget(cur realm) {
-	println("[SCENARIO] 4. Withdraw halt for every target blocks withdrawals, not execution or new orders")
+	println("[SCENARIO] 4. Withdraw halt for every target blocks withdrawals and execution, not new orders")
 	testing.SetRealm(adminRealm)
 	setHalted(cur, halt.TargetAll, halt.OperationWithdraw, true)
 	testing.SetRealm(aliceRealm)
@@ -172,15 +172,51 @@ func haltWithdrawForEveryTarget(cur realm) {
 	aborts(cur, "operation(withdraw)", func() { dca.CancelOrder(cross(cur), safeID) })
 	aborts(cur, "operation(withdraw)", func() { dca.Claim(cross(cur), safeID) })
 	aborts(cur, "operation(withdraw)", func() { dca.ClaimGroupOrders(cross(cur), groupID, 0, 10) })
-	testing.SetRealm(adminRealm)
-	// Rounds keep running; their output waits in escrow until withdrawals resume.
-	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
-	info("GetExecutableGroups still lists FOO>BAR:60:0")
+	eq("", dueIDs(dca.GetExecutableGroups("", 10)))
+	ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "withdraw-halted group not executable")
+	info("GetExecutableGroups lists no group and the quote reports executable false")
 	testing.SetRealm(keeperRealm)
 
-	// The order created during the withdraw halt joins this round.
-	executedAmountIn, _ := executeGroup(cur)
-	eq(int64(2000), executedAmountIn)
+	groupBefore, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	orderBefore, err := dca.GetOrder(withdrawHaltID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	roundBefore := groupBefore.Round()
+	orderAmountBefore := groupBefore.OrderAmount()
+	orderLogsBefore := orderBefore.ExecutionLogCount()
+	claimableBefore := dca.GetClaimableAmount(withdrawHaltID)
+	aliceFooBefore, aliceBarBefore := foo.BalanceOf(aliceAddr), bar.BalanceOf(aliceAddr)
+	dcaFooBefore, dcaBarBefore := foo.BalanceOf(dca.Address()), bar.BalanceOf(dca.Address())
+	poolFooBefore, poolBarBefore := foo.BalanceOf(poolAddr), bar.BalanceOf(poolAddr)
+
+	aborts(cur, "operation(withdraw)", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+
+	groupAfter, err := dca.GetGroup(groupID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	orderAfter, err := dca.GetOrder(withdrawHaltID)
+	if err != nil {
+		panic(err.Error())
+	}
+
+	eq(roundBefore, groupAfter.Round())
+	eq(orderAmountBefore, groupAfter.OrderAmount())
+	eq(orderLogsBefore, orderAfter.ExecutionLogCount())
+	eq(claimableBefore, dca.GetClaimableAmount(withdrawHaltID))
+	eq(aliceFooBefore, foo.BalanceOf(aliceAddr))
+	eq(aliceBarBefore, bar.BalanceOf(aliceAddr))
+	eq(dcaFooBefore, foo.BalanceOf(dca.Address()))
+	eq(dcaBarBefore, bar.BalanceOf(dca.Address()))
+	eq(poolFooBefore, foo.BalanceOf(poolAddr))
+	eq(poolBarBefore, bar.BalanceOf(poolAddr))
 	println()
 }
 
@@ -201,9 +237,15 @@ func manageHaltsAsAdmin(cur realm) {
 }
 
 func resumeWithdrawals(cur realm) {
-	println("[SCENARIO] 6. Withdrawals resume after the halt is lifted")
+	println("[SCENARIO] 6. Execution and withdrawals resume after the halt is lifted")
 	testing.SetRealm(adminRealm)
 	setHalted(cur, halt.TargetAll, halt.OperationWithdraw, false)
+	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
+	info("GetExecutableGroups lists FOO>BAR:60:0 again")
+	testing.SetRealm(keeperRealm)
+
+	executedAmountIn, _ := executeGroup(cur)
+	eq(int64(2000), executedAmountIn)
 	testing.SetRealm(aliceRealm)
 
 	safeRefund, paid := dca.CancelOrder(cross(cur), safeID)
@@ -402,7 +444,7 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetHalted limit/withdraw false by admin
 //     limit   : {"execute":false,"withdraw":false}
 //
-// [SCENARIO] 4. Withdraw halt for every target blocks withdrawals, not execution or new orders
+// [SCENARIO] 4. Withdraw halt for every target blocks withdrawals and execution, not new orders
 // [INFO] SetHalted all/withdraw true by admin
 //     all     : {"execute":false,"withdraw":true}
 // [INFO] CreateOrder by alice
@@ -412,10 +454,8 @@ func setupPoolAndLiquidity(cur realm) {
 // [EXPECT] reverted with "operation(withdraw)"
 // [EXPECT] reverted with "operation(withdraw)"
 // [EXPECT] reverted with "operation(withdraw)"
-// [INFO] GetExecutableGroups still lists FOO>BAR:60:0
-// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 0, amountOutMin 0
-//     round   : 2, sold 2000 FOO, orders receive 1998 BAR, next round at 1234568040
+// [INFO] GetExecutableGroups lists no group and the quote reports executable false
+// [EXPECT] reverted with "operation(withdraw)"
 //
 // [SCENARIO] 5. Only admin may halt or add targets; unknown targets and operations are rejected
 // [EXPECT] reverted with "unauthorized"
@@ -428,9 +468,13 @@ func setupPoolAndLiquidity(cur realm) {
 // [INFO] SetHalted keeper/execute false by admin
 //     keeper  : {"execute":false,"withdraw":true}
 //
-// [SCENARIO] 6. Withdrawals resume after the halt is lifted
+// [SCENARIO] 6. Execution and withdrawals resume after the halt is lifted
 // [INFO] SetHalted all/withdraw false by admin
 //     all     : {"execute":false,"withdraw":false}
+// [INFO] GetExecutableGroups lists FOO>BAR:60:0 again
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+//     round   : 2, sold 2000 FOO, orders receive 1998 BAR, next round at 1234568040
 // [INFO] CancelOrder order #2 by alice
 //     refund  : 1000 FOO
 //     paid    : 997 BAR to alice, order deleted
