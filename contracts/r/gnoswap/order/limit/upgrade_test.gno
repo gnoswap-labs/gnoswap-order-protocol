@@ -124,6 +124,38 @@ func TestUpgradeImplRetainsPendingOrderState(cur realm, t *testing.T) {
 	}
 }
 
+func TestRegisterInitializerRejectsNilWithoutReservingVersion(cur realm, t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		existingVersion string
+		candidate       string
+	}{
+		{name: "first version", candidate: implV0},
+		{name: "later version", existingVersion: implV0, candidate: implV1},
+	} {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			resetTestState()
+
+			if tt.existingVersion != "" {
+				registerVersion(cur, tt.existingVersion)
+			}
+
+			testing.SetRealm(testing.NewCodeRealm(tt.candidate))
+			abort := revive(func() {
+				RegisterInitializer(cross(cur), nil)
+			})
+			urequire.NotNil(t, abort)
+			uassert.Equal(t, tt.existingVersion, GetImplementationPackagePath())
+
+			registerVersion(cur, tt.candidate)
+
+			testing.SetRealm(testing.NewUserRealm(adminAddr))
+			UpgradeImpl(cross(cur), tt.candidate)
+			uassert.Equal(t, tt.candidate, GetImplementationPackagePath())
+		})
+	}
+}
+
 func TestRegisterInitializerRejectsUntrustedCallers(cur realm, t *testing.T) {
 	tests := []struct {
 		name          string

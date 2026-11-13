@@ -5,6 +5,9 @@ package limit
 // ErrSpoofedRealm is returned when a store write gets a non-current realm.
 const ErrSpoofedRealm = "spoofed realm"
 
+// ErrNilInitializer is raised by RegisterInitializer for a nil factory.
+const ErrNilInitializer = "nil initializer"
+
 const (
 	errImplNotInitialized                = "implementation is not initialized"
 	errInvalidImpl                       = "impl is not an ILimitOrder"

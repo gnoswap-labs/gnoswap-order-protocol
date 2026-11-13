@@ -10,7 +10,12 @@ import (
 // Each version calls it from init with a factory that receives the shared store.
 // Only packages under this realm's path may register,
 // and the first registration becomes active.
+// A nil initializer is rejected before its version path is registered.
 func RegisterInitializer(cur realm, initializer func(_ int, rlm realm, orderStore plimit.ILimitOrderStore) plimit.ILimitOrder) {
+	if initializer == nil {
+		panic(ErrNilInitializer)
+	}
+
 	initializerFunc := func(_ int, rlm realm, domainStore any) any {
 		access.AssertIsRlmCurrent(0, rlm)
 
