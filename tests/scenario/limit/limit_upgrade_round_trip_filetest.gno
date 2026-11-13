@@ -322,7 +322,7 @@ func assertRoundTripWhitelistRejected(cur realm, orderID uint64) {
 	allowanceBefore := foo.Allowance(roundTripOwner, lo.Address())
 
 	h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-025]", func() {
-		lo.CreateOrder(cross(cur), roundTripFooPath, roundTripBarPath, 100, 90, 0, time.Now().Unix()+3600)
+		lo.CreateOrder(cross(cur), roundTripFooPath, roundTripBarPath, 100, 90, 0, time.Now().Unix()+3600, roundTripFooPath)
 	})
 	h.Eq(ownerBefore, foo.BalanceOf(roundTripOwner))
 	h.Eq(escrowBefore, foo.BalanceOf(lo.Address()))

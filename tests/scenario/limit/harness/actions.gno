@@ -12,7 +12,7 @@ func Create(_ int, rlm realm, tokenIn, tokenOut string, making, taking, slippage
 	owner := rlm.Address()
 	ownerBefore := common.BalanceOf(tokenIn, owner)
 	escrowBefore := common.BalanceOf(tokenIn, lo.Address())
-	id := lo.CreateOrder(cross(rlm), tokenIn, tokenOut, making, taking, slippageBps, expiresAt)
+	id := lo.CreateOrder(cross(rlm), tokenIn, tokenOut, making, taking, slippageBps, expiresAt, tokenIn)
 	o := lo.GetOrder(id)
 	Ok(o != nil, "created order must remain indexed")
 

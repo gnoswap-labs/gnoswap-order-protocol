@@ -54,17 +54,17 @@ gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Transfer -args $user1_user_addr -args 10000 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 # Reject invalid making/taking amounts, slippage and expiry before reserving an ID.
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 0 -args 90 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 0 -args 90 -args 0 -args 0 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-004'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 0 -args 0 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 0 -args 0 -args 0 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-005'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1001 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1001 -args 0 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-006'
 stderr 'max 1000 bps, got 1001 bps'
 ! stderr 'MISSING'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args -1 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args -1 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-007'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args 0 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 100 -args 0 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-007'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1) == nil"
 stdout '\(true bool\)'
@@ -119,11 +119,12 @@ stdout '"key":"key","value":"maxSlippageBps"'
 stdout '"key":"prevValue","value":"1000"'
 stdout '"key":"newValue","value":"2000"'
 gnokey maketx call -pkgpath gno.land/r/onbloc/foo -func Approve -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -args 100 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 2000 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 2000 -args 9223372036854775807 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stdout '"type":"LimitOrderCreated"'
 stdout '"key":"orderId","value":"1"'
 stdout '"key":"slippageBps","value":"2000"'
 stdout '"key":"expiresAt","value":"9223372036854775807"'
+stdout '"key":"baseToken","value":"gno.land/r/onbloc/foo.FOO"'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).Owner() == \"$user1_user_addr\""
 stdout '\(true bool\)'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetOrder(1).SlippageBps()"
@@ -151,7 +152,7 @@ gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func SetMaxSlippageB
 stderr 'GNOSWAP-ORDER-LIMIT-018'
 gnokey query vm/qeval --data "gno.land/r/gnoswap/order/limit.GetConfig().MaxSlippageBps()"
 stdout '\(0 int64\)'
-! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1 -args 9223372036854775807 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
+! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/limit -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 100 -args 90 -args 1 -args 9223372036854775807 -args "gno.land/r/onbloc/foo.FOO" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-LIMIT-006'
 stderr 'max 0 bps, got 1 bps'
 ! stderr 'MISSING'
@@ -184,7 +185,7 @@ import (
 func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
-        10001, 1, 0, time.Now().Unix()+3600,
+        10001, 1, 0, time.Now().Unix()+3600, "gno.land/r/onbloc/foo.FOO",
     )
 }
 
@@ -199,7 +200,7 @@ import (
 func main(cur realm) {
     lo.CreateOrder(cross(cur),
         "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR",
-        100, 90, 0, time.Now().Unix()+3600,
+        100, 90, 0, time.Now().Unix()+3600, "gno.land/r/onbloc/foo.FOO",
     )
 }
 

@@ -71,7 +71,7 @@ func unitCreate(cur realm, owner address, making, taking, expiresAt int64) uint6
 	testing.SetRealm(testing.NewUserRealm(owner))
 	foo.Approve(cross(cur), lo.Address(), unitMaxApprove)
 
-	return lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, making, taking, 0, expiresAt)
+	return lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, making, taking, 0, expiresAt, unitFooPath)
 }
 
 func unitExecute(cur realm, orderID uint64, amount int64) (int64, int64) {
@@ -128,5 +128,10 @@ func executeTestOrder(cur realm, implementation plimit.ILimitOrder, orderID uint
 }
 
 func createTestOrder(cur realm, implementation plimit.ILimitOrder, tokenIn, tokenOut string, making, taking, slippage, expiresAt int64) uint64 {
-	return implementation.CreateOrder(0, cur, tokenIn, tokenOut, making, taking, slippage, expiresAt)
+	baseToken := tokenIn
+	if baseToken == "" {
+		baseToken = tokenOut
+	}
+
+	return implementation.CreateOrder(0, cur, tokenIn, tokenOut, making, taking, slippage, expiresAt, baseToken)
 }

@@ -28,7 +28,7 @@ func TestLimitMutatorsRejectAttachedNativeCoinsBeforeChangingState(cur realm, t 
 		call   func(cur realm)
 	}{
 		{name: "create", caller: unitAlice, call: func(cur realm) {
-			lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 1000, 100, 0, time.Now().Unix()+3600)
+			lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 1000, 100, 0, time.Now().Unix()+3600, unitFooPath)
 		}},
 		{name: "execute", caller: unitKeeper, call: func(cur realm) { lo.ExecuteOrder(cross(cur), id, 400, 500, "0") }},
 		{name: "cancel", caller: unitAlice, call: func(cur realm) { lo.CancelOrder(cross(cur), id) }},
@@ -64,7 +64,7 @@ func TestLimitHaltPrecedesAuthorizationAndInvalidArguments(cur realm, t *testing
 		call      func(cur realm)
 	}{
 		{name: "create before invalid terms", operation: halt.OperationExecute, call: func(cur realm) {
-			lo.CreateOrder(cross(cur), "", "", 0, 0, 0, 0)
+			lo.CreateOrder(cross(cur), "", "", 0, 0, 0, 0, "")
 		}},
 		{name: "execute before keeper and lookup", operation: halt.OperationExecute, call: func(cur realm) {
 			lo.ExecuteOrder(cross(cur), ^uint64(0), -1, 0, "")

@@ -89,7 +89,7 @@ func setup(cur realm) {
 }
 
 func createOrder(cur realm, expiresAt int64) uint64 {
-	return lo.CreateOrder(cross(cur), fooPath, barPath, orderInput, orderOutput, 0, expiresAt)
+	return lo.CreateOrder(cross(cur), fooPath, barPath, orderInput, orderOutput, 0, expiresAt, fooPath)
 }
 
 func exerciseRoles(cur realm, defaultID, backupID uint64) {

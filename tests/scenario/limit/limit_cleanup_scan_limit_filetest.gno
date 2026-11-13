@@ -79,7 +79,7 @@ func createCleanupScanOrders(cur realm) {
 		}
 
 		// Bulk fixture creation is summarized below; cleanup is the action under test.
-		id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expires)
+		id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expires, fooPath)
 		h.Eq(uint64(i+1), id)
 	}
 

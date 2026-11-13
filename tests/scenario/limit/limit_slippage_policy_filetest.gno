@@ -72,7 +72,7 @@ func checkDefaultSlippagePolicy(cur realm, state *slippagePolicyState) {
 	h.Info("Initial slippage policy")
 	h.Detail("maximum slippage bps", lo.GetConfig().MaxSlippageBps())
 	h.Aborts(0, cur, "max 1000 bps, got 1001 bps", func() {
-		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 1001, state.expiresAt)
+		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 1001, state.expiresAt, slippageInput)
 	})
 	h.Aborts(0, cur, "unauthorized", func() { lo.SetMaxSlippageBps(cross(cur), 2000) })
 	println()
@@ -95,14 +95,14 @@ func raiseSlippagePolicy(cur realm, state *slippagePolicyState) {
 	balance, allowance := foo.BalanceOf(slippageOwner), foo.Allowance(slippageOwner, lo.Address())
 
 	h.Aborts(0, cur, "max 2000 bps, got 2001 bps", func() {
-		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 2001, state.expiresAt)
+		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 2001, state.expiresAt, slippageInput)
 	})
 	h.Eq(balance, foo.BalanceOf(slippageOwner))
 	h.Eq(allowance, foo.Allowance(slippageOwner, lo.Address()))
 	h.Info("Rejected creation preserves owner funds and approval")
 	h.Detail("owner input delta", foo.BalanceOf(slippageOwner)-balance)
 	h.Detail("allowance delta", foo.Allowance(slippageOwner, lo.Address())-allowance)
-	state.oldID = lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 2000, state.expiresAt)
+	state.oldID = lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 2000, state.expiresAt, slippageInput)
 	h.Eq(uint64(1), state.oldID)
 	h.Info("Owner creates an order at the raised cap without consuming an ID on rejection")
 	h.Detail("order ID", state.oldID)
@@ -125,9 +125,9 @@ func lowerSlippagePolicyAndUpgrade(cur realm, state *slippagePolicyState) {
 
 	testing.SetRealm(testing.NewUserRealm(slippageOwner))
 	h.Aborts(0, cur, "max 0 bps, got 1 bps", func() {
-		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 1, state.expiresAt)
+		lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 1, state.expiresAt, slippageInput)
 	})
-	state.newID = lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 0, state.expiresAt)
+	state.newID = lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 0, state.expiresAt, slippageInput)
 	h.Eq(state.oldID+1, state.newID)
 	h.Info("Only zero-slippage terms are accepted for the new order")
 	h.Detail("order ID", state.newID)
@@ -170,7 +170,7 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 	lo.SetMaxSlippageBps(cross(cur), 10000)
 	testing.SetRealm(testing.NewUserRealm(slippageOwner))
 
-	boundaryID := lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 10000, state.expiresAt)
+	boundaryID := lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, 10000, state.expiresAt, slippageInput)
 	h.Eq(int64(10000), lo.GetOrder(boundaryID).SlippageBps())
 	h.Info("Owner creates an order at the 100% boundary")
 	h.Detail("order ID", boundaryID)
@@ -191,7 +191,7 @@ func checkSlippagePolicyBoundaries(cur realm, state *slippagePolicyState) {
 		testing.SetRealm(testing.NewUserRealm(slippageOwner))
 		h.Detail("maximum slippage bps", lo.GetConfig().MaxSlippageBps())
 		h.Aborts(0, cur, diagnostic.message, func() {
-			lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, -1, state.expiresAt)
+			lo.CreateOrder(cross(cur), slippageInput, slippageOutput, 1000, 1100, -1, state.expiresAt, slippageInput)
 		})
 	}
 

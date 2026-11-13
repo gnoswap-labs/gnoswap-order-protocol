@@ -154,7 +154,7 @@ func Seed(cur realm, count int64) {
     foo.Approve(cross(cur), lo.Address(), count*principal)
     expiresAt := time.Now().Unix() + 86400
     for i := int64(0); i < count; i++ {
-        id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expiresAt)
+        id := lo.CreateOrder(cross(cur), fooPath, barPath, principal, 90, 0, expiresAt, fooPath)
         created++
         if id != created { panic("bulk creation must produce independent monotonic order IDs") }
     }

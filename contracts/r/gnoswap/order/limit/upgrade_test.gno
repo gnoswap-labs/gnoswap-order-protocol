@@ -283,7 +283,7 @@ func TestPendingFeeCollectionCapabilityIsOptionalForLegacyImplementations(cur re
 // the tests never call it.
 type stubLimitOrder struct{}
 
-func (*stubLimitOrder) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64 {
+func (*stubLimitOrder) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64, baseToken string) uint64 {
 	return 0
 }
 

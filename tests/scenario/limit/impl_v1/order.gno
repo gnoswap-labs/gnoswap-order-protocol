@@ -12,17 +12,20 @@ import (
 	lo "gno.land/r/gnoswap/order/limit"
 )
 
-func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64) uint64 {
+func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string, makingAmount, takingAmount, slippageBps, expiresAt int64, baseToken string) uint64 {
 	prev := l.assertIsCall(0, rlm)
 
 	assertIsNotHalted(halt.OperationExecute)
+	if baseToken == "" || (baseToken != tokenIn && baseToken != tokenOut) {
+		panic(errInvalidBaseToken)
+	}
 
 	order, err := l.createOrder(0, rlm, prev.Address(), tokenIn, tokenOut, makingAmount, takingAmount, slippageBps, expiresAt)
 	if err != nil {
 		panic(realmError(err).Error())
 	}
 
-	emitOrderCreated(prev.Address(), prev.PkgPath(), order)
+	emitOrderCreated(prev.Address(), prev.PkgPath(), order, baseToken)
 
 	return order.ID()
 }

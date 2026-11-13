@@ -108,13 +108,13 @@ func Address() address {
 func Seed(cur realm) {
     foo.Approve(cross(cur), lo.Address(), 600)
     now := time.Now().Unix()
-    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 100, 90, 0, now+86400) != 1 {
+    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 100, 90, 0, now+86400, "gno.land/r/onbloc/foo.FOO") != 1 {
         panic("unexpected first order")
     }
-    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 200, 180, 0, now+30) != 2 {
+    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 200, 180, 0, now+30, "gno.land/r/onbloc/foo.FOO") != 2 {
         panic("unexpected second order")
     }
-    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 300, 270, 0, now+30) != 3 {
+    if lo.CreateOrder(cross(cur), "gno.land/r/onbloc/foo.FOO", "gno.land/r/onbloc/bar.BAR", 300, 270, 0, now+30, "gno.land/r/onbloc/foo.FOO") != 3 {
         panic("unexpected third order")
     }
 }

@@ -51,6 +51,45 @@ func TestCreateOrderRejectsInvalidTokenTermsWithoutChangingStore(cur realm, t *t
 	}
 }
 
+func TestCreateOrderValidatesBaseTokenBeforeMutatingState(cur realm, t *testing.T) {
+	unitPrepare(cur)
+	unitFundAndApproveAdmission(cur, unitAlice)
+
+	beforeBalances := unitReadAdmissionBalances(unitAlice)
+	beforeOrders, beforeOwners := lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()
+	nextID := lo.GetNextOrderID()
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+
+	for _, baseToken := range []string{"", "gno.land/r/onbloc/bar.NOT_BAR"} {
+		uassert.AbortsContains(t, cur, errInvalidBaseToken, func() {
+			lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 100, 50, 0, time.Now().Unix()+3600, baseToken)
+		})
+		unitAssertAdmissionBalancesUnchanged(t, beforeBalances, unitAlice)
+		uassert.Equal(t, beforeOrders, lo.GetOrders().Size())
+		uassert.Equal(t, beforeOwners, lo.GetOrdersByOwner().Size())
+		uassert.Equal(t, nextID, lo.GetNextOrderID())
+		uassert.True(t, lo.GetOrder(nextID) == nil)
+		uassert.True(t, !lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(unitAlice, nextID)))
+	}
+}
+
+func TestCreateOrderAcceptsInputOrOutputBaseToken(cur realm, t *testing.T) {
+	unitPrepare(cur)
+	unitFundAndApproveAdmission(cur, unitAlice)
+	testing.SetRealm(testing.NewUserRealm(unitAlice))
+
+	for _, baseToken := range []string{unitFooPath, unitBarPath} {
+		id := lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 100, 50, 0, time.Now().Unix()+3600, baseToken)
+		order := lo.GetOrder(id)
+		urequire.NotNil(t, order)
+		uassert.Equal(t, unitFooPath, order.TokenIn())
+		uassert.Equal(t, unitBarPath, order.TokenOut())
+		uassert.Equal(t, int64(100), order.MakingAmount())
+		uassert.Equal(t, int64(50), order.TakingAmount())
+		uassert.Equal(t, int64(100), lo.CancelOrder(cross(cur), id))
+	}
+}
+
 func TestLimitAdmissionDurationBoundaries(cur realm, t *testing.T) {
 	unitPrepare(cur)
 
@@ -71,7 +110,7 @@ func TestLimitAdmissionDurationBoundaries(cur realm, t *testing.T) {
 
 	testing.SetRealm(testing.NewUserRealm(unitAlice))
 	uassert.AbortsContains(t, cur, errDeadlineTooLong, func() {
-		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 100, 50, 0, time.Now().Unix()+2_678_401)
+		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 100, 50, 0, time.Now().Unix()+2_678_401, unitFooPath)
 	})
 	unitAssertAdmissionBalancesUnchanged(t, beforeBalances, unitAlice)
 	uassert.Equal(t, beforeOrders, lo.GetOrders().Size())
@@ -152,7 +191,7 @@ func TestLimitAdmissionRejectsInvalidOutputAndDomainTermsWithoutSideEffects(cur 
 
 			testing.SetRealm(testing.NewUserRealm(unitAlice))
 			uassert.AbortsContains(t, cur, tt.expectedError, func() {
-				lo.CreateOrder(cross(cur), unitFooPath, tt.tokenOut, tt.making, tt.taking, tt.slippage, time.Now().Unix()+60)
+				lo.CreateOrder(cross(cur), unitFooPath, tt.tokenOut, tt.making, tt.taking, tt.slippage, time.Now().Unix()+60, unitFooPath)
 			})
 
 			unitAssertAdmissionBalancesUnchanged(t, beforeBalances, unitAlice)
@@ -579,7 +618,7 @@ func TestCreateOrderRejectedBoundariesPreservePublicState(cur realm, t *testing.
 	validExpiry := time.Now().Unix() + 3600
 
 	uassert.AbortsContains(t, cur, errInvalidMakingAmount, func() {
-		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 199, 100, 0, validExpiry)
+		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 199, 100, 0, validExpiry, unitFooPath)
 	})
 
 	if got := foo.BalanceOf(unitAlice); got != ownerBefore {
@@ -601,7 +640,7 @@ func TestCreateOrderRejectedBoundariesPreservePublicState(cur realm, t *testing.
 	tooSoonExpiry := time.Now().Unix() + originalConfig.MinOrderDuration() - 1
 
 	uassert.AbortsContains(t, cur, errDeadlineTooShort, func() {
-		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 200, 100, 0, tooSoonExpiry)
+		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 200, 100, 0, tooSoonExpiry, unitFooPath)
 	})
 
 	if got := foo.BalanceOf(unitAlice); got != ownerBefore {
@@ -622,7 +661,7 @@ func TestCreateOrderRejectedBoundariesPreservePublicState(cur realm, t *testing.
 
 	testing.SetRealm(testing.NewUserRealm(unitAlice))
 
-	createdAfterRejects := lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 200, 100, 0, time.Now().Unix()+3600)
+	createdAfterRejects := lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 200, 100, 0, time.Now().Unix()+3600, unitFooPath)
 	if createdAfterRejects != nextExpectedID {
 		t.Fatalf("next ID after rejected creations = %d, want %d", createdAfterRejects, nextExpectedID)
 	}
@@ -842,10 +881,10 @@ func TestLimitAdmissionPolicyUpdatesLeaveExistingOrdersExecutable(cur realm, t *
 	before := unitReadSettlement(alice, unitAlice)
 	testing.SetRealm(testing.NewUserRealm(unitAlice))
 	uassert.AbortsContains(t, cur, errInvalidMakingAmount, func() {
-		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 1000, 100, 0, time.Now().Unix()+300)
+		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 1000, 100, 0, time.Now().Unix()+300, unitFooPath)
 	})
 	uassert.AbortsContains(t, cur, errDeadlineTooShort, func() {
-		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 2000, 100, 0, expiresAt)
+		lo.CreateOrder(cross(cur), unitFooPath, unitBarPath, 2000, 100, 0, expiresAt, unitFooPath)
 	})
 	unitAssertSettlementUnchanged(t, before, alice, unitAlice)
 	uassert.Equal(t, expiresAt, lo.GetOrder(alice).ExpiresAt())

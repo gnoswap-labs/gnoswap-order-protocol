@@ -7,12 +7,13 @@ import (
 	"gno.land/p/gnoswap/utils/v1"
 )
 
-func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order) {
+func emitOrderCreated(prevAddr address, prevRealm string, order *plimit.Order, baseToken string) {
 	chain.Emit(
 		"LimitOrderCreated",
 		"prevAddr", prevAddr.String(), "prevRealm", prevRealm,
 		"owner", order.Owner().String(), "orderId", utils.FormatUint(order.ID()),
 		"tokenIn", order.TokenIn(), "tokenOut", order.TokenOut(),
+		"baseToken", baseToken,
 		"makingAmount", utils.FormatInt(order.MakingAmount()), "takingAmount", utils.FormatInt(order.TakingAmount()),
 		"slippageBps", utils.FormatInt(order.SlippageBps()),
 		"createdAt", utils.FormatInt(order.CreatedAt()), "expiresAt", utils.FormatInt(order.ExpiresAt()),

@@ -24,6 +24,7 @@ type ILimitOrderManager interface {
 	// slippageBps=0 enforces the making/taking ratio or better.
 	// expiresAt must be positive and within the configured duration bounds.
 	// The execution fee rate is snapshotted from configuration.
+	// baseToken must be tokenIn or tokenOut and is emitted as history metadata.
 	CreateOrder(
 		_ int,
 		rlm realm,
@@ -33,6 +34,7 @@ type ILimitOrderManager interface {
 		takingAmount int64,
 		slippageBps int64,
 		expiresAt int64,
+		baseToken string,
 	) uint64
 
 	// CancelOrder refunds the remaining input to the owner. Owner only.
