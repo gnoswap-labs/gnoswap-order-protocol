@@ -48,6 +48,7 @@ loadpkg gno.land/r/demo/dca_bulk_claim $WORK/bulk
 adduser user1
 
 gnoland start
+gnokey maketx call -pkgpath gno.land/r/gnoswap/rbac/v1 -func RegisterRole -args order_dca -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 # A fee-500 BAR/FOO pool can execute the later single DCA round.
 gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
@@ -139,7 +140,11 @@ stdout 'GAS USED:\s+([1-9][0-9]{0,8}|1[0-9]{9}|2000000000)([^0-9]|$)'
 
 # One public call pays every owner, releases all 500 one-round logs, and removes
 # the final-order/index records. A repeat cannot pay or release them again.
-gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 500 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast -chainid=tendermint_test test1
+# Submit once and wait for the indexed DeliverTx receipt rather than the RPC's
+# short broadcast_tx_commit deadline. All gas and settlement checks stay below.
+gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func ClaimGroupOrders -args "gno.land/r/onbloc/foo.FOO:gno.land/r/onbloc/bar.BAR:60:0" -args 0 -args 500 -gas-fee 100000000ugnot -gas-wanted 3000000000 -broadcast=false -chainid=tendermint_test test1
+cp stdout claim.tx
+exec order-claim-tx $RPC_ADDR $GNOHOME $WORK/claim.tx
 stdout '\(500 int\)'
 stdout '\(0 uint64\)'
 stdout 'GAS USED:\s+([1-9][0-9]{0,8}|[12][0-9]{9}|3000000000)([^0-9]|$)'

@@ -70,6 +70,7 @@ func setup(cur realm) {
 	const approve int64 = 9223372036854775806
 
 	testing.SetRealm(testing.NewUserRealm(admin))
+	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), tokenIn, tokenOut, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())

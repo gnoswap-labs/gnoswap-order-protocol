@@ -43,6 +43,8 @@ func main(cur realm) {
 	mustSucceed(otherLedger.Mint(owner, 100))
 
 	testing.SetRealm(testing.NewUserRealm(access.MustGetAddress(prbac.ROLE_ADMIN.String())))
+	h.RegisterFeeCaller(0, cur)
+
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputKey, otherKey, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
