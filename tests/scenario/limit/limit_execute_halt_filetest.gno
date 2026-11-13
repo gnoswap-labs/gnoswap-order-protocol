@@ -60,6 +60,7 @@ func setupHaltScenario(cur realm) haltScenario {
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, executor)
+	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, admin)
 	lo.SetExecutionFeeRate(cross(cur), 0)
 	gns.Approve(cross(cur), poolAddress, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), inputToken, outputToken, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
@@ -93,26 +94,54 @@ func checkHaltPolicy(cur realm, scenario *haltScenario) {
 		expectHalt(cur, func() { lo.CancelOrder(cross(cur), scenario.orderID) })
 		expectHalt(cur, func() { lo.CleanupExpiredOrders(cross(cur), 0, 10) })
 
-		testing.SetRealm(testing.NewUserRealm(scenario.executor))
+		orderBefore := *lo.GetOrder(scenario.orderID)
+		ownerInputBefore := foo.BalanceOf(scenario.owner)
+		ownerOutputBefore := bar.BalanceOf(scenario.owner)
+		escrowBefore := foo.BalanceOf(lo.Address())
+		for _, caller := range []address{scenario.executor, scenario.admin} {
+			testing.SetRealm(testing.NewUserRealm(caller))
+			expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0") })
+			equal(orderBefore.FilledInput(), lo.GetOrder(scenario.orderID).FilledInput())
+			equal(orderBefore.RemainingInput(), lo.GetOrder(scenario.orderID).RemainingInput())
+			equal(orderBefore.GrossOutput(), lo.GetOrder(scenario.orderID).GrossOutput())
+			equal(orderBefore.ExecutionFee(), lo.GetOrder(scenario.orderID).ExecutionFee())
+			equal(orderBefore.RefundedInput(), lo.GetOrder(scenario.orderID).RefundedInput())
+			equal(1, lo.GetOrders().Size())
+			equal(1, lo.GetOrdersByOwner().Size())
+			equal(escrowBefore, foo.BalanceOf(lo.Address()))
+			equal(ownerInputBefore, foo.BalanceOf(scenario.owner))
+			equal(ownerOutputBefore, bar.BalanceOf(scenario.owner))
+		}
 
+		testing.SetRealm(testing.NewUserRealm(scenario.admin))
+		halt.SetHalted(cross(cur), target, halt.OperationWithdraw, false)
+		testing.SetRealm(testing.NewUserRealm(scenario.executor))
 		amountIn, amountOut := lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0")
 		equal(int64(200), amountIn)
-
 		if amountOut < 180 {
 			panic("execution did not satisfy the order minimum")
 		}
-
 		scenario.outputBefore += amountOut
 		equal(scenario.outputBefore, bar.BalanceOf(scenario.owner))
+		equal(orderBefore.FilledInput()+amountIn, lo.GetOrder(scenario.orderID).FilledInput())
+		equal(orderBefore.RemainingInput()-amountIn, lo.GetOrder(scenario.orderID).RemainingInput())
+		equal(escrowBefore-amountIn, foo.BalanceOf(lo.Address()))
+		equal(ownerInputBefore, foo.BalanceOf(scenario.owner))
 
 		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationExecute, true)
 		testing.SetRealm(testing.NewUserRealm(scenario.executor))
 		expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0") })
+		equal(orderBefore.FilledInput()+amountIn, lo.GetOrder(scenario.orderID).FilledInput())
+		equal(orderBefore.RemainingInput()-amountIn, lo.GetOrder(scenario.orderID).RemainingInput())
+		equal(escrowBefore-amountIn, foo.BalanceOf(lo.Address()))
+		equal(scenario.outputBefore, bar.BalanceOf(scenario.owner))
+		equal(orderBefore.RefundedInput(), lo.GetOrder(scenario.orderID).RefundedInput())
+		equal(1, lo.GetOrders().Size())
+		equal(1, lo.GetOrdersByOwner().Size())
 
 		testing.SetRealm(testing.NewUserRealm(scenario.admin))
 		halt.SetHalted(cross(cur), target, halt.OperationExecute, false)
-		halt.SetHalted(cross(cur), target, halt.OperationWithdraw, false)
 	}
 }
 
@@ -123,8 +152,9 @@ func reconcileHaltScenario(cur realm, scenario *haltScenario) {
 	equal(int64(600), lo.CancelOrder(cross(cur), scenario.orderID))
 	equal(int64(0), foo.BalanceOf(lo.Address()))
 	equal(true, lo.GetOrder(scenario.orderID) == nil)
-	println("execute ignores target and global withdraw halts; execute halts and refund guards remain enforced")
+	println("own and global withdraw halts block execution; execute halts and refund guards remain enforced")
 }
+
 
 func equal(want, got any) {
 	if want != got {
@@ -139,4 +169,4 @@ func expectHalt(cur realm, call func()) {
 }
 
 // Output:
-// execute ignores target and global withdraw halts; execute halts and refund guards remain enforced
+// own and global withdraw halts block execution; execute halts and refund guards remain enforced

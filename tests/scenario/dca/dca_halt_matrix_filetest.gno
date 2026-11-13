@@ -1,11 +1,9 @@
 // PKGPATH: gno.land/r/demo/main
 
-// DCA order - order halt switches (gno.land/r/gnoswap/order/halt) for
-// targets dca and all, operations execute and withdraw. For each switch
-// every DCA entry point (CreateOrder, ExecuteGroup, Claim, CancelOrder,
-// ClaimGroupOrders) is either rejected with
-// [GNOSWAP-ORDER-DCA-021] and no state change, or runs with exact amounts.
-// Halting the limit target has no effect; lifting a halt resumes rounds.
+// DCA order - halt switches for targets dca and all, operations execute and
+// withdraw. ExecuteGroup and withdrawals are rejected under either relevant
+// halt, while CreateOrder remains allowed under withdraw halts; the limit
+// target has no effect. Lifting an execution halt resumes the stalled round.
 
 package main
 
@@ -36,16 +34,16 @@ type haltCase struct {
 }
 
 var (
-	every           = []string{"create", "execute", "claim", "cancel", "claimGroup"}
-	withdrawBlocked = []string{"claim", "cancel", "claimGroup"}
+	every               = []string{"create", "execute", "claim", "cancel", "claimGroup"}
+	withdrawHaltBlocked = []string{"execute", "claim", "cancel", "claimGroup"}
 
-	// An execute halt stops rounds and the new orders that would join them;
-	// a withdraw halt stops withdrawals, not rounds or new orders.
+	// Execute halts stop rounds and new orders; withdraw halts stop rounds
+	// and withdrawals, but still allow new orders.
 	cases = []haltCase{
 		{halt.TargetDCA, halt.OperationExecute, []string{"create", "execute"}},
-		{halt.TargetDCA, halt.OperationWithdraw, withdrawBlocked},
+		{halt.TargetDCA, halt.OperationWithdraw, withdrawHaltBlocked},
 		{halt.TargetAll, halt.OperationExecute, []string{"create", "execute"}},
-		{halt.TargetAll, halt.OperationWithdraw, withdrawBlocked},
+		{halt.TargetAll, halt.OperationWithdraw, withdrawHaltBlocked},
 		{halt.TargetLimit, halt.OperationExecute, []string{}},
 		{halt.TargetLimit, halt.OperationWithdraw, []string{}},
 	}
@@ -107,7 +105,7 @@ func runHaltCase(cur realm, n int, c haltCase) {
 	h.Eq(dcaHalted && c.operation == halt.OperationExecute, halt.IsHalted(halt.TargetDCA, halt.OperationExecute))
 	h.Eq(dcaHalted && c.operation == halt.OperationWithdraw, halt.IsHalted(halt.TargetDCA, halt.OperationWithdraw))
 
-	// Rounds are hidden from keepers while execute is halted.
+	// Rounds are hidden from keepers while execution is halted.
 	if blocked["execute"] {
 		h.Eq("", h.DueIDs(dca.GetExecutableGroups("", 10)))
 		h.Ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "quote not executable")
@@ -317,20 +315,18 @@ func runAllowed(cur realm, op string) {
 //     input   : expectedAmountIn 0, amountOutMin 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
-// [SCENARIO] 2. halt dca/withdraw blocks [claim,cancel,claimGroup]
+// [SCENARIO] 2. halt dca/withdraw blocks [execute,claim,cancel,claimGroup]
 // [INFO] SetHalted dca/withdraw true by admin
 //     dca     : {"execute":false,"withdraw":true}
-// [INFO] GetExecutableGroups: FOO>BAR:60:0 is due
+// [INFO] GetExecutableGroups: none; GetExecutionQuote reports executable false
 // [INFO] CreateOrder by user4
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1404 FOO per round, 6 rounds
 //     order   : #5 in FOO>BAR:60:0, rounds 3-8, deposit 8424 FOO, next round at 1234568040
 //     logs    : rounds 3-5, 6-8
 //     escrow  : 22848 FOO, 3568 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 5010, amountOutMin 5002
-//     round   : 3, sold 5010 FOO, swap out 5002 BAR, execution fee 50 BAR
-//     orders  : receive 4952 BAR, next round at 1234568100
-//     escrow  : 17838 FOO, 8520 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] Claim order #2 by user1
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] CancelOrder order #2 by user1
@@ -338,9 +334,18 @@ func runAllowed(cur realm, op string) {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
-// [INFO] Group state: round 3, 4 active orders, escrow 17838 FOO / 8520 BAR
+// [INFO] Group state: round 2, 4 active orders, escrow 22848 FOO / 3568 BAR
 // [INFO] SetHalted dca/withdraw false by admin
 //     dca     : {"execute":false,"withdraw":false}
+// [INFO] GetExecutableGroups: FOO>BAR:60:0 is due again
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 5010, amountOutMin 5002
+//     round   : 3, sold 5010 FOO, swap out 5002 BAR, execution fee 50 BAR
+//     orders  : receive 4952 BAR, next round at 1234568100
+//     escrow  : 17838 FOO, 8520 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 3. halt all/execute blocks [create,execute]
 // [INFO] SetHalted all/execute true by admin
@@ -380,20 +385,18 @@ func runAllowed(cur realm, op string) {
 //     input   : expectedAmountIn 0, amountOutMin 0
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
-// [SCENARIO] 4. halt all/withdraw blocks [claim,cancel,claimGroup]
+// [SCENARIO] 4. halt all/withdraw blocks [execute,claim,cancel,claimGroup]
 // [INFO] SetHalted all/withdraw true by admin
 //     dca     : {"execute":false,"withdraw":true}
-// [INFO] GetExecutableGroups: FOO>BAR:60:0 is due
+// [INFO] GetExecutableGroups: none; GetExecutionQuote reports executable false
 // [INFO] CreateOrder by user5
 //     input   : FOO -> BAR, interval 60s, slot offset 0, 1505 FOO per round, 6 rounds
 //     order   : #6 in FOO>BAR:60:0, rounds 5-10, deposit 9030 FOO, next round at 1234568160
 //     logs    : rounds 5-7, 8-10
 //     escrow  : 19656 FOO, 3867 BAR, pending execution fee 0 FOO / 0 BAR
 // [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
-//     input   : expectedAmountIn 5414, amountOutMin 5402
-//     round   : 5, sold 5414 FOO, swap out 5402 BAR, execution fee 54 BAR
-//     orders  : receive 5348 BAR, next round at 1234568220
-//     escrow  : 14242 FOO, 9215 BAR, pending execution fee 0 FOO / 0 BAR
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] Claim order #3 by user2
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
 // [INFO] CancelOrder order #3 by user2
@@ -401,9 +404,18 @@ func runAllowed(cur realm, op string) {
 // [INFO] ClaimGroupOrders FOO>BAR:60:0 by keeper
 //     input   : startAfterID 0, maxCount 10
 // [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-021] operation halted || operation(withdraw)"
-// [INFO] Group state: round 5, 4 active orders, escrow 14242 FOO / 9215 BAR
+// [INFO] Group state: round 4, 4 active orders, escrow 19656 FOO / 3867 BAR
 // [INFO] SetHalted all/withdraw false by admin
 //     dca     : {"execute":false,"withdraw":false}
+// [INFO] GetExecutableGroups: FOO>BAR:60:0 is due again
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 5414, amountOutMin 5402
+//     round   : 5, sold 5414 FOO, swap out 5402 BAR, execution fee 54 BAR
+//     orders  : receive 5348 BAR, next round at 1234568220
+//     escrow  : 14242 FOO, 9215 BAR, pending execution fee 0 FOO / 0 BAR
+// [INFO] ExecuteGroup FOO>BAR:60:0 by keeper
+//     input   : expectedAmountIn 0, amountOutMin 0
+// [EXPECT] reverted with "[GNOSWAP-ORDER-DCA-009]"
 //
 // [SCENARIO] 5. halt limit/execute blocks []
 // [INFO] SetHalted limit/execute true by admin

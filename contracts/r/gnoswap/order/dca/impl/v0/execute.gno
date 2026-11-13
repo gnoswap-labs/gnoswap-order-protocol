@@ -31,7 +31,7 @@ func (d *dcaOrderImpl) ExecuteGroup(
 ) (int64, int64) {
 	access.AssertIsRlmCurrent(0, rlm)
 	common.AssertIsNotHandleNativeCoin()
-	assertIsNotHalted(halt.OperationExecute)
+	assertIsNotHalted(halt.OperationExecute, halt.OperationWithdraw)
 	d.assertIsNotExecuting()
 
 	if amountOutMin < 0 || expectedAmountIn < 0 || minOrderAmountOut < 0 {

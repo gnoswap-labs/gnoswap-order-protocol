@@ -55,8 +55,6 @@ func TestLimitMutatorsRejectAttachedNativeCoinsBeforeChangingState(cur realm, t 
 	uassert.Equal(t, int64(1000), lo.CancelOrder(cross(cur), id))
 }
 
-// DCA covers guard precedence at entry points; Limit previously covered only
-// successful fills under withdrawal halts in a standalone filetest.
 func TestLimitHaltPrecedesAuthorizationAndInvalidArguments(cur realm, t *testing.T) {
 	entries := []struct {
 		name      string
@@ -67,6 +65,9 @@ func TestLimitHaltPrecedesAuthorizationAndInvalidArguments(cur realm, t *testing
 			lo.CreateOrder(cross(cur), "", "", 0, 0, 0, 0)
 		}},
 		{name: "execute before keeper and lookup", operation: halt.OperationExecute, call: func(cur realm) {
+			lo.ExecuteOrder(cross(cur), ^uint64(0), -1, 0, "")
+		}},
+		{name: "execute under withdraw halt before keeper and lookup", operation: halt.OperationWithdraw, call: func(cur realm) {
 			lo.ExecuteOrder(cross(cur), ^uint64(0), -1, 0, "")
 		}},
 		{name: "cancel before lookup and ownership", operation: halt.OperationWithdraw, call: func(cur realm) {

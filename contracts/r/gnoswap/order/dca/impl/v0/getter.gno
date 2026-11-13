@@ -375,10 +375,10 @@ func isGroupExecutable(group *pdca.Group, currentTimestamp int64) bool {
 	return group.OrderAmount() > 0 && currentTimestamp >= group.NextExecutionTimestamp() && !isExecutionHalted()
 }
 
-// isExecutionHalted reports whether rounds are halted, that is whether
-// the execute operation is, the check ExecuteGroup makes before running one.
+// isExecutionHalted reports whether execute or withdraw is halted,
+// matching the checks ExecuteGroup makes before running a round.
 func isExecutionHalted() bool {
-	_, halted := haltedOperation(halt.OperationExecute)
+	_, halted := haltedOperation(halt.OperationExecute, halt.OperationWithdraw)
 	return halted
 }
 

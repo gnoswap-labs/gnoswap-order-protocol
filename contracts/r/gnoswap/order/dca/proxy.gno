@@ -89,7 +89,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // whatever amountOutMin is.
 // The round reverts when no whitelisted pool can fill it within the limit.
 //
-// Reverts while the execute operation is halted.
+// Reverts while the execute or withdraw operation is halted.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64, minOrderAmountOut int64) (int64, int64) {
 	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin, minOrderAmountOut)
 }
