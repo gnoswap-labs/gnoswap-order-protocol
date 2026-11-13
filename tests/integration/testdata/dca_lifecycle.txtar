@@ -89,7 +89,7 @@ stdout 'OK!'
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/dca -func CreateOrder -args "gno.land/r/onbloc/foo.FOO" -args "gno.land/r/onbloc/bar.BAR" -args 60 -args 0 -args 1000 -args 3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-DCA-001'
 
-## Only admin, governance, or whitelist managers manage the shared whitelist
+## Only admin, governance, or pool managers manage the shared whitelist
 ! gnokey maketx call -pkgpath gno.land/r/gnoswap/order/whitelist -func AddWhitelistedPool -args dca -args "gno.land/r/onbloc/bar.BAR:gno.land/r/onbloc/foo.FOO:500" -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test user1
 stderr 'GNOSWAP-ORDER-WHITELIST-001'
 

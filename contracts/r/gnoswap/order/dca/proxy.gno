@@ -213,13 +213,13 @@ func SetSlotStep(cur realm, interval int64, slotStep int64) {
 // SetTokenMinAmountPerExecution sets the minimum input per execution of new
 // orders selling tokenPath, in raw token units, applied on top of the global
 // minimum (see SetOrderLimits); 0 removes it.
-// The whitelist manager derives it from an oracle price, so every order is worth a
+// The pool manager derives it from an oracle price, so every order is worth a
 // set value per round whatever the token's decimals.
 // Existing orders are unaffected.
 //
 // Admin, governance, or accounts holding the role assigned to the
 // SetTokenMinAmountPerExecution selector in gno.land/r/gnoswap/order/keeper
-// (WhitelistManagerRole at deployment).
+// (PoolManagerRole at deployment).
 func SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExecution int64) {
 	getImplementation().SetTokenMinAmountPerExecution(0, cur, tokenPath, minAmountPerExecution)
 }
@@ -241,7 +241,7 @@ func SetTokenMinAmountPerExecution(cur realm, tokenPath string, minAmountPerExec
 //
 // Admin, governance, or accounts holding the role assigned to the
 // SetPairPriceLimit selector in gno.land/r/gnoswap/order/keeper
-// (WhitelistManagerRole at deployment).
+// (PoolManagerRole at deployment).
 func SetPairPriceLimit(cur realm, inputToken string, outputToken string, minOutputPerInputX128 string) {
 	getImplementation().SetPairPriceLimit(0, cur, inputToken, outputToken, minOutputPerInputX128)
 }

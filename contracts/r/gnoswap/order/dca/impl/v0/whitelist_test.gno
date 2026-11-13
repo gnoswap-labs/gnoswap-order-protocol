@@ -17,7 +17,7 @@ func resetWhitelistWiring(cur realm) {
 	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
 	keeper.RevokeRole(cross(cur), keeper.DCAKeeperRole, testKeeperAddr)
 	keeper.RevokeRole(cross(cur), keeper.LimitKeeperRole, testKeeperAddr)
-	keeper.RevokeRole(cross(cur), keeper.WhitelistManagerRole, testKeeperAddr)
+	keeper.RevokeRole(cross(cur), keeper.PoolManagerRole, testKeeperAddr)
 }
 
 func TestCreateOrderRequiresWhitelistedPool(cur realm, t *testing.T) {

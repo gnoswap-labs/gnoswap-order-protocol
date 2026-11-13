@@ -72,7 +72,7 @@ SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
-Admin, governance, or the `POOL_WHITELIST_MANAGER` role manages the independent
+Admin, governance, or the `POOL_MANAGER` role manages the independent
 pool whitelist through
 [`gno.land/r/gnoswap/order/whitelist`](../contracts/r/gnoswap/order/whitelist/whitelist.gno)
 (see [Pool Whitelist](#pool-whitelist)). DCA minimum-input and price-limit
@@ -370,7 +370,7 @@ All are `0` or empty when the group has no input. A keeper can skip a round whos
 `expectedMinOrderAmountOut` is below its minimum.
 One small order holds back the whole group's rounds, larger orders included,
 until it is cancelled, force-cancelled, or the price moves. The
-`POOL_WHITELIST_MANAGER` sets a per-token minimum from an oracle price so new
+`POOL_MANAGER` sets a per-token minimum from an oracle price so new
 orders are worth a set value per round whatever the token's decimals. A keeper
 may close a blocking order with `ForceCancelOrder`, which pays the owner as
 `CancelOrder` would.
@@ -396,7 +396,7 @@ for that target. No prior DCA proxy-owned pool list is implicitly migrated.
 allowed.
 
 Admin or governance may add or remove pools. Other callers need
-`WhitelistManagerRole` (role 3, label `POOL_WHITELIST_MANAGER`) assigned to the
+`PoolManagerRole` (role 3, label `POOL_MANAGER`) assigned to the
 `AddWhitelistedPool` and `RemoveWhitelistedPool` selectors on the whitelist
 realm path `gno.land/r/gnoswap/order/whitelist`, rather than on the DCA path.
 Updates emit `OrderWhitelistedPoolUpdated` with the `target` attribute.
@@ -408,10 +408,13 @@ it can list a group with no currently eligible pool.
 
 ## Manager Settings
 
-`POOL_WHITELIST_MANAGER` (role 3; admin and governance too) manages DCA token
-minimums and pair price limits. The role is assigned to these selectors on the
-DCA realm path, unlike pool-list selectors which are assigned on the separate
-whitelist realm path.
+`PoolManagerRole` (role 3, label `POOL_MANAGER`; admin and governance too)
+manages both DCA and Limit pool whitelists, plus DCA's pool policies: per-token
+minimum order sizes and directional pair price limits. It is intentionally one
+shared management role; separate DCA and Limit managers are not required.
+Pool-list selectors are assigned on the whitelist realm, while token-minimum and
+pair-price-limit selectors are assigned on the DCA realm. This role alone does
+not grant DCA round execution, force cancellation, or Limit order execution.
 
 `SetTokenMinAmountPerExecution(tokenPath, amount)` sets the minimum input per
 execution of new orders selling a registered token, in raw units; `0` removes
@@ -550,7 +553,7 @@ round 0.
 `Claim` and `ClaimGroupOrders` may be called by anyone; order output always goes
 to the owner. Only the owner may cancel. Only DCA keepers may execute groups and
 force-cancel orders. Admin or governance controls configuration and `UpgradeImpl`.
-Admin or governance, and the `POOL_WHITELIST_MANAGER` role for its assigned
+Admin or governance, and the `POOL_MANAGER` role for its assigned
 selectors, manage the shared pool whitelist, DCA token minimums, and pair price
 limits. Whitelist management calls are made on the whitelist realm, not through
 the DCA proxy.

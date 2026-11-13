@@ -67,7 +67,7 @@ func assertIsAuthorizedKeeper(target string, caller address) {
 // assertIsManagerCall runs the checks shared by the manager entry points
 // (token minimums and pair price limits) and returns the calling realm.
 // Admin and governance may always call them; other callers need the
-// WhitelistManagerRole that gno.land/r/gnoswap/order/keeper assigns on the DCA
+// PoolManagerRole that gno.land/r/gnoswap/order/keeper assigns on the DCA
 // proxy package path.
 func (d *dcaOrderImpl) assertIsManagerCall(_ int, rlm realm, selector manager.Selector) realm {
 	access.AssertIsRlmCurrent(0, rlm)
