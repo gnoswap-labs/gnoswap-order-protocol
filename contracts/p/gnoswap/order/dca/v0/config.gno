@@ -33,6 +33,11 @@ type Config struct {
 	// when a pool's price is far from the oracle-derived limit.
 	maxPoolPriceDeviationRate int64
 
+	// maxPairPriceLimitAge is how long, in seconds, a pair price limit stays
+	// usable after it was set; a round or quote under an older limit finds
+	// no eligible pool. 0 is invalid and leaves no pool eligible.
+	maxPairPriceLimitAge int64
+
 	// executionFeeRate is the share of an order's gross output,
 	// in basis points, sent to the protocol fee realm.
 	// Each new order snapshots it; changing it leaves existing orders as is.
@@ -53,6 +58,7 @@ func NewConfig(minAmountPerExecution, maxExecutionCount int64, allowedIntervals 
 		executionFeeRate:      0,
 
 		maxPoolPriceDeviationRate: 0,
+		maxPairPriceLimitAge:      0,
 	}
 }
 
@@ -68,6 +74,7 @@ func (c *Config) Clone() *Config {
 		executionFeeRate:      c.executionFeeRate,
 
 		maxPoolPriceDeviationRate: c.maxPoolPriceDeviationRate,
+		maxPairPriceLimitAge:      c.maxPairPriceLimitAge,
 	}
 }
 
@@ -85,6 +92,9 @@ func (c *Config) SetMaxClaimBatchSize(v int64) { c.maxClaimBatchSize = v }
 
 func (c *Config) MaxPoolPriceDeviationRate() int64     { return c.maxPoolPriceDeviationRate }
 func (c *Config) SetMaxPoolPriceDeviationRate(v int64) { c.maxPoolPriceDeviationRate = v }
+
+func (c *Config) MaxPairPriceLimitAge() int64     { return c.maxPairPriceLimitAge }
+func (c *Config) SetMaxPairPriceLimitAge(v int64) { c.maxPairPriceLimitAge = v }
 
 func (c *Config) ExecutionFeeRate() int64 { return c.executionFeeRate }
 

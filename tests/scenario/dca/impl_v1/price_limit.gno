@@ -1,6 +1,8 @@
 package impl
 
 import (
+	"time"
+
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	bptree "gno.land/p/nt/bptree/v0"
@@ -32,6 +34,10 @@ import (
 // oracle price, not from each pool's price, so a pool displaced far from the
 // oracle price, such as an empty pool or one pushed past its liquidity, would
 // make its quote or swap walk every tick between its price and the limit.
+//
+// A limit set more than Config.MaxPairPriceLimitAge seconds ago leaves every
+// pool ineligible: the oracle price behind it may be gone, so rounds wait for
+// the pool manager to refresh it instead of trading at a stale price.
 
 // Sqrt price bounds a swap price limit is clamped to; the pool requires
 // a limit strictly inside (MIN_SQRT_RATIO, MAX_SQRT_RATIO).
@@ -50,6 +56,7 @@ const q96Shift uint = 96
 // a blocked round by code, never by reason text; "" means eligible.
 const (
 	codeNoPriceLimit     = "no_price_limit"    // the pair direction has no limit
+	codePriceLimitStale  = "price_limit_stale" // the limit is older than its maximum age
 	codePricePastLimit   = "price_past_limit"  // the pool price is already past the limit
 	codePriceDisplaced   = "price_displaced"   // the pool price is too far on the favorable side
 	codePriceUnavailable = "price_unavailable" // the pool price could not be read
@@ -60,6 +67,8 @@ const (
 
 const (
 	reasonNoPriceLimit     = "no price limit for the pair"
+	reasonPriceLimitStale  = "pair price limit is older than its maximum age"
+	reasonInvalidLimitAge  = "invalid max pair price limit age"
 	reasonPricePastLimit   = "pool price is past the pair price limit"
 	reasonPriceDisplaced   = "pool price deviates too far from the pair price limit"
 	reasonPoolPriceAbsent  = "pool price unavailable"
@@ -190,11 +199,22 @@ func sqrtUint256(x *u256.Uint) *u256.Uint {
 // limit, or why the pool cannot trade under it. maxDeviationRate, in basis
 // points of price, bounds how far the pool's price may sit on the favorable
 // side of the limit (see isDisplacedPool); 0 disables that check.
+// maxLimitAge, in seconds, is how old the limit may be (see isStalePriceLimit).
 //
 // It returns the limit, or the ineligibility code and reason.
-func poolSqrtPriceLimit(poolPath string, fee uint32, zeroForOne bool, limit *pdca.PairPriceLimit, maxDeviationRate int64) (string, string, string) {
+func poolSqrtPriceLimit(poolPath string, fee uint32, zeroForOne bool, limit *pdca.PairPriceLimit, maxDeviationRate int64, maxLimitAge int64) (string, string, string) {
 	if limit == nil {
 		return "", codeNoPriceLimit, reasonNoPriceLimit
+	}
+
+	stale, err := isStalePriceLimit(limit, maxLimitAge, time.Now().Unix())
+	if err != nil {
+		// The age is validated when set; an invalid one excludes the pool.
+		return "", codePriceLimitStale, reasonInvalidLimitAge
+	}
+
+	if stale {
+		return "", codePriceLimitStale, reasonPriceLimitStale
 	}
 
 	currentSqrtPrice, err := pool.GetSlot0SqrtPriceX96(poolPath)
@@ -229,6 +249,17 @@ func poolSqrtPriceLimit(poolPath string, fee uint32, zeroForOne bool, limit *pdc
 	}
 
 	return sqrtPriceLimit.ToString(), "", ""
+}
+
+// isStalePriceLimit reports whether limit was set more than maxLimitAge
+// seconds before currentTimestamp. A non-positive maxLimitAge is invalid:
+// a stored config without the age fails closed instead of disabling the check.
+func isStalePriceLimit(limit *pdca.PairPriceLimit, maxLimitAge int64, currentTimestamp int64) (bool, error) {
+	if maxLimitAge <= 0 {
+		return false, makeErrorWithDetails(errInvalidConfig, ufmt.Sprintf("maxPairPriceLimitAge(%d)", maxLimitAge))
+	}
+
+	return currentTimestamp-limit.UpdatedAt() > maxLimitAge, nil
 }
 
 // isDisplacedPool reports whether the pool price sits more than

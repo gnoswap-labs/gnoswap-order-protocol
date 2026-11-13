@@ -109,6 +109,10 @@ type IDCAOrderAdmin interface {
 	// still be quoted; 0 disables the check.
 	SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPriceDeviationRate int64)
 
+	// SetMaxPairPriceLimitAge sets how long, in seconds, a pair price limit
+	// stays usable after it was set.
+	SetMaxPairPriceLimitAge(_ int, rlm realm, maxPairPriceLimitAge int64)
+
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.
 	SetSlotStep(_ int, rlm realm, interval int64, slotStep int64)

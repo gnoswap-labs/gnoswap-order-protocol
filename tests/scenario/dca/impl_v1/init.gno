@@ -108,6 +108,7 @@ func initStoreData(_ int, rlm realm, s pdca.IDCAOrderStore) error {
 		config := pdca.NewConfig(defaultMinAmountPerExecution, defaultMaxExecutionCount, defaultAllowedIntervals())
 		config.SetMinExecutionGapRate(defaultMinExecutionGapRate)
 		config.SetMaxPoolPriceDeviationRate(defaultMaxPoolPriceDeviationRate)
+		config.SetMaxPairPriceLimitAge(defaultMaxPairPriceLimitAge)
 		config.SetMaxClaimBatchSize(defaultMaxClaimBatchSize)
 
 		for interval, step := range defaultSlotSteps() {

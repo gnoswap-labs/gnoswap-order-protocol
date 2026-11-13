@@ -208,6 +208,15 @@ func SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64) {
 	getImplementation().SetMaxPoolPriceDeviationRate(0, cur, maxPoolPriceDeviationRate)
 }
 
+// SetMaxPairPriceLimitAge sets how long, in seconds, a pair price limit stays
+// usable after the pool manager set it (see SetPairPriceLimit), 60 to 604800.
+// Under an older limit every pool is ineligible (code price_limit_stale), so
+// rounds stop until the limit is refreshed instead of trading at a stale price.
+// v0 starts at 3600 (one hour). Admin or governance only.
+func SetMaxPairPriceLimitAge(cur realm, maxPairPriceLimitAge int64) {
+	getImplementation().SetMaxPairPriceLimitAge(0, cur, maxPairPriceLimitAge)
+}
+
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders
 // may use at interval: slotStep must divide the interval, and the interval
 // then has interval/slotStep slots. slotStep == interval allows offset 0 only.

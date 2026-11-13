@@ -29,6 +29,14 @@ const (
 	// defaultMaxPoolPriceDeviationRate is the starting
 	// Config.MaxPoolPriceDeviationRate: 20%, in basis points of price.
 	defaultMaxPoolPriceDeviationRate int64 = 2_000
+
+	// defaultMaxPairPriceLimitAge is the starting Config.MaxPairPriceLimitAge:
+	// one hour, in seconds.
+	defaultMaxPairPriceLimitAge int64 = 60 * 60
+
+	// Bounds of Config.MaxPairPriceLimitAge: one minute to seven days.
+	minMaxPairPriceLimitAge int64 = 60
+	maxMaxPairPriceLimitAge int64 = 7 * 24 * 60 * 60
 )
 
 // Intervals new orders may use after deployment, in seconds.
