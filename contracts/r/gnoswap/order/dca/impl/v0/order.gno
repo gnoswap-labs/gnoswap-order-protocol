@@ -297,11 +297,11 @@ func (d *dcaOrderImpl) forceCancelReason(order *pdca.Order, group *pdca.Group, c
 	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
 	amountIn := group.OrderAmount()
 
-	selectedPool, candidates := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
+	selectedPool, candidates := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), config.MaxPairPriceLimitAge(), group.InputToken(), group.OutputToken(), amountIn, true)
 
 	if selectedPool == nil {
 		// The round is too large only when a pool fills part of it within
-		// the price limit, with some output; a missing price limit, a pool
+		// the price limit, with some output; a missing or stale price limit, a pool
 		// past its limit or without a price or liquidity, or a failed quote
 		// blocks every order alike.
 		if !hasPartialFill(candidates) {

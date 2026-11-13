@@ -524,6 +524,22 @@ func TestForceCancelReason(cur realm, t *testing.T) {
 			},
 		},
 		{
+			name: "large order when the price limit is stale",
+			setup: func(d *dcaOrderImpl) uint64 {
+				orderID := createFundedOrder(cur, d, testBobAddr, 10_000_000, 1)
+				d.store.GetConfig().SetMaxPairPriceLimitAge(minMaxPairPriceLimitAge)
+
+				limit := testPriceLimitFromPool(deepPool, testFooPath, testBarPath, 200)
+				getPairPriceLimit(d.store.GetPairPriceLimits(), testFooPath, testBarPath).Update(
+					limit.MinOutputPerInputX128(), time.Now().Unix()-minMaxPairPriceLimitAge-1,
+				)
+				skipToDue(d, testGroupID)
+
+				return orderID
+			},
+			detail: "fills part of the round",
+		},
+		{
 			name: "order whose rounds all executed",
 			setup: func(d *dcaOrderImpl) uint64 {
 				orderID := createFundedOrder(cur, d, testAliceAddr, 1_000, 1)

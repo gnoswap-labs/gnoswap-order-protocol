@@ -515,8 +515,8 @@ A round that needs several orders gone is shrunk one call at a time, each
 taking a largest order, until it fills; the remaining orders are then healthy
 again. Any other order reverts with `order does not block its group`,
 including a smaller order of an over-capacity round and one whose round fails
-for every order alike (no price limit, pools past it, without a price or
-without liquidity, or a failed quote).
+for every order alike (no or a stale price limit, pools past it, without a
+price or without liquidity, or a failed quote).
 `DCAOrderForceCancelled` carries the `DCAOrderCancelled` fields and `reason`.
 As with every release, the freed execution-log deposit goes to the transaction
 signer; the conditions keep keepers from closing healthy orders for it.
