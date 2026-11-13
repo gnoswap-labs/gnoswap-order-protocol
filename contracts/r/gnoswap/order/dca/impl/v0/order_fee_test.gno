@@ -237,6 +237,9 @@ func TestCancelOrderChargesExecutionFee(cur realm, t *testing.T) {
 
 				defer resetWhitelistWiring(cur)
 
+				// Raising the token minimum makes the order eligible.
+				d.store.GetTokenMinAmountsPerExecution().Set(testFooPath, int64(3_001))
+
 				callAs(cur, testKeeperAddr, func(_ int, rlm realm) { refunded, claimed = d.ForceCancelOrder(0, rlm, orderID) })
 			} else {
 				callAs(cur, testAliceAddr, func(_ int, rlm realm) { refunded, claimed = d.CancelOrder(0, rlm, orderID) })

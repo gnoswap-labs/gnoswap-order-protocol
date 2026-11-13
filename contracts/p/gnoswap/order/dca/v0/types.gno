@@ -72,7 +72,8 @@ type IDCAOrderExecutor interface {
 
 	// ForceCancelOrder closes an order that blocks its group's rounds,
 	// as CancelOrder does for its owner: accrued output and unsold input
-	// go to the owner. Keeper role only.
+	// go to the owner. The implementation checks on-chain that the order
+	// blocks its group and rejects any other. Keeper role only.
 	ForceCancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
 
 	// CollectPendingExecutionFee forwards the execution fee pending for

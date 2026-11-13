@@ -269,7 +269,8 @@ func emitAllowedIntervalUpdated(prevAddr address, prevRealm string, interval int
 }
 
 // emitOrderForceCancelled reports an order closed by a keeper with ForceCancelOrder.
-// It carries the same fields as DCAOrderCancelled; the order's status is
+// It carries the fields of DCAOrderCancelled and the reason the order blocked
+// its group (see ForceCancelOrder); the order's status is
 // cancelled, and its output and refund went to the owner.
 func emitOrderForceCancelled(
 	prevAddr address,
@@ -278,6 +279,7 @@ func emitOrderForceCancelled(
 	group *pdca.Group,
 	payout orderPayout,
 	refundedAmount int64,
+	reason string,
 ) {
 	chain.Emit(
 		"DCAOrderForceCancelled",
@@ -299,6 +301,7 @@ func emitOrderForceCancelled(
 		"status", pdca.OrderStatusCancelled.String(),
 		"cancelRound", utils.FormatUint(group.Round()),
 		"groupOrderAmount", utils.FormatInt(group.OrderAmount()),
+		"reason", reason,
 	)
 }
 

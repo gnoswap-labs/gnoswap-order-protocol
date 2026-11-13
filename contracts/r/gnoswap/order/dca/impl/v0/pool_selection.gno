@@ -44,6 +44,7 @@ type poolCandidate struct {
 	ineligibleReason  string // ineligibleCode in words, with details
 	isQuoted          bool
 	quotedAmountOut   int64 // pool output for the full round
+	partialAmountOut  int64 // pool output of the consumed input of a partial fill; 0 otherwise
 }
 
 func (c *poolCandidate) isEligible() bool { return c.ineligibleCode == "" }
@@ -127,6 +128,10 @@ func selectPool(
 			candidate.ineligibleCode = code
 			candidate.ineligibleReason = err.Error()
 
+			if code == codePartialFill {
+				candidate.partialAmountOut = quotedAmountOut
+			}
+
 			continue
 		}
 
@@ -189,7 +194,10 @@ func selectRoundPool(
 // quoteExactIn simulates selling amountIn on the pair's pool of fee tier fee,
 // down to sqrtPriceLimitX96, and returns the pool output.
 // It fails unless the whole input is consumed within the limit, and then
-// also returns the ineligibility code of the failure.
+// also returns the ineligibility code of the failure. A partial fill
+// (codePartialFill) returns the output of the input it consumed, 0 when the
+// pool swapped nothing, such as one without liquidity; every other failure
+// returns 0.
 func quoteExactIn(inputToken string, outputToken string, fee uint32, sqrtPriceLimitX96 string, amountIn int64) (int64, string, error) {
 	zeroForOne, token0, token1 := swapDirection(inputToken, outputToken)
 
@@ -208,13 +216,18 @@ func quoteExactIn(inputToken string, outputToken string, fee uint32, sqrtPriceLi
 		return 0, codeQuoteFailed, err
 	}
 
-	if consumedAmountIn != amountIn {
-		return 0, codePartialFill, ufmt.Errorf("quote consumed %d of %d input", consumedAmountIn, amountIn)
-	}
-
 	amountOut, err := strconv.ParseInt(outputAmount, 10, 64)
 	if err != nil {
 		return 0, codeQuoteFailed, err
+	}
+
+	if consumedAmountIn != amountIn {
+		partialAmountOut := int64(0)
+		if consumedAmountIn > 0 && amountOut < 0 {
+			partialAmountOut = -amountOut
+		}
+
+		return partialAmountOut, codePartialFill, ufmt.Errorf("quote consumed %d of %d input", consumedAmountIn, amountIn)
 	}
 
 	if amountOut >= 0 {

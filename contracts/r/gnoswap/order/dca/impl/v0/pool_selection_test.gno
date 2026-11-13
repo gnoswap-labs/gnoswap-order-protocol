@@ -144,6 +144,10 @@ func TestSelectPoolBoundsPoolsWithoutLiquidity(cur realm, t *testing.T) {
 	selectedPool, candidates = selectPool(newTestWhitelist(emptyPool), limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, testFooPath, testBarPath, 10_000, true)
 	uassert.True(t, selectedPool == nil, "a pool that cannot fill the round within the limit cannot be selected")
 	uassert.True(t, strings.Contains(candidates[0].ineligibleReason, "quote consumed"), candidates[0].ineligibleReason)
+	// An empty pool reports a partial fill of nothing: no smaller round fills.
+	uassert.Equal(t, codePartialFill, candidates[0].ineligibleCode)
+	uassert.Equal(t, int64(0), candidates[0].partialAmountOut)
+	uassert.False(t, hasPartialFill(candidates), "a pool that swaps nothing is not a capacity limit")
 }
 
 func TestSelectPoolQuotesLiquidityOutsideTheCurrentPrice(cur realm, t *testing.T) {
@@ -358,7 +362,13 @@ func TestQuoteExactIn(cur realm, t *testing.T) {
 
 			if tt.expectedError != "" {
 				uassert.ErrorContains(t, err, tt.expectedError)
-				uassert.Equal(t, int64(0), amountOut)
+
+				if tt.expectedCode == codePartialFill {
+					// The output of the input the pool could sell.
+					uassert.True(t, amountOut > 0, "a partial fill reports its output")
+				} else {
+					uassert.Equal(t, int64(0), amountOut)
+				}
 
 				return
 			}
