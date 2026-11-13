@@ -310,7 +310,7 @@ func (d *dcaOrderImpl) GetExecutionQuote(groupID string) string {
 	}
 
 	if amountIn > 0 {
-		selectedPool, candidates := selectPool(whitelist.GetWhitelistedPools(whitelist.TargetDCA), priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
+		selectedPool, candidates := selectPool(whitelist.GetWhitelistedPools(whitelist.TargetDCA), priceLimit, config.MaxPoolPriceDeviationRate(), config.MaxPairPriceLimitAge(), group.InputToken(), group.OutputToken(), amountIn, true)
 		if selectedPool != nil {
 			expectedAmountOut = selectedPool.quotedAmountOut
 			selectedPoolPath = selectedPool.poolPath

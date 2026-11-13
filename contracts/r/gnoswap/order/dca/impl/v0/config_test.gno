@@ -37,6 +37,10 @@ func setMaxPoolPriceDeviationRate(cur realm, d *dcaOrderImpl, maxPoolPriceDeviat
 	d.SetMaxPoolPriceDeviationRate(0, cur, maxPoolPriceDeviationRate)
 }
 
+func setMaxPairPriceLimitAge(cur realm, d *dcaOrderImpl, maxPairPriceLimitAge int64) {
+	d.SetMaxPairPriceLimitAge(0, cur, maxPairPriceLimitAge)
+}
+
 func setMaxClaimBatchSize(cur realm, d *dcaOrderImpl, maxClaimBatchSize int64) {
 	d.SetMaxClaimBatchSize(0, cur, maxClaimBatchSize)
 }
@@ -205,6 +209,45 @@ func TestSetMaxPoolPriceDeviationRate(cur realm, t *testing.T) {
 
 			setMaxPoolPriceDeviationRate(cross(cur), d, tt.rate)
 			uassert.Equal(t, tt.rate, d.store.GetConfig().MaxPoolPriceDeviationRate())
+		})
+	}
+}
+
+func TestSetMaxPairPriceLimitAge(cur realm, t *testing.T) {
+	tests := []struct {
+		name          string
+		caller        address
+		age           int64
+		expectedError string
+	}{
+		{name: "admin sets the age", caller: testAdminAddr, age: 600},
+		{name: "one minute", caller: testAdminAddr, age: minMaxPairPriceLimitAge},
+		{name: "seven days", caller: testAdminAddr, age: maxMaxPairPriceLimitAge},
+		{name: "non-admin", caller: testMalloryAddr, age: 600, expectedError: "unauthorized"},
+		{name: "zero cannot disable the check", caller: testAdminAddr, age: 0, expectedError: errInvalidConfig},
+		{name: "negative", caller: testAdminAddr, age: -1, expectedError: errInvalidConfig},
+		{name: "below one minute", caller: testAdminAddr, age: minMaxPairPriceLimitAge - 1, expectedError: errInvalidConfig},
+		{name: "above seven days", caller: testAdminAddr, age: maxMaxPairPriceLimitAge + 1, expectedError: errInvalidConfig},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(cur realm, t *testing.T) {
+			d := newTestDCAOrderWithoutWhitelist(cur)
+			uassert.Equal(t, defaultMaxPairPriceLimitAge, d.store.GetConfig().MaxPairPriceLimitAge())
+
+			testing.SetRealm(testing.NewUserRealm(tt.caller))
+
+			if tt.expectedError != "" {
+				uassert.AbortsContains(t, cur, tt.expectedError, func() {
+					setMaxPairPriceLimitAge(cross(cur), d, tt.age)
+				})
+				uassert.Equal(t, defaultMaxPairPriceLimitAge, d.store.GetConfig().MaxPairPriceLimitAge())
+
+				return
+			}
+
+			setMaxPairPriceLimitAge(cross(cur), d, tt.age)
+			uassert.Equal(t, tt.age, d.store.GetConfig().MaxPairPriceLimitAge())
 		})
 	}
 }

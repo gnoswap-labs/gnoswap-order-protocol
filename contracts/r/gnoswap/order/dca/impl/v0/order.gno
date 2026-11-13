@@ -69,6 +69,7 @@ func (d *dcaOrderImpl) CreateOrder(
 		whitelist.GetWhitelistedPools(whitelist.TargetDCA),
 		getPairPriceLimit(d.store.GetPairPriceLimits(), inputToken, outputToken),
 		config.MaxPoolPriceDeviationRate(),
+		config.MaxPairPriceLimitAge(),
 		inputToken,
 		outputToken,
 		depositAmount,

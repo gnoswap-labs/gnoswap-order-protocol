@@ -216,7 +216,7 @@ func testPriceLimitFromPool(poolPath string, inputToken string, outputToken stri
 
 	limitX128 := u256.MulDiv(rateX128, u256.NewUint(uint64(10_000-toleranceBps)), u256.NewUint(10_000))
 
-	return pdca.NewPairPriceLimit(limitX128, 0)
+	return pdca.NewPairPriceLimit(limitX128, time.Now().Unix())
 }
 
 // testLooseSqrtPriceLimit returns the swap price limit of testLoosePriceLimit.

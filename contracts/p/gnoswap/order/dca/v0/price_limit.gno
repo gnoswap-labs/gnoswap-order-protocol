@@ -11,7 +11,8 @@ import (
 // per raw inputToken unit, in Q128 fixed point.
 // Rounds use it as the pool swap price limit, so it bounds both the price
 // and the ticks a quote or swap may cross.
-// updatedAt is the unix time it was set; it is informational only.
+// updatedAt is the unix time it was set; a limit older than
+// Config.MaxPairPriceLimitAge leaves no pool eligible.
 type PairPriceLimit struct {
 	minOutputPerInputX128 *u256.Uint
 	updatedAt             int64

@@ -69,6 +69,7 @@ RemoveAllowedInterval(cur realm, interval int64)
 SetMinExecutionGapRate(cur realm, minExecutionGapRate int64)
 SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
 SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64)
+SetMaxPairPriceLimitAge(cur realm, maxPairPriceLimitAge int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
@@ -99,6 +100,7 @@ GetSlotStep(interval int64) int64
 GetMinExecutionGapRate() int64
 GetMaxClaimBatchSize() int64
 GetMaxPoolPriceDeviationRate() int64
+GetMaxPairPriceLimitAge() int64
 
 // Orders
 GetNextOrderID() uint64
@@ -453,9 +455,17 @@ the rate with `SetMaxPoolPriceDeviationRate` (0 to 10,000); v0 starts at 2,000
 direction without a limit cannot be quoted, executed, or receive new orders;
 removing a limit stops its existing groups until one is set again, while owners
 can still cancel. A changed limit applies to the next quote or round, existing
-orders included. The update time is stored and reported but not checked
-on-chain; keepers decide how old a limit may be. Changes emit
-`DCAPairPriceLimitUpdated`.
+orders included. Changes emit `DCAPairPriceLimitUpdated`.
+
+Each limit stores its update time. A limit set more than
+`Config.MaxPairPriceLimitAge` seconds ago makes every pool of its direction
+ineligible without a quote (code `price_limit_stale`,
+`pair price limit is older than its maximum age`): if the manager stops
+refreshing limits, rounds wait instead of trading at a stale oracle price.
+Owners can still claim and cancel. Admin or governance sets the age with
+`SetMaxPairPriceLimitAge` (60 to 604,800 seconds); v0 starts at 3,600 (one
+hour), and the check cannot be turned off. The manager must refresh each traded
+direction within that age, even when the price has not moved.
 
 ## Accounting, Claims, and Cancellation
 

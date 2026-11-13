@@ -19,7 +19,9 @@ import (
 //  2. price limit: each pool sells only down to the pair price limit
 //     (see price_limit.gno); a pair direction without a limit, a pool
 //     already past it, or a pool displaced far on its favorable side
-//     (Config.MaxPoolPriceDeviationRate) is ineligible without a quote
+//     (Config.MaxPoolPriceDeviationRate) is ineligible without a quote, and
+//     so is every pool while the limit is older than
+//     Config.MaxPairPriceLimitAge
 //  3. ranking: the pool whose DrySwap of the full round amount, within its
 //     price limit, returns the most output, consuming all input;
 //     ties keep the lower fee
@@ -79,13 +81,15 @@ func getCandidatePools(whitelistedPools poolWhitelist, inputToken string, output
 
 // selectPool evaluates the pair's whitelisted pools for a round of amountIn
 // under limit, the pair price limit (nil if none is set), and
-// maxDeviationRate (Config.MaxPoolPriceDeviationRate), and returns the chosen
+// maxDeviationRate (Config.MaxPoolPriceDeviationRate), and maxLimitAge
+// (Config.MaxPairPriceLimitAge), and returns the chosen
 // pool (nil if none can fill it) with all candidates.
 // quoteAll quotes every pool, even when the pair has only one.
 func selectPool(
 	whitelistedPools poolWhitelist,
 	limit *pdca.PairPriceLimit,
 	maxDeviationRate int64,
+	maxLimitAge int64,
 	inputToken string,
 	outputToken string,
 	amountIn int64,
@@ -99,7 +103,7 @@ func selectPool(
 	zeroForOne, _, _ := swapDirection(inputToken, outputToken)
 	for _, candidate := range candidates {
 		candidate.sqrtPriceLimitX96, candidate.ineligibleCode, candidate.ineligibleReason = poolSqrtPriceLimit(
-			candidate.poolPath, candidate.fee, zeroForOne, limit, maxDeviationRate,
+			candidate.poolPath, candidate.fee, zeroForOne, limit, maxDeviationRate, maxLimitAge,
 		)
 	}
 
@@ -145,11 +149,12 @@ func quoteReferenceAmountOut(
 	whitelistedPools poolWhitelist,
 	limit *pdca.PairPriceLimit,
 	maxDeviationRate int64,
+	maxLimitAge int64,
 	inputToken string,
 	outputToken string,
 	amountIn int64,
 ) int64 {
-	selectedPool, _ := selectPool(whitelistedPools, limit, maxDeviationRate, inputToken, outputToken, amountIn, true)
+	selectedPool, _ := selectPool(whitelistedPools, limit, maxDeviationRate, maxLimitAge, inputToken, outputToken, amountIn, true)
 	if selectedPool == nil {
 		return 0
 	}
@@ -164,10 +169,11 @@ func selectRoundPool(
 	whitelistedPools poolWhitelist,
 	limit *pdca.PairPriceLimit,
 	maxDeviationRate int64,
+	maxLimitAge int64,
 	group *pdca.Group,
 	amountIn int64,
 ) (*poolCandidate, error) {
-	selectedPool, candidates := selectPool(whitelistedPools, limit, maxDeviationRate, group.InputToken(), group.OutputToken(), amountIn, false)
+	selectedPool, candidates := selectPool(whitelistedPools, limit, maxDeviationRate, maxLimitAge, group.InputToken(), group.OutputToken(), amountIn, false)
 	if selectedPool != nil {
 		return selectedPool, nil
 	}

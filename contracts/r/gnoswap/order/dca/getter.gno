@@ -42,6 +42,15 @@ func GetMaxPoolPriceDeviationRate() int64 {
 	return GetConfig().MaxPoolPriceDeviationRate()
 }
 
+// GetMaxPairPriceLimitAge returns how long, in seconds, a pair price limit
+// stays usable after it was set (see SetMaxPairPriceLimitAge).
+//
+// Returns:
+//   - int64: maximum age in seconds
+func GetMaxPairPriceLimitAge() int64 {
+	return GetConfig().MaxPairPriceLimitAge()
+}
+
 // GetMaxExecutionCount returns the maximum executions of a new order.
 //
 // Returns:

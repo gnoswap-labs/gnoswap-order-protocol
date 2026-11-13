@@ -117,6 +117,27 @@ func (d *dcaOrderImpl) SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPri
 	)
 }
 
+// SetMaxPairPriceLimitAge sets how long, in seconds, a pair price limit stays
+// usable after the pool manager set it (60 to 604800). A quote or round under
+// an older limit finds no eligible pool, so rounds stop when the manager stops
+// refreshing limits instead of trading at a stale price. Admin or governance only.
+func (d *dcaOrderImpl) SetMaxPairPriceLimitAge(_ int, rlm realm, maxPairPriceLimitAge int64) {
+	prev := d.assertIsAdminCall(0, rlm)
+
+	if maxPairPriceLimitAge < minMaxPairPriceLimitAge || maxPairPriceLimitAge > maxMaxPairPriceLimitAge {
+		panic(makeErrorWithDetails(
+			errInvalidConfig,
+			ufmt.Sprintf("maxPairPriceLimitAge(%d) must be in [%d, %d]", maxPairPriceLimitAge, minMaxPairPriceLimitAge, maxMaxPairPriceLimitAge),
+		).Error())
+	}
+
+	config := d.store.GetConfig()
+	previousMaxPairPriceLimitAge := config.MaxPairPriceLimitAge()
+	config.SetMaxPairPriceLimitAge(maxPairPriceLimitAge)
+
+	emitConfigUpdated(prev.Address(), prev.PkgPath(), "maxPairPriceLimitAge", previousMaxPairPriceLimitAge, maxPairPriceLimitAge)
+}
+
 // SetMaxClaimBatchSize caps the orders one ClaimGroupOrders call examines.
 // Admin or governance only.
 func (d *dcaOrderImpl) SetMaxClaimBatchSize(_ int, rlm realm, maxClaimBatchSize int64) {
