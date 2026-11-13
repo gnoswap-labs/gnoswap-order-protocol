@@ -3,6 +3,7 @@ package impl
 import (
 	"strings"
 	"testing"
+	"time"
 
 	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
@@ -164,6 +165,8 @@ func newTestDCAOrder(cur realm) *dcaOrderImpl {
 
 	d := newTestDCAOrderWithoutWhitelist(cur)
 	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
+	// Tests skip time freely; limit ages are tested on their own.
+	d.store.GetConfig().SetMaxPairPriceLimitAge(testUnboundedPriceLimitAge)
 
 	for _, poolPath := range testStackPoolPaths() {
 		whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetDCA, poolPath)
@@ -173,11 +176,15 @@ func newTestDCAOrder(cur realm) *dcaOrderImpl {
 	return d
 }
 
+// testUnboundedPriceLimitAge is a maximum pair price limit age no test
+// reaches, for tests that are not about stale limits.
+const testUnboundedPriceLimitAge int64 = 1 << 62
+
 // testLoosePriceLimit returns a price limit of one 2^-128 output unit per
 // input unit, which converts to the pool's extreme price: rounds sell their
 // whole input, as without a limit.
 func testLoosePriceLimit() *pdca.PairPriceLimit {
-	return pdca.NewPairPriceLimit(u256.One(), 0)
+	return pdca.NewPairPriceLimit(u256.One(), time.Now().Unix())
 }
 
 // setTestLoosePriceLimits sets testLoosePriceLimit in both directions of the

@@ -2,6 +2,7 @@ package impl
 
 import (
 	"testing"
+	"time"
 
 	"gno.land/p/gnoswap/order/access/manager/v0"
 	pdca "gno.land/p/gnoswap/order/dca/v0"
@@ -253,7 +254,7 @@ func TestExecuteGroupSellsWithinThePriceLimit(cur realm, t *testing.T) {
 
 	// A limit 2% under the deep pool's rate.
 	limit := testPriceLimitFromPool(deepPool, testFooPath, testBarPath, 200)
-	getPairPriceLimit(d.store.GetPairPriceLimits(), testFooPath, testBarPath).Update(limit.MinOutputPerInputX128(), 0)
+	getPairPriceLimit(d.store.GetPairPriceLimits(), testFooPath, testBarPath).Update(limit.MinOutputPerInputX128(), time.Now().Unix())
 
 	quote := d.GetExecutionQuote(testGroupID)
 	uassert.Equal(t, limit.MinOutputPerInputX128().ToString(), quoteField(quote, "minOutputPerInputX128"))
@@ -274,6 +275,43 @@ func TestExecuteGroupSellsWithinThePriceLimit(cur realm, t *testing.T) {
 	executionFeeAmount, err := pdca.CalculateExecutionFeeAmount(limitAmountOut, d.store.GetConfig().ExecutionFeeRate())
 	uassert.NoError(t, err)
 	uassert.True(t, executedAmountOut >= limitAmountOut-executionFeeAmount-1, "the round output reaches the price limit")
+}
+
+func TestStalePairPriceLimitStopsRounds(cur realm, t *testing.T) {
+	ensureStack(cur)
+	ensurePublicRounds(cur)
+
+	d := newTestDCAOrder(cur)
+	d.store.GetConfig().SetMaxPairPriceLimitAge(minMaxPairPriceLimitAge)
+
+	createFundedOrder(cur, d, testAliceAddr, 1_000, 2)
+	skipToDue(d, testGroupID)
+
+	limit := getPairPriceLimit(d.store.GetPairPriceLimits(), testFooPath, testBarPath)
+	limit.Update(limit.MinOutputPerInputX128(), time.Now().Unix()-minMaxPairPriceLimitAge-1)
+
+	// A limit older than its maximum age leaves no pool eligible.
+	uassert.AbortsContains(t, cur, reasonPriceLimitStale, func() {
+		callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+			d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
+		})
+	})
+
+	quote := d.GetExecutionQuote(testGroupID)
+	uassert.Equal(t, int64(0), quoteInt(quote, "expectedAmountOut"))
+	uassert.Equal(t, codePriceLimitStale, quoteField(quote, "ineligibleCode"))
+
+	// Refreshing the limit resumes the rounds.
+	limit.Update(limit.MinOutputPerInputX128(), time.Now().Unix())
+
+	executedAmountIn := int64(0)
+
+	callAs(cur, testKeeperAddr, func(_ int, rlm realm) {
+		executedAmountIn, _ = d.ExecuteGroup(0, rlm, testGroupID, 0, 0, 0)
+	})
+	markClock()
+
+	uassert.Equal(t, int64(1_000), executedAmountIn)
 }
 
 func TestForceCancelOrder(cur realm, t *testing.T) {

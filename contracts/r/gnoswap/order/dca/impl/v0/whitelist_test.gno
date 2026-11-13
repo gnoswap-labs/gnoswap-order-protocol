@@ -83,7 +83,7 @@ func TestPoolSelectionUsesWhitelistedPools(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			selectedPool, candidates := selectPool(newTestWhitelist(tt.whitelisted...), testLoosePriceLimit(), 0, testFooPath, testBarPath, 10_000, true)
+			selectedPool, candidates := selectPool(newTestWhitelist(tt.whitelisted...), testLoosePriceLimit(), 0, defaultMaxPairPriceLimitAge, testFooPath, testBarPath, 10_000, true)
 
 			poolPaths := []string{}
 			for _, candidate := range candidates {

@@ -72,7 +72,7 @@ func TestSelectPool(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			selectedPool, candidates := selectPool(newTestWhitelist(testStackPoolPaths()...), testLoosePriceLimit(), 0, tt.inputToken, tt.outputToken, tt.amountIn, tt.quoteAll)
+			selectedPool, candidates := selectPool(newTestWhitelist(testStackPoolPaths()...), testLoosePriceLimit(), 0, defaultMaxPairPriceLimitAge, tt.inputToken, tt.outputToken, tt.amountIn, tt.quoteAll)
 
 			uassert.Equal(t, tt.expectedCandidates, len(candidates))
 
@@ -118,7 +118,7 @@ func TestSelectPoolBoundsPoolsWithoutLiquidity(cur realm, t *testing.T) {
 	limit := testPriceLimitFromPool(deepPool, testFooPath, testBarPath, 500)
 
 	for _, quoteAll := range []bool{false, true} {
-		selectedPool, candidates := selectPool(whitelistedPools, limit, defaultMaxPoolPriceDeviationRate, testFooPath, testBarPath, 10_000, quoteAll)
+		selectedPool, candidates := selectPool(whitelistedPools, limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, testFooPath, testBarPath, 10_000, quoteAll)
 
 		uassert.Equal(t, 3, len(candidates))
 		uassert.Equal(t, deepPool, selectedPool.poolPath)
@@ -135,13 +135,13 @@ func TestSelectPoolBoundsPoolsWithoutLiquidity(cur realm, t *testing.T) {
 
 	// A lone pool is used directly, within the limit: its swap would revert
 	// the round, and no quote is spent on it.
-	selectedPool, candidates := selectPool(newTestWhitelist(emptyPool), limit, defaultMaxPoolPriceDeviationRate, testFooPath, testBarPath, 10_000, false)
+	selectedPool, candidates := selectPool(newTestWhitelist(emptyPool), limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, testFooPath, testBarPath, 10_000, false)
 	uassert.Equal(t, 1, len(candidates))
 	uassert.Equal(t, emptyPool, selectedPool.poolPath)
 	uassert.True(t, selectedPool.sqrtPriceLimitX96 != "", "the lone pool carries its swap price limit")
 
 	// Quoted, the lone pool is ineligible.
-	selectedPool, candidates = selectPool(newTestWhitelist(emptyPool), limit, defaultMaxPoolPriceDeviationRate, testFooPath, testBarPath, 10_000, true)
+	selectedPool, candidates = selectPool(newTestWhitelist(emptyPool), limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, testFooPath, testBarPath, 10_000, true)
 	uassert.True(t, selectedPool == nil, "a pool that cannot fill the round within the limit cannot be selected")
 	uassert.True(t, strings.Contains(candidates[0].ineligibleReason, "quote consumed"), candidates[0].ineligibleReason)
 }
@@ -159,7 +159,7 @@ func TestSelectPoolQuotesLiquidityOutsideTheCurrentPrice(cur realm, t *testing.T
 	// A limit 15% below the pool rate lets the swap reach the position.
 	limit := testPriceLimitFromPool(outOfRangePool, testBazPath, testBarPath, 1500)
 
-	selectedPool, candidates := selectPool(newTestWhitelist(outOfRangePool), limit, defaultMaxPoolPriceDeviationRate, testBazPath, testBarPath, 10_000, true)
+	selectedPool, candidates := selectPool(newTestWhitelist(outOfRangePool), limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, testBazPath, testBarPath, 10_000, true)
 	uassert.Equal(t, 1, len(candidates))
 	uassert.True(t, selectedPool != nil, candidates[0].ineligibleReason)
 	uassert.True(t, selectedPool.quotedAmountOut > 0, "the pool fills from liquidity above the current price")
@@ -167,7 +167,7 @@ func TestSelectPoolQuotesLiquidityOutsideTheCurrentPrice(cur realm, t *testing.T
 	// A limit just past the pool fee stops the swap before the position:
 	// the pool cannot fill.
 	tightLimit := testPriceLimitFromPool(outOfRangePool, testBazPath, testBarPath, 40)
-	selectedPool, candidates = selectPool(newTestWhitelist(outOfRangePool), tightLimit, defaultMaxPoolPriceDeviationRate, testBazPath, testBarPath, 10_000, true)
+	selectedPool, candidates = selectPool(newTestWhitelist(outOfRangePool), tightLimit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, testBazPath, testBarPath, 10_000, true)
 	uassert.True(t, selectedPool == nil, "the position is past the tight limit")
 	uassert.True(t, strings.Contains(candidates[0].ineligibleReason, "quote consumed"), candidates[0].ineligibleReason)
 }
@@ -193,7 +193,7 @@ func TestSelectPoolPriceLimitEligibility(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			selectedPool, candidates := selectPool(newTestWhitelist(deepPool), tt.limit, defaultMaxPoolPriceDeviationRate, tt.inputToken, tt.outputToken, 1_000, true)
+			selectedPool, candidates := selectPool(newTestWhitelist(deepPool), tt.limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, tt.inputToken, tt.outputToken, 1_000, true)
 			uassert.Equal(t, 1, len(candidates))
 
 			if tt.expectedReason != "" {
@@ -239,7 +239,7 @@ func TestSelectPoolExcludesDisplacedPools(cur realm, t *testing.T) {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
 			limit := testPriceLimitFromPool(healthyPool, tt.inputToken, tt.outputToken, 500)
 
-			selectedPool, candidates := selectPool(whitelistedPools, limit, defaultMaxPoolPriceDeviationRate, tt.inputToken, tt.outputToken, 1_000, true)
+			selectedPool, candidates := selectPool(whitelistedPools, limit, defaultMaxPoolPriceDeviationRate, defaultMaxPairPriceLimitAge, tt.inputToken, tt.outputToken, 1_000, true)
 			uassert.Equal(t, 3, len(candidates))
 			uassert.True(t, selectedPool != nil, "the healthy pool fills the round")
 			uassert.Equal(t, healthyPool, selectedPool.poolPath)
@@ -314,7 +314,7 @@ func TestSelectRoundPool(cur realm, t *testing.T) {
 			groupID := pdca.MakeGroupID(testFooPath, tt.outputToken, intervalMinute, 0)
 			group := pdca.NewGroup(groupID, testFooPath, tt.outputToken, intervalMinute, 0, 1_000)
 
-			selectedPool, err := selectRoundPool(newTestWhitelist(testStackPoolPaths()...), testLoosePriceLimit(), 0, group, tt.amountIn)
+			selectedPool, err := selectRoundPool(newTestWhitelist(testStackPoolPaths()...), testLoosePriceLimit(), 0, defaultMaxPairPriceLimitAge, group, tt.amountIn)
 			if len(tt.expectedError) > 0 {
 				for _, part := range tt.expectedError {
 					uassert.ErrorContains(t, err, part)
@@ -405,7 +405,7 @@ func TestQuoteReferenceAmountOut(cur realm, t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(cur realm, t *testing.T) {
-			actual := quoteReferenceAmountOut(newTestWhitelist(tt.whitelisted...), testLoosePriceLimit(), 0, testFooPath, tt.outputToken, tt.amountIn)
+			actual := quoteReferenceAmountOut(newTestWhitelist(tt.whitelisted...), testLoosePriceLimit(), 0, defaultMaxPairPriceLimitAge, testFooPath, tt.outputToken, tt.amountIn)
 			uassert.Equal(t, tt.expected, actual)
 		})
 	}
