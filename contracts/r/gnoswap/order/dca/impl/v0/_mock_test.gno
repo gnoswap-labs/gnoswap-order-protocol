@@ -162,6 +162,8 @@ func newTestDCAOrder(cur realm) *dcaOrderImpl {
 		}
 	}
 
+	ensureDCAProtocolFeeRole(cur)
+
 	d := newTestDCAOrderWithoutWhitelist(cur)
 	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
 
