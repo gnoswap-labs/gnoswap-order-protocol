@@ -58,6 +58,7 @@ func TestCreateOrderValidatesBaseTokenBeforeMutatingState(cur realm, t *testing.
 	beforeBalances := unitReadAdmissionBalances(unitAlice)
 	beforeOrders, beforeOwners := lo.GetOrders().Size(), lo.GetOrdersByOwner().Size()
 	nextID := lo.GetNextOrderID()
+
 	testing.SetRealm(testing.NewUserRealm(unitAlice))
 
 	for _, baseToken := range []string{"", "gno.land/r/onbloc/bar.NOT_BAR"} {

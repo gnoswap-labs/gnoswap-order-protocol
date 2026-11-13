@@ -16,6 +16,7 @@ func (l *limitOrderImpl) CreateOrder(_ int, rlm realm, tokenIn, tokenOut string,
 	prev := l.assertIsCall(0, rlm)
 
 	assertIsNotHalted(halt.OperationExecute)
+
 	if baseToken == "" || (baseToken != tokenIn && baseToken != tokenOut) {
 		panic(errInvalidBaseToken)
 	}
