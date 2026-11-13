@@ -124,8 +124,10 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 //     (reason below_min_amount), or
 //   - in a due round that, as quoted now, credits it less than one output
 //     unit after its execution fee (no_order_output), or
-//   - in a due round no pool can fill as quoted now, which one could fill
-//     without it (exceeds_pool_capacity).
+//   - the largest order (by amountPerExecution, ties included) of a due round
+//     that no pool can fill as quoted now while a pool fills part of it
+//     within the price limit (exceeds_pool_capacity). A round that needs
+//     several orders gone is shrunk one largest order per call.
 //
 // Any other order reverts with "order does not block its group".
 // DCAOrderForceCancelled reports the reason.

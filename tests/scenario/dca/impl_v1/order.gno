@@ -217,7 +217,8 @@ func (d *dcaOrderImpl) CancelOrder(_ int, rlm realm, orderID uint64) (int64, int
 //   - no_order_output: the next round is due and, as quoted now, would credit
 //     it less than minOrderAmountOutFloor after its execution fee
 //   - exceeds_pool_capacity: the next round is due, no pool can fill it
-//     as quoted now, and one could without this order
+//     as quoted now, a pool fills part of it within the price limit, and no
+//     order of the round sells more per execution than this one
 //
 // Any other order is rejected, so a keeper cannot close healthy orders.
 //
@@ -295,24 +296,30 @@ func (d *dcaOrderImpl) forceCancelReason(order *pdca.Order, group *pdca.Group, c
 	priceLimit := getPairPriceLimit(d.store.GetPairPriceLimits(), group.InputToken(), group.OutputToken())
 	amountIn := group.OrderAmount()
 
-	selectedPool, _ := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
+	selectedPool, candidates := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), amountIn, true)
 
 	if selectedPool == nil {
-		// The round cannot be filled. It is this order's fault only if the
-		// round fills without it; a missing or stale price, or a pool
-		// past its limit, blocks every order alike.
-		otherAmountIn := gnsmath.SafeSubInt64(amountIn, order.AmountPerExecution())
-		if otherAmountIn > 0 {
-			otherPool, _ := selectPool(whitelistedPools, priceLimit, config.MaxPoolPriceDeviationRate(), group.InputToken(), group.OutputToken(), otherAmountIn, true)
-			if otherPool != nil {
-				return forceCancelExceedsPoolCapacity, nil
-			}
+		// The round is too large only when a pool fills part of it within
+		// the price limit; a missing price limit, a pool past its limit or
+		// without a price, or a failed quote blocks every order alike.
+		if !hasPartialFill(candidates) {
+			return "", makeErrorWithDetails(
+				errOrderNotBlocking,
+				ufmt.Sprintf("orderId(%d): no pool of groupId(%s) fills part of the round", order.ID(), group.ID()),
+			)
 		}
 
-		return "", makeErrorWithDetails(
-			errOrderNotBlocking,
-			ufmt.Sprintf("orderId(%d): groupId(%s) has no eligible pool without it either", order.ID(), group.ID()),
-		)
+		// Shrink the round from its largest orders, one per call: a round that
+		// needs several orders gone gets them one after the other, while a
+		// keeper cannot pick a smaller order instead.
+		if d.sellsLargerOrder(group, nextRound, order.AmountPerExecution()) {
+			return "", makeErrorWithDetails(
+				errOrderNotBlocking,
+				ufmt.Sprintf("orderId(%d): a larger order sells in round %d of groupId(%s)", order.ID(), nextRound, group.ID()),
+			)
+		}
+
+		return forceCancelExceedsPoolCapacity, nil
 	}
 
 	outputPerAmountX128, err := pdca.CalculateOutputPerAmountX128(selectedPool.quotedAmountOut, amountIn)
@@ -336,6 +343,68 @@ func (d *dcaOrderImpl) forceCancelReason(order *pdca.Order, group *pdca.Group, c
 		errOrderNotBlocking,
 		ufmt.Sprintf("orderId(%d) would be credited %d in the next round", order.ID(), orderAmountOut),
 	)
+}
+
+// hasPartialFill reports whether a candidate pool fills only part of the
+// round within the price limit, so that a smaller round may fill.
+func hasPartialFill(candidates []*poolCandidate) bool {
+	for _, candidate := range candidates {
+		if candidate.ineligibleCode == codePartialFill {
+			return true
+		}
+	}
+
+	return false
+}
+
+// sellsLargerOrder reports whether an order of the group selling in round
+// has a larger amountPerExecution than amountPerExecution.
+// The amount index sorts a group's orders by fee rate, then amount, so each
+// fee rate costs one reverse seek past its finished orders, as in
+// getFeeRateMinAmounts.
+func (d *dcaOrderImpl) sellsLargerOrder(group *pdca.Group, round uint64, amountPerExecution int64) bool {
+	orderAmountsByGroup := d.store.GetOrderAmountsByGroup()
+	prefix := pdca.GroupOrderPrefix(group.ID())
+	end := pdca.PrefixEnd(prefix)
+	start := prefix
+
+	for {
+		found := false
+		executionFeeRate := int64(0)
+
+		orderAmountsByGroup.Iterate(start, end, func(key string, _ any) bool {
+			executionFeeRate = pdca.GroupOrderAmountKeyFeeRate(group.ID(), key)
+			found = true
+
+			return true
+		})
+
+		if !found {
+			return false
+		}
+
+		ratePrefix := pdca.GroupOrderFeeRatePrefix(group.ID(), executionFeeRate)
+		rateEnd := pdca.PrefixEnd(ratePrefix)
+		larger := false
+
+		// The largest selling order of the rate; finished orders, whose last
+		// round is before round, are skipped.
+		orderAmountsByGroup.ReverseIterate(ratePrefix, rateEnd, func(key string, value any) bool {
+			if key >= rateEnd || value.(uint64) < round {
+				return false
+			}
+
+			larger = pdca.GroupOrderAmountKeyAmount(group.ID(), key) > amountPerExecution
+
+			return true
+		})
+
+		if larger {
+			return true
+		}
+
+		start = rateEnd
+	}
 }
 
 // orderCancelResult describes a closed order.
