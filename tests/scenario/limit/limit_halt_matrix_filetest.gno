@@ -213,6 +213,7 @@ func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputB
 	h.Eq(inputBefore-1100, foo.BalanceOf(alice))
 	h.Eq(2, lo.GetOrders().Size())
 	h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID)))
+
 	for _, caller := range []address{keeperAddr, admin} {
 		testing.SetRealm(testing.NewUserRealm(caller))
 		h.Aborts(0, cur, "[GNOSWAP-ORDER-LIMIT-022]", func() {
@@ -231,6 +232,7 @@ func rejectWithdrawalHaltRefunds(cur realm, orderID uint64, inputBefore, outputB
 		h.Eq(true, lo.GetOrders().Has(plimit.OrderKey(orderID+1)))
 		h.Eq(true, lo.GetOrdersByOwner().Has(plimit.OwnerOrderKey(alice, orderID+1)))
 	}
+
 	h.Info("withdrawal halt rejected owner cancellation, public cleanup, and keeper/admin execution")
 	h.PrintOrder(orderID)
 	h.PrintEscrow()

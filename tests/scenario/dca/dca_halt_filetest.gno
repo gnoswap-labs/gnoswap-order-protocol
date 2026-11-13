@@ -176,14 +176,17 @@ func haltWithdrawForEveryTarget(cur realm) {
 	ok(strings.Contains(dca.GetExecutionQuote(groupID), `"executable":false`), "withdraw-halted group not executable")
 	info("GetExecutableGroups lists no group and the quote reports executable false")
 	testing.SetRealm(keeperRealm)
+
 	groupBefore, err := dca.GetGroup(groupID)
 	if err != nil {
 		panic(err.Error())
 	}
+
 	orderBefore, err := dca.GetOrder(withdrawHaltID)
 	if err != nil {
 		panic(err.Error())
 	}
+
 	roundBefore := groupBefore.Round()
 	orderAmountBefore := groupBefore.OrderAmount()
 	orderLogsBefore := orderBefore.ExecutionLogCount()
@@ -193,14 +196,17 @@ func haltWithdrawForEveryTarget(cur realm) {
 	poolFooBefore, poolBarBefore := foo.BalanceOf(poolAddr), bar.BalanceOf(poolAddr)
 
 	aborts(cur, "operation(withdraw)", func() { dca.ExecuteGroup(cross(cur), groupID, 0, 0, 0) })
+
 	groupAfter, err := dca.GetGroup(groupID)
 	if err != nil {
 		panic(err.Error())
 	}
+
 	orderAfter, err := dca.GetOrder(withdrawHaltID)
 	if err != nil {
 		panic(err.Error())
 	}
+
 	eq(roundBefore, groupAfter.Round())
 	eq(orderAmountBefore, groupAfter.OrderAmount())
 	eq(orderLogsBefore, orderAfter.ExecutionLogCount())
@@ -237,6 +243,7 @@ func resumeWithdrawals(cur realm) {
 	eq(groupID, dueIDs(dca.GetExecutableGroups("", 10)))
 	info("GetExecutableGroups lists FOO>BAR:60:0 again")
 	testing.SetRealm(keeperRealm)
+
 	executedAmountIn, _ := executeGroup(cur)
 	eq(int64(2000), executedAmountIn)
 	testing.SetRealm(aliceRealm)

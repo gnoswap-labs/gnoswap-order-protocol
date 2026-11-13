@@ -100,6 +100,7 @@ func checkHaltPolicy(cur realm, scenario *haltScenario) {
 		ownerInputBefore := foo.BalanceOf(scenario.owner)
 		ownerOutputBefore := bar.BalanceOf(scenario.owner)
 		escrowBefore := foo.BalanceOf(lo.Address())
+
 		for _, caller := range []address{scenario.executor, scenario.admin} {
 			testing.SetRealm(testing.NewUserRealm(caller))
 			expectHalt(cur, func() { lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0") })
@@ -120,9 +121,11 @@ func checkHaltPolicy(cur realm, scenario *haltScenario) {
 		testing.SetRealm(testing.NewUserRealm(scenario.executor))
 		amountIn, amountOut := lo.ExecuteOrder(cross(cur), scenario.orderID, 200, 500, "0")
 		equal(int64(200), amountIn)
+
 		if amountOut < 180 {
 			panic("execution did not satisfy the order minimum")
 		}
+
 		scenario.outputBefore += amountOut
 		equal(scenario.outputBefore, bar.BalanceOf(scenario.owner))
 		equal(orderBefore.FilledInput()+amountIn, lo.GetOrder(scenario.orderID).FilledInput())
@@ -156,7 +159,6 @@ func reconcileHaltScenario(cur realm, scenario *haltScenario) {
 	equal(true, lo.GetOrder(scenario.orderID) == nil)
 	println("own and global withdraw halts block execution; execute halts and refund guards remain enforced")
 }
-
 
 func equal(want, got any) {
 	if want != got {
