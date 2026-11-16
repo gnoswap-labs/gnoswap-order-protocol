@@ -27,7 +27,7 @@ jobs:
       gnoswap-sha: ${{ steps.versions.outputs.gnoswap-sha }}
       cache-key: ${{ steps.versions.outputs.cache-key }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Resolve pinned versions to commits
         id: versions
@@ -56,7 +56,7 @@ jobs:
 
       - name: Restore toolchain cache
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             tmp/gno
@@ -65,7 +65,7 @@ jobs:
             tmp/bin
           key: ${{ steps.versions.outputs.cache-key }}
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           go-version: stable
@@ -83,7 +83,7 @@ jobs:
     needs: toolchain
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
         with:
           cache-key: ${{ needs.toolchain.outputs.cache-key }}
@@ -95,8 +95,8 @@ jobs:
     name: Whitespace (WSL v5)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: misc/wsl/go.mod
           cache-dependency-path: misc/wsl/go.sum
@@ -110,14 +110,14 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
         with:
           cache-key: ${{ needs.toolchain.outputs.cache-key }}
           gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
           gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
       - run: make test-unit
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: unit-logs
@@ -130,14 +130,14 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
         with:
           cache-key: ${{ needs.toolchain.outputs.cache-key }}
           gno-sha: ${{ needs.toolchain.outputs.gno-sha }}
           gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
       - run: make test-scenario
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: scenario-logs
@@ -150,7 +150,7 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
         with:
           cache-key: ${{ needs.toolchain.outputs.cache-key }}
@@ -158,7 +158,7 @@ jobs:
           gnoswap-sha: ${{ needs.toolchain.outputs.gnoswap-sha }}
           go-build-cache: "true"
       - run: make test-integration
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: integration-logs

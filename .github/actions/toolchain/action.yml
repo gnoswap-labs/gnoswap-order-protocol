@@ -22,7 +22,7 @@ runs:
   using: composite
   steps:
     - name: Restore toolchain cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           tmp/gno
@@ -32,7 +32,7 @@ runs:
         key: ${{ inputs.cache-key }}
         fail-on-cache-miss: true
 
-    - uses: actions/setup-go@v5
+    - uses: actions/setup-go@v7
       with:
         go-version: stable
         cache: ${{ inputs.go-build-cache }}
