@@ -31,6 +31,7 @@ import (
 	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
+	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -256,6 +257,7 @@ func detail(key string, value string) {
 
 func setupPoolAndLiquidity(cur realm) {
 	testing.SetRealm(adminRealm)
+	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetDCA, pool.GetPoolPath(barPath, fooPath, fee500))

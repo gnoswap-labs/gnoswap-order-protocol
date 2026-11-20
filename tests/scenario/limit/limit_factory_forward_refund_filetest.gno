@@ -100,6 +100,7 @@ func setupFactoryForward(cur realm) {
 	orderExpiry = time.Now().Unix() + 86400
 
 	testing.SetRealm(adminRealm)
+	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), 50)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())

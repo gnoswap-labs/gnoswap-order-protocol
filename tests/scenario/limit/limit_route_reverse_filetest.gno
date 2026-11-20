@@ -79,6 +79,7 @@ func setupReverseRoute(cur realm) {
 	h.RegisterName(reverseRouteKeeperAddr, "keeper")
 
 	testing.SetRealm(reverseRouteAdminRealm)
+	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, reverseRouteKeeperAddr)
 	router.SetSwapFee(cross(cur), 0)
 	h.Eq(uint64(0), router.GetSwapFee())

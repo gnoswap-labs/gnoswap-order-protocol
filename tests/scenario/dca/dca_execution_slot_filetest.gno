@@ -35,6 +35,7 @@ import (
 	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
+	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -425,6 +426,7 @@ func mustGroup(group *pdca.Group, err error) *pdca.Group {
 
 func setupPoolAndLiquidity(cur realm) {
 	testing.SetRealm(adminRealm)
+	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")

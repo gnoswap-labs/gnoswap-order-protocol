@@ -16,7 +16,7 @@ import (
 	_ "gno.land/r/gnoswap/pool/v1"
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
-	_ "gno.land/r/gnoswap/rbac/v1"
+	rbac "gno.land/r/gnoswap/rbac/v1"
 	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -81,10 +81,24 @@ func markClock() {
 // by output, and a single 0.05% BAR/BAZ pool.
 func ensureStack(cur realm) {
 	syncClock()
+	ensureDCAProtocolFeeRole(cur)
 	ensurePublicRounds(cur)
 	ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
 	ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
 	ensurePool(cur, testBarPath, testBazPath, testFee500, "1000000")
+}
+
+func ensureDCAProtocolFeeRole(cur realm) {
+	if roleAddress, err := rbac.GetRoleAddress("order_dca"); err == nil {
+		if roleAddress != dca.Address() {
+			panic("order_dca role is not registered to the DCA proxy")
+		}
+
+		return
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	rbac.RegisterRole(cross(cur), "order_dca", dca.Address())
 }
 
 // testStackPoolPaths returns the paths of the pools ensureStack creates.

@@ -163,6 +163,8 @@ func newTestDCAOrder(cur realm) *dcaOrderImpl {
 		}
 	}
 
+	ensureDCAProtocolFeeRole(cur)
+
 	d := newTestDCAOrderWithoutWhitelist(cur)
 	d.store.GetConfig().SetMaxPoolPriceDeviationRate(0)
 	// Tests skip time freely; limit ages are tested on their own.
