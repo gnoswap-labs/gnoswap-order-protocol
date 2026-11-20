@@ -70,6 +70,7 @@ func setup(cur realm) {
 	const approve int64 = 9223372036854775806
 
 	testing.SetRealm(testing.NewUserRealm(admin))
+	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, bob)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, alice)
 	lo.SetExecutionFeeRate(cross(cur), 100)

@@ -77,6 +77,7 @@ func setupCleanupMixedOwners(cur realm) *cleanupMixedState {
 	protocol := access.MustGetAddress(prbac.ROLE_PROTOCOL_FEE.String())
 
 	testing.SetRealm(testing.NewUserRealm(admin))
+	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, 500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	h.WhitelistPool(0, cur, barPath, fooPath, 500)
