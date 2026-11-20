@@ -48,7 +48,6 @@ loadpkg gno.land/r/demo/limit_registered_upgrade $WORK/observer
 
 adduser user1
 gnoland start
-gnokey maketx call -pkgpath gno.land/r/gnoswap/rbac/v1 -func RegisterRole -args order_limit -args g18ntft4q6hf9pzjcp0aupgdyku0lcdgqcrcq4se -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 gnokey maketx send -send 3000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1
 gnokey maketx call -pkgpath gno.land/r/gnoswap/gns -func Approve -args g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v -args 9223372036854775806 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1

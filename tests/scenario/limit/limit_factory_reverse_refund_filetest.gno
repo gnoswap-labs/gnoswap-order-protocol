@@ -100,7 +100,6 @@ func createFactoryReverseOrder(cur realm) {
 	println("[SCENARIO] 1. Create a reverse factory-token order with escrow in its input token")
 
 	testing.SetRealm(adminRealm)
-	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, keeperAddr)
 	lo.SetExecutionFeeRate(cross(cur), factoryReverseExecutionFeeRate)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())

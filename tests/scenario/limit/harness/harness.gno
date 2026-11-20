@@ -11,11 +11,9 @@ import (
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
-	lo "gno.land/r/gnoswap/order/limit"
 	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
-	rbac "gno.land/r/gnoswap/rbac/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -66,25 +64,10 @@ func FeeFor(cumulativeOutput, executionFeeRate int64) int64 {
 }
 
 func CreatePool(_ int, rlm realm, fee uint32) {
-	RegisterFeeCaller(0, rlm)
-
 	poolAddr := access.MustGetAddress(prbac.ROLE_POOL.String())
 	gns.Approve(cross(rlm), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(rlm), barPath, fooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	WhitelistPool(0, rlm, barPath, fooPath, fee)
-}
-
-// RegisterFeeCaller, called as admin, authorizes the Limit proxy to forward fees.
-func RegisterFeeCaller(_ int, rlm realm) {
-	if roleAddress, err := rbac.GetRoleAddress("order_limit"); err == nil {
-		if roleAddress != lo.Address() {
-			panic("order_limit role is not registered to the Limit proxy")
-		}
-
-		return
-	}
-
-	rbac.RegisterRole(cross(rlm), "order_limit", lo.Address())
 }
 
 // WhitelistPool records an existing direct pool through the shared order whitelist.

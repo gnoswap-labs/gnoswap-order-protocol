@@ -72,7 +72,6 @@ adduser user1
 adduser keeper1
 
 gnoland start
-gnokey maketx call -pkgpath gno.land/r/gnoswap/rbac/v1 -func RegisterRole -args order_dca -args g1t2am5k2200zr0nyqnc2hc6hd0ye50l52pngam3 -gas-fee 100000000ugnot -gas-wanted 1000000000 -broadcast -chainid=tendermint_test test1
 
 ## Fund the users with gas
 gnokey maketx send -send 1000000000ugnot -to $user1_user_addr -gas-fee 100000000ugnot -gas-wanted 100000000 -broadcast -chainid=tendermint_test test1

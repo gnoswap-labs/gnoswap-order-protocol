@@ -37,12 +37,6 @@ if [[ ${#tests[@]} -eq 0 ]]; then
   exit 0
 fi
 
-# Build the receipt-waiting test client against the pinned Gno SDK.
-BIN_DIR="$(dirname "$GNO_DIR")/bin"
-mkdir -p "$BIN_DIR"
-go -C "$GNO_DIR" build -o "$BIN_DIR/order-claim-tx" "$ROOT/misc/integration/claimtx/main.go"
-export PATH="$BIN_DIR:$PATH"
-
 env_args=()
 [[ "${UPDATE:-0}" == "1" ]] && env_args+=(UPDATE_SCRIPTS=true)
 [[ "${SEQ:-0}" == "1" ]] && env_args+=(SEQ_TS=true)

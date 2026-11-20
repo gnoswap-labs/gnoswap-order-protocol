@@ -32,7 +32,6 @@ import (
 	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
-	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -189,7 +188,6 @@ func field(jsonText string, key string) string {
 // and returns the pool path.
 func setupPool(cur realm, fee uint32, liquidity string) string {
 	testing.SetRealm(adminRealm)
-	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	whitelist.AddWhitelistedPool(cross(cur), whitelist.TargetDCA, pool.GetPoolPath(barPath, fooPath, fee))

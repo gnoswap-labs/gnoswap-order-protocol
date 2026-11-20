@@ -44,7 +44,6 @@ import (
 	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
-	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -105,7 +104,6 @@ func main(cur realm) {
 func setup(cur realm) {
 	// Rounds are restricted to DCA keepers from deployment.
 	testing.SetRealm(adminRealm)
-	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.DCAKeeperRole, keeperAddr)
 	info("GrantRole DCAKeeperRole to keeper")
 

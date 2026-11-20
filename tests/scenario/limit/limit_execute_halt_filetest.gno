@@ -60,7 +60,6 @@ func setupHaltScenario(cur realm) haltScenario {
 	const approve int64 = 9223372036854775806
 
 	testing.SetRealm(testing.NewUserRealm(admin))
-	h.RegisterFeeCaller(0, cur)
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, executor)
 	lo.SetExecutionFeeRate(cross(cur), 0)
 	gns.Approve(cross(cur), poolAddress, pool.GetPoolCreationFee())

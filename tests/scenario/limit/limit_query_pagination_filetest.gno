@@ -68,7 +68,6 @@ func setup(cur realm) {
 	h.RegisterName(bobAddr, "bob")
 
 	testing.SetRealm(adminRealm)
-	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	h.WhitelistPool(0, cur, barPath, fooPath, fee500)

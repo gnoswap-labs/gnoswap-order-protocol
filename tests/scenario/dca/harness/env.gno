@@ -17,7 +17,7 @@ import (
 	_ "gno.land/r/gnoswap/pool/v1"
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
-	rbac "gno.land/r/gnoswap/rbac/v1"
+	_ "gno.land/r/gnoswap/rbac/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -95,22 +95,8 @@ func Setup(_ int, rlm realm) {
 
 // SetupFaucet, called as admin, moves FOO and BAR to the users' faucet.
 func SetupFaucet(_ int, rlm realm) {
-	RegisterFeeCaller(0, rlm)
 	foo.Transfer(cross(rlm), self, faucetFunds)
 	bar.Transfer(cross(rlm), self, faucetFunds)
-}
-
-// RegisterFeeCaller, called as admin, authorizes the DCA proxy to forward fees.
-func RegisterFeeCaller(_ int, rlm realm) {
-	if roleAddress, err := rbac.GetRoleAddress("order_dca"); err == nil {
-		if roleAddress != dca.Address() {
-			panic("order_dca role is not registered to the DCA proxy")
-		}
-
-		return
-	}
-
-	rbac.RegisterRole(cross(rlm), "order_dca", dca.Address())
 }
 
 // GrantKeeper, called as admin, grants the DCA keeper role.

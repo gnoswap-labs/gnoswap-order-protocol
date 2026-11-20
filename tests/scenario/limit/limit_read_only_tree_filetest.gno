@@ -49,7 +49,6 @@ func setupReadOnlyTree(cur realm) address {
 	h.RegisterName(adminAddr, "admin")
 	h.RegisterName(ownerAddr, "owner")
 	testing.SetRealm(adminRealm)
-	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, readOnlyTreeFeeTier, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	h.WhitelistPool(0, cur, barPath, fooPath, readOnlyTreeFeeTier)
