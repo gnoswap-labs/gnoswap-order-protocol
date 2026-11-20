@@ -19,6 +19,7 @@ import (
 	_ "gno.land/r/gnoswap/pool/v1"
 	"gno.land/r/gnoswap/position"
 	_ "gno.land/r/gnoswap/position/v1"
+	rbac "gno.land/r/gnoswap/rbac/v1"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -46,6 +47,15 @@ func unitPrepare(cur realm) {
 	}
 
 	testing.SetRealm(testing.NewUserRealm(unitAdmin))
+
+	if roleAddress, err := rbac.GetRoleAddress("order_limit"); err == nil {
+		if roleAddress != lo.Address() {
+			panic("order_limit role is not registered to the Limit proxy")
+		}
+	} else {
+		rbac.RegisterRole(cross(cur), "order_limit", lo.Address())
+	}
+
 	keeper.GrantRole(cross(cur), keeper.LimitKeeperRole, unitKeeper)
 
 	poolPath := pool.GetPoolPath(unitBarPath, unitFooPath, 500)

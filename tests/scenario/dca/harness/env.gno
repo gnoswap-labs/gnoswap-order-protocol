@@ -17,7 +17,7 @@ import (
 	_ "gno.land/r/gnoswap/pool/v1"
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
-	_ "gno.land/r/gnoswap/rbac/v1"
+	rbac "gno.land/r/gnoswap/rbac/v1"
 
 	"gno.land/r/gnoswap/access/v1"
 	"gno.land/r/gnoswap/gns"
@@ -95,8 +95,22 @@ func Setup(_ int, rlm realm) {
 
 // SetupFaucet, called as admin, moves FOO and BAR to the users' faucet.
 func SetupFaucet(_ int, rlm realm) {
+	RegisterFeeCaller(0, rlm)
 	foo.Transfer(cross(rlm), self, faucetFunds)
 	bar.Transfer(cross(rlm), self, faucetFunds)
+}
+
+// RegisterFeeCaller, called as admin, authorizes the DCA proxy to forward fees.
+func RegisterFeeCaller(_ int, rlm realm) {
+	if roleAddress, err := rbac.GetRoleAddress("order_dca"); err == nil {
+		if roleAddress != dca.Address() {
+			panic("order_dca role is not registered to the DCA proxy")
+		}
+
+		return
+	}
+
+	rbac.RegisterRole(cross(rlm), "order_dca", dca.Address())
 }
 
 // GrantKeeper, called as admin, grants the DCA keeper role.
@@ -116,6 +130,8 @@ func CreatePool(_ int, rlm realm, fee uint32) {
 	dca.SetPairPriceLimit(cross(rlm), BarPath, FooPath, LoosePriceLimit)
 	// LoosePriceLimit sits far from every pool price.
 	dca.SetMaxPoolPriceDeviationRate(cross(rlm), 0)
+	// Scenarios skip days between rounds without a manager refreshing limits.
+	dca.SetMaxPairPriceLimitAge(cross(rlm), MaxPairPriceLimitAge)
 }
 
 // LoosePriceLimit is a pair price limit of one 2^-128 output unit per input
@@ -124,6 +140,11 @@ func CreatePool(_ int, rlm realm, fee uint32) {
 // also turns the pool price deviation check off, as such a limit sits far from
 // every pool price. Scenarios about the limit itself set their own.
 const LoosePriceLimit = "1"
+
+// MaxPairPriceLimitAge is the largest Config.MaxPairPriceLimitAge, seven
+// days in seconds; CreatePool sets it so limits outlive the scenario gaps.
+// Scenarios that skip longer set the limits again before their rounds.
+const MaxPairPriceLimitAge int64 = 7 * 24 * 60 * 60
 
 // DefaultMaxPoolPriceDeviationRate is the v0 starting
 // Config.MaxPoolPriceDeviationRate, in basis points.

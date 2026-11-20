@@ -193,6 +193,7 @@ func TestConfigClone(t *testing.T) {
 	config.SetMaxClaimBatchSize(30)
 	config.SetExecutionFeeRate(30)
 	config.SetMinExecutionGapRate(35)
+	config.SetMaxPairPriceLimitAge(3_600)
 
 	config.SetSlotStep(testDay, testHour)
 
@@ -201,11 +202,13 @@ func TestConfigClone(t *testing.T) {
 	uassert.Equal(t, int64(30), clone.MaxClaimBatchSize())
 	uassert.Equal(t, int64(30), clone.ExecutionFeeRate())
 	uassert.Equal(t, int64(35), clone.MinExecutionGapRate())
+	uassert.Equal(t, int64(3_600), clone.MaxPairPriceLimitAge())
 	assertIntervals(t, testIntervals(), clone)
 
 	clone.SetMaxClaimBatchSize(1)
 	clone.SetExecutionFeeRate(1)
 	clone.SetMinExecutionGapRate(1)
+	clone.SetMaxPairPriceLimitAge(1)
 	clone.AddAllowedInterval(120)
 	clone.SetSlotStep(testDay, testDay)
 
@@ -213,6 +216,7 @@ func TestConfigClone(t *testing.T) {
 	uassert.Equal(t, int64(30), config.MaxClaimBatchSize())
 	uassert.Equal(t, int64(30), config.ExecutionFeeRate())
 	uassert.Equal(t, int64(35), config.MinExecutionGapRate())
+	uassert.Equal(t, int64(3_600), config.MaxPairPriceLimitAge())
 	assertIntervals(t, testIntervals(), config)
 }
 

@@ -16,7 +16,7 @@ import (
 	_ "gno.land/r/gnoswap/pool/v1"
 	_ "gno.land/r/gnoswap/position/v1"
 	_ "gno.land/r/gnoswap/protocol_fee/v1"
-	_ "gno.land/r/gnoswap/rbac/v1"
+	rbac "gno.land/r/gnoswap/rbac/v1"
 	_ "gno.land/r/gnoswap/router/v1"
 
 	"gno.land/r/gnoswap/access/v1"
@@ -81,10 +81,24 @@ func markClock() {
 // by output, and a single 0.05% BAR/BAZ pool.
 func ensureStack(cur realm) {
 	syncClock()
+	ensureDCAProtocolFeeRole(cur)
 	ensurePublicRounds(cur)
 	ensurePool(cur, testBarPath, testFooPath, testFee500, "100000")
 	ensurePool(cur, testBarPath, testFooPath, testFee3000, "10000000")
 	ensurePool(cur, testBarPath, testBazPath, testFee500, "1000000")
+}
+
+func ensureDCAProtocolFeeRole(cur realm) {
+	if roleAddress, err := rbac.GetRoleAddress("order_dca"); err == nil {
+		if roleAddress != dca.Address() {
+			panic("order_dca role is not registered to the DCA proxy")
+		}
+
+		return
+	}
+
+	testing.SetRealm(testing.NewUserRealm(testAdminAddr))
+	rbac.RegisterRole(cross(cur), "order_dca", dca.Address())
 }
 
 // testStackPoolPaths returns the paths of the pools ensureStack creates.
@@ -216,7 +230,7 @@ func testPriceLimitFromPool(poolPath string, inputToken string, outputToken stri
 
 	limitX128 := u256.MulDiv(rateX128, u256.NewUint(uint64(10_000-toleranceBps)), u256.NewUint(10_000))
 
-	return pdca.NewPairPriceLimit(limitX128, 0)
+	return pdca.NewPairPriceLimit(limitX128, time.Now().Unix())
 }
 
 // testLooseSqrtPriceLimit returns the swap price limit of testLoosePriceLimit.

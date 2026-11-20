@@ -35,6 +35,7 @@ import (
 	"gno.land/r/gnoswap/order/whitelist"
 	pool "gno.land/r/gnoswap/pool"
 	position "gno.land/r/gnoswap/position"
+	h "gno.land/r/gnoswap/scenario/order/dca/harness"
 	"gno.land/r/onbloc/bar"
 	"gno.land/r/onbloc/foo"
 )
@@ -425,6 +426,7 @@ func mustGroup(group *pdca.Group, err error) *pdca.Group {
 
 func setupPoolAndLiquidity(cur realm) {
 	testing.SetRealm(adminRealm)
+	h.RegisterFeeCaller(0, cur)
 	gns.Approve(cross(cur), poolAddr, pool.GetPoolCreationFee())
 	pool.CreatePool(cross(cur), barPath, fooPath, fee500, gnsmath.TickMathGetSqrtRatioAtTick(0).ToString())
 	info("CreatePool BAR/FOO fee 500 at tick 0 by admin")
@@ -433,6 +435,8 @@ func setupPoolAndLiquidity(cur realm) {
 	dca.SetPairPriceLimit(cross(cur), barPath, fooPath, "1")
 	// The loose limit sits far from every pool price: turn the deviation check off.
 	dca.SetMaxPoolPriceDeviationRate(cross(cur), 0)
+	// The rounds run days apart with no manager refreshing the limits.
+	dca.SetMaxPairPriceLimitAge(cross(cur), 7*24*60*60)
 	foo.Transfer(cross(cur), lpAddr, 50_000_000)
 	bar.Transfer(cross(cur), lpAddr, 50_000_000)
 	info("Transfer 50000000 FOO and 50000000 BAR from admin to lp")

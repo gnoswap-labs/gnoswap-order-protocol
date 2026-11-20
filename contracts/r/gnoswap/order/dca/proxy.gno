@@ -92,7 +92,7 @@ func Claim(cur realm, orderID uint64) int64 {
 // whatever amountOutMin is.
 // The round reverts when no whitelisted pool can fill it within the limit.
 //
-// Reverts while the execute operation is halted.
+// Reverts while the execute or withdraw operation is halted.
 func ExecuteGroup(cur realm, groupID string, expectedAmountIn int64, amountOutMin int64, minOrderAmountOut int64) (int64, int64) {
 	return getImplementation().ExecuteGroup(0, cur, groupID, expectedAmountIn, amountOutMin, minOrderAmountOut)
 }
@@ -114,12 +114,23 @@ func ClaimGroupOrders(cur realm, groupID string, startAfterOrderID uint64, maxOr
 	return getImplementation().ClaimGroupOrders(0, cur, groupID, startAfterOrderID, maxOrderCount)
 }
 
-// ForceCancelOrder closes an order that blocks its group's rounds, for example one
-// too small to be credited any output (see minOrderAmountOut of
-// ExecuteGroup) or one too large for the pair's pools. As with CancelOrder,
-// accrued output and unsold input go to the order owner; the caller receives
-// nothing but the freed storage deposit of the order's execution logs.
-// It returns the refunded input and the output paid.
+// ForceCancelOrder closes an order that blocks its group's rounds. As with
+// CancelOrder, accrued output and unsold input go to the order owner; the
+// caller receives nothing but the freed storage deposit of the order's
+// execution logs. It returns the refunded input and the output paid.
+//
+// The order must have rounds left and be, as checked on-chain:
+//   - below the minimum per execution a new order of its token needs now
+//     (reason below_min_amount), or
+//   - in a due round that, as quoted now, credits it less than one output
+//     unit after its execution fee (no_order_output), or
+//   - the largest order (by amountPerExecution, ties included) of a due round
+//     that no pool can fill as quoted now while a pool fills part of it,
+//     with some output, within the price limit (exceeds_pool_capacity). A round that needs
+//     several orders gone is shrunk one largest order per call.
+//
+// Any other order reverts with "order does not block its group".
+// DCAOrderForceCancelled reports the reason.
 //
 // Only accounts holding the role assigned to the ForceCancelOrder selector in
 // gno.land/r/gnoswap/order/keeper (DCAKeeperRole at deployment).
@@ -195,6 +206,15 @@ func SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64) {
 // v0 starts at 2000 (20%). Admin or governance only.
 func SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64) {
 	getImplementation().SetMaxPoolPriceDeviationRate(0, cur, maxPoolPriceDeviationRate)
+}
+
+// SetMaxPairPriceLimitAge sets how long, in seconds, a pair price limit stays
+// usable after the pool manager set it (see SetPairPriceLimit), 60 to 604800.
+// Under an older limit every pool is ineligible (code price_limit_stale), so
+// rounds stop until the limit is refreshed instead of trading at a stale price.
+// v0 starts at 3600 (one hour). Admin or governance only.
+func SetMaxPairPriceLimitAge(cur realm, maxPairPriceLimitAge int64) {
+	getImplementation().SetMaxPairPriceLimitAge(0, cur, maxPairPriceLimitAge)
 }
 
 // SetSlotStep sets the spacing, in seconds, of the slot offsets new orders

@@ -69,6 +69,7 @@ RemoveAllowedInterval(cur realm, interval int64)
 SetMinExecutionGapRate(cur realm, minExecutionGapRate int64)
 SetMaxClaimBatchSize(cur realm, maxClaimBatchSize int64)
 SetMaxPoolPriceDeviationRate(cur realm, maxPoolPriceDeviationRate int64)
+SetMaxPairPriceLimitAge(cur realm, maxPairPriceLimitAge int64)
 SetSlotStep(cur realm, interval, slotStep int64)
 ```
 
@@ -99,6 +100,7 @@ GetSlotStep(interval int64) int64
 GetMinExecutionGapRate() int64
 GetMaxClaimBatchSize() int64
 GetMaxPoolPriceDeviationRate() int64
+GetMaxPairPriceLimitAge() int64
 
 // Orders
 GetNextOrderID() uint64
@@ -255,8 +257,8 @@ inheriting a stale slot.
 
 `GetExecutableGroups("", count)` returns due groups oldest-first. Continue
 paging with `pdca.FormatScheduleCursor` for the last result; this cursor fixes a
-position in the schedule index. Execution halts make this getter return no
-groups.
+position in the schedule index. An `execute` or `withdraw` halt for `dca` or
+`all` makes this getter return no groups.
 
 ## Execution, Pool Choice, and Quotes
 
@@ -283,6 +285,9 @@ estimate of the orders' execution fees on that output and of what is left for
 the orders, the pair price limit (`minOutputPerInputX128`, `"0"` when unset, and
 `priceLimitUpdatedAt`), and each candidate's quote or ineligibility reason. It
 quotes every eligible whitelisted pool, even when only one exists.
+The quote's `executable` flag is true only when the group has input, is due, and
+neither halt operation is active for `dca` or `all`. It does not guarantee that
+a pool can execute the round.
 `expectedAmountOut` is the pool output, all of it credited to the orders.
 `executionFeeRate` is the highest fee rate of the orders the next round sells
 (`0` when none does); `expectedOrderAmountOut` is
@@ -450,9 +455,17 @@ the rate with `SetMaxPoolPriceDeviationRate` (0 to 10,000); v0 starts at 2,000
 direction without a limit cannot be quoted, executed, or receive new orders;
 removing a limit stops its existing groups until one is set again, while owners
 can still cancel. A changed limit applies to the next quote or round, existing
-orders included. The update time is stored and reported but not checked
-on-chain; keepers decide how old a limit may be. Changes emit
-`DCAPairPriceLimitUpdated`.
+orders included. Changes emit `DCAPairPriceLimitUpdated`.
+
+Each limit stores its update time. A limit set more than
+`Config.MaxPairPriceLimitAge` seconds ago makes every pool of its direction
+ineligible without a quote (code `price_limit_stale`,
+`pair price limit is older than its maximum age`): if the manager stops
+refreshing limits, rounds wait instead of trading at a stale oracle price.
+Owners can still claim and cancel. Admin or governance sets the age with
+`SetMaxPairPriceLimitAge` (60 to 604,800 seconds); v0 starts at 3,600 (one
+hour), and the check cannot be turned off. The manager must refresh each traded
+direction within that age, even when the price has not moved.
 
 ## Accounting, Claims, and Cancellation
 
@@ -486,13 +499,27 @@ from future rounds, releases its remaining logs, and deletes the active record.
 If all rounds already executed, cancellation instead completes the order: it
 pays accrued output and refunds no input.
 
-`ForceCancelOrder` is keeper-only (`DCA_ORDER_KEEPER` at deployment) and closes any
-active order exactly as `CancelOrder` would for its owner: accrued output and
-unsold input go to the owner, and `DCAOrderForceCancelled` is emitted with the
-`DCAOrderCancelled` fields. Keepers use it for orders that block their group's
-rounds, such as one too small to be credited any output or one too large for the
-pair's pools. As with every release, the freed execution-log deposit goes to the
-transaction signer.
+`ForceCancelOrder` is keeper-only (`DCA_ORDER_KEEPER` at deployment) and closes
+an active order that blocks its group's rounds exactly as `CancelOrder` would
+for its owner: accrued output and unsold input go to the owner. The order must
+have rounds left and meet one of these conditions, checked on-chain before it
+leaves its group:
+
+| `reason` | Condition |
+| --- | --- |
+| `below_min_amount` | `amountPerExecution` is below `GetMinAmountPerExecution(inputToken)` now |
+| `no_order_output` | the next round is due and, quoted as `ExecuteGroup` would run it now, credits the order less than one output unit after its execution fee |
+| `exceeds_pool_capacity` | the next round is due, no pool can fill it as quoted now while a pool fills part of it within the price limit (`partial_fill` with some output; an empty pool's partial fill of nothing does not count), and no order of the round has a larger `amountPerExecution` |
+
+A round that needs several orders gone is shrunk one call at a time, each
+taking a largest order, until it fills; the remaining orders are then healthy
+again. Any other order reverts with `order does not block its group`,
+including a smaller order of an over-capacity round and one whose round fails
+for every order alike (no or a stale price limit, pools past it, without a
+price or without liquidity, or a failed quote).
+`DCAOrderForceCancelled` carries the `DCAOrderCancelled` fields and `reason`.
+As with every release, the freed execution-log deposit goes to the transaction
+signer; the conditions keep keepers from closing healthy orders for it.
 
 `ClaimGroupOrders` is permissionless and pays each owner's output as `Claim`
 does. It examines at most `min(maxOrderCount, maxClaimBatchSize)` active group
@@ -563,11 +590,12 @@ The shared halt controls apply to DCA operations as follows:
 | Halt operation | Blocked calls |
 | --- | --- |
 | `execute` | `CreateOrder`, `ExecuteGroup` |
-| `withdraw` | `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder`, `CollectPendingExecutionFee` |
+| `withdraw` | `ExecuteGroup`, `Claim`, `CancelOrder`, `ClaimGroupOrders`, `ForceCancelOrder`, `CollectPendingExecutionFee` |
 
-An execute halt also prevents new orders from joining rounds that cannot run. A
-withdraw halt does not stop rounds, and halting the limit-order target does not
-affect DCA. The `all` halt target also applies to DCA.
+Either an execute or withdraw halt blocks rounds. Only the execute halt blocks
+new orders; creation remains allowed during a withdraw-only halt. Halting the
+limit-order target does not affect DCA. The same operation on the `all` target
+also applies to DCA.
 
 Order, execution, and admin configuration methods reject re-entry while a group
 swap is in progress. The execution lock is stored in the proxy, and

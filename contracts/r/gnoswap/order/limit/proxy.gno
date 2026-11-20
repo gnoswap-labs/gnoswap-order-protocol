@@ -46,7 +46,7 @@ func CancelOrder(cur realm, orderID uint64) int64 {
 // Returns actual input and pool output before the order's execution fee;
 // the owner is paid immediately after that fee is deducted.
 // The immediate caller must be authorized for ExecuteOrder by the shared
-// keeper policy. Reverts while execution is halted for limit orders.
+// keeper policy. Reverts while execution or withdrawals are halted for limit orders.
 func ExecuteOrder(cur realm, orderID uint64, maxAmountIn int64, poolFee uint32, sqrtPriceLimitX96 string) (int64, int64) {
 	return getImplementation().ExecuteOrder(0, cur, orderID, maxAmountIn, poolFee, sqrtPriceLimitX96)
 }

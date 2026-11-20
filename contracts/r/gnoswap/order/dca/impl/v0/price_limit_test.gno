@@ -3,6 +3,7 @@ package impl
 import (
 	"testing"
 
+	pdca "gno.land/p/gnoswap/order/dca/v0"
 	u256 "gno.land/p/gnoswap/uint256/v1"
 	uassert "gno.land/p/nt/uassert/v0"
 )
@@ -103,5 +104,36 @@ func TestCalculateSqrtPriceLimitX96RoundsTowardTheLimit(t *testing.T) {
 			// up to the precision of the Q128 price.
 			uassert.True(t, rateX128.Add(rateX128, u256.NewUint(2)).Gte(limitX128), "selling token1 at the limit must reach the rate")
 		}
+	}
+}
+
+func TestIsStalePriceLimit(t *testing.T) {
+	limit := pdca.NewPairPriceLimit(u256.One(), 1_000)
+
+	tests := []struct {
+		name             string
+		maxLimitAge      int64
+		currentTimestamp int64
+		expected         bool
+		expectedError    bool
+	}{
+		{name: "just set", maxLimitAge: 60, currentTimestamp: 1_000},
+		{name: "at the maximum age", maxLimitAge: 60, currentTimestamp: 1_060},
+		{name: "past the maximum age", maxLimitAge: 60, currentTimestamp: 1_061, expected: true},
+		{name: "zero age is invalid", maxLimitAge: 0, currentTimestamp: 1_000, expectedError: true},
+		{name: "negative age is invalid", maxLimitAge: -1, currentTimestamp: 1_000, expectedError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stale, err := isStalePriceLimit(limit, tt.maxLimitAge, tt.currentTimestamp)
+			if tt.expectedError {
+				uassert.Error(t, err)
+				return
+			}
+
+			uassert.NoError(t, err)
+			uassert.Equal(t, tt.expected, stale)
+		})
 	}
 }

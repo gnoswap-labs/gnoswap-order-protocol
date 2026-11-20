@@ -9,8 +9,8 @@
 // each operation guards.
 //
 // Operations:
-//   - OperationExecute: executing orders
-//   - OperationWithdraw: paying out or refunding funds
+//   - OperationExecute: creating or executing orders
+//   - OperationWithdraw: executing orders, paying out or refunding funds
 //
 // The switches are independent of the GnoSwap protocol halt levels.
 package halt

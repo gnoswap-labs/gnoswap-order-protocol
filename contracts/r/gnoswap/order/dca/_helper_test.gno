@@ -125,6 +125,10 @@ func (m *mockDCAOrder) SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPri
 	m.record("SetMaxPoolPriceDeviationRate(%d)", maxPoolPriceDeviationRate)
 }
 
+func (m *mockDCAOrder) SetMaxPairPriceLimitAge(_ int, rlm realm, maxPairPriceLimitAge int64) {
+	m.record("SetMaxPairPriceLimitAge(%d)", maxPairPriceLimitAge)
+}
+
 func (m *mockDCAOrder) SetMinExecutionGapRate(_ int, rlm realm, minExecutionGapRate int64) {
 	m.record("SetMinExecutionGapRate(%d)", minExecutionGapRate)
 }

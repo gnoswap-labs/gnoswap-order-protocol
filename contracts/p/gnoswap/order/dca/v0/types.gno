@@ -72,7 +72,8 @@ type IDCAOrderExecutor interface {
 
 	// ForceCancelOrder closes an order that blocks its group's rounds,
 	// as CancelOrder does for its owner: accrued output and unsold input
-	// go to the owner. Keeper role only.
+	// go to the owner. The implementation checks on-chain that the order
+	// blocks its group and rejects any other. Keeper role only.
 	ForceCancelOrder(_ int, rlm realm, orderID uint64) (refundedAmount int64, claimedAmount int64)
 
 	// CollectPendingExecutionFee forwards the execution fee pending for
@@ -107,6 +108,10 @@ type IDCAOrderAdmin interface {
 	// pool's price may sit on the favorable side of its swap price limit and
 	// still be quoted; 0 disables the check.
 	SetMaxPoolPriceDeviationRate(_ int, rlm realm, maxPoolPriceDeviationRate int64)
+
+	// SetMaxPairPriceLimitAge sets how long, in seconds, a pair price limit
+	// stays usable after it was set.
+	SetMaxPairPriceLimitAge(_ int, rlm realm, maxPairPriceLimitAge int64)
 
 	// SetSlotStep sets the spacing of the slot offsets
 	// new orders may use at interval.

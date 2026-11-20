@@ -31,6 +31,7 @@ const (
 	errInsufficientSwapOutput  = "[GNOSWAP-ORDER-DCA-025] swap output below amountOutMin"
 	errInvalidPriceLimit       = "[GNOSWAP-ORDER-DCA-026] invalid price limit"
 	errMissingPriceLimit       = "[GNOSWAP-ORDER-DCA-027] missing price limit"
+	errOrderNotBlocking        = "[GNOSWAP-ORDER-DCA-028] order does not block its group"
 )
 
 func makeErrorWithDetails(message string, details string) error {
