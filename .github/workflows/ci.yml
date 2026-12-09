@@ -21,7 +21,7 @@ jobs:
   # checkouts and the gno CLI per commit pair, so later jobs and runs reuse them.
   toolchain:
     name: Toolchain
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     outputs:
       gno-sha: ${{ steps.versions.outputs.gno-sha }}
       gnoswap-sha: ${{ steps.versions.outputs.gnoswap-sha }}
@@ -51,7 +51,7 @@ jobs:
           {
             echo "gno-sha=$gno_sha"
             echo "gnoswap-sha=$gnoswap_sha"
-            echo "cache-key=toolchain-${{ runner.os }}-$gno_sha-$gnoswap_sha"
+            echo "cache-key=toolchain-${{ runner.os }}-${{ runner.arch }}-$gno_sha-$gnoswap_sha"
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore toolchain cache
@@ -81,7 +81,7 @@ jobs:
   fmt:
     name: Format
     needs: toolchain
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
@@ -93,7 +93,7 @@ jobs:
 
   whitespace:
     name: Whitespace (WSL v5)
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -108,7 +108,7 @@ jobs:
     name: Unit tests
     needs: toolchain
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
@@ -128,7 +128,7 @@ jobs:
     name: Scenario tests
     needs: toolchain
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
@@ -148,7 +148,7 @@ jobs:
     name: Integration tests (txtar)
     needs: toolchain
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/toolchain
