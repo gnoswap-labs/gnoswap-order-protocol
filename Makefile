@@ -8,8 +8,9 @@ GNO         ?= $(TMP_DIR)/bin/gno
 
 # Pinned toolchain. `make init` checks out exactly these versions (commit SHA,
 # tag, or branch) and builds the gno CLI from GNO_VERSION.
-GNO_REPO        ?= https://github.com/gnoswap-labs/gno.git
-GNO_VERSION     ?= master
+# Gno v1.9.0 is the release the Gno.land mainnet runs; the commit below is its tag.
+GNO_REPO        ?= https://github.com/gnolang/gno.git
+GNO_VERSION     ?= fc88fda087bf7cc548bf725bde006feff7643ce9
 GNOSWAP_REPO    ?= https://github.com/gnoswap-labs/gnoswap.git
 GNOSWAP_VERSION ?= main
 
