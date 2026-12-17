@@ -9,8 +9,8 @@ overview, see [README.md](README.md).
 - Python 3.8+
 - Git, GNU Make, and Bash
 
-The tooling builds its own `gno` executable from the
-[GnoSwap Gno fork](https://github.com/gnoswap-labs/gno). A separately installed
+The tooling builds its own `gno` executable from the pinned
+[Gno](https://github.com/gnolang/gno) release. A separately installed
 `gno` executable is not required.
 
 ## Getting Started
@@ -38,8 +38,8 @@ Defaults are defined in the [Makefile](Makefile):
 
 | Variable | Default |
 | --- | --- |
-| `GNO_REPO` | `https://github.com/gnoswap-labs/gno.git` |
-| `GNO_VERSION` | `master` |
+| `GNO_REPO` | `https://github.com/gnolang/gno.git` |
+| `GNO_VERSION` | `fc88fda087bf7cc548bf725bde006feff7643ce9` (tag `v1.9.0`) |
 | `GNOSWAP_REPO` | `https://github.com/gnoswap-labs/gnoswap.git` |
 | `GNOSWAP_VERSION` | `main` |
 | `GNO_DIR` / `GNOSWAP_DIR` / `GNO` | `tmp/gno` / `tmp/gnoswap` / `tmp/bin/gno` |
