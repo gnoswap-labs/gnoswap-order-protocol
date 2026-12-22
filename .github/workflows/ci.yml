@@ -38,7 +38,11 @@ jobs:
               echo "$ref"
               return
             fi
-            sha=$(git ls-remote "$repo" "refs/heads/$ref" "refs/tags/$ref" | head -1 | cut -f1)
+            # An annotated tag is listed twice: the tag object, then the commit it
+            # points to as <tag>^{}. Prefer the commit so the SHA is the one that
+            # gets checked out; branches and lightweight tags have no ^{} line.
+            sha=$(git ls-remote "$repo" "refs/heads/$ref" "refs/tags/$ref" "refs/tags/$ref^{}" |
+              awk -v peeled="refs/tags/$ref^{}" '$2 == peeled { p = $1 } !f { f = $1 } END { print (p != "" ? p : f) }')
             if [[ -z "$sha" ]]; then
               echo "cannot resolve $repo@$ref" >&2
               exit 1

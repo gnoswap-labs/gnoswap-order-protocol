@@ -8,9 +8,11 @@ GNO         ?= $(TMP_DIR)/bin/gno
 
 # Pinned toolchain. `make init` checks out exactly these versions (commit SHA,
 # tag, or branch) and builds the gno CLI from GNO_VERSION.
-# Gno v1.9.0 is the release the Gno.land mainnet runs; the commit below is its tag.
+# Gno follows the release Gno.land mainnet runs. Renovate updates the tag below
+# (onbloc/renovate-config:contract); merge its PR once mainnet runs that release.
 GNO_REPO        ?= https://github.com/gnolang/gno.git
-GNO_VERSION     ?= fc88fda087bf7cc548bf725bde006feff7643ce9
+# renovate: datasource=github-tags depName=gnolang/gno
+GNO_VERSION     ?= v1.9.0
 GNOSWAP_REPO    ?= https://github.com/gnoswap-labs/gnoswap.git
 GNOSWAP_VERSION ?= main
 

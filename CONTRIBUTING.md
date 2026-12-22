@@ -39,13 +39,15 @@ Defaults are defined in the [Makefile](Makefile):
 | Variable | Default |
 | --- | --- |
 | `GNO_REPO` | `https://github.com/gnolang/gno.git` |
-| `GNO_VERSION` | `fc88fda087bf7cc548bf725bde006feff7643ce9` (tag `v1.9.0`) |
+| `GNO_VERSION` | `v1.9.0` (Gno.land mainnet release; Renovate updates the tag) |
 | `GNOSWAP_REPO` | `https://github.com/gnoswap-labs/gnoswap.git` |
 | `GNOSWAP_VERSION` | `main` |
 | `GNO_DIR` / `GNOSWAP_DIR` / `GNO` | `tmp/gno` / `tmp/gnoswap` / `tmp/bin/gno` |
 
-Versions may be commit SHAs, tags, or branches. For reproducible builds, specify
-commit SHAs. Branch names are resolved on the first initialization and reused;
+Versions may be commit SHAs, tags, or branches. `GNO_VERSION` defaults to the
+Gno release tag mainnet runs so that Renovate can update it; CI resolves the tag
+to its commit and uses that commit for its cache key. For other pins that must
+not move, specify commit SHAs. Branch names are resolved on the first initialization and reused;
 `make init FORCE=1` fetches and rebuilds even when the version names match.
 Resolved commits are recorded in `tmp/.bootstrap/<repo>.version`.
 
