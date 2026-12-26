@@ -12,7 +12,7 @@ GNO         ?= $(TMP_DIR)/bin/gno
 # (onbloc/renovate-config:contract); merge its PR once mainnet runs that release.
 GNO_REPO        ?= https://github.com/gnolang/gno.git
 # renovate: datasource=github-tags depName=gnolang/gno
-GNO_VERSION     ?= v1.9.0
+GNO_VERSION     ?= v1.10.0
 GNOSWAP_REPO    ?= https://github.com/gnoswap-labs/gnoswap.git
 GNOSWAP_VERSION ?= main
 
